@@ -1,0 +1,504 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import type {
+  AlcoveFeature,
+  ArchitecturalFeature,
+  BayWindowFeature,
+  ChimneyBreastFeature,
+  CupboardFeature,
+  DoorFeature,
+  RadiatorFeature,
+  Room,
+  SocketFeature,
+  StructuralFeature,
+  WindowFeature,
+} from "@/lib/types";
+import { decomposeWall } from "@/lib/geometry/walls";
+import { floorMaterial, floorTexture } from "@/lib/materials/floors";
+import { Box, useStandardMaterial } from "../primitives";
+import type { RoomMaterials } from "../materials";
+
+/**
+ * All feature components render in their wall's local frame, in centimetres:
+ *  x: along the wall from its left interior corner
+ *  y: up from the finished floor
+ *  z: into the room; the wall body occupies z in [-thickness, 0]
+ */
+export interface FeatureProps<F extends ArchitecturalFeature> {
+  feature: F;
+  room: Room;
+  mats: RoomMaterials;
+}
+
+export function FeatureMesh(props: FeatureProps<ArchitecturalFeature>) {
+  const { feature } = props;
+  switch (feature.type) {
+    case "door":
+      return <Door {...(props as FeatureProps<DoorFeature>)} />;
+    case "window":
+      return <Window {...(props as FeatureProps<WindowFeature>)} />;
+    case "bayWindow":
+      return <BayWindow {...(props as FeatureProps<BayWindowFeature>)} />;
+    case "radiator":
+      return <Radiator {...(props as FeatureProps<RadiatorFeature>)} />;
+    case "cupboard":
+      return <Cupboard {...(props as FeatureProps<CupboardFeature>)} />;
+    case "chimneyBreast":
+      return <ChimneyBreast {...(props as FeatureProps<ChimneyBreastFeature>)} />;
+    case "alcove":
+      return <Alcove {...(props as FeatureProps<AlcoveFeature>)} />;
+    case "structural":
+      return <Structural {...(props as FeatureProps<StructuralFeature>)} />;
+    case "socket":
+      return <Socket {...(props as FeatureProps<SocketFeature>)} />;
+  }
+}
+
+/* ---------------------------------- Door ---------------------------------- */
+
+function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
+  const t = room.wallThicknessCm;
+  const leafMat = useStandardMaterial({ color: f.color, roughness: 0.42 }, String(f.color));
+  const lining = 2;
+  const arch = 7;
+  const x0 = f.offsetCm;
+  const x1 = f.offsetCm + f.widthCm;
+  const h = f.heightCm;
+  const clearW = f.widthCm - 2 * lining;
+  const leafH = h - lining - 1; // 1 cm floor gap
+  const leafT = 4;
+  const angle = THREE.MathUtils.degToRad(Math.min(110, Math.max(0, f.openAngleDeg)));
+  const leaves = f.leaves === 2
+    ? [{ hinge: "left" as const, width: clearW / 2 }, { hinge: "right" as const, width: clearW / 2 }]
+    : [{ hinge: f.hinge, width: clearW }];
+
+  return (
+    <group>
+      {/* threshold through the wall thickness */}
+      <Box x0={x0} x1={x1} y0={-2} y1={0.6} z0={-t} z1={0} material={mats.oak} castShadow={false} />
+      {/* lining in the reveal */}
+      <Box x0={x0} x1={x0 + lining} y0={0} y1={h} z0={-t} z1={0} material={mats.skirting} />
+      <Box x0={x1 - lining} x1={x1} y0={0} y1={h} z0={-t} z1={0} material={mats.skirting} />
+      <Box x0={x0} x1={x1} y0={h - lining} y1={h} z0={-t} z1={0} material={mats.skirting} />
+      {/* architrave on the room side */}
+      <Box x0={x0 - arch + lining} x1={x0 + lining} y0={0} y1={h + arch - lining} z0={0} z1={1.6} material={mats.skirting} />
+      <Box x0={x1 - lining} x1={x1 + arch - lining} y0={0} y1={h + arch - lining} z0={0} z1={1.6} material={mats.skirting} />
+      <Box x0={x0 - arch + lining} x1={x1 + arch - lining} y0={h - lining} y1={h + arch - lining} z0={0} z1={1.6} material={mats.skirting} />
+      {leaves.map((leaf, i) => {
+        const left = leaf.hinge === "left";
+        const pivotX = left ? x0 + lining : x1 - lining;
+        const inward = f.swing === "inward";
+        const pivotZ = inward ? 0 : -t;
+        const dir = left ? 1 : -1;
+        // rotate the free edge into (inward) or out of (outward) the room
+        const rot = (inward ? -1 : 1) * dir * angle;
+        const zc = inward ? -leafT / 2 : leafT / 2;
+        return (
+          <group key={i} position={[pivotX, 1, pivotZ]} rotation={[0, rot, 0]}>
+            <group position={[(dir * leaf.width) / 2, leafH / 2, zc]}>
+              <mesh material={leafMat} castShadow receiveShadow>
+                <boxGeometry args={[leaf.width - 0.3, leafH, leafT]} />
+              </mesh>
+              {/* raised panels on both faces */}
+              {[-1, 1].map((side) =>
+                [0.27, -0.2].map((fy, k) => (
+                  <mesh key={`${side}-${k}`} material={leafMat} position={[0, leafH * fy, side * (leafT / 2 + 0.3)]} castShadow>
+                    <boxGeometry args={[leaf.width * 0.68, leafH * (k === 0 ? 0.36 : 0.42), 0.6]} />
+                  </mesh>
+                )),
+              )}
+              {/* lever handles */}
+              {[-1, 1].map((side) => (
+                <group key={side} position={[dir * (leaf.width / 2 - 7), 100 - 1 - leafH / 2, side * (leafT / 2 + 3)]}>
+                  <mesh material={mats.metal} castShadow>
+                    <boxGeometry args={[12, 1.6, 1.6]} />
+                  </mesh>
+                  <mesh material={mats.metal} position={[dir * 5, 0, -side * 1.5]}>
+                    <cylinderGeometry args={[1, 1, 3, 12]} />
+                  </mesh>
+                </group>
+              ))}
+            </group>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/* --------------------------------- Window --------------------------------- */
+
+function GlazedFrame({
+  x0, x1, y0, y1, zCentre, depth, frameMat, glassMat, columns, rows,
+}: {
+  x0: number; x1: number; y0: number; y1: number; zCentre: number; depth: number;
+  frameMat: THREE.Material; glassMat: THREE.Material; columns: number; rows: number;
+}) {
+  const fw = 5.5;
+  const bar = 4;
+  const z0 = zCentre - depth / 2;
+  const z1 = zCentre + depth / 2;
+  const innerW = x1 - x0 - 2 * fw;
+  const innerH = y1 - y0 - 2 * fw;
+  const cols = Math.max(1, Math.round(columns));
+  const rws = Math.max(1, Math.round(rows));
+  return (
+    <group>
+      <Box x0={x0} x1={x0 + fw} y0={y0} y1={y1} z0={z0} z1={z1} material={frameMat} />
+      <Box x0={x1 - fw} x1={x1} y0={y0} y1={y1} z0={z0} z1={z1} material={frameMat} />
+      <Box x0={x0} x1={x1} y0={y0} y1={y0 + fw} z0={z0} z1={z1} material={frameMat} />
+      <Box x0={x0} x1={x1} y0={y1 - fw} y1={y1} z0={z0} z1={z1} material={frameMat} />
+      {Array.from({ length: cols - 1 }, (_, i) => {
+        const cx = x0 + fw + (innerW * (i + 1)) / cols;
+        return <Box key={`c${i}`} x0={cx - bar / 2} x1={cx + bar / 2} y0={y0 + fw} y1={y1 - fw} z0={z0 + 0.5} z1={z1 - 0.5} material={frameMat} />;
+      })}
+      {Array.from({ length: rws - 1 }, (_, i) => {
+        const cy = y0 + fw + (innerH * (i + 1)) / rws;
+        return <Box key={`r${i}`} x0={x0 + fw} x1={x1 - fw} y0={cy - bar / 2} y1={cy + bar / 2} z0={z0 + 0.5} z1={z1 - 0.5} material={frameMat} />;
+      })}
+      <mesh position={[(x0 + x1) / 2, (y0 + y1) / 2, zCentre]} material={glassMat} renderOrder={2}>
+        <planeGeometry args={[innerW, innerH]} />
+      </mesh>
+    </group>
+  );
+}
+
+function Window({ feature: f, room, mats }: FeatureProps<WindowFeature>) {
+  const t = room.wallThicknessCm;
+  const frameMat = useStandardMaterial({ color: f.frameColor, roughness: 0.4 }, String(f.frameColor));
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  return (
+    <group>
+      <GlazedFrame x0={x0} x1={x1} y0={y0} y1={y1} zCentre={-t * 0.6} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={f.paneColumns} rows={f.paneRows} />
+      {/* interior window board */}
+      {f.sillDepthCm > 0 && y0 > 3 && (
+        <Box x0={x0 - 4} x1={x1 + 4} y0={y0 - 2.5} y1={y0} z0={-t * 0.6 + 3.5} z1={f.sillDepthCm} material={mats.skirting} />
+      )}
+      {/* external sill */}
+      <Box x0={x0 - 3} x1={x1 + 3} y0={y0 - 4} y1={y0 - 1} z0={-t - 5} z1={-t * 0.6 - 3.5} material={mats.stone} />
+    </group>
+  );
+}
+
+/* ------------------------------- Bay window ------------------------------- */
+
+function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
+  const t = room.wallThicknessCm;
+  const frameMat = useStandardMaterial({ color: f.frameColor, roughness: 0.4 }, String(f.frameColor));
+  const tb = Math.max(10, t * 0.75);
+  const d = Math.max(1, f.projectionCm);
+  const o = f.offsetCm;
+  const w = f.widthCm;
+  const sill = f.elevationCm;
+  const top = f.elevationCm + f.heightCm;
+  // Plan polygon in wall-local (x, z): z negative is outside the room.
+  const pts: Array<[number, number]> = [
+    [o, 0],
+    [o + d, -d],
+    [o + w - d, -d],
+    [o + w, 0],
+  ];
+  const valid = w - 2 * d >= 10;
+
+  const floorTex = React.useMemo(() => {
+    const def = floorMaterial(room.floorMaterial);
+    const tex = floorTexture(room.floorMaterial).clone();
+    tex.repeat.set(1 / def.tileCm, 1 / def.tileCm);
+    tex.rotation = def.rotation ?? 0;
+    tex.needsUpdate = true;
+    return tex;
+  }, [room.floorMaterial]);
+  const floorMat = useStandardMaterial({ map: floorTex, roughness: floorMaterial(room.floorMaterial).roughness }, floorTex.uuid);
+
+  // Shapes live in XY. Rotating by -90° about X maps shape (x, y) to wall-local (x, z = -y)
+  // with the face pointing up; +90° maps (x, y) to (x, z = y) with the face pointing down.
+  const [floorShape, ceilingShape] = React.useMemo(() => {
+    const make = (sign: 1 | -1) => {
+      const s = new THREE.Shape();
+      pts.forEach(([x, z], i) => (i === 0 ? s.moveTo(x, sign * z) : s.lineTo(x, sign * z)));
+      s.closePath();
+      return s;
+    };
+    return [make(-1), make(1)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [o, w, d]);
+
+  const outerShape = React.useMemo(() => {
+    // Roof footprint, starting just inside the wall body so no face is coplanar
+    // with the wall's interior face (which would z-fight).
+    const e = tb + 3;
+    const back = Math.min(t * 0.5, d);
+    const s = new THREE.Shape();
+    s.moveTo(o - e, back);
+    s.lineTo(o + d - e * 0.41, d + e);
+    s.lineTo(o + w - d + e * 0.41, d + e);
+    s.lineTo(o + w + e, back);
+    s.closePath();
+    return s;
+  }, [o, w, d, tb, t]);
+
+  if (!valid) return null;
+
+  const panels = pts.slice(0, 3).map((p, i) => ({ a: p, b: pts[i + 1] }));
+  return (
+    <group>
+      {/* bay floor and ceiling */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]} material={floorMat} receiveShadow>
+        <shapeGeometry args={[floorShape]} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, top, 0]} material={mats.ceiling}>
+        <shapeGeometry args={[ceilingShape]} />
+      </mesh>
+      {/* roof over the bay */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, top, 0]} material={mats.roof} castShadow>
+        <extrudeGeometry args={[outerShape, { depth: 14, bevelEnabled: false }]} />
+      </mesh>
+      {panels.map(({ a, b }, i) => {
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const len = Math.hypot(dx, dz);
+        const rot = Math.atan2(-dz, dx);
+        return (
+          <group key={i} position={[a[0], 0, a[1]]} rotation={[0, rot, 0]}>
+            {/* knee wall below the sill: wall-coloured inside */}
+            <Box x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} material={[mats.exterior, mats.exterior, mats.skirting, mats.exterior, mats.paint[f.wall], mats.exterior]} />
+            <Box x0={-1} x1={len + 1} y0={sill} y1={sill + 2.5} z0={-tb} z1={4} material={mats.skirting} />
+            <GlazedFrame x0={0} x1={len} y0={sill + 2.5} y1={top} zCentre={-tb / 2} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={len > 110 ? 2 : 1} rows={1} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/* -------------------------------- Radiator -------------------------------- */
+
+function Radiator({ feature: f, mats }: FeatureProps<RadiatorFeature>) {
+  const mat = useStandardMaterial({ color: f.color, roughness: 0.35, metalness: 0.15 }, String(f.color));
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  const gap = 4; // clearance from the wall
+  const z0 = gap;
+  const z1 = gap + f.depthCm;
+  const pitch = f.style === "column" ? 6.5 : 5;
+  const count = Math.max(1, Math.floor(f.widthCm / pitch));
+  const step = f.widthCm / count;
+  return (
+    <group>
+      {f.style === "panel" ? (
+        <>
+          <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={z0} z1={z0 + f.depthCm * 0.35} material={mat} />
+          <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={z1 - f.depthCm * 0.35} z1={z1} material={mat} />
+          {Array.from({ length: count }, (_, i) => (
+            <Box key={i} x0={x0 + i * step + step * 0.3} x1={x0 + i * step + step * 0.7} y0={y0 + 1} y1={y1 - 1} z0={z1} z1={z1 + 0.7} material={mat} />
+          ))}
+          <Box x0={x0} x1={x1} y0={y1 - 0.8} y1={y1} z0={z0} z1={z1} material={mat} />
+        </>
+      ) : (
+        <>
+          {Array.from({ length: count }, (_, i) => (
+            <mesh key={i} position={[x0 + (i + 0.5) * step, (y0 + y1) / 2, (z0 + z1) / 2]} material={mat} castShadow receiveShadow>
+              <capsuleGeometry args={[Math.min(step * 0.38, f.depthCm / 2.4), f.heightCm - 6, 4, 12]} />
+            </mesh>
+          ))}
+          <Box x0={x0} x1={x1} y0={y0 + 4} y1={y0 + 8} z0={z0 + 1} z1={z1 - 1} material={mat} />
+          <Box x0={x0} x1={x1} y0={y1 - 8} y1={y1 - 4} z0={z0 + 1} z1={z1 - 1} material={mat} />
+        </>
+      )}
+      {/* pipes and valves */}
+      {[x0 - 3, x1 + 3].map((px, i) =>
+        y0 > 2 ? (
+          <group key={i}>
+            <mesh position={[px, y0 / 2 + 3, z0 + 3]} material={mats.metal}>
+              <cylinderGeometry args={[0.75, 0.75, y0 + 6, 10]} />
+            </mesh>
+            <mesh position={[px, y0 + 4, z0 + 3]} material={mats.whiteSatin}>
+              <cylinderGeometry args={[1.6, 1.6, 6, 14]} />
+            </mesh>
+          </group>
+        ) : null,
+      )}
+    </group>
+  );
+}
+
+/* -------------------------------- Cupboard -------------------------------- */
+
+function Cupboard({ feature: f, mats }: FeatureProps<CupboardFeature>) {
+  const mat = useStandardMaterial({ color: f.color, roughness: 0.5 }, String(f.color));
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  const d = f.depthCm;
+  const plinth = y0 === 0 ? Math.min(8, f.heightCm * 0.1) : 0;
+  const doors = Math.max(1, Math.round(f.doors));
+  const gap = 0.3;
+  const doorW = (f.widthCm - gap * (doors + 1)) / doors;
+  return (
+    <group>
+      <Box x0={x0} x1={x1} y0={y0 + plinth} y1={y1} z0={0} z1={d - 2} material={mat} />
+      {plinth > 0 && <Box x0={x0} x1={x1} y0={y0} y1={y0 + plinth} z0={0} z1={d - 6} material={mats.section} castShadow={false} />}
+      {Array.from({ length: doors }, (_, i) => {
+        const dx0 = x0 + gap + i * (doorW + gap);
+        const handleX = i % 2 === 0 ? dx0 + doorW - 5 : dx0 + 5;
+        const midY = Math.min(y1 - 20, y0 + plinth + 100);
+        return (
+          <group key={i}>
+            <Box x0={dx0} x1={dx0 + doorW} y0={y0 + plinth + gap} y1={y1 - gap} z0={d - 2} z1={d} material={mat} />
+            <Box x0={handleX - 0.6} x1={handleX + 0.6} y0={midY - 12} y1={midY + 12} z0={d} z1={d + 2.5} material={mats.metal} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/* ----------------------------- Chimney breast ----------------------------- */
+
+function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFeature>) {
+  const paint = mats.paint[f.wall];
+  const w = f.widthCm;
+  const d = f.depthCm;
+  const x0 = f.offsetCm;
+  const y0 = f.elevationCm;
+  const fire = f.hasFireplace && f.fireplaceWidthCm < w && f.fireplaceHeightCm < f.heightCm;
+  const fx0 = (w - f.fireplaceWidthCm) / 2;
+  const fx1 = fx0 + f.fireplaceWidthCm;
+  const solids = decomposeWall(0, w, f.heightCm, fire ? [{ x0: fx0, x1: fx1, y0: 0, y1: f.fireplaceHeightCm }] : []);
+  const H = room.ceilingHeightCm;
+  return (
+    <group position={[x0, y0, 0]}>
+      {solids.map((r, i) => (
+        <Box
+          key={i}
+          x0={r.x0}
+          x1={r.x1}
+          y0={r.y0}
+          y1={r.y1}
+          z0={0}
+          z1={d}
+          material={[paint, paint, y0 + r.y1 >= H - 0.01 ? mats.section : paint, paint, paint, paint]}
+        />
+      ))}
+      {fire && (
+        <>
+          {/* firebox lining, hearth and mantel */}
+          <Box x0={fx0} x1={fx1} y0={0} y1={f.fireplaceHeightCm} z0={0} z1={1} material={mats.firebox} castShadow={false} />
+          <Box x0={fx0} x1={fx1} y0={0} y1={1} z0={0} z1={d} material={mats.firebox} castShadow={false} />
+          <Box x0={fx0 - 20} x1={fx1 + 20} y0={0} y1={2.5} z0={d} z1={d + 40} material={mats.stone} />
+          <Box x0={fx0 - 16} x1={fx0} y0={2.5} y1={f.fireplaceHeightCm + 14} z0={d} z1={d + 2.5} material={mats.whiteSatin} />
+          <Box x0={fx1} x1={fx1 + 16} y0={2.5} y1={f.fireplaceHeightCm + 14} z0={d} z1={d + 2.5} material={mats.whiteSatin} />
+          <Box x0={fx0} x1={fx1} y0={f.fireplaceHeightCm} y1={f.fireplaceHeightCm + 14} z0={d} z1={d + 2.5} material={mats.whiteSatin} />
+          <Box x0={fx0 - 22} x1={fx1 + 22} y0={f.fireplaceHeightCm + 14} y1={f.fireplaceHeightCm + 18} z0={d - 1} z1={d + 16} material={mats.whiteSatin} />
+        </>
+      )}
+      {/* skirting around the breast */}
+      {y0 === 0 && room.skirtingHeightCm > 0 && (
+        <>
+          <Box x0={-1.8} x1={0} y0={0} y1={room.skirtingHeightCm} z0={0} z1={d + 1.8} material={mats.skirting} />
+          <Box x0={w} x1={w + 1.8} y0={0} y1={room.skirtingHeightCm} z0={0} z1={d + 1.8} material={mats.skirting} />
+          {(fire ? [[-1.8, fx0], [fx1, w + 1.8]] : [[-1.8, w + 1.8]]).map(([a, b], i) => (
+            <Box key={i} x0={a} x1={b} y0={0} y1={room.skirtingHeightCm} z0={d} z1={d + 1.8} material={mats.skirting} />
+          ))}
+        </>
+      )}
+    </group>
+  );
+}
+
+/* --------------------------------- Alcove --------------------------------- */
+
+function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
+  const t = room.wallThicknessCm;
+  const paint = mats.paint[f.wall];
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  const d = Math.max(0.5, f.depthCm);
+  const shell = 8;
+  const backMat = [mats.exterior, mats.exterior, mats.exterior, mats.exterior, paint, mats.exterior];
+  return (
+    <group>
+      {d < t ? (
+        // recess within the wall thickness: fill the wall behind the niche
+        <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={-t} z1={-d} material={backMat} />
+      ) : (
+        <>
+          <Box x0={x0 - shell} x1={x1 + shell} y0={y0 - (y0 > 0 ? shell : 0)} y1={y1 + shell} z0={-d - shell} z1={-d} material={backMat} />
+          <Box x0={x0 - shell} x1={x0} y0={y0} y1={y1} z0={-d} z1={-t} material={[paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
+          <Box x0={x1} x1={x1 + shell} y0={y0} y1={y1} z0={-d} z1={-t} material={[mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
+          <Box x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior]} />
+          {y0 > 0 && <Box x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior]} />}
+        </>
+      )}
+      {y0 === 0 && <Box x0={x0} x1={x1} y0={-2} y1={0} z0={-d} z1={0} material={mats.oak} castShadow={false} />}
+    </group>
+  );
+}
+
+/* ------------------------------- Structural ------------------------------- */
+
+function Structural({ feature: f, room, mats }: FeatureProps<StructuralFeature>) {
+  const paint = mats.paint[f.wall];
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  const top = y1 >= room.ceilingHeightCm - 0.01 ? mats.section : paint;
+  return (
+    <group>
+      <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={f.depthCm} material={[paint, paint, top, paint, paint, paint]} />
+      {y0 === 0 && room.skirtingHeightCm > 0 && (
+        <>
+          <Box x0={x0 - 1.8} x1={x0} y0={0} y1={room.skirtingHeightCm} z0={0} z1={f.depthCm + 1.8} material={mats.skirting} />
+          <Box x0={x1} x1={x1 + 1.8} y0={0} y1={room.skirtingHeightCm} z0={0} z1={f.depthCm + 1.8} material={mats.skirting} />
+          <Box x0={x0 - 1.8} x1={x1 + 1.8} y0={0} y1={room.skirtingHeightCm} z0={f.depthCm} z1={f.depthCm + 1.8} material={mats.skirting} />
+        </>
+      )}
+    </group>
+  );
+}
+
+/* --------------------------------- Socket --------------------------------- */
+
+function Socket({ feature: f, mats }: FeatureProps<SocketFeature>) {
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  const cy = (y0 + y1) / 2;
+  const gangs = f.gangs;
+  const unitW = f.widthCm / gangs;
+  return (
+    <group>
+      <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={0.9} material={mats.plastic} castShadow={false} />
+      {Array.from({ length: gangs }, (_, g) => {
+        const gx = x0 + unitW * (g + 0.5);
+        if (f.kind === "switch") {
+          return <Box key={g} x0={gx - 1.4} x1={gx + 1.4} y0={cy - 2.2} y1={cy + 2.2} z0={0.9} z1={1.6} material={mats.whiteSatin} castShadow={false} />;
+        }
+        if (f.kind === "data") {
+          return <Box key={g} x0={gx - 0.9} x1={gx + 0.9} y0={cy - 0.8} y1={cy + 0.8} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />;
+        }
+        // UK BS1363 socket: earth pin slot at top, live/neutral below, and a rocker switch
+        return (
+          <group key={g}>
+            <Box x0={gx - 1.6} x1={gx - 1.1} y0={cy + 0.6} y1={cy + 2} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />
+            <Box x0={gx - 2.6} x1={gx - 1.8} y0={cy - 1.4} y1={cy - 0.9} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />
+            <Box x0={gx - 0.9} x1={gx - 0.1} y0={cy - 1.4} y1={cy - 0.9} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />
+            <Box x0={gx + 1.4} x1={gx + 2.6} y0={cy - 0.6} y1={cy + 1.2} z0={0.9} z1={1.3} material={mats.whiteSatin} castShadow={false} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}

@@ -1,0 +1,505 @@
+"use client";
+
+import * as React from "react";
+import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, Trash2, Unlock, X } from "lucide-react";
+import {
+  Badge,
+  Button,
+  ColorField,
+  FieldLabel,
+  IconButton,
+  NumberField,
+  Section,
+  Segmented,
+  Select,
+  Slider,
+  Switch,
+  TextInput,
+  cx,
+} from "@/components/ui";
+import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore } from "@/lib/store/uiStore";
+import { FEATURE_META } from "@/lib/defaults";
+import { floorAreaM2, volumeM3, wallLength } from "@/lib/geometry/room";
+import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
+import { WALL_SIDES, type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type Room, type WallSide } from "@/lib/types";
+import { floorOptions } from "../room/RoomForm";
+import { FeatureIcon } from "../room/FeatureIcon";
+import { useAddFeature } from "./Workspace";
+import { wallColor } from "../viewport/materials";
+
+export function RightPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const room = useActiveRoom();
+  const selection = useUIStore((s) => s.selection);
+  const warnings = React.useMemo(() => (room ? validateFeatures(room) : []), [room]);
+
+  let content: React.ReactNode = null;
+  if (room) {
+    const feature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
+    if (feature) content = <FeatureInspector room={room} feature={feature} warnings={warnings.filter((w) => w.featureId === feature.id)} />;
+    else if (selection?.kind === "wall") content = <WallInspector room={room} wall={selection.wall} warnings={warnings} />;
+    else content = <RoomInspector room={room} warnings={warnings} />;
+  }
+
+  return (
+    <>
+      {open && <div className="fixed inset-0 z-30 bg-ink/20 lg:hidden" onClick={onClose} />}
+      <aside
+        aria-label="Properties"
+        className={cx(
+          "z-40 flex w-[320px] shrink-0 flex-col border-l border-line bg-surface",
+          "fixed inset-y-0 right-0 transition-transform lg:static lg:translate-x-0",
+          open ? "translate-x-0 shadow-float" : "translate-x-full",
+        )}
+      >
+        <div className="flex items-center justify-between px-4 pt-3 lg:hidden">
+          <span className="label-caps">Properties</span>
+          <IconButton label="Close properties" size="sm" onClick={onClose}>
+            <X className="h-4 w-4" />
+          </IconButton>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {content ?? <p className="p-5 text-[12.5px] text-muted">Create a room to see its properties here.</p>}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function PanelHeader({ eyebrow, title, onBack, children }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; children?: React.ReactNode }) {
+  return (
+    <div className="border-b border-line px-4 pb-4 pt-4">
+      <div className="flex items-center gap-1 text-[11.5px] text-muted">
+        {onBack && (
+          <>
+            <button onClick={onBack} className="hover:text-ink">
+              Room
+            </button>
+            <ChevronRight className="h-3 w-3" />
+          </>
+        )}
+        <span>{eyebrow}</span>
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <h2 className="min-w-0 truncate font-display text-[20px] font-medium text-ink">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Warnings({ warnings }: { warnings: FeatureWarning[] }) {
+  if (warnings.length === 0) return null;
+  const unique = Array.from(new Map(warnings.map((w) => [w.message, w])).values());
+  return (
+    <div className="space-y-1.5 px-4 pt-4">
+      {unique.map((w, i) => (
+        <div key={i} className={cx("flex gap-2 rounded-lg px-3 py-2 text-[12px]", w.severity === "error" ? "bg-danger/8 text-danger" : "bg-warn/10 text-[#8a6223]")}>
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{w.message}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ----------------------------------- Room ---------------------------------- */
+
+function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarning[] }) {
+  const updateRoom = useProjectStore((s) => s.updateRoom);
+  const select = useUIStore((s) => s.select);
+  const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
+  const featureWarn = new Map<string, FeatureWarning["severity"]>();
+  for (const w of warnings) if (featureWarn.get(w.featureId) !== "error") featureWarn.set(w.featureId, w.severity);
+
+  return (
+    <div>
+      <PanelHeader eyebrow="Room" title={room.name} />
+      <Section title="Details">
+        <FieldLabel htmlFor="room-name-edit">Name</FieldLabel>
+        <NameInput id="room-name-edit" value={room.name} onCommit={(name) => set({ name })} />
+      </Section>
+      <Section title="Dimensions">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Length" hint="W–E" value={room.lengthCm} min={50} max={5000} onCommit={(v) => set({ lengthCm: v })} />
+          <NumberField label="Width" hint="N–S" value={room.widthCm} min={50} max={5000} onCommit={(v) => set({ widthCm: v })} />
+          <NumberField label="Ceiling height" value={room.ceilingHeightCm} min={150} max={1000} onCommit={(v) => set({ ceilingHeightCm: v })} validate={(v) => (v <= room.skirtingHeightCm ? "Must be above the skirting" : null)} />
+          <NumberField label="Wall thickness" value={room.wallThicknessCm} min={5} max={100} onCommit={(v) => set({ wallThicknessCm: v })} />
+          <NumberField label="Skirting height" value={room.skirtingHeightCm} min={0} max={50} onCommit={(v) => set({ skirtingHeightCm: v })} validate={(v) => (v >= room.ceilingHeightCm ? "Must be below the ceiling" : null)} />
+        </div>
+        <dl className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-panel px-3 py-2.5 text-center">
+          <Stat label="Floor area" value={`${floorAreaM2(room).toFixed(2)} m²`} />
+          <Stat label="Perimeter" value={`${((2 * (room.lengthCm + room.widthCm)) / 100).toFixed(2)} m`} />
+          <Stat label="Volume" value={`${volumeM3(room).toFixed(1)} m³`} />
+        </dl>
+      </Section>
+      <Section title="Finishes">
+        <div className="space-y-4">
+          <Select<FloorMaterialId> label="Floor" value={room.floorMaterial} onChange={(v) => set({ floorMaterial: v })} options={floorOptions} />
+          <ColorField label="Wall colour" value={room.wallColor} onChange={(c) => set({ wallColor: c })} />
+        </div>
+      </Section>
+      <Section title="Architecture" action={<Badge>{room.features.length}</Badge>}>
+        {room.features.length === 0 ? (
+          <p className="text-[12px] text-muted">
+            No features yet. Use <b className="font-medium text-ink">Add architecture</b> above the viewport, or select a wall.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {WALL_SIDES.map((w) => {
+              const list = room.features.filter((f) => f.wall === w).sort((a, b) => a.offsetCm - b.offsetCm);
+              if (!list.length) return null;
+              return (
+                <div key={w}>
+                  <button onClick={() => select({ kind: "wall", wall: w })} className="mb-1 text-[11.5px] font-medium capitalize text-muted hover:text-ink">
+                    {w} wall
+                  </button>
+                  <FeatureList features={list} warn={featureWarn} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Section>
+      <Section title="Walls">
+        <div className="grid grid-cols-2 gap-1.5">
+          {WALL_SIDES.map((w) => (
+            <button key={w} onClick={() => select({ kind: "wall", wall: w })} className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left hover:border-line-strong">
+              <span className="h-3.5 w-3.5 rounded-sm border border-black/10" style={{ background: wallColor(room, w) }} />
+              <span className="flex-1 text-[12.5px] capitalize">{w}</span>
+              <span className="text-[11px] tabular-nums text-muted">{wallLength(room, w)}</span>
+            </button>
+          ))}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[10.5px] text-muted">{label}</dt>
+      <dd className="text-[12.5px] font-semibold tabular-nums text-ink">{value}</dd>
+    </div>
+  );
+}
+
+function NameInput({ id, value, onCommit, disabled }: { id?: string; value: string; onCommit: (v: string) => void; disabled?: boolean }) {
+  const [draft, setDraft] = React.useState(value);
+  React.useEffect(() => setDraft(value), [value]);
+  return (
+    <TextInput
+      id={id}
+      value={draft}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => (draft.trim() ? draft.trim() !== value && onCommit(draft.trim()) : setDraft(value))}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+    />
+  );
+}
+
+function FeatureList({ features, warn }: { features: ArchitecturalFeature[]; warn: Map<string, FeatureWarning["severity"]> }) {
+  const select = useUIStore((s) => s.select);
+  return (
+    <ul className="space-y-1">
+      {features.map((f) => (
+        <li key={f.id}>
+          <button onClick={() => select({ kind: "feature", id: f.id })} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-panel">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-panel text-ink-soft">
+              <FeatureIcon type={f.type} className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12.5px] text-ink">{f.label}</span>
+              <span className="block text-[11px] tabular-nums text-muted">
+                {f.widthCm} × {f.heightCm} cm · {f.offsetCm} cm from left
+              </span>
+            </span>
+            {f.locked && <Lock className="h-3 w-3 text-muted" />}
+            {warn.get(f.id) && <AlertTriangle className={cx("h-3.5 w-3.5", warn.get(f.id) === "error" ? "text-danger" : "text-warn")} />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ----------------------------------- Wall ---------------------------------- */
+
+function WallInspector({ room, wall, warnings }: { room: Room; wall: WallSide; warnings: FeatureWarning[] }) {
+  const setWallColor = useProjectStore((s) => s.setWallColor);
+  const hidden = useUIStore((s) => s.hiddenWalls.includes(wall));
+  const toggleWall = useUIStore((s) => s.toggleWall);
+  const select = useUIStore((s) => s.select);
+  const { add } = useAddFeature();
+  const features = room.features.filter((f) => f.wall === wall).sort((a, b) => a.offsetCm - b.offsetCm);
+  const warn = new Map<string, FeatureWarning["severity"]>();
+  for (const w of warnings) if (features.some((f) => f.id === w.featureId) && warn.get(w.featureId) !== "error") warn.set(w.featureId, w.severity);
+  const len = wallLength(room, wall);
+  const quick: FeatureType[] = ["door", "window", "bayWindow", "radiator", "socket", "cupboard", "chimneyBreast", "alcove", "structural"];
+
+  return (
+    <div>
+      <PanelHeader eyebrow="Wall" title={<span className="capitalize">{wall} wall</span>} onBack={() => select({ kind: "room" })}>
+        <IconButton label={hidden ? "Show wall in 3D" : "Hide wall in 3D"} onClick={() => toggleWall(wall)} active={hidden}>
+          {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </IconButton>
+      </PanelHeader>
+      <Section title="Measurements">
+        <dl className="grid grid-cols-3 gap-2 rounded-lg bg-panel px-3 py-2.5 text-center">
+          <Stat label="Length" value={`${len} cm`} />
+          <Stat label="Height" value={`${room.ceilingHeightCm} cm`} />
+          <Stat label="Thickness" value={`${room.wallThicknessCm} cm`} />
+        </dl>
+        <p className="mt-2 text-[11.5px] text-muted">
+          Wall length follows the room&apos;s {wall === "north" || wall === "south" ? "length" : "width"}. Feature positions are measured from this wall&apos;s left corner as you face it from inside the room.
+        </p>
+      </Section>
+      <Section title="Finish">
+        <ColorField label="Paint colour" value={wallColor(room, wall)} onChange={(c) => setWallColor(room.id, wall, c)} />
+        {room.wallFinishes[wall] && (
+          <Button size="sm" variant="ghost" className="mt-2" onClick={() => setWallColor(room.id, wall, null)}>
+            Use the room colour
+          </Button>
+        )}
+      </Section>
+      <Section title="Features on this wall" action={<Badge>{features.length}</Badge>}>
+        {features.length ? <FeatureList features={features} warn={warn} /> : <p className="text-[12px] text-muted">Nothing on this wall yet.</p>}
+        <p className="mb-2 mt-4 text-[11.5px] text-muted">Add to this wall</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {quick.map((t) => (
+            <button key={t} onClick={() => add(t, wall)} className="flex flex-col items-center gap-1 rounded-lg border border-line px-1 py-2 text-[11px] text-ink-soft hover:border-line-strong hover:text-ink">
+              <FeatureIcon type={t} className="h-4 w-4" />
+              <span className="text-center leading-tight">{FEATURE_META[t].label}</span>
+            </button>
+          ))}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+/* --------------------------------- Feature --------------------------------- */
+
+function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature: ArchitecturalFeature; warnings: FeatureWarning[] }) {
+  const { updateFeature, duplicateFeature, deleteFeature } = useProjectStore.getState();
+  const select = useUIStore((s) => s.select);
+  const set = (patch: Partial<ArchitecturalFeature>) => updateFeature(room.id, f.id, patch);
+  const len = wallLength(room, f.wall);
+  const locked = !!f.locked;
+  const H = room.ceilingHeightCm;
+  const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
+  const meta = FEATURE_META[f.type];
+  const elevationLabel = f.type === "window" || f.type === "bayWindow" ? "Sill height" : "Height from floor";
+
+  return (
+    <div>
+      <PanelHeader eyebrow={meta.label} title={f.label} onBack={() => select({ kind: "room" })}>
+        <IconButton label={locked ? "Unlock" : "Lock in position"} active={locked} onClick={() => set({ locked: !locked })}>
+          {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+        </IconButton>
+      </PanelHeader>
+      <Warnings warnings={warnings} />
+      {locked && <p className="mx-4 mt-4 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">Locked. Unlock to edit or delete.</p>}
+
+      <Section title="General">
+        <div className="space-y-3">
+          <div>
+            <FieldLabel>Name</FieldLabel>
+            <NameInput value={f.label} disabled={locked} onCommit={(label) => set({ label })} />
+          </div>
+          <Select<WallSide>
+            label="Wall"
+            value={f.wall}
+            disabled={locked}
+            onChange={(wall) => set({ wall })}
+            options={WALL_SIDES.map((w) => ({ value: w, label: `${w[0].toUpperCase()}${w.slice(1)} wall · ${wallLength(room, w)} cm` }))}
+          />
+        </div>
+      </Section>
+
+      <Section title="Size">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Width" value={f.widthCm} disabled={locked} min={0.5} max={5000} step={1} validate={positive} onCommit={(widthCm) => set({ widthCm })} />
+          <NumberField label="Height" value={f.heightCm} disabled={locked} min={0.5} max={1000} validate={positive} onCommit={(heightCm) => set({ heightCm })} />
+          {"depthCm" in f && (
+            <NumberField
+              label={f.type === "alcove" ? "Recess depth" : "Depth"}
+              hint={f.type === "alcove" ? "into the wall" : "into the room"}
+              value={f.depthCm}
+              disabled={locked}
+              min={0.5}
+              max={500}
+              validate={positive}
+              onCommit={(depthCm) => set({ depthCm } as Partial<ArchitecturalFeature>)}
+            />
+          )}
+          {f.type === "bayWindow" && (
+            <NumberField label="Projection" hint="outward" value={f.projectionCm} disabled={locked} min={5} max={500} onCommit={(projectionCm) => set({ projectionCm } as Partial<ArchitecturalFeature>)} />
+          )}
+        </div>
+      </Section>
+
+      <Section title="Position">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="From left corner" value={f.offsetCm} disabled={locked} min={-1000} max={5000} onCommit={(offsetCm) => set({ offsetCm })} />
+          <NumberField
+            label="From right corner"
+            value={Math.round((len - f.offsetCm - f.widthCm) * 100) / 100}
+            disabled={locked}
+            min={-1000}
+            max={5000}
+            onCommit={(right) => set({ offsetCm: Math.round((len - right - f.widthCm) * 100) / 100 })}
+          />
+          {f.type !== "door" && (
+            <NumberField label={elevationLabel} value={f.elevationCm} disabled={locked} min={0} max={H} onCommit={(elevationCm) => set({ elevationCm })} />
+          )}
+          <div className="flex flex-col justify-end text-[11.5px] text-muted">
+            <span>
+              Top at <b className="font-semibold tabular-nums text-ink">{f.elevationCm + f.heightCm} cm</b>
+            </span>
+            <span>
+              Wall is <span className="tabular-nums">{len} cm</span>
+            </span>
+          </div>
+        </div>
+        <div className="mt-3 flex gap-1.5">
+          <Button size="sm" variant="ghost" disabled={locked} onClick={() => set({ offsetCm: Math.round(((len - f.widthCm) / 2) * 100) / 100 })}>
+            Centre on wall
+          </Button>
+        </div>
+        <p className="mt-2 text-[11.5px] text-muted">Measured along the {f.wall} wall from its left corner as you face it from inside the room.</p>
+      </Section>
+
+      <TypeSpecific f={f} set={set} locked={locked} />
+
+      <div className="flex gap-2 px-4 py-4">
+        <Button
+          size="sm"
+          onClick={() => {
+            const id = duplicateFeature(room.id, f.id);
+            if (id) select({ kind: "feature", id });
+          }}
+        >
+          <Copy className="h-3.5 w-3.5" /> Duplicate
+        </Button>
+        <Button
+          size="sm"
+          variant="danger"
+          disabled={locked}
+          onClick={() => {
+            deleteFeature(room.id, f.id);
+            select({ kind: "wall", wall: f.wall });
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" /> Delete
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function TypeSpecific({ f, set, locked }: { f: ArchitecturalFeature; set: (p: Partial<ArchitecturalFeature>) => void; locked: boolean }) {
+  const s = set as (p: Record<string, unknown>) => void;
+  switch (f.type) {
+    case "door":
+      return (
+        <Section title="Door">
+          <div className="space-y-3">
+            <Row label="Leaves">
+              <Segmented ariaLabel="Leaves" value={String(f.leaves) as "1" | "2"} onChange={(v) => !locked && s({ leaves: Number(v) })} options={[{ value: "1", label: "Single" }, { value: "2", label: "Double" }]} />
+            </Row>
+            {f.leaves === 1 && (
+              <Row label="Hinges">
+                <Segmented ariaLabel="Hinge side" value={f.hinge} onChange={(v) => !locked && s({ hinge: v })} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+              </Row>
+            )}
+            <Row label="Opens">
+              <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: "Into room" }, { value: "outward", label: "Outward" }]} />
+            </Row>
+            <Slider label="Shown open" value={f.openAngleDeg} min={0} max={110} step={5} format={(v) => `${v}°`} onChange={(v) => !locked && s({ openAngleDeg: v })} />
+            <ColorField label="Door colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+          </div>
+        </Section>
+      );
+    case "window":
+      return (
+        <Section title="Window">
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneColumns) => s({ paneColumns })} />
+            <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneRows) => s({ paneRows })} />
+            <NumberField label="Window board" hint="projection" value={f.sillDepthCm} min={0} max={60} disabled={locked} onCommit={(sillDepthCm) => s({ sillDepthCm })} />
+          </div>
+          <div className="mt-3">
+            <ColorField label="Frame colour" value={f.frameColor} disabled={locked} onChange={(frameColor) => s({ frameColor })} />
+          </div>
+        </Section>
+      );
+    case "bayWindow":
+      return (
+        <Section title="Bay window">
+          <p className="mb-3 text-[11.5px] text-muted">Three-sided bay with 45° sides. The wall is open from the floor to the top of the glazing across the bay&apos;s width.</p>
+          <ColorField label="Frame colour" value={f.frameColor} disabled={locked} onChange={(frameColor) => s({ frameColor })} />
+        </Section>
+      );
+    case "radiator":
+      return (
+        <Section title="Radiator">
+          <div className="space-y-3">
+            <Row label="Style">
+              <Segmented ariaLabel="Radiator style" value={f.style} onChange={(v) => !locked && s({ style: v })} options={[{ value: "panel", label: "Panel" }, { value: "column", label: "Column" }]} />
+            </Row>
+            <ColorField label="Colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+          </div>
+        </Section>
+      );
+    case "cupboard":
+      return (
+        <Section title="Cupboard">
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label="Doors" unit="" value={f.doors} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(doors) => s({ doors })} />
+          </div>
+          <div className="mt-3">
+            <ColorField label="Colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+          </div>
+        </Section>
+      );
+    case "chimneyBreast":
+      return (
+        <Section title="Fireplace">
+          <Switch label="Fireplace opening" checked={f.hasFireplace} disabled={locked} onChange={(hasFireplace) => s({ hasFireplace })} />
+          {f.hasFireplace && (
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <NumberField label="Opening width" value={f.fireplaceWidthCm} min={10} max={f.widthCm} disabled={locked} onCommit={(fireplaceWidthCm) => s({ fireplaceWidthCm })} />
+              <NumberField label="Opening height" value={f.fireplaceHeightCm} min={10} max={f.heightCm} disabled={locked} onCommit={(fireplaceHeightCm) => s({ fireplaceHeightCm })} />
+            </div>
+          )}
+        </Section>
+      );
+    case "socket":
+      return (
+        <Section title="Electrical">
+          <div className="space-y-3">
+            <Row label="Type">
+              <Segmented ariaLabel="Type" value={f.kind} onChange={(v) => !locked && s({ kind: v })} options={[{ value: "socket", label: "Socket" }, { value: "switch", label: "Switch" }, { value: "data", label: "Data" }]} />
+            </Row>
+            <Row label="Gangs">
+              <Segmented ariaLabel="Gangs" value={String(f.gangs) as "1" | "2"} onChange={(v) => !locked && s({ gangs: Number(v) })} options={[{ value: "1", label: "Single" }, { value: "2", label: "Double" }]} />
+            </Row>
+          </div>
+        </Section>
+      );
+    default:
+      return null;
+  }
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-[12.5px] text-ink-soft">{label}</span>
+      {children}
+    </div>
+  );
+}

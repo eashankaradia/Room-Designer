@@ -1,0 +1,408 @@
+"use client";
+
+import * as React from "react";
+import type { ArchitecturalFeature, Room, WallSide } from "@/lib/types";
+import { WALL_SIDES } from "@/lib/types";
+import { featureDepth, openingRect, wallFrame, wallToPlan, type Rect, type WallFrame } from "@/lib/geometry/room";
+import { floorRuns } from "@/lib/geometry/walls";
+import { floorMaterial } from "@/lib/materials/floors";
+import { getImageUrl } from "@/lib/images";
+import { useUIStore } from "@/lib/store/uiStore";
+import { wallColor } from "../viewport/materials";
+
+/**
+ * Measured 2D floor plan. SVG user units are centimetres, so everything drawn
+ * here is at true scale. Wheel to zoom, drag to pan.
+ */
+export function FloorPlan2D({ room }: { room: Room }) {
+  const svgRef = React.useRef<SVGSVGElement>(null);
+  const select = useUIStore((s) => s.select);
+  const selection = useUIStore((s) => s.selection);
+  const showGrid = useUIStore((s) => s.settings.showGrid);
+  const frameRequest = useUIStore((s) => s.frameRequest);
+  const t = room.wallThicknessCm;
+  const [size, setSize] = React.useState({ w: 800, h: 600 });
+  const [view, setView] = React.useState({ x: 0, y: 0, w: 100, h: 100 });
+
+  // Fit the room on mount, on resize and on "reset view".
+  const fit = React.useCallback(() => {
+    const pad = 90;
+    const contentW = room.lengthCm + 2 * t + 2 * pad;
+    const contentH = room.widthCm + 2 * t + 2 * pad;
+    const aspect = size.w / size.h;
+    let w = contentW;
+    let h = contentW / aspect;
+    if (h < contentH) {
+      h = contentH;
+      w = contentH * aspect;
+    }
+    setView({ x: room.lengthCm / 2 - w / 2, y: room.widthCm / 2 - h / 2, w, h });
+  }, [room.lengthCm, room.widthCm, t, size.w, size.h]);
+
+  React.useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setSize({ w: entry.contentRect.width || 1, h: entry.contentRect.height || 1 }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  React.useEffect(() => fit(), [fit, frameRequest, room.id]);
+
+  const pxPerCm = size.w / view.w;
+  const px = (n: number) => n / pxPerCm; // convert screen px to cm
+
+  // wheel zoom around the cursor
+  React.useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const factor = Math.exp(e.deltaY * 0.0015);
+      setView((v) => {
+        const mx = v.x + ((e.clientX - rect.left) / rect.width) * v.w;
+        const my = v.y + ((e.clientY - rect.top) / rect.height) * v.h;
+        const w = Math.min(20000, Math.max(20, v.w * factor));
+        const h = (w / v.w) * v.h;
+        return { x: mx - ((mx - v.x) / v.w) * w, y: my - ((my - v.y) / v.h) * h, w, h };
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const drag = React.useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!drag.current) return;
+    const dx = e.clientX - drag.current.x;
+    const dy = e.clientY - drag.current.y;
+    if (Math.abs(dx) + Math.abs(dy) > 2) drag.current.moved = true;
+    drag.current.x = e.clientX;
+    drag.current.y = e.clientY;
+    setView((v) => ({ ...v, x: v.x - dx / pxPerCm, y: v.y - dy / pxPerCm }));
+  };
+  const onPointerUp = () => setTimeout(() => (drag.current = null), 0);
+  // Selection uses one delegated handler: clickable shapes carry data-select.
+  const onClick = (e: React.MouseEvent) => {
+    if (drag.current?.moved) return;
+    const target = (e.target as Element).closest("[data-select]")?.getAttribute("data-select");
+    if (!target) return select(null);
+    const [kind, value] = target.split(":");
+    if (kind === "room") select({ kind: "room" });
+    else if (kind === "wall") select({ kind: "wall", wall: value as WallSide });
+    else if (kind === "feature") select({ kind: "feature", id: value });
+  };
+
+  const selectedFeature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
+  const selectedWall: WallSide | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
+  const floorDef = floorMaterial(room.floorMaterial);
+  /** How far beyond the interior face a wall's construction reaches (walls, bays, deep recesses). */
+  const outward = (side: WallSide) =>
+    Math.max(
+      t,
+      ...room.features
+        .filter((f) => f.wall === side)
+        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : 0)),
+    );
+  const gridMinor = pxPerCm * 10 >= 6;
+
+  return (
+    <svg
+      ref={svgRef}
+      data-testid="floor-plan"
+      className="absolute inset-0 h-full w-full cursor-grab touch-none select-none bg-[#f4f1eb] active:cursor-grabbing"
+      viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onClick={onClick}
+    >
+      <defs>
+        <pattern id="grid-minor" width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#e3dcd1" strokeWidth={px(0.6)} />
+        </pattern>
+        <pattern id="grid-major" width="100" height="100" patternUnits="userSpaceOnUse">
+          {gridMinor && <rect width="100" height="100" fill="url(#grid-minor)" />}
+          <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#d2c8b9" strokeWidth={px(1)} />
+        </pattern>
+        <pattern id="wall-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="6" height="6" fill="#4b4540" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#6b645c" strokeWidth="1.2" />
+        </pattern>
+      </defs>
+
+      {showGrid && <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="url(#grid-major)" />}
+
+      <FloorPlanImage room={room} />
+
+      {/* floor */}
+      <rect
+        x={0}
+        y={0}
+        width={room.lengthCm}
+        height={room.widthCm}
+        fill={floorDef.swatch}
+        fillOpacity={room.floorPlan ? 0.25 : 0.32}
+        data-select="room"
+        className="cursor-pointer"
+      />
+
+      {/* features that sit in the room (drawn under walls) */}
+      {room.features.map((f) => (
+        <g key={f.id} data-select={`feature:${f.id}`}>
+          <FeaturePlan f={f} room={room} selected={f.id === selectedFeature?.id} px={px} />
+        </g>
+      ))}
+
+      {/* walls with gaps at openings */}
+      {WALL_SIDES.map((side) => {
+        const frame = wallFrame(room, side);
+        const ext = side === "north" || side === "south" ? t : 0;
+        const openings = room.features.filter((f) => f.wall === side).map(openingRect).filter((r): r is Rect => !!r);
+        const runs = floorRuns(-ext, frame.length + ext, openings, Infinity);
+        return (
+          <g key={side} data-select={`wall:${side}`} className="cursor-pointer">
+            {runs.map(([a, b], i) => (
+              <polygon
+                key={i}
+                points={quad(frame, a, b, 0, -t)}
+                fill="url(#wall-hatch)"
+                stroke={selectedWall === side && !selectedFeature ? "#b07a3e" : "#2a2724"}
+                strokeWidth={px(selectedWall === side && !selectedFeature ? 2.5 : 1)}
+              />
+            ))}
+            {/* paint colour strip on the interior face */}
+            <polygon points={quad(frame, 0, frame.length, 0, Math.min(3, px(4)))} fill={wallColor(room, side)} stroke="none" opacity={0.9} pointerEvents="none" />
+          </g>
+        );
+      })}
+
+      {/* wall labels, outside each wall and beyond any bay or recess */}
+      {WALL_SIDES.map((side) => {
+        const frame = wallFrame(room, side);
+        const p = wallToPlan(frame, frame.length / 2, -outward(side) - px(16));
+        const rotate = side === "east" ? 90 : side === "west" ? -90 : 0;
+        return (
+          <text
+            key={side}
+            transform={`translate(${p.x} ${p.z}) rotate(${rotate})`}
+            fontSize={px(10.5)}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fill="#8a8279"
+            fontWeight={600}
+            letterSpacing={px(1)}
+            style={{ textTransform: "uppercase" }}
+            pointerEvents="none"
+          >
+            {side} wall
+          </text>
+        );
+      })}
+
+      {/* overall interior dimensions */}
+      <Dimension a={{ x: 0, z: 0 }} b={{ x: room.lengthCm, z: 0 }} offset={-outward("north") - px(44)} px={px} label={`${room.lengthCm} cm`} strong />
+      <Dimension a={{ x: room.lengthCm, z: 0 }} b={{ x: room.lengthCm, z: room.widthCm }} offset={-outward("east") - px(44)} px={px} label={`${room.widthCm} cm`} strong />
+
+      {/* chain dimensions along the selected wall */}
+      {selectedWall && <WallChain room={room} side={selectedWall} px={px} highlight={selectedFeature?.id} />}
+    </svg>
+  );
+}
+
+function quad(frame: WallFrame, u0: number, u1: number, n0: number, n1: number) {
+  return [wallToPlan(frame, u0, n0), wallToPlan(frame, u1, n0), wallToPlan(frame, u1, n1), wallToPlan(frame, u0, n1)]
+    .map((p) => `${p.x},${p.z}`)
+    .join(" ");
+}
+
+function FeaturePlan({ f, room, selected, px }: { f: ArchitecturalFeature; room: Room; selected: boolean; px: (n: number) => number }) {
+  const frame = wallFrame(room, f.wall);
+  const t = room.wallThicknessCm;
+  const o = f.offsetCm;
+  const w = f.widthCm;
+  const stroke = selected ? "#b07a3e" : "#2a2724";
+  const sw = px(selected ? 2 : 1);
+  const P = (u: number, n: number) => wallToPlan(frame, u, n);
+
+  switch (f.type) {
+    case "door": {
+      const leaves = f.leaves === 2 ? [{ hinge: "left" as const, w: w / 2 }, { hinge: "right" as const, w: w / 2 }] : [{ hinge: f.hinge, w }];
+      const sign = f.swing === "inward" ? 1 : -1;
+      const base = f.swing === "inward" ? 0 : -t;
+      return (
+        <g className="cursor-pointer">
+          <polygon points={quad(frame, o, o + w, 0, -t)} fill="#fbf9f5" stroke="none" />
+          {leaves.map((leaf, i) => {
+            const hingeU = leaf.hinge === "left" ? o : o + w;
+            const freeU = leaf.hinge === "left" ? o + leaf.w : o + w - leaf.w;
+            const h = P(hingeU, base);
+            const open = P(hingeU, base + sign * leaf.w);
+            const closed = P(freeU, base);
+            // sweep direction depends on hinge side and swing
+            const cross = (open.x - h.x) * (closed.z - h.z) - (open.z - h.z) * (closed.x - h.x);
+            return (
+              <g key={i}>
+                <line x1={h.x} y1={h.z} x2={open.x} y2={open.z} stroke={stroke} strokeWidth={px(selected ? 3 : 2)} />
+                <path d={`M ${open.x} ${open.z} A ${leaf.w} ${leaf.w} 0 0 ${cross > 0 ? 1 : 0} ${closed.x} ${closed.z}`} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(4)} ${px(3)}`} />
+              </g>
+            );
+          })}
+        </g>
+      );
+    }
+    case "window":
+      return (
+        <g className="cursor-pointer">
+          <polygon points={quad(frame, o, o + w, 0, -t)} fill="#fbf9f5" stroke={stroke} strokeWidth={sw} />
+          <polygon points={quad(frame, o, o + w, -t * 0.45, -t * 0.65)} fill="#dde8ec" stroke={stroke} strokeWidth={sw} />
+          {f.sillDepthCm > 0 && <polygon points={quad(frame, o - 4, o + w + 4, 0, f.sillDepthCm)} fill="#fff" stroke={stroke} strokeWidth={sw * 0.7} />}
+        </g>
+      );
+    case "bayWindow": {
+      const d = f.projectionCm;
+      const pts = [P(o, 0), P(o + d, -d), P(o + w - d, -d), P(o + w, 0)];
+      const outer = [P(o - 8, 0), P(o + d - 3.3, -d - 8), P(o + w - d + 3.3, -d - 8), P(o + w + 8, 0)];
+      return (
+        <g className="cursor-pointer">
+          <polygon points={pts.map((p) => `${p.x},${p.z}`).join(" ")} fill={floorMaterial(room.floorMaterial).swatch} fillOpacity={0.32} stroke="none" />
+          <polyline points={outer.map((p) => `${p.x},${p.z}`).join(" ")} fill="none" stroke={stroke} strokeWidth={sw} />
+          <polyline points={pts.map((p) => `${p.x},${p.z}`).join(" ")} fill="none" stroke={stroke} strokeWidth={sw} />
+          <polyline points={pts.map((p, i) => { const q = outer[i]; return `${(p.x + q.x) / 2},${(p.z + q.z) / 2}`; }).join(" ")} fill="none" stroke="#8fb2c0" strokeWidth={px(2)} />
+          <polygon points={quad(frame, o, o + w, 0, -t)} fill="#fbf9f5" fillOpacity={0.6} stroke="none" />
+        </g>
+      );
+    }
+    case "alcove": {
+      return (
+        <g className="cursor-pointer">
+          <polygon points={quad(frame, o, o + w, 0, -f.depthCm)} fill="#efe9df" stroke={stroke} strokeWidth={sw} />
+          {f.elevationCm > 0 && <line {...line(P(o, 0), P(o + w, -f.depthCm))} stroke={stroke} strokeWidth={px(0.7)} strokeDasharray={`${px(3)} ${px(3)}`} />}
+        </g>
+      );
+    }
+    case "socket": {
+      const c = P(o + w / 2, 0);
+      return (
+        <g className="cursor-pointer">
+          <circle cx={c.x} cy={c.z} r={Math.max(4, px(5))} fill="#fff" stroke={stroke} strokeWidth={sw} />
+          <text x={c.x} y={c.z} fontSize={Math.max(5, px(7))} textAnchor="middle" dominantBaseline="central" fill={stroke}>
+            {f.kind === "switch" ? "S" : f.kind === "data" ? "D" : "⏚"}
+          </text>
+        </g>
+      );
+    }
+    default: {
+      const depth = featureDepth(f);
+      const n0 = f.type === "radiator" ? 4 : 0;
+      const fill = f.type === "chimneyBreast" || f.type === "structural" ? "url(#wall-hatch)" : f.type === "radiator" ? "#ffffff" : "#efe7da";
+      return (
+        <g className="cursor-pointer">
+          <polygon points={quad(frame, o, o + w, n0, n0 + depth)} fill={fill} stroke={stroke} strokeWidth={sw} fillOpacity={f.type === "chimneyBreast" || f.type === "structural" ? 1 : 0.95} />
+          {f.type === "cupboard" && <line {...line(P(o, 0), P(o + w, depth))} stroke={stroke} strokeWidth={px(0.7)} />}
+          {f.type === "chimneyBreast" && f.hasFireplace && (
+            <polygon points={quad(frame, o + (w - f.fireplaceWidthCm) / 2, o + (w + f.fireplaceWidthCm) / 2, 1, depth)} fill="#3a3430" stroke={stroke} strokeWidth={sw} />
+          )}
+          {f.type === "radiator" && <line {...line(P(o + 2, n0 + depth / 2), P(o + w - 2, n0 + depth / 2))} stroke={stroke} strokeWidth={px(0.7)} />}
+        </g>
+      );
+    }
+  }
+}
+
+const line = (a: { x: number; z: number }, b: { x: number; z: number }) => ({ x1: a.x, y1: a.z, x2: b.x, y2: b.z });
+
+function Dimension({ a, b, offset, px, label, strong }: { a: { x: number; z: number }; b: { x: number; z: number }; offset: number; px: (n: number) => number; label: string; strong?: boolean }) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dx, dz) || 1;
+  // left-hand normal of a->b (points away from the room for our call sites)
+  const nx = dz / len;
+  const nz = -dx / len;
+  const a2 = { x: a.x + nx * -offset, z: a.z + nz * -offset };
+  const b2 = { x: b.x + nx * -offset, z: b.z + nz * -offset };
+  const mid = { x: (a2.x + b2.x) / 2, z: (a2.z + b2.z) / 2 };
+  let angle = (Math.atan2(dz, dx) * 180) / Math.PI;
+  if (angle > 90 || angle < -90) angle += 180;
+  const tick = px(5);
+  const color = strong ? "#2a2724" : "#9c7653";
+  return (
+    <g pointerEvents="none">
+      <line x1={a.x} y1={a.z} x2={a2.x + nx * -tick} y2={a2.z + nz * -tick} stroke="#bdb2a3" strokeWidth={px(0.7)} />
+      <line x1={b.x} y1={b.z} x2={b2.x + nx * -tick} y2={b2.z + nz * -tick} stroke="#bdb2a3" strokeWidth={px(0.7)} />
+      <line {...line(a2, b2)} stroke={color} strokeWidth={px(1)} />
+      {[a2, b2].map((p, i) => (
+        <line key={i} x1={p.x - (dx / len + nx) * tick} y1={p.z - (dz / len + nz) * tick} x2={p.x + (dx / len + nx) * tick} y2={p.z + (dz / len + nz) * tick} stroke={color} strokeWidth={px(1)} />
+      ))}
+      <g transform={`translate(${mid.x} ${mid.z}) rotate(${angle})`}>
+        <rect x={-px(label.length * 3.4 + 6)} y={-px(8)} width={px(label.length * 6.8 + 12)} height={px(16)} rx={px(8)} fill="#fcfbf9" stroke={strong ? "#d6ccbd" : "#e4d3bd"} strokeWidth={px(0.8)} />
+        <text x={0} y={0} fontSize={px(11)} textAnchor="middle" dominantBaseline="central" fill={color} fontWeight={strong ? 600 : 500} style={{ fontVariantNumeric: "tabular-nums" }}>
+          {label}
+        </text>
+      </g>
+    </g>
+  );
+}
+
+function WallChain({ room, side, px, highlight }: { room: Room; side: WallSide; px: (n: number) => number; highlight?: string }) {
+  const frame = wallFrame(room, side);
+  const features = room.features
+    .filter((f) => f.wall === side && (!highlight || f.id === highlight))
+    .sort((a, b) => a.offsetCm - b.offsetCm);
+  const stops = Array.from(new Set([0, ...features.flatMap((f) => [f.offsetCm, f.offsetCm + f.widthCm]), frame.length]))
+    .filter((u) => u >= 0 && u <= frame.length)
+    .sort((a, b) => a - b);
+  const off = px(34);
+  return (
+    <g>
+      {stops.slice(0, -1).map((u, i) => {
+        const v = stops[i + 1];
+        if (v - u < 0.5) return null;
+        // measure along the interior face, drawn inside the room
+        const a = wallToPlan(frame, v, 0);
+        const b = wallToPlan(frame, u, 0);
+        return <Dimension key={i} a={a} b={b} offset={-off} px={px} label={`${round(v - u)} cm`} />;
+      })}
+    </g>
+  );
+}
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+function FloorPlanImage({ room }: { room: Room }) {
+  const plan = room.floorPlan;
+  const [img, setImg] = React.useState<{ url: string; aspect: number } | null>(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!plan) {
+      setImg(null);
+      return;
+    }
+    getImageUrl(plan.imageKey).then((url) => {
+      if (!url || cancelled) return;
+      const el = new Image();
+      el.onload = () => !cancelled && setImg({ url, aspect: el.naturalHeight / el.naturalWidth });
+      el.src = url;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [plan?.imageKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!plan || !img) return null;
+  return (
+    <image
+      href={img.url}
+      x={plan.offsetXCm}
+      y={plan.offsetZCm}
+      width={plan.widthCm}
+      height={plan.widthCm * img.aspect}
+      opacity={plan.opacity}
+      preserveAspectRatio="none"
+      pointerEvents="none"
+    />
+  );
+}

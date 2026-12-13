@@ -1,0 +1,315 @@
+"use client";
+
+import * as React from "react";
+import {
+  Armchair,
+  BookMarked,
+  Copy,
+  FolderOpen,
+  Image as ImageIcon,
+  Layers,
+  LayoutGrid,
+  Palette,
+  Pencil,
+  Plus,
+  Settings,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
+import { floorAreaM2 } from "@/lib/geometry/room";
+import { CreateRoomDialog } from "../room/RoomForm";
+import { MaterialsPanel } from "../room/MaterialsPanel";
+import { ReferencesPanel } from "../reference/ReferencesPanel";
+import { SettingsPanel } from "../room/SettingsPanel";
+
+type NavItem =
+  | { id: SidebarSection; label: string; icon: React.ElementType }
+  | { id: string; label: string; icon: React.ElementType; phase: string; note: string };
+
+const NAV: NavItem[] = [
+  { id: "projects", label: "My Projects", icon: FolderOpen },
+  { id: "rooms", label: "Rooms", icon: LayoutGrid },
+  { id: "furniture", label: "Furniture Library", icon: Armchair, phase: "Phase 2", note: "Furniture placement arrives in Phase 2." },
+  { id: "collections", label: "Product Collections", icon: BookMarked, phase: "Phase 3", note: "Product URL import and collections arrive in Phase 3." },
+  { id: "materials", label: "Materials & Finishes", icon: Palette },
+  { id: "references", label: "Reference Images", icon: ImageIcon },
+  { id: "designs", label: "Saved Designs", icon: Layers, phase: "Phase 5", note: "Saved design versions arrive in Phase 5." },
+  { id: "settings", label: "Settings", icon: Settings },
+];
+
+export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const section = useUIStore((s) => s.sidebarSection);
+  const setSection = useUIStore((s) => s.setSidebarSection);
+
+  return (
+    <>
+      {open && <div className="fixed inset-0 z-30 bg-ink/20 lg:hidden" onClick={onClose} />}
+      <aside
+        aria-label="Navigation"
+        className={cx(
+          "z-40 flex w-[280px] shrink-0 flex-col border-r border-line bg-surface",
+          "fixed inset-y-0 left-0 transition-transform lg:static lg:translate-x-0",
+          open ? "translate-x-0 shadow-float" : "-translate-x-full",
+        )}
+      >
+        <div className="flex items-center justify-between px-4 pt-3 lg:hidden">
+          <span className="label-caps">Menu</span>
+          <IconButton label="Close menu" onClick={onClose} size="sm">
+            <X className="h-4 w-4" />
+          </IconButton>
+        </div>
+        <nav className="space-y-0.5 border-b border-line p-2">
+          {NAV.map((item) => {
+            const Icon = item.icon;
+            if ("phase" in item) {
+              return (
+                <Tooltip key={item.id} content={item.note} side="right">
+                  <div
+                    aria-disabled="true"
+                    className="flex h-9 cursor-default items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-muted/80"
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={1.75} />
+                    <span className="flex-1">{item.label}</span>
+                    <Badge>{item.phase}</Badge>
+                  </div>
+                </Tooltip>
+              );
+            }
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setSection(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+                  active ? "bg-panel font-medium text-ink" : "text-ink-soft hover:bg-panel/70 hover:text-ink",
+                )}
+              >
+                <Icon className={cx("h-4 w-4", active ? "text-accent" : "")} strokeWidth={1.75} />
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {section === "projects" && <ProjectsPanel />}
+          {section === "rooms" && <RoomsPanel />}
+          {section === "materials" && <MaterialsPanel />}
+          {section === "references" && <ReferencesPanel />}
+          {section === "settings" && <SettingsPanel />}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+/* --------------------------------- Projects -------------------------------- */
+
+function ProjectsPanel() {
+  const projects = useProjectStore((s) => s.projects);
+  const rooms = useProjectStore((s) => s.rooms);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const { setActiveProject, addProject, renameProject, deleteProject } = useProjectStore.getState();
+  const setSection = useUIStore((s) => s.setSidebarSection);
+  const [creating, setCreating] = React.useState(false);
+  const [name, setName] = React.useState("");
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
+
+  return (
+    <div className="p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="label-caps">My projects</h2>
+        <Button size="sm" onClick={() => setCreating(true)}>
+          <Plus className="h-3.5 w-3.5" /> New
+        </Button>
+      </div>
+      <ul className="space-y-1.5">
+        {projects.map((p) => {
+          const count = rooms.filter((r) => r.projectId === p.id).length;
+          const active = p.id === activeProjectId;
+          return (
+            <li key={p.id}>
+              <div className={cx("group flex items-center gap-2 rounded-xl border px-3 py-2.5 transition-colors", active ? "border-line-strong bg-panel" : "border-transparent hover:bg-panel/60")}>
+                {editing === p.id ? (
+                  <TextInput
+                    autoFocus
+                    defaultValue={p.name}
+                    aria-label="Project name"
+                    onBlur={(e) => {
+                      if (e.target.value.trim()) renameProject(p.id, e.target.value.trim());
+                      setEditing(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      if (e.key === "Escape") setEditing(null);
+                    }}
+                  />
+                ) : (
+                  <button
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => {
+                      setActiveProject(p.id);
+                      setSection("rooms");
+                    }}
+                  >
+                    <span className="block truncate text-[13px] font-medium text-ink">{p.name}</span>
+                    <span className="text-[11.5px] text-muted">
+                      {count} {count === 1 ? "room" : "rooms"}
+                    </span>
+                  </button>
+                )}
+                <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <IconButton size="sm" label="Rename project" onClick={() => setEditing(p.id)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton size="sm" label="Delete project" onClick={() => setConfirmDelete(p.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </IconButton>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <Dialog open={creating} onOpenChange={setCreating} title="New project" description="A project holds the rooms of one home." width="max-w-md">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            addProject(name || "Untitled project");
+            setName("");
+            setCreating(false);
+            setSection("rooms");
+          }}
+          className="space-y-4"
+        >
+          <TextInput autoFocus placeholder="e.g. Our flat" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" />
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary">
+              Create project
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(v) => !v && setConfirmDelete(null)}
+        title="Delete project?"
+        body="This deletes the project and all of its rooms from this device. You can undo straight after with Ctrl+Z."
+        confirmLabel="Delete project"
+        onConfirm={() => {
+          if (confirmDelete) deleteProject(confirmDelete);
+          setConfirmDelete(null);
+        }}
+      />
+    </div>
+  );
+}
+
+/* ----------------------------------- Rooms --------------------------------- */
+
+function RoomsPanel() {
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const allRooms = useProjectStore((s) => s.rooms);
+  const rooms = allRooms.filter((r) => r.projectId === activeProjectId);
+  const activeRoomId = useProjectStore((s) => s.activeRoomId);
+  const { setActiveRoom, duplicateRoom, deleteRoom } = useProjectStore.getState();
+  const select = useUIStore((s) => s.select);
+  const requestFrame = useUIStore((s) => s.requestFrame);
+  const [creating, setCreating] = React.useState(false);
+  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
+
+  return (
+    <div className="p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="label-caps">Rooms</h2>
+        <Button size="sm" onClick={() => setCreating(true)}>
+          <Plus className="h-3.5 w-3.5" /> New room
+        </Button>
+      </div>
+      {rooms.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line-strong px-3 py-6 text-center text-[12.5px] text-muted">
+          No rooms yet. Create one from its real measurements.
+        </p>
+      ) : (
+        <ul className="space-y-1.5">
+          {rooms.map((r) => {
+            const active = r.id === activeRoomId;
+            return (
+              <li key={r.id}>
+                <div className={cx("group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors", active ? "border-line-strong bg-panel" : "border-transparent hover:bg-panel/60")}>
+                  <RoomThumb length={r.lengthCm} width={r.widthCm} active={active} />
+                  <button
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => {
+                      setActiveRoom(r.id);
+                      select(null);
+                      requestFrame();
+                    }}
+                  >
+                    <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
+                    <span className="block truncate text-[11.5px] tabular-nums text-muted">
+                      {r.lengthCm} × {r.widthCm} cm · {floorAreaM2(r).toFixed(1)} m²
+                    </span>
+                  </button>
+                  <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <IconButton size="sm" label="Duplicate room" onClick={() => duplicateRoom(r.id)}>
+                      <Copy className="h-3.5 w-3.5" />
+                    </IconButton>
+                    <IconButton size="sm" label="Delete room" onClick={() => setConfirmDelete(r.id)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </IconButton>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <CreateRoomDialog open={creating} onOpenChange={setCreating} />
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(v) => !v && setConfirmDelete(null)}
+        title="Delete room?"
+        body="This removes the room and its architecture. You can undo straight after with Ctrl+Z."
+        confirmLabel="Delete room"
+        onConfirm={() => {
+          if (confirmDelete) deleteRoom(confirmDelete);
+          setConfirmDelete(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function RoomThumb({ length, width, active }: { length: number; width: number; active: boolean }) {
+  const max = Math.max(length, width);
+  const w = (length / max) * 26;
+  const h = (width / max) * 26;
+  return (
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden className="shrink-0">
+      <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill={active ? "#efe5d7" : "#f3efe8"} />
+      <rect x={16 - w / 2} y={16 - h / 2} width={w} height={h} fill="none" stroke={active ? "#9c7653" : "#8f8173"} strokeWidth="1.6" rx="1" />
+    </svg>
+  );
+}
+
+export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel, onConfirm }: { open: boolean; onOpenChange: (v: boolean) => void; title: string; body: string; confirmLabel: string; onConfirm: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={title} width="max-w-sm">
+      <p className="text-[13px] text-ink-soft">{body}</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button variant="danger" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

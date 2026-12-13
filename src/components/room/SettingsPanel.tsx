@@ -1,0 +1,97 @@
+"use client";
+
+import * as React from "react";
+import { Download, Upload } from "lucide-react";
+import { Button, NumberField, Section, Segmented, Switch } from "@/components/ui";
+import { useUIStore } from "@/lib/store/uiStore";
+import { useProjectStore } from "@/lib/store/projectStore";
+import type { Project, Room } from "@/lib/types";
+import { nanoid } from "nanoid";
+
+export function SettingsPanel() {
+  const settings = useUIStore((s) => s.settings);
+  const update = useUIStore((s) => s.updateSettings);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const [message, setMessage] = React.useState<string | null>(null);
+
+  const exportData = () => {
+    const { projects, rooms, activeProjectId } = useProjectStore.getState();
+    const project = projects.find((p) => p.id === activeProjectId);
+    if (!project) return;
+    const data = { format: "room-designer/v1", exportedAt: new Date().toISOString(), project, rooms: rooms.filter((r) => r.projectId === project.id) };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${project.name.replace(/[^\w-]+/g, "-").toLowerCase() || "project"}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  const importData = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text()) as { format?: string; project?: Project; rooms?: Room[] };
+      if (data.format !== "room-designer/v1" || !data.project || !Array.isArray(data.rooms)) throw new Error("Not a Room Designer export");
+      const projectId = nanoid();
+      const project: Project = { ...data.project, id: projectId, name: `${data.project.name} (imported)` };
+      // Reference images live in this browser's storage and are not part of the export.
+      const rooms: Room[] = data.rooms.map((r) => ({ ...r, id: nanoid(), projectId, photos: [], floorPlan: undefined }));
+      useProjectStore.setState((s) => ({ projects: [...s.projects, project], rooms: [...s.rooms, ...rooms], activeProjectId: projectId, activeRoomId: rooms[0]?.id ?? null }));
+      setMessage(`Imported ${rooms.length} room${rooms.length === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Import failed");
+    }
+  };
+
+  return (
+    <div>
+      <Section title="Walkthrough">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Eye height" value={settings.eyeHeightCm} min={50} max={250} onCommit={(v) => update({ eyeHeightCm: v })} />
+          <NumberField label="Walk speed" unit="cm/s" value={settings.walkSpeedCmPerSec} min={20} max={600} onCommit={(v) => update({ walkSpeedCmPerSec: v })} />
+        </div>
+      </Section>
+      <Section title="Display">
+        <Switch label="Shadows" checked={settings.shadows} onChange={(v) => update({ shadows: v })} />
+        <Switch label="Measurement grid" description="10 cm cells, 1 m sections" checked={settings.showGrid} onChange={(v) => update({ showGrid: v })} />
+        <Switch label="Dimension labels" checked={settings.showDimensions} onChange={(v) => update({ showDimensions: v })} />
+        <div className="mt-3 flex items-center justify-between">
+          <span className="text-[13px]">Render quality</span>
+          <Segmented
+            ariaLabel="Render quality"
+            value={settings.quality}
+            onChange={(v) => update({ quality: v })}
+            options={[
+              { value: "balanced", label: "Balanced" },
+              { value: "high", label: "High" },
+            ]}
+          />
+        </div>
+      </Section>
+      <Section title="Data">
+        <p className="mb-3 text-[12px] text-muted">
+          Work is saved automatically in this browser. Export a backup of the current project, or import one.
+        </p>
+        <div className="flex gap-2">
+          <Button size="sm" onClick={exportData}>
+            <Download className="h-3.5 w-3.5" /> Export project
+          </Button>
+          <Button size="sm" onClick={() => fileRef.current?.click()}>
+            <Upload className="h-3.5 w-3.5" /> Import
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) importData(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+        {message && <p className="mt-2 text-[12px] text-ink-soft">{message}</p>}
+      </Section>
+    </div>
+  );
+}

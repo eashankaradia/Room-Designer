@@ -1,0 +1,284 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
+import type { ArchitecturalFeature, Room, WallSide } from "@/lib/types";
+import { WALL_SIDES } from "@/lib/types";
+import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
+import { decomposeWall, floorRuns } from "@/lib/geometry/walls";
+import { floorMaterial, floorTexture } from "@/lib/materials/floors";
+import { getImageUrl } from "@/lib/images";
+import { CM_PER_UNIT } from "@/lib/units";
+import { useUIStore } from "@/lib/store/uiStore";
+import { Box, clickHandler } from "./primitives";
+import { useRoomMaterials, type RoomMaterials } from "./materials";
+import { FeatureMesh } from "./features/Features";
+
+/**
+ * The room is modelled in centimetres inside a group scaled by 1/100, so the
+ * scene itself is in metres. Plan coordinates map directly: the room's
+ * north-west interior corner is plan (0, 0); the group is offset so the room's
+ * centre sits at the scene origin.
+ */
+export function RoomScene({ room }: { room: Room }) {
+  const mats = useRoomMaterials(room);
+  const select = useUIStore((s) => s.select);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const viewMode = useUIStore((s) => s.viewMode);
+
+  return (
+    <group scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
+      <Floor room={room} onSelect={() => select({ kind: "room" })} />
+      <Ceiling room={room} mats={mats} />
+      {/* structural slab under the floor and walls */}
+      <Box
+        x0={-room.wallThicknessCm}
+        x1={room.lengthCm + room.wallThicknessCm}
+        y0={-20}
+        y1={-0.2}
+        z0={-room.wallThicknessCm}
+        z1={room.widthCm + room.wallThicknessCm}
+        material={mats.exterior}
+        castShadow={false}
+      />
+      {WALL_SIDES.map((side) => (
+        <Wall key={side} room={room} side={side} mats={mats} />
+      ))}
+      <FloorPlanUnderlay room={room} />
+      <SelectionBox room={room} />
+      {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
+      <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />
+    </group>
+  );
+}
+
+/* ---------------------------------- Floor ---------------------------------- */
+
+function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
+  const def = floorMaterial(room.floorMaterial);
+  const texture = React.useMemo(() => {
+    const t = floorTexture(room.floorMaterial).clone();
+    t.repeat.set(room.lengthCm / def.tileCm, room.widthCm / def.tileCm);
+    t.rotation = def.rotation ?? 0;
+    t.needsUpdate = true;
+    return t;
+  }, [room.floorMaterial, room.lengthCm, room.widthCm, def.tileCm, def.rotation]);
+  const material = React.useMemo(
+    () => new THREE.MeshStandardMaterial({ map: texture, roughness: def.roughness, metalness: 0 }),
+    [texture, def.roughness],
+  );
+  React.useEffect(() => () => material.dispose(), [material]);
+  return (
+    <mesh
+      name="floor"
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[room.lengthCm / 2, 0, room.widthCm / 2]}
+      material={material}
+      receiveShadow
+      onClick={clickHandler(onSelect)}
+    >
+      <planeGeometry args={[room.lengthCm, room.widthCm]} />
+    </mesh>
+  );
+}
+
+function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
+  const ref = React.useRef<THREE.Mesh>(null);
+  const showCeiling = useUIStore((s) => s.showCeiling);
+  const viewMode = useUIStore((s) => s.viewMode);
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    const camY = camera.position.y * CM_PER_UNIT;
+    ref.current.visible = (showCeiling || viewMode === "walk") && camY < room.ceilingHeightCm && viewMode !== "top";
+  });
+  return (
+    <mesh ref={ref} rotation={[Math.PI / 2, 0, 0]} position={[room.lengthCm / 2, room.ceilingHeightCm, room.widthCm / 2]} material={mats.ceiling}>
+      <planeGeometry args={[room.lengthCm + 2 * room.wallThicknessCm, room.widthCm + 2 * room.wallThicknessCm]} />
+    </mesh>
+  );
+}
+
+/* ---------------------------------- Walls ---------------------------------- */
+
+function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMaterials }) {
+  const frame = wallFrame(room, side);
+  const t = room.wallThicknessCm;
+  const H = room.ceilingHeightCm;
+  const ext = side === "north" || side === "south" ? t : 0;
+  const features = room.features.filter((f) => f.wall === side);
+  const openings = features.map(openingRect).filter((r): r is Rect => r !== null);
+  const openingKey = JSON.stringify(openings);
+  const select = useUIStore((s) => s.select);
+
+  const solids = React.useMemo(() => decomposeWall(-ext, frame.length + ext, H, openings), [ext, frame.length, H, openingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stubHeight = Math.max(3, Math.min(room.skirtingHeightCm || 10, 15));
+  const stub = React.useMemo(() => decomposeWall(-ext, frame.length + ext, stubHeight, openings), [ext, frame.length, stubHeight, openingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const runs = React.useMemo(() => floorRuns(0, frame.length, openings, room.skirtingHeightCm), [frame.length, openingKey, room.skirtingHeightCm]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fullRef = React.useRef<THREE.Group>(null);
+  const stubRef = React.useRef<THREE.Group>(null);
+
+  // Cut-away: hide the wall when the camera is on its outer side (dollhouse view).
+  useFrame(({ camera }) => {
+    const ui = useUIStore.getState();
+    const manual = ui.hiddenWalls.includes(side);
+    const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse");
+    let hidden = manual;
+    if (!hidden && auto) {
+      const px = camera.position.x * CM_PER_UNIT + room.lengthCm / 2;
+      const pz = camera.position.z * CM_PER_UNIT + room.widthCm / 2;
+      const d = (px - frame.originX) * frame.normalX + (pz - frame.originZ) * frame.normalZ;
+      hidden = d < 0;
+    }
+    if (fullRef.current) fullRef.current.visible = !hidden;
+    if (stubRef.current) stubRef.current.visible = hidden;
+  });
+
+  const paint = mats.paint[side];
+  const solidMaterial = (r: Rect) => [
+    Math.abs(r.x1 - (frame.length + ext)) < 0.01 && ext > 0 ? mats.exterior : paint,
+    Math.abs(r.x0 + ext) < 0.01 && ext > 0 ? mats.exterior : paint,
+    r.y1 >= H - 0.01 ? mats.section : paint,
+    paint,
+    paint,
+    mats.exterior,
+  ];
+  const onClick = clickHandler(() => select({ kind: "wall", wall: side }));
+
+  return (
+    <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
+      <group ref={fullRef}>
+        {solids.map((r, i) => (
+          <Box key={i} name={`wall-${side}`} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r)} onClick={onClick} />
+        ))}
+        {room.skirtingHeightCm > 0 &&
+          runs.map(([a, b], i) => (
+            <Box key={`sk${i}`} x0={a} x1={b} y0={0} y1={room.skirtingHeightCm} z0={0} z1={1.8} material={mats.skirting} castShadow={false} />
+          ))}
+        {features.map((f) => (
+          <group key={f.id} onClick={clickHandler(() => select({ kind: "feature", id: f.id }))}>
+            <FeatureMesh feature={f} room={room} mats={mats} />
+          </group>
+        ))}
+      </group>
+      <group ref={stubRef} visible={false}>
+        {stub.map((r, i) => (
+          <Box key={i} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[paint, paint, mats.section, paint, paint, mats.exterior]} onClick={onClick} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/* -------------------------------- Selection -------------------------------- */
+
+function featureBounds(f: ArchitecturalFeature, room: Room) {
+  const t = room.wallThicknessCm;
+  let z0 = 0;
+  let z1 = Math.max(featureDepth(f), 1);
+  if (f.type === "door" || f.type === "window" || f.type === "alcove") z0 = -(f.type === "alcove" ? Math.max(f.depthCm, t) : t);
+  if (f.type === "door") z1 = f.swing === "inward" && f.openAngleDeg > 0 ? f.widthCm : 2;
+  if (f.type === "bayWindow") {
+    z0 = -f.projectionCm - 10;
+    z1 = 1;
+  }
+  if (f.type === "radiator") z1 = 4 + f.depthCm;
+  const y0 = f.type === "bayWindow" ? 0 : f.elevationCm;
+  return { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0, y1: f.elevationCm + f.heightCm, z0, z1 };
+}
+
+function SelectionBox({ room }: { room: Room }) {
+  const selection = useUIStore((s) => s.selection);
+  const feature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
+  const wallSel = selection?.kind === "wall" ? selection.wall : feature?.wall;
+  const geometry = React.useMemo(() => {
+    if (!wallSel) return null;
+    let b;
+    if (feature) b = featureBounds(feature, room);
+    else {
+      const len = wallFrame(room, wallSel).length;
+      b = { x0: 0, x1: len, y0: 0, y1: room.ceilingHeightCm, z0: -room.wallThicknessCm, z1: 0 };
+    }
+    const pad = 1;
+    const box = new THREE.BoxGeometry(b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, b.z1 - b.z0 + pad * 2);
+    box.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+    const edges = new THREE.EdgesGeometry(box);
+    box.dispose();
+    return edges;
+  }, [feature, wallSel, room]);
+  React.useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!wallSel || !geometry) return null;
+  const frame = wallFrame(room, wallSel);
+  return (
+    <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
+      <lineSegments geometry={geometry} renderOrder={10}>
+        <lineBasicMaterial color={feature ? "#b07a3e" : "#8f8173"} depthTest={false} transparent opacity={0.95} />
+      </lineSegments>
+    </group>
+  );
+}
+
+/* -------------------------------- Dimensions ------------------------------- */
+
+function Label({ position, children, hidden }: { position: [number, number, number]; children: React.ReactNode; hidden: boolean }) {
+  return (
+    <Html position={position} center zIndexRange={[20, 0]} style={{ pointerEvents: "none", display: hidden ? "none" : undefined }}>
+      <div className="whitespace-nowrap rounded-full border border-line bg-surface/90 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink shadow-soft backdrop-blur">
+        {children}
+      </div>
+    </Html>
+  );
+}
+
+function RoomDimensions({ room, hidden }: { room: Room; hidden: boolean }) {
+  const L = room.lengthCm;
+  const W = room.widthCm;
+  const y = 2;
+  return (
+    <group>
+      <Label hidden={hidden} position={[L / 2, y, 22]}>{L} cm</Label>
+      <Label hidden={hidden} position={[L - 22, y, W / 2]}>{W} cm</Label>
+      <Label hidden={hidden} position={[22, room.ceilingHeightCm / 2, 22]}>↕ {room.ceilingHeightCm} cm</Label>
+    </group>
+  );
+}
+
+/* ---------------------------- Floor plan underlay --------------------------- */
+
+function FloorPlanUnderlay({ room }: { room: Room }) {
+  const plan = room.floorPlan;
+  const [texture, setTexture] = React.useState<{ tex: THREE.Texture; aspect: number } | null>(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    let loaded: THREE.Texture | null = null;
+    if (!plan?.imageKey || !plan.showIn3D) {
+      setTexture(null);
+      return;
+    }
+    getImageUrl(plan.imageKey).then((url) => {
+      if (!url || cancelled) return;
+      new THREE.TextureLoader().load(url, (tex) => {
+        if (cancelled) return tex.dispose();
+        tex.colorSpace = THREE.SRGBColorSpace;
+        loaded = tex;
+        const img = tex.image as HTMLImageElement;
+        setTexture({ tex, aspect: img.height / img.width });
+      });
+    });
+    return () => {
+      cancelled = true;
+      loaded?.dispose();
+    };
+  }, [plan?.imageKey, plan?.showIn3D]);
+  if (!plan || !plan.showIn3D || !texture) return null;
+  const w = plan.widthCm;
+  const h = plan.widthCm * texture.aspect;
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[plan.offsetXCm + w / 2, 0.4, plan.offsetZCm + h / 2]} renderOrder={1}>
+      <planeGeometry args={[w, h]} />
+      <meshBasicMaterial map={texture.tex} transparent opacity={plan.opacity} depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}

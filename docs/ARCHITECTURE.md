@@ -1,0 +1,87 @@
+# Architecture
+
+## Principles
+
+1. **Centimetres are the source of truth.** Every stored length is in cm, exactly as the user entered it.
+   The 3D scene works in metres (1 unit = 1 m). The room is drawn inside a group scaled by 1/100, so
+   geometry code works directly in centimetres and conversion happens in one place (`src/lib/units.ts`).
+2. **Never change the user's architecture.** Validation produces warnings; nothing is clamped, moved or
+   resized automatically.
+3. **Pure geometry, thin rendering.** Wall frames, opening rectangles, wall decomposition and validation
+   are pure TypeScript in `src/lib/geometry` and unit tested. React Three Fiber components only map that
+   data to meshes.
+4. **Storage-agnostic state.** A single Zustand store holds projects and rooms. Phase 1 persists it to
+   localStorage; Phase 5 swaps in Supabase with the same actions. Types mirror the SQL schema.
+
+## Coordinate system
+
+Plan view, looking down. The room's north-west interior corner is (0, 0).
+X runs west to east along the room **length**; Z runs north to south along the **width**; Y is up.
+
+Each wall has a local frame as seen standing inside the room facing it: `u` runs from the wall's left
+corner to its right corner, `n` points into the room. Feature positions (`offsetCm`) are measured along
+`u` from the left corner; the inspector also accepts "from right corner".
+
+## Walls with real openings
+
+`decomposeWall()` slices a wall elevation at every opening edge, merges the openings that span each
+strip, and emits the remaining solid rectangles, then merges neighbouring strips. Each rectangle becomes a
+box of the wall's thickness. This gives true holes for any number of doors and windows per wall, handles
+overlapping openings, needs no CSG library, and is cheap to rebuild on every edit. North and south walls
+extend by the wall thickness at each end to close the corners.
+
+## Source layout
+
+```
+src/lib/
+  types.ts            domain model (Room, ArchitecturalFeature, Project…)
+  units.ts            cm <-> scene units
+  defaults.ts         room/feature factories, input limits and validation
+  geometry/room.ts    wall frames, opening rectangles, areas
+  geometry/walls.ts   wall decomposition, skirting runs
+  geometry/validation.ts  advisory warnings
+  materials/          procedural, seamlessly tiling floor textures at true scale
+  store/              projectStore (data, undo/redo, persistence), uiStore (view state)
+  images.ts           reference images in IndexedDB
+src/components/
+  layout/             app shell, top bar, left sidebar, workspace, right inspector
+  viewport/           R3F canvas, cameras and controls, room scene, feature meshes
+  plan/               measured 2D floor plan (SVG in centimetres)
+  room/, reference/   panels and forms
+  ui/                 component kit on Radix primitives
+supabase/migrations/  relational schema for Phase 5
+tests/                unit tests (Vitest) and a headless-Chrome smoke test
+```
+
+## Decisions
+
+- **Next.js 16 App Router, client-rendered editor.** The editor needs WebGL, IndexedDB and localStorage,
+  so it loads with `next/dynamic({ ssr: false })`. Server routes will host product URL extraction (Phase 3)
+  and Supabase calls.
+- **OrbitControls + custom walk controls.** Orbit, dollhouse and top views use Drei's OrbitControls.
+  The walkthrough uses drag-to-look (no pointer lock, so it works on touch and inside iframes) and clamps
+  the viewer inside the room.
+- **Dollhouse cut-away** hides any wall whose interior face points away from the camera and draws a
+  low stub in its place, so the floor plan footprint stays readable.
+- **Procedural textures** are drawn on canvases at a known real-world size per tile, so plank widths and
+  tile sizes stay true to scale. They need no asset downloads.
+- **Radix primitives + a small in-house kit** instead of a heavier component library, to keep the
+  warm, minimal look without fighting defaults.
+- **Zundo** provides undo/redo over document data only (not camera or selection).
+
+## Phase plan
+
+| Phase | Adds |
+| --- | --- |
+| 2 | Procedural furniture, placement with TransformControls, snapping, collisions, clearances |
+| 3 | Add Product: server-side extraction (JSON-LD, Open Graph, microdata), manual fallback, library |
+| 4 | Wall/floor materials library, lighting design and presets, high-quality render mode |
+| 5 | Supabase auth, storage and autosave, designs and versions |
+| 6 | AI design assistant, layout suggestions, design comparison |
+
+## Known limitations (Phase 1)
+
+- Rooms are rectangular. L-shaped and irregular rooms need a polygon wall model; the wall-frame
+  abstraction was written so walls can later be arbitrary segments.
+- Bay windows use 45° sides.
+- Data lives in one browser until Supabase arrives in Phase 5. Use Settings › Export to back up.

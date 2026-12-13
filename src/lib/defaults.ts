@@ -1,0 +1,172 @@
+import { nanoid } from "nanoid";
+import type {
+  ArchitecturalFeature,
+  FeatureType,
+  FloorMaterialId,
+  Project,
+  Room,
+  WallSide,
+} from "./types";
+import { wallLength } from "./geometry/room";
+
+export interface RoomInput {
+  name: string;
+  lengthCm: number;
+  widthCm: number;
+  ceilingHeightCm: number;
+  wallThicknessCm: number;
+  skirtingHeightCm: number;
+  floorMaterial: FloorMaterialId;
+  wallColor: string;
+}
+
+export const DEFAULT_ROOM_INPUT: RoomInput = {
+  name: "",
+  lengthCm: 500,
+  widthCm: 320,
+  ceilingHeightCm: 240,
+  wallThicknessCm: 12,
+  skirtingHeightCm: 12,
+  floorMaterial: "natural-oak",
+  wallColor: "#ece6dc",
+};
+
+/** Allowed ranges. Values outside are rejected with a message, never silently clamped. */
+export const ROOM_LIMITS = {
+  lengthCm: { min: 50, max: 5000 },
+  widthCm: { min: 50, max: 5000 },
+  ceilingHeightCm: { min: 150, max: 1000 },
+  wallThicknessCm: { min: 5, max: 100 },
+  skirtingHeightCm: { min: 0, max: 50 },
+} as const;
+
+export function validateRoomInput(input: Partial<RoomInput>): Partial<Record<keyof RoomInput, string>> {
+  const errors: Partial<Record<keyof RoomInput, string>> = {};
+  if (input.name !== undefined && !input.name.trim()) errors.name = "Give the room a name";
+  for (const key of Object.keys(ROOM_LIMITS) as Array<keyof typeof ROOM_LIMITS>) {
+    const value = input[key];
+    if (value === undefined) continue;
+    const { min, max } = ROOM_LIMITS[key];
+    if (!Number.isFinite(value)) errors[key] = "Enter a number";
+    else if (value < min || value > max) errors[key] = `Must be between ${min} and ${max} cm`;
+  }
+  if (
+    input.skirtingHeightCm !== undefined &&
+    input.ceilingHeightCm !== undefined &&
+    input.skirtingHeightCm >= input.ceilingHeightCm
+  ) {
+    errors.skirtingHeightCm = "Must be lower than the ceiling";
+  }
+  return errors;
+}
+
+const now = () => new Date().toISOString();
+
+export function createProject(name: string): Project {
+  const t = now();
+  return { id: nanoid(), name, createdAt: t, updatedAt: t };
+}
+
+export function createRoom(projectId: string, input: RoomInput): Room {
+  const t = now();
+  return {
+    id: nanoid(),
+    projectId,
+    name: input.name.trim(),
+    lengthCm: input.lengthCm,
+    widthCm: input.widthCm,
+    ceilingHeightCm: input.ceilingHeightCm,
+    wallThicknessCm: input.wallThicknessCm,
+    skirtingHeightCm: input.skirtingHeightCm,
+    floorMaterial: input.floorMaterial,
+    wallColor: input.wallColor,
+    wallFinishes: {},
+    ceilingColor: "#f7f5f1",
+    skirtingColor: "#f4f1ea",
+    features: [],
+    photos: [],
+    createdAt: t,
+    updatedAt: t,
+  };
+}
+
+export const FEATURE_META: Record<FeatureType, { label: string; description: string; cutsWall: boolean }> = {
+  door: { label: "Door", description: "Opening with frame and hinged leaf", cutsWall: true },
+  window: { label: "Window", description: "Glazed opening with frame and sill", cutsWall: true },
+  bayWindow: { label: "Bay window", description: "Three-sided glazed bay projecting outward", cutsWall: true },
+  radiator: { label: "Radiator", description: "Wall-mounted panel or column radiator", cutsWall: false },
+  cupboard: { label: "Built-in cupboard", description: "Fitted cupboard against the wall", cutsWall: false },
+  chimneyBreast: { label: "Chimney breast", description: "Full-height breast, optional fireplace", cutsWall: false },
+  alcove: { label: "Alcove / recess", description: "Niche recessed into the wall", cutsWall: true },
+  structural: { label: "Pillar / boxing", description: "Structural column, pipe boxing or nib", cutsWall: false },
+  socket: { label: "Socket / switch", description: "Electrical socket, switch or data point", cutsWall: false },
+};
+
+/**
+ * Create a feature with sensible UK-typical default sizes, centred on the wall
+ * (or placed where it fits). The user then edits real measurements.
+ */
+export function createFeature(
+  type: FeatureType,
+  wall: WallSide,
+  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features">,
+): ArchitecturalFeature {
+  const len = wallLength(room, wall);
+  const H = room.ceilingHeightCm;
+  const centred = (w: number) => Math.max(0, Math.round((len - w) / 2));
+  const count = room.features.filter((f) => f.type === type).length + 1;
+  const label = `${FEATURE_META[type].label} ${count}`;
+  const id = nanoid();
+
+  switch (type) {
+    case "door": {
+      const w = Math.min(76, len);
+      return {
+        id, type, label, wall, widthCm: w, heightCm: Math.min(198, H - 5), offsetCm: Math.min(15, Math.max(0, len - w)),
+        elevationCm: 0, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#f4f1ea",
+      };
+    }
+    case "window": {
+      const w = Math.min(120, len);
+      const h = Math.min(120, H - 100);
+      return {
+        id, type, label, wall, widthCm: w, heightCm: h, offsetCm: centred(w), elevationCm: 90,
+        paneColumns: 2, paneRows: 1, sillDepthCm: 4, frameColor: "#f6f4ef",
+      };
+    }
+    case "bayWindow": {
+      const w = Math.min(240, len);
+      return {
+        id, type, label, wall, widthCm: w, heightCm: Math.min(150, H - 70), offsetCm: centred(w), elevationCm: 50,
+        projectionCm: Math.min(70, Math.floor(w / 3)), frameColor: "#f6f4ef",
+      };
+    }
+    case "radiator": {
+      const w = Math.min(100, len);
+      return { id, type, label, wall, widthCm: w, heightCm: 60, offsetCm: centred(w), elevationCm: 15, depthCm: 10, style: "panel", color: "#f4f3ef" };
+    }
+    case "cupboard": {
+      const w = Math.min(100, len);
+      return { id, type, label, wall, widthCm: w, heightCm: H, offsetCm: 0, elevationCm: 0, depthCm: 60, doors: 2, color: "#e9e4da" };
+    }
+    case "chimneyBreast": {
+      const w = Math.min(140, len);
+      return {
+        id, type, label, wall, widthCm: w, heightCm: H, offsetCm: centred(w), elevationCm: 0, depthCm: 35,
+        hasFireplace: true, fireplaceWidthCm: Math.min(80, w - 20), fireplaceHeightCm: 75,
+      };
+    }
+    case "alcove": {
+      const w = Math.min(60, len);
+      return { id, type, label, wall, widthCm: w, heightCm: 80, offsetCm: centred(w), elevationCm: 100, depthCm: 25 };
+    }
+    case "structural": {
+      const w = Math.min(30, len);
+      return { id, type, label, wall, widthCm: w, heightCm: H, offsetCm: 0, elevationCm: 0, depthCm: 30 };
+    }
+    case "socket":
+      return { id, type, label, wall, widthCm: 14.6, heightCm: 8.6, offsetCm: centred(14.6), elevationCm: 30, kind: "socket", gangs: 2 };
+  }
+}
+
+export const DEFAULT_PROJECT_NAME = "My Home";

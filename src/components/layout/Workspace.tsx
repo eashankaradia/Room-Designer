@@ -1,0 +1,386 @@
+"use client";
+
+import * as React from "react";
+import dynamic from "next/dynamic";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import {
+  AppWindow,
+  Box as BoxIcon,
+  Camera,
+  Eye,
+  EyeOff,
+  Footprints,
+  Home,
+  Layers2,
+  Maximize,
+  Plus,
+  Scan,
+  SquareDashed,
+  X,
+} from "lucide-react";
+import { Badge, IconButton, Slider, Tooltip, cx } from "@/components/ui";
+import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
+import { createFeature, FEATURE_META } from "@/lib/defaults";
+import { validateFeatures } from "@/lib/geometry/validation";
+import { WALL_SIDES, type FeatureType, type WallSide } from "@/lib/types";
+import { FloorPlan2D } from "../plan/FloorPlan2D";
+import { RoomForm } from "../room/RoomForm";
+import { useImageUrl } from "../reference/ReferencesPanel";
+import { FeatureIcon } from "../room/FeatureIcon";
+
+const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 animate-pulse bg-[#ece7df]" />,
+});
+
+const VIEWS: Array<{ id: ViewMode; label: string; icon: React.ElementType; key: string; hint: string }> = [
+  { id: "orbit", label: "3D", icon: BoxIcon, key: "1", hint: "Orbit around the room" },
+  { id: "dollhouse", label: "Dollhouse", icon: Home, key: "2", hint: "Angled overhead view with near walls cut away" },
+  { id: "top", label: "Top", icon: Scan, key: "3", hint: "Bird's-eye orthographic view" },
+  { id: "walk", label: "Walk", icon: Footprints, key: "4", hint: "Eye-level walkthrough" },
+  { id: "plan", label: "Plan", icon: SquareDashed, key: "5", hint: "Measured 2D floor plan" },
+];
+
+export function Workspace() {
+  const room = useActiveRoom();
+  const viewMode = useUIStore((s) => s.viewMode);
+
+  if (!room) return <EmptyState />;
+
+  return (
+    <div className="absolute inset-0 overflow-hidden">
+      {/* The 3D canvas stays mounted (and paused) while the 2D plan is shown, so switching views is instant. */}
+      <div className={cx("absolute inset-0", viewMode === "plan" && "invisible")} aria-hidden={viewMode === "plan"}>
+        <Viewport3D room={room} paused={viewMode === "plan"} />
+      </div>
+      {viewMode === "plan" && <FloorPlan2D room={room} />}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
+        <ViewSwitcher />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <AddFeatureMenu />
+          <DisplayControls />
+        </div>
+      </div>
+      <BottomBar />
+      <PhotoReference />
+    </div>
+  );
+}
+
+function Floating({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur", className)}>{children}</div>;
+}
+
+function ViewSwitcher() {
+  const viewMode = useUIStore((s) => s.viewMode);
+  const setViewMode = useUIStore((s) => s.setViewMode);
+  return (
+    <Floating className="flex items-center gap-0.5">
+      {VIEWS.map((v) => {
+        const Icon = v.icon;
+        const active = viewMode === v.id;
+        return (
+          <Tooltip key={v.id} content={`${v.hint} (${v.key})`}>
+            <button
+              onClick={() => setViewMode(v.id)}
+              aria-pressed={active}
+              className={cx(
+                "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors",
+                active ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel hover:text-ink",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <span className="hidden sm:inline">{v.label}</span>
+            </button>
+          </Tooltip>
+        );
+      })}
+    </Floating>
+  );
+}
+
+function DisplayControls() {
+  const room = useActiveRoom()!;
+  const ui = useUIStore();
+  const is3D = ui.viewMode !== "plan";
+  const orbiting = ui.viewMode === "orbit" || ui.viewMode === "dollhouse";
+  const [flash, setFlash] = React.useState(false);
+
+  const screenshot = async () => {
+    let url: string | null = null;
+    if (ui.viewMode === "plan") {
+      url = await planToPng();
+    } else {
+      const { captureScreenshot } = await import("../viewport/Viewport3D");
+      url = captureScreenshot();
+    }
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${room.name.replace(/[^\w-]+/g, "-").toLowerCase()}-${ui.viewMode}.png`;
+    a.click();
+    setFlash(true);
+    setTimeout(() => setFlash(false), 250);
+  };
+
+  return (
+    <Floating className="flex items-center gap-0.5">
+      {orbiting && (
+        <Tooltip content="Switch between perspective and orthographic projection">
+          <button
+            onClick={() => ui.setProjection(ui.projection === "perspective" ? "orthographic" : "perspective")}
+            className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink"
+          >
+            {ui.projection === "perspective" ? "Perspective" : "Orthographic"}
+          </button>
+        </Tooltip>
+      )}
+      {orbiting && (
+        <IconButton label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"} active={ui.cutaway} onClick={() => ui.setCutaway(!ui.cutaway)}>
+          <Layers2 className="h-4 w-4" />
+        </IconButton>
+      )}
+      {is3D && <WallVisibilityMenu />}
+      {is3D && ui.viewMode !== "top" && (
+        <IconButton label={ui.showCeiling ? "Hide ceiling" : "Show ceiling"} active={ui.showCeiling || ui.viewMode === "walk"} disabled={ui.viewMode === "walk"} onClick={() => ui.setShowCeiling(!ui.showCeiling)}>
+          <AppWindow className="h-4 w-4 rotate-180" />
+        </IconButton>
+      )}
+      <IconButton label="Reset view (F)" onClick={ui.requestFrame}>
+        <Maximize className="h-4 w-4" />
+      </IconButton>
+      <IconButton label="Save screenshot" onClick={screenshot} className={flash ? "bg-accent-soft" : undefined}>
+        <Camera className="h-4 w-4" />
+      </IconButton>
+    </Floating>
+  );
+}
+
+async function planToPng(): Promise<string | null> {
+  const svg = document.querySelector<SVGSVGElement>('[data-testid="floor-plan"]');
+  if (!svg) return null;
+  const { width, height } = svg.getBoundingClientRect();
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute("width", String(width));
+  clone.setAttribute("height", String(height));
+  clone.querySelectorAll("image").forEach((n) => n.remove()); // blob images can't be embedded
+  const data = new XMLSerializer().serializeToString(clone);
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([data], { type: "image/svg+xml" }));
+  await new Promise((res, rej) => {
+    img.onload = res;
+    img.onerror = rej;
+    img.src = url;
+  });
+  const canvas = document.createElement("canvas");
+  const scale = 2;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#f4f1eb";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(url);
+  return canvas.toDataURL("image/png");
+}
+
+function WallVisibilityMenu() {
+  const hiddenWalls = useUIStore((s) => s.hiddenWalls);
+  const toggleWall = useUIStore((s) => s.toggleWall);
+  const showAll = useUIStore((s) => s.showAllWalls);
+  return (
+    <DropdownMenu.Root>
+      <Tooltip content="Show or hide individual walls">
+        <DropdownMenu.Trigger asChild>
+          <button aria-label="Wall visibility" className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-ink-soft hover:bg-panel hover:text-ink", hiddenWalls.length > 0 && "text-accent")}>
+            {hiddenWalls.length > 0 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            <span className="text-[12px] font-medium">Walls</span>
+          </button>
+        </DropdownMenu.Trigger>
+      </Tooltip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-48 rounded-xl border border-line bg-surface p-1 shadow-float">
+          {WALL_SIDES.map((w) => (
+            <DropdownMenu.CheckboxItem
+              key={w}
+              checked={!hiddenWalls.includes(w)}
+              onSelect={(e) => e.preventDefault()}
+              onCheckedChange={() => toggleWall(w)}
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] capitalize outline-none data-[highlighted]:bg-panel"
+            >
+              <span className={cx("flex h-4 w-4 items-center justify-center rounded border", hiddenWalls.includes(w) ? "border-line-strong" : "border-ink bg-ink text-canvas")}>
+                {!hiddenWalls.includes(w) && <span className="text-[10px]">✓</span>}
+              </span>
+              {w} wall
+            </DropdownMenu.CheckboxItem>
+          ))}
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.Item onSelect={showAll} className="flex h-8 cursor-pointer items-center rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel">
+            Show all walls
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+const FEATURE_ORDER: FeatureType[] = ["door", "window", "bayWindow", "radiator", "socket", "cupboard", "chimneyBreast", "alcove", "structural"];
+
+export function useAddFeature() {
+  const room = useActiveRoom();
+  const addFeature = useProjectStore((s) => s.addFeature);
+  const select = useUIStore((s) => s.select);
+  const selection = useUIStore((s) => s.selection);
+  const targetWall: WallSide =
+    selection?.kind === "wall"
+      ? selection.wall
+      : selection?.kind === "feature"
+        ? room?.features.find((f) => f.id === selection.id)?.wall ?? "north"
+        : "north";
+  return {
+    targetWall,
+    add: (type: FeatureType, wall: WallSide = targetWall) => {
+      if (!room) return;
+      const f = createFeature(type, wall, room);
+      addFeature(room.id, f);
+      select({ kind: "feature", id: f.id });
+    },
+  };
+}
+
+function AddFeatureMenu() {
+  const { add, targetWall } = useAddFeature();
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-[13px] font-medium text-canvas shadow-soft hover:bg-ink-soft">
+          <Plus className="h-4 w-4" /> Add architecture
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-72 rounded-xl border border-line bg-surface p-1 shadow-float">
+          <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">Adds to the {targetWall} wall</DropdownMenu.Label>
+          {FEATURE_ORDER.map((type) => (
+            <DropdownMenu.Item
+              key={type}
+              onSelect={() => add(type)}
+              className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
+            >
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                <FeatureIcon type={type} className="h-4 w-4" />
+              </span>
+              <span>
+                <span className="block text-[13px] font-medium text-ink">{FEATURE_META[type].label}</span>
+                <span className="block text-[11.5px] text-muted">{FEATURE_META[type].description}</span>
+              </span>
+            </DropdownMenu.Item>
+          ))}
+          <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">Select a wall first to add to a different wall. You can move it later.</p>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+function BottomBar() {
+  const room = useActiveRoom()!;
+  const viewMode = useUIStore((s) => s.viewMode);
+  const select = useUIStore((s) => s.select);
+  const warnings = React.useMemo(() => validateFeatures(room), [room]);
+  const errorCount = new Set(warnings.filter((w) => w.severity === "error").map((w) => w.featureId)).size;
+  const warnCount = new Set(warnings.map((w) => w.featureId)).size;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+      <Floating className="px-3 py-2 text-[12px] text-ink-soft">
+        {viewMode === "walk" ? (
+          <span>
+            <b className="font-semibold text-ink">Drag</b> to look · <b className="font-semibold text-ink">W A S D</b> or arrows to walk · <b className="font-semibold text-ink">Shift</b> to hurry
+          </span>
+        ) : viewMode === "plan" ? (
+          <span>Scroll to zoom · drag to pan · click a wall or feature to select it</span>
+        ) : (
+          <span>
+            Drag to orbit · right-drag to pan · scroll to zoom · <span className="tabular-nums">1 unit = 1 m</span>
+          </span>
+        )}
+      </Floating>
+      {warnCount > 0 && (
+        <button
+          onClick={() => select({ kind: "room" })}
+          className="pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"
+        >
+          <Badge tone={errorCount ? "danger" : "warn"}>{warnCount}</Badge>
+          {warnCount === 1 ? "feature needs a look" : "features need a look"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PhotoReference() {
+  const room = useActiveRoom()!;
+  const activePhotoId = useUIStore((s) => s.activePhotoId);
+  const setActivePhoto = useUIStore((s) => s.setActivePhoto);
+  const overlay = useUIStore((s) => s.photoOverlay);
+  const setOverlay = useUIStore((s) => s.setPhotoOverlay);
+  const photo = room.photos.find((p) => p.id === activePhotoId);
+  const url = useImageUrl(photo?.imageKey);
+  if (!photo || !url) return null;
+  return (
+    <>
+      {overlay.mode === "overlay" && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={{ opacity: overlay.opacity }} />
+      )}
+      <div className="absolute bottom-16 right-3 w-72 overflow-hidden rounded-xl border border-line bg-surface shadow-float">
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          <span className="flex-1 truncate text-[12px] font-medium">{photo.name}</span>
+          <button
+            onClick={() => setOverlay({ mode: overlay.mode === "panel" ? "overlay" : "panel" })}
+            className={cx("rounded-md px-2 py-0.5 text-[11px] font-medium", overlay.mode === "overlay" ? "bg-ink text-canvas" : "bg-panel text-ink-soft hover:text-ink")}
+          >
+            Overlay
+          </button>
+          <IconButton size="sm" label="Close photo" onClick={() => setActivePhoto(null)}>
+            <X className="h-3.5 w-3.5" />
+          </IconButton>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={photo.name} className="block max-h-56 w-full object-cover" />
+        {overlay.mode === "overlay" && (
+          <div className="px-3 py-2">
+            <Slider label="Overlay opacity" value={overlay.opacity} min={0.1} max={0.9} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setOverlay({ opacity: v })} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function EmptyState() {
+  const projectName = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.name);
+  return (
+    <div className="absolute inset-0 overflow-y-auto">
+      <div className="mx-auto flex min-h-full max-w-5xl flex-col items-center justify-center gap-10 px-6 py-10 lg:flex-row lg:items-center">
+        <div className="max-w-sm">
+          <p className="label-caps mb-3">{projectName ?? "New project"}</p>
+          <h1 className="font-display text-[34px] font-medium leading-[1.1] tracking-tight text-ink">Start with a real room.</h1>
+          <p className="mt-4 text-[14px] leading-relaxed text-ink-soft">
+            Enter the measurements of a room in your home. You&apos;ll get an accurate 3D model to add doors, windows, radiators and
+            other fixed features to, then walk around it at eye level.
+          </p>
+          <ul className="mt-6 space-y-2 text-[13px] text-ink-soft">
+            <li className="flex gap-2"><span className="text-accent">—</span> Every dimension is stored in centimetres, exactly as entered.</li>
+            <li className="flex gap-2"><span className="text-accent">—</span> Doors and windows cut real openings in the walls.</li>
+            <li className="flex gap-2"><span className="text-accent">—</span> Your work saves automatically on this device.</li>
+          </ul>
+        </div>
+        <div className="w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-float">
+          <h2 className="mb-5 font-display text-[20px] font-medium">Create a room</h2>
+          <RoomForm />
+        </div>
+      </div>
+    </div>
+  );
+}

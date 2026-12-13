@@ -1,0 +1,195 @@
+"use client";
+
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { temporal } from "zundo";
+import { nanoid } from "nanoid";
+import type { ArchitecturalFeature, FloorPlanReference, Project, ReferencePhoto, Room, WallSide } from "../types";
+import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
+
+/**
+ * Persistent design data (projects, rooms, architecture).
+ *
+ * Phase 1 persists to localStorage so work survives reloads. Phase 5 swaps the
+ * storage layer for Supabase; the action surface here stays the same.
+ * Undo/redo history is provided by zundo over this store only (UI state such as
+ * camera mode or selection is not part of the history).
+ */
+export interface ProjectState {
+  projects: Project[];
+  rooms: Room[];
+  activeProjectId: string | null;
+  activeRoomId: string | null;
+
+  ensureProject: () => string;
+  addProject: (name: string) => string;
+  renameProject: (id: string, name: string) => void;
+  deleteProject: (id: string) => void;
+  setActiveProject: (id: string) => void;
+
+  addRoom: (input: RoomInput) => string;
+  updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
+  duplicateRoom: (id: string) => string | null;
+  deleteRoom: (id: string) => void;
+  setActiveRoom: (id: string | null) => void;
+  setWallColor: (roomId: string, wall: WallSide, color: string | null) => void;
+
+  addFeature: (roomId: string, feature: ArchitecturalFeature) => void;
+  updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
+  duplicateFeature: (roomId: string, featureId: string) => string | null;
+  deleteFeature: (roomId: string, featureId: string) => void;
+
+  addPhoto: (roomId: string, photo: Omit<ReferencePhoto, "id">) => void;
+  removePhoto: (roomId: string, photoId: string) => void;
+  setFloorPlan: (roomId: string, plan: FloorPlanReference | undefined) => void;
+  updateFloorPlan: (roomId: string, patch: Partial<FloorPlanReference>) => void;
+}
+
+const stamp = () => new Date().toISOString();
+
+const mapRoom = (rooms: Room[], id: string, fn: (r: Room) => Room) =>
+  rooms.map((r) => (r.id === id ? { ...fn(r), updatedAt: stamp() } : r));
+
+export const useProjectStore = create<ProjectState>()(
+  persist(
+    temporal(
+      (set, get) => ({
+        projects: [],
+        rooms: [],
+        activeProjectId: null,
+        activeRoomId: null,
+
+        ensureProject: () => {
+          const { projects, activeProjectId } = get();
+          if (activeProjectId && projects.some((p) => p.id === activeProjectId)) return activeProjectId;
+          if (projects.length > 0) {
+            set({ activeProjectId: projects[0].id });
+            return projects[0].id;
+          }
+          const project = createProject(DEFAULT_PROJECT_NAME);
+          set({ projects: [project], activeProjectId: project.id });
+          return project.id;
+        },
+
+        addProject: (name) => {
+          const project = createProject(name.trim() || "Untitled project");
+          set((s) => ({ projects: [...s.projects, project], activeProjectId: project.id, activeRoomId: null }));
+          return project.id;
+        },
+        renameProject: (id, name) =>
+          set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, name, updatedAt: stamp() } : p)) })),
+        deleteProject: (id) =>
+          set((s) => {
+            const projects = s.projects.filter((p) => p.id !== id);
+            const rooms = s.rooms.filter((r) => r.projectId !== id);
+            const activeProjectId = s.activeProjectId === id ? projects[0]?.id ?? null : s.activeProjectId;
+            const activeRoomId = rooms.some((r) => r.id === s.activeRoomId)
+              ? s.activeRoomId
+              : rooms.find((r) => r.projectId === activeProjectId)?.id ?? null;
+            return { projects, rooms, activeProjectId, activeRoomId };
+          }),
+        setActiveProject: (id) =>
+          set((s) => ({
+            activeProjectId: id,
+            activeRoomId: s.rooms.find((r) => r.projectId === id)?.id ?? null,
+          })),
+
+        addRoom: (input) => {
+          const projectId = get().ensureProject();
+          const room = createRoom(projectId, input);
+          set((s) => ({ rooms: [...s.rooms, room], activeRoomId: room.id }));
+          return room.id;
+        },
+        updateRoom: (id, patch) => set((s) => ({ rooms: mapRoom(s.rooms, id, (r) => ({ ...r, ...patch })) })),
+        duplicateRoom: (id) => {
+          const source = get().rooms.find((r) => r.id === id);
+          if (!source) return null;
+          const copy: Room = {
+            ...structuredClone(source),
+            id: nanoid(),
+            name: `${source.name} (copy)`,
+            features: source.features.map((f) => ({ ...f, id: nanoid() })),
+            createdAt: stamp(),
+            updatedAt: stamp(),
+          };
+          set((s) => ({ rooms: [...s.rooms, copy], activeRoomId: copy.id }));
+          return copy.id;
+        },
+        deleteRoom: (id) =>
+          set((s) => {
+            const rooms = s.rooms.filter((r) => r.id !== id);
+            const activeRoomId =
+              s.activeRoomId === id ? rooms.find((r) => r.projectId === s.activeProjectId)?.id ?? null : s.activeRoomId;
+            return { rooms, activeRoomId };
+          }),
+        setActiveRoom: (id) => set({ activeRoomId: id }),
+        setWallColor: (roomId, wall, color) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => {
+              const wallFinishes = { ...r.wallFinishes };
+              if (color) wallFinishes[wall] = { color };
+              else delete wallFinishes[wall];
+              return { ...r, wallFinishes };
+            }),
+          })),
+
+        addFeature: (roomId, feature) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })) })),
+        updateFeature: (roomId, featureId, patch) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({
+              ...r,
+              features: r.features.map((f) => (f.id === featureId ? ({ ...f, ...patch } as ArchitecturalFeature) : f)),
+            })),
+          })),
+        duplicateFeature: (roomId, featureId) => {
+          const room = get().rooms.find((r) => r.id === roomId);
+          const source = room?.features.find((f) => f.id === featureId);
+          if (!room || !source) return null;
+          // Place the copy immediately to the right; the user can adjust. Nothing is auto-fitted.
+          const copy = { ...source, id: nanoid(), label: `${source.label} (copy)`, offsetCm: source.offsetCm + source.widthCm + 10, locked: false };
+          get().addFeature(roomId, copy as ArchitecturalFeature);
+          return copy.id;
+        },
+        deleteFeature: (roomId, featureId) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: r.features.filter((f) => f.id !== featureId) })),
+          })),
+
+        addPhoto: (roomId, photo) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, photos: [...r.photos, { ...photo, id: nanoid() }] })) })),
+        removePhoto: (roomId, photoId) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, photos: r.photos.filter((p) => p.id !== photoId) })) })),
+        setFloorPlan: (roomId, plan) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, floorPlan: plan })) })),
+        updateFloorPlan: (roomId, patch) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => (r.floorPlan ? { ...r, floorPlan: { ...r.floorPlan, ...patch } } : r)),
+          })),
+      }),
+      {
+        limit: 200,
+        // Only document data participates in undo history.
+        partialize: (s) => ({ projects: s.projects, rooms: s.rooms }),
+        equality: (a, b) => a.rooms === b.rooms && a.projects === b.projects,
+      },
+    ),
+    {
+      name: "room-designer:v1",
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (s) => ({
+        projects: s.projects,
+        rooms: s.rooms,
+        activeProjectId: s.activeProjectId,
+        activeRoomId: s.activeRoomId,
+      }),
+    },
+  ),
+);
+
+export const useActiveRoom = () =>
+  useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId) ?? null);
+
+export const undo = () => useProjectStore.temporal.getState().undo();
+export const redo = () => useProjectStore.temporal.getState().redo();
