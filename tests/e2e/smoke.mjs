@@ -182,7 +182,6 @@ items = await furn();
 check(items[0].xCm === 250 && items[0].zCm === 260 && items[0].rotationDeg === 180, "sofa moved to 250, 260 facing north via numeric fields");
 
 // keyboard nudge and rotate
-const sofaId = items[0].id;
 await page.keyboard.press("Escape");
 await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
 await page.keyboard.press("ArrowRight");

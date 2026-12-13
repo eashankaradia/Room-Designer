@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room } from "../types";
+import { footprint, polygonsOverlap, bounds } from "../geometry/furniture";
 
 export interface CategoryMeta {
   label: string;
@@ -93,21 +94,19 @@ export const PRESETS: FurniturePreset[] = [
 
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */
 export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "furniture">): FurniturePlacement {
-  const n = room.furniture.length;
-  const nudge = (n % 5) * 20;
   let elevation = preset.elevationCm ?? 0;
   // pendants hang so that their top touches the ceiling
   if (preset.params.lamp === "pendant") elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm - 40);
   const meta = CATEGORY_META[preset.category];
   // wall-mounted pieces start against the north wall, facing into the room
-  const z = meta.wallMounted ? preset.depthCm / 2 : room.widthCm / 2 + nudge;
+  const spot = meta.wallMounted ? { x: Math.round(room.lengthCm / 2), z: preset.depthCm / 2 } : freeSpot(preset, room);
   return {
     id: nanoid(),
     name: preset.name,
     category: preset.category,
     modelKind: "procedural",
-    xCm: Math.round(room.lengthCm / 2 + nudge),
-    zCm: Math.round(z),
+    xCm: spot.x,
+    zCm: spot.z,
     elevationCm: elevation,
     rotationDeg: 0,
     widthCm: preset.widthCm,
@@ -117,6 +116,40 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
     accentColor: preset.accentColor,
     params: { ...preset.params },
   };
+}
+
+/**
+ * Where to drop a new piece: the room centre if it is free, otherwise the nearest
+ * clear floor (searched outwards in 10 cm steps). Rugs go in the centre, since
+ * other pieces stand on them. If nothing fits, the centre is used and the
+ * overlap warning tells the user. This only picks a starting point; nothing
+ * already placed is moved.
+ */
+function freeSpot(preset: FurniturePreset, room: Pick<Room, "lengthCm" | "widthCm" | "furniture">) {
+  const cx = Math.round(room.lengthCm / 2);
+  const cz = Math.round(room.widthCm / 2);
+  if (CATEGORY_META[preset.category].underlay) return { x: cx, z: cz };
+  const others = room.furniture.filter((o) => !CATEGORY_META[o.category].underlay).map((o) => footprint(o));
+  const fits = (x: number, z: number) => {
+    const poly = footprint({ xCm: x, zCm: z, widthCm: preset.widthCm, depthCm: preset.depthCm, rotationDeg: 0 });
+    const b = bounds(poly);
+    if (b.minX < 0 || b.minZ < 0 || b.maxX > room.lengthCm || b.maxZ > room.widthCm) return false;
+    return !others.some((o) => polygonsOverlap(poly, o));
+  };
+  const step = 10;
+  const maxR = Math.ceil(Math.max(room.lengthCm, room.widthCm) / step);
+  for (let r = 0; r <= maxR; r++) {
+    let best: { x: number; z: number; d: number } | null = null;
+    for (let i = -r; i <= r; i++)
+      for (const [dx, dz] of [[i, -r], [i, r], [-r, i], [r, i]]) {
+        const x = cx + dx * step;
+        const z = cz + dz * step;
+        const d = Math.hypot(dx, dz);
+        if ((!best || d < best.d) && fits(x, z)) best = { x, z, d };
+      }
+    if (best) return { x: best.x, z: best.z };
+  }
+  return { x: cx, z: cz };
 }
 
 /** Furniture dimension limits; values outside are rejected, never clamped. */

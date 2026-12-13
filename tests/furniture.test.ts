@@ -103,3 +103,18 @@ describe("layout analysis", () => {
     expect(analyseLayout(r)[0].kind).toBe("tooLarge");
   });
 });
+
+describe("placing new pieces", () => {
+  it("puts a new piece in clear floor space instead of on top of another", () => {
+    const room = createRoom("p", { ...DEFAULT_ROOM_INPUT, lengthCm: 500, widthCm: 400 });
+    const sofa = PRESETS.find((p) => p.id === "sofa-3")!;
+    const first = placementFromPreset(sofa, room);
+    expect([first.xCm, first.zCm]).toEqual([250, 200]);
+    const withFirst = { ...room, furniture: [first] };
+    const second = placementFromPreset(sofa, withFirst);
+    expect(polygonsOverlap(footprint(first), footprint(second))).toBe(false);
+    // rugs still go in the middle, under things
+    const rug = placementFromPreset(PRESETS.find((p) => p.category === "rug")!, withFirst);
+    expect([rug.xCm, rug.zCm]).toEqual([250, 200]);
+  });
+});

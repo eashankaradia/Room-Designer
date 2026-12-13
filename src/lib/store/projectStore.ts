@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { temporal } from "zundo";
 import { nanoid } from "nanoid";
-import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, Project, ReferencePhoto, Room, WallSide } from "../types";
+import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, Product, Project, ReferencePhoto, Room, WallSide } from "../types";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
 /**
@@ -18,6 +18,8 @@ import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from 
 export interface ProjectState {
   projects: Project[];
   rooms: Room[];
+  /** Product library, shared by every project and room. */
+  products: Product[];
   activeProjectId: string | null;
   activeRoomId: string | null;
 
@@ -44,6 +46,10 @@ export interface ProjectState {
   duplicateFurniture: (roomId: string, id: string) => string | null;
   deleteFurniture: (roomId: string, id: string) => void;
 
+  addProduct: (product: Product) => void;
+  updateProduct: (id: string, patch: Partial<Product>) => void;
+  deleteProduct: (id: string) => void;
+
   addPhoto: (roomId: string, photo: Omit<ReferencePhoto, "id">) => void;
   removePhoto: (roomId: string, photoId: string) => void;
   setFloorPlan: (roomId: string, plan: FloorPlanReference | undefined) => void;
@@ -61,6 +67,7 @@ export const useProjectStore = create<ProjectState>()(
       (set, get) => ({
         projects: [],
         rooms: [],
+        products: [],
         activeProjectId: null,
         activeRoomId: null,
 
@@ -183,6 +190,12 @@ export const useProjectStore = create<ProjectState>()(
         deleteFurniture: (roomId, id) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.filter((f) => f.id !== id) })) })),
 
+        addProduct: (product) => set((s) => ({ products: [product, ...s.products] })),
+        updateProduct: (id, patch) =>
+          set((s) => ({ products: s.products.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: stamp() } : p)) })),
+        // Placements keep their own copy of size and colours, so removing a product never changes a room.
+        deleteProduct: (id) => set((s) => ({ products: s.products.filter((p) => p.id !== id) })),
+
         addPhoto: (roomId, photo) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, photos: [...r.photos, { ...photo, id: nanoid() }] })) })),
         removePhoto: (roomId, photoId) =>
@@ -197,23 +210,26 @@ export const useProjectStore = create<ProjectState>()(
       {
         limit: 200,
         // Only document data participates in undo history.
-        partialize: (s) => ({ projects: s.projects, rooms: s.rooms }),
-        equality: (a, b) => a.rooms === b.rooms && a.projects === b.projects,
+        partialize: (s) => ({ projects: s.projects, rooms: s.rooms, products: s.products }),
+        equality: (a, b) => a.rooms === b.rooms && a.projects === b.projects && a.products === b.products,
       },
     ),
     {
       name: "room-designer:v1",
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
-        const state = persisted as { rooms?: Room[] };
+        const state = persisted as { rooms?: Room[]; products?: Product[] };
         // v2 adds furniture to rooms
         if (version < 2 && state.rooms) state.rooms = state.rooms.map((r) => ({ ...r, furniture: r.furniture ?? [] }));
+        // v3 adds the product library
+        if (version < 3) state.products = state.products ?? [];
         return state as ProjectState;
       },
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         projects: s.projects,
         rooms: s.rooms,
+        products: s.products,
         activeProjectId: s.activeProjectId,
         activeRoomId: s.activeRoomId,
       }),

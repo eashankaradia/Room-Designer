@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowDownToLine, Copy, Crosshair, Info, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -9,6 +9,7 @@ import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS } from "@/lib/furniture
 import { againstNearestWall, analyseLayout, round, wallClearances } from "@/lib/geometry/furniture";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room } from "@/lib/types";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
+import { PlacementSource } from "../products/PlacementSource";
 
 const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
 
@@ -30,12 +31,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         </IconButton>
       </PanelHeader>
 
-      <div className="mx-4 mt-4 flex gap-2 rounded-lg bg-panel px-3 py-2 text-[11.5px] text-ink-soft">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-taupe" />
-        <span>
-          <b className="font-semibold text-ink">Approximate model.</b> Generated from the dimensions below; it is not the manufacturer&apos;s 3D model.
-        </span>
-      </div>
+      <PlacementSource f={f} onChange={set} locked={locked} />
 
       {issues.length > 0 && (
         <div className="space-y-1.5 px-4 pt-3">
@@ -78,7 +74,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => set({ depthCm })} />
           <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => set({ heightCm })} />
         </div>
-        <ShapeOptions f={f} setParams={setParams} locked={locked} />
+        {f.modelKind !== "manufacturer" && <ShapeOptions f={f} setParams={setParams} locked={locked} />}
       </Section>
 
       <Section title="Position">
@@ -147,7 +143,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   );
 }
 
-function mainLabel(c: FurnitureCategory) {
+export function mainLabel(c: FurnitureCategory) {
   if (c === "sofa" || c === "armchair" || c === "bed" || c === "curtains") return "Fabric";
   if (c === "rug") return "Field colour";
   if (c === "plant") return "Foliage";
@@ -155,7 +151,7 @@ function mainLabel(c: FurnitureCategory) {
   if (c === "lighting") return "Shade";
   return "Main finish";
 }
-function accentLabel(c: FurnitureCategory) {
+export function accentLabel(c: FurnitureCategory) {
   if (c === "rug") return "Border";
   if (c === "bed") return "Bedding";
   if (c === "plant") return "Pot";
@@ -164,7 +160,7 @@ function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-function ShapeOptions({ f, setParams, locked }: { f: FurniturePlacement; setParams: (p: Partial<ProceduralParams>) => void; locked: boolean }) {
+export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm">; setParams: (p: Partial<ProceduralParams>) => void; locked: boolean }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];

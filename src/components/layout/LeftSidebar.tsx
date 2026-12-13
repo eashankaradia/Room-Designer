@@ -25,6 +25,7 @@ import { MaterialsPanel } from "../room/MaterialsPanel";
 import { ReferencesPanel } from "../reference/ReferencesPanel";
 import { SettingsPanel } from "../room/SettingsPanel";
 import { FurnitureLibraryPanel } from "../furniture/FurnitureLibraryPanel";
+import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
 
 type NavItem =
   | { id: SidebarSection; label: string; icon: React.ElementType }
@@ -34,7 +35,7 @@ const NAV: NavItem[] = [
   { id: "projects", label: "My Projects", icon: FolderOpen },
   { id: "rooms", label: "Rooms", icon: LayoutGrid },
   { id: "furniture", label: "Furniture Library", icon: Armchair },
-  { id: "collections", label: "Product Collections", icon: BookMarked, phase: "Phase 3", note: "Product URL import and collections arrive in Phase 3." },
+  { id: "products", label: "Product Collections", icon: BookMarked },
   { id: "materials", label: "Materials & Finishes", icon: Palette },
   { id: "references", label: "Reference Images", icon: ImageIcon },
   { id: "designs", label: "Saved Designs", icon: Layers, phase: "Phase 5", note: "Saved design versions arrive in Phase 5." },
@@ -100,6 +101,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
           {section === "projects" && <ProjectsPanel />}
           {section === "rooms" && <RoomsPanel />}
           {section === "furniture" && <FurnitureLibraryPanel />}
+          {section === "products" && <ProductLibraryPanel />}
           {section === "materials" && <MaterialsPanel />}
           {section === "references" && <ReferencesPanel />}
           {section === "settings" && <SettingsPanel />}

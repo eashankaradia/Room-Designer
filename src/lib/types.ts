@@ -197,6 +197,51 @@ export interface ProceduralParams {
   /** Lighting fixture style. */
   lamp?: "floor" | "table" | "pendant" | "wall";
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
+  /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
+  modelYawDeg?: 0 | 90 | 180 | 270;
+}
+
+/** How a library product is shown in 3D. */
+export type ProductModel =
+  /** Generated from the product's dimensions (an approximation). */
+  | { kind: "procedural" }
+  /** The manufacturer's own 3D file: a GLB/glTF link from the product page, or one the user uploaded. */
+  | { kind: "manufacturer"; url?: string; fileKey?: string; fileName?: string };
+
+/** A product in the library. Imported once, placeable in any room or design. */
+export interface Product {
+  id: string;
+  name: string;
+  retailer: string;
+  brand?: string;
+  /** Product page; kept so the retailer can be revisited. */
+  url?: string;
+  price?: { amount: number; currency: string };
+  description?: string;
+  /** Remote image URLs (first is the main image). */
+  images: string[];
+  /** Images the user uploaded, stored in this browser (IndexedDB keys). */
+  imageKeys: string[];
+  /** Which image to show and sample colours from: "url:<index>" or "key:<index>". */
+  mainImage?: string;
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  category: FurnitureCategory;
+  colours: string[];
+  materials: string[];
+  notes: string;
+  /** Colours of the generated model. */
+  color: string;
+  accentColor: string;
+  params: ProceduralParams;
+  model: ProductModel;
+  /** Put the product photo on the generated model where that is meaningful (rugs, prints). */
+  usePhotoTexture: boolean;
+  /** How the details were obtained, for honesty in the UI. */
+  source: { kind: "imported"; status: "ok" | "partial" | "blocked" | "failed" | "notProduct"; fetchedAt: string; fieldsFromPage: string[] } | { kind: "manual" };
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** One piece of furniture placed in a room. Position is the centre of its footprint. */

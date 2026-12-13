@@ -30,13 +30,13 @@ type Mats = {
   leaf: THREE.MeshStandardMaterial;
 };
 
-function useMats(p: FurniturePlacement): Mats {
+function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
   const mats = React.useMemo<Mats>(() => {
     const main = new THREE.Color(p.color);
     return {
       main: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.6 }),
       accent: new THREE.MeshStandardMaterial({ color: p.accentColor, roughness: 0.45, metalness: isDark(p.accentColor) ? 0.3 : 0.05 }),
-      fabric: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.95 }),
+      fabric: photo ? new THREE.MeshStandardMaterial({ map: photo, roughness: 0.95 }) : new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.95 }),
       soft: new THREE.MeshStandardMaterial({ color: main.clone().offsetHSL(0, -0.03, 0.05), roughness: 0.95 }),
       wood: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.55 }),
       metal: new THREE.MeshStandardMaterial({ color: p.accentColor, roughness: 0.35, metalness: 0.8 }),
@@ -46,7 +46,7 @@ function useMats(p: FurniturePlacement): Mats {
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor]);
+  }, [p.color, p.accentColor, photo]);
   React.useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   return mats;
 }
@@ -514,8 +514,31 @@ function Vase({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-export function FurnitureModel({ p, ceilingCm }: { p: FurniturePlacement; ceilingCm: number }) {
-  const m = useMats(p);
+/** A framed print or picture: the product photo on the front face. */
+function Print({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo: THREE.Texture }) {
+  const w = p.widthCm;
+  const d = Math.max(1, p.depthCm);
+  const h = p.heightCm;
+  const f = Math.min(3, w * 0.05, h * 0.05);
+  const face = React.useMemo(() => new THREE.MeshStandardMaterial({ map: photo, roughness: 0.7 }), [photo]);
+  React.useEffect(() => () => face.dispose(), [face]);
+  return (
+    <group>
+      <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
+      <mesh position={[0, h / 2, d / 2 + 0.06]} material={face}>
+        <planeGeometry args={[w - 2 * f, h - 2 * f]} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * The generated model for a placement. `photo`, when given, is the product
+ * photo: laid across a rug's top, or shown on the face of a print.
+ */
+export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement; ceilingCm: number; photo?: THREE.Texture | null }) {
+  const m = useMats(p, p.category === "rug" ? photo : null);
+  if (photo && p.category === "decoration") return <Print p={p} m={m} photo={photo} />;
   switch (p.category) {
     case "sofa":
       return <Sofa p={p} m={m} />;
