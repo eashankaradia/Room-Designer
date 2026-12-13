@@ -4,7 +4,7 @@ A 3D interior design and room planner. Recreate a real room from its measurement
 and explore it in an interactive 3D viewport. Built with Next.js, TypeScript, Tailwind CSS and
 Three.js via React Three Fiber and Drei.
 
-Phases 1 (room builder) and 2 (furniture and placement) are built. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
+Phases 1 (room builder), 2 (furniture and placement) and 3 (product URL import) are built. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
 how it is put together and what each later phase adds.
 
 ## Run it locally
@@ -28,6 +28,18 @@ images). Supabase persistence and accounts arrive in Phase 5; the schema is alre
 `supabase/migrations/0001_initial_schema.sql`.
 
 ## Checks
+
+The product browser test needs fixture pages, because real shops aren't reachable from CI:
+
+```bash
+node tests/e2e/fixtures/server.mjs 3200 &
+ROOM_DESIGNER_TEST_ALLOW_LOCAL_FETCH=1 npx next start -p 3100 &
+node tests/e2e/products.mjs http://localhost:3100 http://127.0.0.1:3200
+```
+
+`ROOM_DESIGNER_TEST_ALLOW_LOCAL_FETCH` lets the importer fetch 127.0.0.1 for that test only. It is ignored on
+Vercel; never set it in production.
+
 
 ```bash
 npm run typecheck   # TypeScript
@@ -82,6 +94,28 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
   one undo step, including a whole drag.
 - **2D plan.** Furniture drawn at true scale with its front edge marked, drag-to-move with snapping,
   and the same warnings and measurements.
+
+## What Phase 3 adds
+
+- **Add Product.** Paste a product link from any retailer. The server fetches the page and reads
+  schema.org JSON-LD (including `@graph`, ProductGroup variants, offers and QuantitativeValue sizes),
+  microdata, Open Graph / product meta tags, and specification tables or text such as
+  "H55 x W200 x D40cm", "Width: 120 cm" or "Length 118 cm". You get the name, retailer, brand, price,
+  description, photos, dimensions, colours, materials and a suggested category, each marked as found on
+  the page, and the text the dimensions were read from.
+- **Check before saving.** Every field is editable. Missing values stay empty rather than guessed; unusual
+  sizes (wrong units, swapped width/depth) are flagged but never changed.
+- **Blocked pages.** Retailers that refuse automated requests (in testing from Vercel: Amazon, Wayfair,
+  Next, DFS, Furniture Village and La Redoute) are reported as such, and you enter the details yourself.
+  The link is always kept. John Lewis, IKEA, Dunelm and Habitat were read successfully.
+- **Product library** (Product Collections): search, filter, edit, delete, open on the retailer's site,
+  and place any product in any room as often as you like without importing it again. Editing a product
+  can optionally update the copies already placed.
+- **3D representation, always labelled:** the manufacturer's GLB (linked from the page, pasted, or
+  uploaded) scaled to the product's dimensions; or an approximate model generated from the dimensions,
+  coloured from the product photo, with the photo laid on rugs and prints. A file that fails to load falls
+  back to the generated model and says why.
+- **Free-space placement.** New pieces drop into the nearest clear floor instead of on top of others.
 
 ## Keyboard
 

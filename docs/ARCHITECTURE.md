@@ -42,6 +42,19 @@ While dragging, the live transform lives in `uiStore.preview` and is committed t
 release, which keeps a drag to a single undo step. The TransformControls gizmo is portalled to the scene
 root (the room group is scaled 1/100, which would shrink the gizmo).
 
+### Product import
+
+`POST /api/products/extract { url }` (or `GET ?url=`) fetches the page server-side with `safeFetch`, which
+rejects non-http(s) links, credentials, unusual ports and any host resolving to a private, loopback,
+link-local or metadata address, re-checking every redirect hop, with a time and size limit. `extractFromHtml`
+is a pure function (tested against fixture HTML) returning an `ExtractionResult` with a status
+(`ok`, `partial`, `blocked`, `notProduct`, `failed`), per-field sources and plain-language notes.
+`/api/proxy/image` and `/api/proxy/model` stream remote photos and GLB files through the same guard, so they
+can be drawn into canvases and WebGL without CORS problems.
+
+Products live in `projectStore.products`, shared by every project. A placement copies the product's size,
+colours and shape when placed and keeps `productId`; deleting a product never changes a room.
+
 ## Source layout
 
 ```
@@ -54,6 +67,7 @@ src/lib/
   geometry/validation.ts  advisory warnings
   geometry/furniture.ts   footprints, SAT overlap, gaps, snapping, layout checks
   furniture/catalog.ts    categories and the generic preset library
+  products/               extraction (extract, dimensions, retailers), safe fetching, library helpers
   materials/          procedural, seamlessly tiling floor textures at true scale
   store/              projectStore (data, undo/redo, persistence), uiStore (view state)
   images.ts           reference images in IndexedDB
@@ -104,4 +118,11 @@ tests/                unit tests (Vitest) and a headless-Chrome smoke test
 - Furniture models are approximate procedural shapes. Real product data and models come in Phase 3.
 - Collision checks use each piece's rectangular footprint and height, so an L-shaped chaise sofa is
   treated as its full bounding rectangle, and a piece tucked under a table top is reported as an overlap.
+- Many large retailers block requests from cloud servers, so their pages need manual entry. A browser
+  extension or the retailer's own product feed would be the way around that.
+- Uploaded photos and GLB files are stored in this browser only until Supabase Storage arrives (Phase 5),
+  and aren't included in project exports.
+- Only self-contained `.glb` files are supported; a `.gltf` with separate texture files is not.
+- The image and model proxies are open endpoints on the deployment. They refuse private addresses and
+  cap sizes, but should be rate-limited or put behind sign-in once accounts arrive (Phase 5).
 - Snapping uses each piece's axis-aligned bounds, so pieces at odd angles snap by their outer box.
