@@ -1,0 +1,124 @@
+import { nanoid } from "nanoid";
+import type { FurnitureCategory, FurniturePlacement, Product, Room } from "../types";
+import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalog";
+import type { ExtractionResult } from "./extract";
+
+export const proxiedImage = (url: string) => `/api/proxy/image?url=${encodeURIComponent(url)}`;
+export const proxiedModel = (url: string) => `/api/proxy/model?url=${encodeURIComponent(url)}`;
+
+/** Generic starting shape and colours for a category (from the first matching preset). */
+export function categoryDefaults(category: FurnitureCategory) {
+  const preset = PRESETS.find((p) => p.category === category) ?? PRESETS[PRESETS.length - 1];
+  return { color: preset.color, accentColor: preset.accentColor, params: { ...preset.params }, size: { widthCm: preset.widthCm, depthCm: preset.depthCm, heightCm: preset.heightCm } };
+}
+
+export type ProductDraft = Omit<Product, "id" | "createdAt" | "updatedAt" | "widthCm" | "depthCm" | "heightCm"> & {
+  widthCm: number | null;
+  depthCm: number | null;
+  heightCm: number | null;
+};
+
+export function emptyDraft(category: FurnitureCategory = "other"): ProductDraft {
+  const d = categoryDefaults(category);
+  return {
+    name: "",
+    retailer: "",
+    images: [],
+    imageKeys: [],
+    widthCm: null,
+    depthCm: null,
+    heightCm: null,
+    category,
+    colours: [],
+    materials: [],
+    notes: "",
+    color: d.color,
+    accentColor: d.accentColor,
+    params: d.params,
+    model: { kind: "procedural" },
+    usePhotoTexture: category === "rug",
+    source: { kind: "manual" },
+  };
+}
+
+/** Turn what the extractor found into an editable draft. Missing values stay empty, never guessed. */
+export function draftFromExtraction(r: ExtractionResult): ProductDraft {
+  const category = r.category ?? "other";
+  const d = emptyDraft(category);
+  const params = { ...d.params };
+  if (r.dimensions.seatHeightCm && (category === "sofa" || category === "armchair")) params.seatHeightCm = r.dimensions.seatHeightCm;
+  if (r.dimensions.diameterCm && (category === "coffeeTable" || category === "diningTable" || category === "rug" || category === "mirror" || category === "bedsideTable")) params.shape = "round";
+  if (category === "sofa" && /chaise|corner/i.test(r.name ?? "")) params.chaise = /left/i.test(r.name ?? "") ? "left" : "right";
+  return {
+    ...d,
+    name: r.name ?? "",
+    retailer: r.retailer,
+    brand: r.brand,
+    url: r.url,
+    price: r.price,
+    description: r.description,
+    images: r.images,
+    widthCm: r.dimensions.widthCm ?? null,
+    depthCm: r.dimensions.depthCm ?? null,
+    heightCm: r.dimensions.heightCm ?? null,
+    colours: r.colours,
+    materials: r.materials,
+    params,
+    model: r.modelUrl ? { kind: "manufacturer", url: r.modelUrl } : { kind: "procedural" },
+    source: {
+      kind: "imported",
+      status: r.status,
+      fetchedAt: new Date().toISOString(),
+      fieldsFromPage: Object.keys(r.sources),
+    },
+  };
+}
+
+export function productFromDraft(draft: ProductDraft, existing?: Product): Product {
+  const now = new Date().toISOString();
+  return {
+    ...draft,
+    widthCm: draft.widthCm ?? 0,
+    depthCm: draft.depthCm ?? 0,
+    heightCm: draft.heightCm ?? 0,
+    id: existing?.id ?? nanoid(),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+
+export const modelKindOf = (p: Product): FurniturePlacement["modelKind"] =>
+  p.model.kind === "manufacturer"
+    ? "manufacturer"
+    : p.usePhotoTexture && (p.category === "rug" || p.category === "decoration") && (p.images.length || p.imageKeys.length)
+      ? "image"
+      : "procedural";
+
+/** Place a library product in a room at its real size. */
+export function placementFromProduct(product: Product, room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "furniture">): FurniturePlacement {
+  const base = placementFromPreset(
+    {
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      widthCm: product.widthCm,
+      depthCm: product.depthCm,
+      heightCm: product.heightCm,
+      elevationCm: CATEGORY_META[product.category].wallMounted && product.category === "mirror" ? 100 : 0,
+      color: product.color,
+      accentColor: product.accentColor,
+      params: product.params,
+    },
+    room,
+  );
+  return { ...base, productId: product.id, modelKind: modelKindOf(product) };
+}
+
+export function formatPrice(price?: { amount: number; currency: string }) {
+  if (!price) return null;
+  try {
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency: price.currency || "GBP", maximumFractionDigits: price.amount % 1 ? 2 : 0 }).format(price.amount);
+  } catch {
+    return `${price.amount} ${price.currency}`;
+  }
+}

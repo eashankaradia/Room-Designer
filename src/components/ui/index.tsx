@@ -95,7 +95,7 @@ export function FieldLabel({ children, htmlFor, hint }: { children: React.ReactN
   );
 }
 
-const inputBase =
+export const inputBase =
   "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 hover:border-line-strong focus:border-accent focus:ring-2 focus:ring-accent/15 disabled:opacity-55 disabled:bg-panel";
 
 export const TextInput = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(

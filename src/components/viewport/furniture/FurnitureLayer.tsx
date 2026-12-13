@@ -10,7 +10,7 @@ import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
-import { FurnitureModel } from "./models";
+import { PieceModel } from "./PieceModel";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
 export function useLiveRoom(room: Room): Room {
@@ -172,7 +172,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
         }}
         onPointerOut={() => (document.body.style.cursor = "")}
       >
-        <FurnitureModel p={p} ceilingCm={room.ceilingHeightCm} />
+        <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
         {outline && <BoxOutline w={p.widthCm} d={p.depthCm} h={p.heightCm} color={outline} />}
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}

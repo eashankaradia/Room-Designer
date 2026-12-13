@@ -10,6 +10,7 @@ export type SidebarSection =
   | "projects"
   | "rooms"
   | "furniture"
+  | "products"
   | "materials"
   | "references"
   | "settings";
@@ -45,7 +46,11 @@ interface UIState {
   guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
   /** Live transform of the piece being dragged, committed to the document on release. */
   preview: { id: string; xCm: number; zCm: number; elevationCm: number; rotationDeg: number } | null;
+  /** 3D files that failed to load, by placement id, so the inspector can say why the generated model is shown. */
+  modelErrors: Record<string, string>;
   showCeiling: boolean;
+  /** The Add Product dialog: adding a new product, or editing one from the library. */
+  productDialog: { mode: "new"; placeAfter?: boolean } | { mode: "edit"; id: string } | null;
   selection: Selection;
   sidebarSection: SidebarSection;
   activePhotoId: string | null;
@@ -62,8 +67,10 @@ interface UIState {
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
   setPreview: (p: UIState["preview"]) => void;
+  setModelError: (id: string, message: string | null) => void;
   showAllWalls: () => void;
   setShowCeiling: (v: boolean) => void;
+  setProductDialog: (d: UIState["productDialog"]) => void;
   select: (s: Selection) => void;
   setSidebarSection: (s: SidebarSection) => void;
   setActivePhoto: (id: string | null) => void;
@@ -83,7 +90,9 @@ export const useUIStore = create<UIState>()(
       gizmo: "move",
       guides: [],
       preview: null,
+      modelErrors: {},
       showCeiling: false,
+      productDialog: null,
       selection: null,
       sidebarSection: "rooms",
       activePhotoId: null,
@@ -110,7 +119,16 @@ export const useUIStore = create<UIState>()(
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
+      setModelError: (id, message) =>
+        set((s) => {
+          if ((s.modelErrors[id] ?? null) === message) return s;
+          const modelErrors = { ...s.modelErrors };
+          if (message) modelErrors[id] = message;
+          else delete modelErrors[id];
+          return { modelErrors };
+        }),
       setShowCeiling: (showCeiling) => set({ showCeiling }),
+      setProductDialog: (productDialog) => set({ productDialog }),
       select: (selection) => set({ selection }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setActivePhoto: (activePhotoId) => set({ activePhotoId }),

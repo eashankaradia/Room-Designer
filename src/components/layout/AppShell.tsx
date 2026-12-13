@@ -8,6 +8,7 @@ import { TopBar } from "./TopBar";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightPanel } from "./RightPanel";
 import { Workspace } from "./Workspace";
+import { AddProductDialog } from "../products/AddProductDialog";
 
 export function AppShell() {
   const [leftOpen, setLeftOpen] = React.useState(false);
@@ -32,6 +33,7 @@ export function AppShell() {
           </main>
           <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />
         </div>
+        <AddProductDialog />
       </div>
     </TooltipProvider>
   );

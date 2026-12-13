@@ -12,6 +12,7 @@ import {
   Footprints,
   Home,
   Layers2,
+  Link2,
   Magnet,
   Maximize,
   Move,
@@ -38,6 +39,8 @@ import { useAddFurniture } from "../furniture/useAddFurniture";
 import { CATEGORY_META, CATEGORY_ORDER, PRESETS } from "@/lib/furniture/catalog";
 import { analyseLayout } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
+import { placementFromProduct } from "@/lib/products/library";
+import { ProductThumb } from "../products/ProductImage";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -71,6 +74,7 @@ export function Workspace() {
           <FurnitureTools />
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <AddProductButton />
           <AddFurnitureMenu />
           <AddFeatureMenu />
           <DisplayControls />
@@ -300,6 +304,17 @@ function AddFeatureMenu() {
   );
 }
 
+function AddProductButton() {
+  const open = useUIStore((s) => s.setProductDialog);
+  return (
+    <Tooltip content="Import a product from a retailer's link">
+      <button onClick={() => open({ mode: "new" })} className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink shadow-soft hover:border-line-strong">
+        <Link2 className="h-4 w-4" /> Add product
+      </button>
+    </Tooltip>
+  );
+}
+
 function AddFurnitureMenu() {
   const add = useAddFurniture();
   return (
@@ -311,7 +326,14 @@ function AddFurnitureMenu() {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={6} className="z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
-          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Approximate generic models. Edit any size after placing.</p>
+          <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+              <Link2 className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-[12.5px] font-medium text-ink">Import a product from a link…</span>
+          </DropdownMenu.Item>
+          <RecentProducts />
+          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>
           {CATEGORY_ORDER.filter((c) => PRESETS.some((p) => p.category === c)).map((c) => (
             <DropdownMenu.Group key={c}>
               <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>
@@ -331,6 +353,37 @@ function AddFurnitureMenu() {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+function RecentProducts() {
+  const products = useProjectStore((s) => s.products);
+  const room = useActiveRoom();
+  if (!products.length || !room) return null;
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Your products</DropdownMenu.Label>
+      {products.slice(0, 6).map((p) => (
+        <DropdownMenu.Item
+          key={p.id}
+          onSelect={() => {
+            const item = placementFromProduct(p, room);
+            useProjectStore.getState().addFurniture(room.id, item);
+            const ui = useUIStore.getState();
+            ui.setShowFurniture(true);
+            ui.setGizmo("move");
+            ui.select({ kind: "furniture", id: item.id });
+          }}
+          className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
+        >
+          <ProductThumb product={p} className="h-6 w-6 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+          <span className="text-[11px] tabular-nums text-muted">
+            {p.widthCm}×{p.depthCm}
+          </span>
+        </DropdownMenu.Item>
+      ))}
+    </DropdownMenu.Group>
   );
 }
 

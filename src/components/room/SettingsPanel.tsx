@@ -5,7 +5,7 @@ import { Download, Upload } from "lucide-react";
 import { Button, NumberField, Section, Segmented, Switch } from "@/components/ui";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useProjectStore } from "@/lib/store/projectStore";
-import type { Project, Room } from "@/lib/types";
+import type { Product, Project, Room } from "@/lib/types";
 import { nanoid } from "nanoid";
 
 export function SettingsPanel() {
@@ -15,10 +15,13 @@ export function SettingsPanel() {
   const [message, setMessage] = React.useState<string | null>(null);
 
   const exportData = () => {
-    const { projects, rooms, activeProjectId } = useProjectStore.getState();
+    const { projects, rooms, products, activeProjectId } = useProjectStore.getState();
     const project = projects.find((p) => p.id === activeProjectId);
     if (!project) return;
-    const data = { format: "room-designer/v1", exportedAt: new Date().toISOString(), project, rooms: rooms.filter((r) => r.projectId === project.id) };
+    const projectRooms = rooms.filter((r) => r.projectId === project.id);
+    const used = new Set(projectRooms.flatMap((r) => r.furniture.map((f) => f.productId).filter(Boolean)));
+    // Uploaded photos and 3D files stay in this browser; product links and remote images are included.
+    const data = { format: "room-designer/v1", exportedAt: new Date().toISOString(), project, rooms: projectRooms, products: products.filter((p) => used.has(p.id)).map((p) => ({ ...p, imageKeys: [] })) };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -29,13 +32,18 @@ export function SettingsPanel() {
 
   const importData = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as { format?: string; project?: Project; rooms?: Room[] };
+      const data = JSON.parse(await file.text()) as { format?: string; project?: Project; rooms?: Room[]; products?: Product[] };
       if (data.format !== "room-designer/v1" || !data.project || !Array.isArray(data.rooms)) throw new Error("Not a Room Designer export");
       const projectId = nanoid();
       const project: Project = { ...data.project, id: projectId, name: `${data.project.name} (imported)` };
       // Reference images live in this browser's storage and are not part of the export.
       const rooms: Room[] = data.rooms.map((r) => ({ ...r, id: nanoid(), projectId, photos: [], floorPlan: undefined, furniture: (r.furniture ?? []).map((f) => ({ ...f, id: nanoid() })) }));
-      useProjectStore.setState((s) => ({ projects: [...s.projects, project], rooms: [...s.rooms, ...rooms], activeProjectId: projectId, activeRoomId: rooms[0]?.id ?? null }));
+      useProjectStore.setState((s) => {
+        // products keep their ids so placements still point at them; ones already in the library are kept as they are
+        const known = new Set(s.products.map((p) => p.id));
+        const products = (Array.isArray(data.products) ? data.products : []).filter((p) => p && p.id && !known.has(p.id));
+        return { projects: [...s.projects, project], rooms: [...s.rooms, ...rooms], products: [...products, ...s.products], activeProjectId: projectId, activeRoomId: rooms[0]?.id ?? null };
+      });
       setMessage(`Imported ${rooms.length} room${rooms.length === 1 ? "" : "s"}.`);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Import failed");
