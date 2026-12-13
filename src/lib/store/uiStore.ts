@@ -9,6 +9,7 @@ export type Projection = "perspective" | "orthographic";
 export type SidebarSection =
   | "projects"
   | "rooms"
+  | "furniture"
   | "materials"
   | "references"
   | "settings";
@@ -17,6 +18,7 @@ export type Selection =
   | { kind: "room" }
   | { kind: "wall"; wall: WallSide }
   | { kind: "feature"; id: string }
+  | { kind: "furniture"; id: string }
   | null;
 
 export interface Settings {
@@ -26,7 +28,10 @@ export interface Settings {
   showGrid: boolean;
   showDimensions: boolean;
   quality: "balanced" | "high";
+  snapping: boolean;
 }
+
+export type GizmoMode = "move" | "rotate" | "resize";
 
 interface UIState {
   viewMode: ViewMode;
@@ -34,6 +39,12 @@ interface UIState {
   /** Automatically hide walls between the camera and the room (dollhouse cut-away). */
   cutaway: boolean;
   hiddenWalls: WallSide[];
+  showFurniture: boolean;
+  gizmo: GizmoMode;
+  /** Snap guides to draw while dragging (plan coordinates, cm). */
+  guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
+  /** Live transform of the piece being dragged, committed to the document on release. */
+  preview: { id: string; xCm: number; zCm: number; elevationCm: number; rotationDeg: number } | null;
   showCeiling: boolean;
   selection: Selection;
   sidebarSection: SidebarSection;
@@ -47,6 +58,10 @@ interface UIState {
   setProjection: (p: Projection) => void;
   setCutaway: (v: boolean) => void;
   toggleWall: (w: WallSide) => void;
+  setShowFurniture: (v: boolean) => void;
+  setGizmo: (g: GizmoMode) => void;
+  setGuides: (g: UIState["guides"]) => void;
+  setPreview: (p: UIState["preview"]) => void;
   showAllWalls: () => void;
   setShowCeiling: (v: boolean) => void;
   select: (s: Selection) => void;
@@ -64,6 +79,10 @@ export const useUIStore = create<UIState>()(
       projection: "perspective",
       cutaway: true,
       hiddenWalls: [],
+      showFurniture: true,
+      gizmo: "move",
+      guides: [],
+      preview: null,
       showCeiling: false,
       selection: null,
       sidebarSection: "rooms",
@@ -76,6 +95,7 @@ export const useUIStore = create<UIState>()(
         showGrid: true,
         showDimensions: true,
         quality: "balanced",
+        snapping: true,
       },
       frameRequest: 0,
 
@@ -86,6 +106,10 @@ export const useUIStore = create<UIState>()(
       toggleWall: (w) =>
         set((s) => ({ hiddenWalls: s.hiddenWalls.includes(w) ? s.hiddenWalls.filter((x) => x !== w) : [...s.hiddenWalls, w] })),
       showAllWalls: () => set({ hiddenWalls: [] }),
+      setShowFurniture: (showFurniture) => set({ showFurniture }),
+      setGizmo: (gizmo) => set({ gizmo }),
+      setGuides: (guides) => set({ guides }),
+      setPreview: (preview) => set({ preview }),
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       select: (selection) => set({ selection }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
@@ -96,11 +120,17 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: "room-designer:ui",
+      // merge so settings added in later versions get their defaults
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<UIState>;
+        return { ...current, ...p, settings: { ...current.settings, ...(p.settings ?? {}) } };
+      },
       partialize: (s) => ({
         viewMode: s.viewMode === "walk" ? "dollhouse" : s.viewMode,
         projection: s.projection,
         cutaway: s.cutaway,
         settings: s.settings,
+        showFurniture: s.showFurniture,
         sidebarSection: s.sidebarSection,
         photoOverlay: s.photoOverlay,
       }),

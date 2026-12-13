@@ -34,7 +34,7 @@ export function SettingsPanel() {
       const projectId = nanoid();
       const project: Project = { ...data.project, id: projectId, name: `${data.project.name} (imported)` };
       // Reference images live in this browser's storage and are not part of the export.
-      const rooms: Room[] = data.rooms.map((r) => ({ ...r, id: nanoid(), projectId, photos: [], floorPlan: undefined }));
+      const rooms: Room[] = data.rooms.map((r) => ({ ...r, id: nanoid(), projectId, photos: [], floorPlan: undefined, furniture: (r.furniture ?? []).map((f) => ({ ...f, id: nanoid() })) }));
       useProjectStore.setState((s) => ({ projects: [...s.projects, project], rooms: [...s.rooms, ...rooms], activeProjectId: projectId, activeRoomId: rooms[0]?.id ?? null }));
       setMessage(`Imported ${rooms.length} room${rooms.length === 1 ? "" : "s"}.`);
     } catch (e) {
@@ -49,6 +49,9 @@ export function SettingsPanel() {
           <NumberField label="Eye height" value={settings.eyeHeightCm} min={50} max={250} onCommit={(v) => update({ eyeHeightCm: v })} />
           <NumberField label="Walk speed" unit="cm/s" value={settings.walkSpeedCmPerSec} min={20} max={600} onCommit={(v) => update({ walkSpeedCmPerSec: v })} />
         </div>
+      </Section>
+      <Section title="Furniture">
+        <Switch label="Snapping" description="Snap pieces to walls, the room centre and each other while dragging. Hold Alt to skip." checked={settings.snapping} onChange={(v) => update({ snapping: v })} />
       </Section>
       <Section title="Display">
         <Switch label="Shadows" checked={settings.shadows} onChange={(v) => update({ shadows: v })} />

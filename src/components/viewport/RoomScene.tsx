@@ -15,6 +15,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
 import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
+import { FurnitureLayer } from "./furniture/FurnitureLayer";
 
 /**
  * The room is modelled in centimetres inside a group scaled by 1/100, so the
@@ -47,6 +48,7 @@ export function RoomScene({ room }: { room: Room }) {
         <Wall key={side} room={room} side={side} mats={mats} />
       ))}
       <FloorPlanUnderlay room={room} />
+      <FurnitureLayer room={room} />
       <SelectionBox room={room} />
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
       <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />

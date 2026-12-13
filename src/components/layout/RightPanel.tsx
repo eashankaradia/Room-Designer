@@ -27,6 +27,9 @@ import { floorOptions } from "../room/RoomForm";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { useAddFeature } from "./Workspace";
 import { wallColor } from "../viewport/materials";
+import { FurnitureInspector } from "../furniture/FurnitureInspector";
+import { FurnitureIcon } from "../furniture/FurnitureIcon";
+import { analyseLayout, type SpatialIssue } from "@/lib/geometry/furniture";
 
 export function RightPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const room = useActiveRoom();
@@ -36,7 +39,9 @@ export function RightPanel({ open, onClose }: { open: boolean; onClose: () => vo
   let content: React.ReactNode = null;
   if (room) {
     const feature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
-    if (feature) content = <FeatureInspector room={room} feature={feature} warnings={warnings.filter((w) => w.featureId === feature.id)} />;
+    const item = selection?.kind === "furniture" ? room.furniture.find((p) => p.id === selection.id) : undefined;
+    if (item) content = <FurnitureInspector room={room} item={item} />;
+    else if (feature) content = <FeatureInspector room={room} feature={feature} warnings={warnings.filter((w) => w.featureId === feature.id)} />;
     else if (selection?.kind === "wall") content = <WallInspector room={room} wall={selection.wall} warnings={warnings} />;
     else content = <RoomInspector room={room} warnings={warnings} />;
   }
@@ -66,7 +71,7 @@ export function RightPanel({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-function PanelHeader({ eyebrow, title, onBack, children }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; children?: React.ReactNode }) {
+export function PanelHeader({ eyebrow, title, onBack, children }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; children?: React.ReactNode }) {
   return (
     <div className="border-b border-line px-4 pb-4 pt-4">
       <div className="flex items-center gap-1 text-[11.5px] text-muted">
@@ -161,6 +166,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           </div>
         )}
       </Section>
+      <FurnitureSummary room={room} />
       <Section title="Walls">
         <div className="grid grid-cols-2 gap-1.5">
           {WALL_SIDES.map((w) => (
@@ -176,7 +182,67 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function FurnitureSummary({ room }: { room: Room }) {
+  const select = useUIStore((s) => s.select);
+  const issues = React.useMemo(() => analyseLayout(room), [room]);
+  const sev = new Map<string, SpatialIssue["severity"]>();
+  const rank = { error: 3, warning: 2, info: 1 } as const;
+  for (const i of issues) for (const id of i.ids) if (!sev.has(id) || rank[sev.get(id)!] < rank[i.severity]) sev.set(id, i.severity);
+  return (
+    <>
+      <Section title="Furniture" action={<Badge>{room.furniture.length}</Badge>}>
+        {room.furniture.length === 0 ? (
+          <p className="text-[12px] text-muted">
+            No furniture yet. Open the <b className="font-medium text-ink">Furniture</b> library on the left, or use <b className="font-medium text-ink">Add furniture</b> above the viewport.
+          </p>
+        ) : (
+          <ul className="space-y-1">
+            {room.furniture.map((f) => (
+              <li key={f.id}>
+                <button onClick={() => select({ kind: "furniture", id: f.id })} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-panel">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-panel text-ink-soft">
+                    <FurnitureIcon category={f.category} params={f.params} className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] text-ink">{f.name}</span>
+                    <span className="block text-[11px] tabular-nums text-muted">
+                      {f.widthCm} × {f.depthCm} × {f.heightCm} cm
+                    </span>
+                  </span>
+                  {f.locked && <Lock className="h-3 w-3 text-muted" />}
+                  {sev.get(f.id) && sev.get(f.id) !== "info" && <AlertTriangle className={cx("h-3.5 w-3.5", sev.get(f.id) === "error" ? "text-danger" : "text-warn")} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      {issues.length > 0 && (
+        <Section title="Layout checks" action={<Badge>{issues.length}</Badge>}>
+          <ul className="space-y-1.5">
+            {issues.map((i, n) => (
+              <li key={n}>
+                <button
+                  onClick={() => select({ kind: "furniture", id: i.ids[0] })}
+                  className={cx(
+                    "flex w-full gap-2 rounded-lg px-3 py-2 text-left text-[12px]",
+                    i.severity === "error" ? "bg-danger/8 text-danger" : i.severity === "warning" ? "bg-warn/10 text-[#8a6223]" : "bg-[#eef4f6] text-[#3f6878]",
+                  )}
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{i.message}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-muted">Suggestions only. You can keep any layout; nothing is moved automatically.</p>
+        </Section>
+      )}
+    </>
+  );
+}
+
+export function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-[10.5px] text-muted">{label}</dt>
@@ -185,7 +251,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function NameInput({ id, value, onCommit, disabled }: { id?: string; value: string; onCommit: (v: string) => void; disabled?: boolean }) {
+export function NameInput({ id, value, onCommit, disabled }: { id?: string; value: string; onCommit: (v: string) => void; disabled?: boolean }) {
   const [draft, setDraft] = React.useState(value);
   React.useEffect(() => setDraft(value), [value]);
   return (
@@ -495,7 +561,7 @@ function TypeSpecific({ f, set, locked }: { f: ArchitecturalFeature; set: (p: Pa
   }
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-[12.5px] text-ink-soft">{label}</span>

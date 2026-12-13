@@ -147,11 +147,147 @@ await page.waitForTimeout(300);
 check((await win1()) === 160, "redo re-applies 160 cm");
 const afterRedo = 7;
 
+// ---------------------------------------------------------------- Phase 2: furniture
+const furn = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture);
+const field = (label) => page.getByLabel(new RegExp(`^${label.replace(/[()]/g, "\\$&")}`));
+const setField = async (label, v) => {
+  await field(label).fill(String(v));
+  await field(label).press("Enter");
+  await page.waitForTimeout(150);
+};
+const addFurniture = async (name) => {
+  await page.getByRole("button", { name: "Add furniture" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
+  await page.waitForTimeout(300);
+};
+await page.keyboard.press("Escape");
+await page.getByRole("button", { name: /Dollhouse/ }).click();
+await addFurniture("Three-seater sofa");
+let items = await furn();
+check(items.length === 1 && items[0].widthCm === 210 && items[0].depthCm === 95 && items[0].heightCm === 85, "sofa placed at 210 x 95 x 85 cm");
+check(await page.getByText("Approximate model.").isVisible(), "inspector labels the sofa as an approximate model");
+await setField("Width", 220);
+check((await furn())[0].widthCm === 220, "sofa width edited to 220 cm");
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+check((await furn())[0].widthCm === 210, "undo restores the sofa to 210 cm");
+await page.getByRole("button", { name: /Against wall/ }).click();
+await page.waitForTimeout(200);
+items = await furn();
+check(Math.abs(items[0].zCm - 47.5) < 0.01 || Math.abs(items[0].zCm - (320 - 47.5)) < 0.01 || Math.abs(items[0].xCm - 47.5) < 0.01 || Math.abs(items[0].xCm - (500 - 47.5)) < 0.01, "against-wall puts the sofa's back on a wall face");
+await setField("X (from west wall)", 250);
+await setField("Z (from north wall)", 260);
+await setField("Rotation", 180);
+items = await furn();
+check(items[0].xCm === 250 && items[0].zCm === 260 && items[0].rotationDeg === 180, "sofa moved to 250, 260 facing north via numeric fields");
+
+// keyboard nudge and rotate
+const sofaId = items[0].id;
+await page.keyboard.press("Escape");
+await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
+await page.keyboard.press("ArrowRight");
+await page.keyboard.press("Shift+ArrowUp");
+items = await furn();
+check(items[0].xCm === 251 && items[0].zCm === 250, "arrow keys nudge 1 cm and Shift+arrow 10 cm");
+await page.keyboard.press("r");
+check((await furn())[0].rotationDeg === 270, "R rotates the piece 90 degrees");
+await page.keyboard.press("Shift+r");
+
+await addFurniture("Rectangular coffee table");
+await setField("X (from west wall)", 251);
+await setField("Z (from north wall)", 230);
+const overlapMsg = page.getByText(/overlap/).first();
+check(await overlapMsg.isVisible(), "overlapping coffee table shows a collision warning");
+check((await furn()).find((f) => f.category === "coffeeTable").zCm === 230, "warning does not move the piece");
+await setField("Z (from north wall)", 150);
+await shot("14-furniture-3d-selected");
+
+// duplicate, delete, lock
+await page.keyboard.press("Control+d");
+await page.waitForTimeout(200);
+check((await furn()).length === 3, "Ctrl+D duplicates the selected piece");
+await page.keyboard.press("Delete");
+await page.waitForTimeout(200);
+check((await furn()).length === 2, "Delete removes the duplicate");
+await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
+await page.getByRole("button", { name: "Lock in position" }).click();
+await page.keyboard.press("Delete");
+await page.waitForTimeout(200);
+check((await furn()).length === 2 && (await furn())[0].locked, "a locked piece is not deleted");
+await page.getByRole("button", { name: "Unlock" }).click();
+
+// gizmo modes render
+await page.getByRole("button", { name: "Rotate", exact: true }).click();
+await shot("15-furniture-rotate-gizmo");
+await page.getByRole("button", { name: "Move", exact: true }).click();
+
+// 2D plan: furniture drawn, drag a piece with snapping, single undo
+await page.getByRole("button", { name: /^Plan/ }).click();
+await page.waitForTimeout(600);
+const tableId = (await furn()).find((f) => f.category === "coffeeTable").id;
+const toScreen = (x, z) =>
+  page.evaluate(([x, z]) => {
+    const svg = document.querySelector('[data-testid="floor-plan"]');
+    const pt = svg.createSVGPoint();
+    pt.x = x;
+    pt.y = z;
+    const p = pt.matrixTransform(svg.getScreenCTM());
+    return { x: p.x, y: p.y };
+  }, [x, z]);
+check((await page.locator('[data-select^="furniture:"]').count()) === 2, "plan draws both pieces");
+const t0 = (await furn()).find((f) => f.id === tableId);
+const from = await toScreen(t0.xCm, t0.zCm);
+const to = await toScreen(t0.xCm - 120, t0.zCm + 3);
+await page.mouse.move(from.x, from.y);
+await page.mouse.down();
+await page.mouse.move(to.x, to.y, { steps: 12 });
+await page.waitForTimeout(150);
+await page.screenshot({ path: `${out}/16-plan-dragging.png` });
+await page.mouse.up();
+await page.waitForTimeout(300);
+const t1 = (await furn()).find((f) => f.id === tableId);
+check(Math.abs(t1.xCm - (t0.xCm - 120)) < 10 && t1.xCm !== t0.xCm, `plan drag moved the table from x=${t0.xCm} to x=${t1.xCm}`);
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+const t2 = (await furn()).find((f) => f.id === tableId);
+check(t2.xCm === t0.xCm && t2.zCm === t0.zCm, "one undo puts the dragged table back");
+await shot("17-plan-furniture");
+// room dimensions never change
+const r2 = await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0]);
+check(r2.lengthCm === 500 && r2.widthCm === 320 && r2.features.length === 7, "room and architecture unchanged by furniture work");
+
+// 3D: drag the selected table across the floor in the top view, then undo in one step
+await page.getByRole("button", { name: /^Top/ }).click();
+await page.getByRole("button", { name: /^Move/ }).click().catch(() => {});
+await page.waitForTimeout(1200);
+{
+  const before = (await furn()).find((f) => f.id === tableId);
+  const box = await page.locator("canvas").boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx + 3, cy - 12);
+  await page.mouse.down();
+  await page.mouse.move(cx + 3 - 90, cy - 12, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  const after = (await furn()).find((f) => f.id === tableId);
+  check(after.xCm < before.xCm - 20 && Math.abs(after.zCm - before.zCm) < 10, `3D drag moved the table from x=${before.xCm} to x=${after.xCm}`);
+  await shot("18-top-after-3d-drag");
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(300);
+  const undone = (await furn()).find((f) => f.id === tableId);
+  check(undone.xCm === before.xCm && undone.zCm === before.zCm, "one undo reverses the 3D drag");
+}
+await page.getByRole("button", { name: /Dollhouse/ }).click();
+await page.getByRole("button", { name: /^Move/ }).click();
+await shot("19-move-gizmo");
+
 // reload keeps the room
+await page.getByRole("button", { name: /Dollhouse/ }).click();
 await page.reload();
 await page.locator("canvas").waitFor();
 const reloaded = await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0]);
-check(reloaded.features.length === afterRedo, "work survives a reload");
+check(reloaded.features.length === afterRedo && reloaded.furniture.length === 2, "work (architecture and furniture) survives a reload");
 await shot("11-after-reload");
 
 // Materials panel

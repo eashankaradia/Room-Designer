@@ -30,6 +30,18 @@ box of the wall's thickness. This gives true holes for any number of doors and w
 overlapping openings, needs no CSG library, and is cheap to rebuild on every edit. North and south walls
 extend by the wall thickness at each end to close the corners.
 
+### Furniture
+
+A `FurniturePlacement` stores its footprint **centre** (`xCm`, `zCm`), `elevationCm`, and
+`rotationDeg` (clockwise seen from above, so the 3D rotation is `-deg` about Y and the SVG plan uses
+`rotate(deg)`). Its model's local origin is bottom-centre: X is width, Z is depth, and the front faces +Z.
+`modelKind` is `procedural` for generated approximations; `manufacturer` is reserved for real product
+models so the two can never be confused.
+
+While dragging, the live transform lives in `uiStore.preview` and is committed to the document once on
+release, which keeps a drag to a single undo step. The TransformControls gizmo is portalled to the scene
+root (the room group is scaled 1/100, which would shrink the gizmo).
+
 ## Source layout
 
 ```
@@ -40,12 +52,16 @@ src/lib/
   geometry/room.ts    wall frames, opening rectangles, areas
   geometry/walls.ts   wall decomposition, skirting runs
   geometry/validation.ts  advisory warnings
+  geometry/furniture.ts   footprints, SAT overlap, gaps, snapping, layout checks
+  furniture/catalog.ts    categories and the generic preset library
   materials/          procedural, seamlessly tiling floor textures at true scale
   store/              projectStore (data, undo/redo, persistence), uiStore (view state)
   images.ts           reference images in IndexedDB
 src/components/
   layout/             app shell, top bar, left sidebar, workspace, right inspector
   viewport/           R3F canvas, cameras and controls, room scene, feature meshes
+  viewport/furniture/ procedural furniture models, selection, drag, gizmo, measurements
+  furniture/          library panel, inspector, icons
   plan/               measured 2D floor plan (SVG in centimetres)
   room/, reference/   panels and forms
   ui/                 component kit on Radix primitives
@@ -79,9 +95,13 @@ tests/                unit tests (Vitest) and a headless-Chrome smoke test
 | 5 | Supabase auth, storage and autosave, designs and versions |
 | 6 | AI design assistant, layout suggestions, design comparison |
 
-## Known limitations (Phase 1)
+## Known limitations (Phases 1–2)
 
 - Rooms are rectangular. L-shaped and irregular rooms need a polygon wall model; the wall-frame
   abstraction was written so walls can later be arbitrary segments.
 - Bay windows use 45° sides.
 - Data lives in one browser until Supabase arrives in Phase 5. Use Settings › Export to back up.
+- Furniture models are approximate procedural shapes. Real product data and models come in Phase 3.
+- Collision checks use each piece's rectangular footprint and height, so an L-shaped chaise sofa is
+  treated as its full bounding rectangle, and a piece tucked under a table top is reported as an overlap.
+- Snapping uses each piece's axis-aligned bounds, so pieces at odd angles snap by their outer box.

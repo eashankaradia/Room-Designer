@@ -150,6 +150,81 @@ export interface FloorPlanReference {
   showIn3D: boolean;
 }
 
+/* -------------------------------- Furniture -------------------------------- */
+
+export type FurnitureCategory =
+  | "sofa"
+  | "armchair"
+  | "coffeeTable"
+  | "tvUnit"
+  | "sideboard"
+  | "diningTable"
+  | "diningChair"
+  | "bed"
+  | "bedsideTable"
+  | "wardrobe"
+  | "chestOfDrawers"
+  | "rug"
+  | "lighting"
+  | "mirror"
+  | "curtains"
+  | "plant"
+  | "decoration"
+  | "other";
+
+/**
+ * How the piece is represented in 3D. Phase 2 only generates procedural models;
+ * "manufacturer" (a real GLB/GLTF) and "image" arrive with product import.
+ * The UI always labels procedural models as approximate.
+ */
+export type ModelKind = "procedural" | "manufacturer" | "image";
+
+/** Shape options for the procedural generators. Every field is optional. */
+export interface ProceduralParams {
+  /** Sofa / armchair arms. */
+  arms?: "both" | "left" | "right" | "none";
+  /** Sofa chaise end, seen from the front. */
+  chaise?: "none" | "left" | "right";
+  /** Depth of the main seating section when the overall depth includes a chaise. */
+  seatDepthCm?: number;
+  seatHeightCm?: number;
+  /** Tables, rugs, mirrors. */
+  shape?: "rect" | "round" | "oval";
+  /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
+  fronts?: "doors" | "drawers" | "mixed" | "open";
+  /** Number of doors or drawer columns. */
+  sections?: number;
+  /** Lighting fixture style. */
+  lamp?: "floor" | "table" | "pendant" | "wall";
+  legs?: "tapered" | "block" | "metal" | "plinth" | "none";
+}
+
+/** One piece of furniture placed in a room. Position is the centre of its footprint. */
+export interface FurniturePlacement {
+  id: string;
+  name: string;
+  category: FurnitureCategory;
+  modelKind: ModelKind;
+  /** Library product this was placed from (Phase 3). */
+  productId?: string;
+  /** Centre of the footprint, room plan coordinates (cm). */
+  xCm: number;
+  zCm: number;
+  /** Height of the bottom of the piece above the floor. */
+  elevationCm: number;
+  /** Clockwise rotation seen from above, degrees. 0 = front faces south (+Z). */
+  rotationDeg: number;
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  /** Main colour (fabric, carcass, top). */
+  color: string;
+  /** Secondary colour (legs, frame, handles). */
+  accentColor: string;
+  params: ProceduralParams;
+  locked?: boolean;
+}
+
 export interface Room {
   id: string;
   projectId: string;
@@ -168,6 +243,7 @@ export interface Room {
   ceilingColor: string;
   skirtingColor: string;
   features: ArchitecturalFeature[];
+  furniture: FurniturePlacement[];
   photos: ReferencePhoto[];
   floorPlan?: FloorPlanReference;
   createdAt: string;
