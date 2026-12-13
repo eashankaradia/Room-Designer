@@ -290,11 +290,14 @@ export function extractFromHtml(html: string, pageUrl: string, opts: { requested
   ];
   const parsed = parseDimensions(textLines, { category: r.category });
   // When the page labels a long side "length" and gives no depth, its "width" is front to back (IKEA style).
-  const lengthStyle = parsed.lengthCm !== undefined && dims.depthCm === undefined && r.category !== "rug";
+  // IKEA's structured data even calls that long side "depth", so an explicit length on the page wins.
+  const L = parsed.lengthCm;
+  const lengthStyle = L !== undefined && r.category !== "rug" && (dims.depthCm === undefined || dims.depthCm === L || dims.widthCm === L);
+  const otherSide = [dims.widthCm, dims.depthCm, parsed.depthCm, parsed.widthCm].find((v) => v !== undefined && v !== L);
   const merged: DimensionResult = {
     ...parsed,
-    widthCm: lengthStyle ? parsed.widthCm : (dims.widthCm ?? parsed.widthCm),
-    depthCm: lengthStyle ? (parsed.depthCm ?? dims.widthCm) : (dims.depthCm ?? parsed.depthCm),
+    widthCm: lengthStyle ? L : (dims.widthCm ?? parsed.widthCm),
+    depthCm: lengthStyle ? otherSide : (dims.depthCm ?? parsed.depthCm),
     heightCm: dims.heightCm ?? parsed.heightCm,
   };
   if (merged.widthCm !== undefined || merged.depthCm !== undefined || merged.heightCm !== undefined) {

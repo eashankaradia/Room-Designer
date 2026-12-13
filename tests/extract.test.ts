@@ -114,7 +114,7 @@ describe("extractFromHtml", () => {
 
   it("reads IKEA style structured width plus a length row", () => {
     const html = page(
-      ld({ "@type": "Product", name: "LACK Coffee table - black-brown 118x78 cm", width: "78 cm", height: "45 cm", offers: { price: 40, priceCurrency: "GBP" }, image: "https://www.ikea.com/a.jpg" }),
+      ld({ "@type": "Product", name: "LACK Coffee table - black-brown 118x78 cm", width: "78 cm", depth: "118 cm", height: "45 cm", offers: { price: 40, priceCurrency: "GBP" }, image: "https://www.ikea.com/a.jpg" }),
       "<dl><dt>Length</dt><dd>118 cm</dd><dt>Width</dt><dd>78 cm</dd><dt>Height</dt><dd>45 cm</dd></dl>",
     );
     expect(extractFromHtml(html, "https://www.ikea.com/gb/en/p/lack").dimensions).toMatchObject({ widthCm: 118, depthCm: 78, heightCm: 45 });
