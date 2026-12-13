@@ -16,6 +16,15 @@ export async function POST(request: Request) {
   } catch {
     /* handled below */
   }
+  return extract(url);
+}
+
+/** GET ?url= does the same, which makes the extractor easy to check from a browser. */
+export async function GET(request: Request) {
+  return extract(new URL(request.url).searchParams.get("url")?.trim() ?? "");
+}
+
+async function extract(url: string) {
   if (!url) return Response.json({ error: "Paste a product link to import." }, { status: 400 });
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
 
