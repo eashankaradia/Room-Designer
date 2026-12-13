@@ -84,6 +84,7 @@ export function createRoom(projectId: string, input: RoomInput): Room {
     ceilingColor: "#f7f5f1",
     skirtingColor: "#f4f1ea",
     features: [],
+    furniture: [],
     photos: [],
     createdAt: t,
     updatedAt: t,

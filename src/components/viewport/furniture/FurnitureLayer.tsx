@@ -1,0 +1,279 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import { createPortal, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Html, TransformControls } from "@react-three/drei";
+import type { FurniturePlacement, Room } from "@/lib/types";
+import { analyseLayout, footprint, polygonGap, round, snapPosition, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore } from "@/lib/store/uiStore";
+import { CM_PER_UNIT } from "@/lib/units";
+import { FurnitureModel } from "./models";
+
+/** The room with the in-progress drag applied, so warnings and measurements update live. */
+export function useLiveRoom(room: Room): Room {
+  const preview = useUIStore((s) => s.preview);
+  return React.useMemo(() => {
+    if (!preview) return room;
+    return { ...room, furniture: room.furniture.map((f) => (f.id === preview.id ? { ...f, ...preview } : f)) };
+  }, [room, preview]);
+}
+
+export function issueSeverityById(issues: SpatialIssue[]) {
+  const map = new Map<string, SpatialIssue["severity"]>();
+  const rank = { info: 0, warning: 1, error: 2 } as const;
+  for (const i of issues) for (const id of i.ids) if (!map.has(id) || rank[i.severity] > rank[map.get(id)!]) map.set(id, i.severity);
+  return map;
+}
+
+const normDeg = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
+
+/**
+ * Furniture in the 3D scene (inside the room's centimetre group).
+ * Select a piece to get its bounding box; drag a selected piece to slide it on
+ * the floor; use the gizmo to move on any axis, rotate or resize.
+ */
+export function FurnitureLayer({ room }: { room: Room }) {
+  const show = useUIStore((s) => s.showFurniture);
+  const live = useLiveRoom(room);
+  const issues = React.useMemo(() => analyseLayout(live), [live]);
+  const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
+  if (!show) return null;
+  return (
+    <group>
+      {live.furniture.map((p) => (
+        <Piece key={p.id} p={p} room={room} severity={severity.get(p.id)} />
+      ))}
+      <Guides />
+      <Measurements room={live} />
+    </group>
+  );
+}
+
+function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; severity?: SpatialIssue["severity"] }) {
+  const ref = React.useRef<THREE.Group>(null!);
+  const selected = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const gizmo = useUIStore((s) => s.gizmo);
+  const { controls, scene } = useThree();
+  const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane } | null>(null);
+  const [target, setTarget] = React.useState<THREE.Group | null>(null);
+  React.useEffect(() => setTarget(ref.current), []);
+
+  const editable = !p.locked && viewMode !== "walk";
+  const toPlan = (v: THREE.Vector3) => ({ x: v.x * CM_PER_UNIT + room.lengthCm / 2, z: v.z * CM_PER_UNIT + room.widthCm / 2 });
+
+  const snap = (x: number, z: number, free: boolean) => {
+    const ui = useUIStore.getState();
+    if (!ui.settings.snapping || free) return { xCm: round(x), zCm: round(z), guides: [] };
+    const others = useProjectStore.getState().rooms.find((r) => r.id === room.id)?.furniture ?? [];
+    return snapPosition({ ...p, xCm: x, zCm: z }, room, others.filter((o) => o.id !== p.id && !CATEGORY_META[o.category].underlay === !CATEGORY_META[p.category].underlay));
+  };
+
+  const commit = (patch: Partial<FurniturePlacement>) => {
+    const ui = useUIStore.getState();
+    ui.setPreview(null);
+    ui.setGuides([]);
+    useProjectStore.getState().updateFurniture(room.id, p.id, patch);
+  };
+
+  const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0 || !selected || !editable) return;
+    e.stopPropagation();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.elevationCm / CM_PER_UNIT);
+    const hit = new THREE.Vector3();
+    if (!e.ray.intersectPlane(plane, hit)) return;
+    const h = toPlan(hit);
+    drag.current = { dx: p.xCm - h.x, dz: p.zCm - h.z, moved: false, plane };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    if (controls) (controls as unknown as { enabled: boolean }).enabled = false;
+  };
+  const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
+    const d = drag.current;
+    if (!d) return;
+    e.stopPropagation();
+    const hit = new THREE.Vector3();
+    if (!e.ray.intersectPlane(d.plane, hit)) return;
+    const h = toPlan(hit);
+    const s = snap(h.x + d.dx, h.z + d.dz, e.altKey);
+    d.moved = true;
+    useUIStore.getState().setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: p.elevationCm, rotationDeg: p.rotationDeg });
+    useUIStore.getState().setGuides(s.guides);
+  };
+  const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
+    const d = drag.current;
+    if (!d) return;
+    e.stopPropagation();
+    drag.current = null;
+    (e.target as Element).releasePointerCapture?.(e.pointerId);
+    if (controls) (controls as unknown as { enabled: boolean }).enabled = true;
+    const pv = useUIStore.getState().preview;
+    if (d.moved && pv) commit({ xCm: pv.xCm, zCm: pv.zCm });
+    else useUIStore.getState().setPreview(null);
+  };
+
+  // Gizmo: the object is moved directly, then the result is committed on release.
+  const onGizmoChange = () => {
+    const g = ref.current;
+    if (!g) return;
+    if (gizmo === "move") {
+      const x = g.position.x;
+      const z = g.position.z;
+      const s = snap(x, z, false);
+      g.position.x = s.xCm;
+      g.position.z = s.zCm;
+      g.position.y = Math.max(0, round(g.position.y));
+      useUIStore.getState().setGuides(s.guides);
+      useUIStore.getState().setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: g.position.y, rotationDeg: p.rotationDeg });
+    } else if (gizmo === "rotate") {
+      useUIStore.getState().setPreview({ id: p.id, xCm: p.xCm, zCm: p.zCm, elevationCm: p.elevationCm, rotationDeg: normDeg(-THREE.MathUtils.radToDeg(g.rotation.y)) });
+    }
+  };
+  const onGizmoUp = () => {
+    const g = ref.current;
+    if (!g) return;
+    if (gizmo === "resize") {
+      const s = g.scale;
+      const patch = {
+        widthCm: round(p.widthCm * Math.abs(s.x)),
+        heightCm: round(p.heightCm * Math.abs(s.y)),
+        depthCm: round(p.depthCm * Math.abs(s.z)),
+      };
+      g.scale.set(1, 1, 1);
+      commit(patch);
+    } else {
+      const pv = useUIStore.getState().preview;
+      if (pv) commit({ xCm: pv.xCm, zCm: pv.zCm, elevationCm: pv.elevationCm, rotationDeg: pv.rotationDeg });
+    }
+  };
+
+  const outline = selected ? (severity === "error" ? "#c2553f" : severity === "warning" ? "#c58b2c" : "#b07a3e") : severity === "error" ? "#c2553f" : null;
+
+  return (
+    <>
+      <group
+        ref={ref}
+        name={`furniture-${p.id}`}
+        position={[p.xCm, p.elevationCm, p.zCm]}
+        rotation={[0, -THREE.MathUtils.degToRad(p.rotationDeg), 0]}
+        onClick={(e) => {
+          if (e.delta > 4) return;
+          e.stopPropagation();
+          useUIStore.getState().select({ kind: "furniture", id: p.id });
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = selected && editable ? "move" : "pointer";
+        }}
+        onPointerOut={() => (document.body.style.cursor = "")}
+      >
+        <FurnitureModel p={p} ceilingCm={room.ceilingHeightCm} />
+        {outline && <BoxOutline w={p.widthCm} d={p.depthCm} h={p.heightCm} color={outline} />}
+      </group>
+      {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}
+      {selected && editable && target && createPortal(
+        <TransformControls
+          object={target}
+          mode={gizmo === "move" ? "translate" : gizmo === "rotate" ? "rotate" : "scale"}
+          showX={gizmo !== "rotate"}
+          showZ={gizmo !== "rotate"}
+          rotationSnap={useUIStore.getState().settings.snapping ? THREE.MathUtils.degToRad(15) : null}
+          size={1.1}
+          onObjectChange={onGizmoChange}
+          onMouseUp={onGizmoUp}
+        />,
+        scene,
+      )}
+    </>
+  );
+}
+
+function BoxOutline({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
+  const geometry = React.useMemo(() => {
+    const box = new THREE.BoxGeometry(w + 2, h + 2, d + 2);
+    box.translate(0, h / 2, 0);
+    const edges = new THREE.EdgesGeometry(box);
+    box.dispose();
+    return edges;
+  }, [w, d, h]);
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <lineSegments geometry={geometry} renderOrder={10} raycast={() => null}>
+      <lineBasicMaterial color={color} depthTest={false} transparent opacity={0.95} />
+    </lineSegments>
+  );
+}
+
+function Segment({ a, b, y, color, dashed }: { a: { x: number; z: number }; b: { x: number; z: number }; y: number; color: string; dashed?: boolean }) {
+  const geometry = React.useMemo(() => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(b.x, y, b.z)]), [a.x, a.z, b.x, b.z, y]);
+  const ref = React.useRef<THREE.Line>(null);
+  React.useEffect(() => {
+    if (dashed) ref.current?.computeLineDistances();
+  }, [geometry, dashed]);
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    // @ts-expect-error: R3F's <line> is THREE.Line, not the SVG element
+    <line ref={ref} geometry={geometry} renderOrder={11} raycast={() => null}>
+      {dashed ? <lineDashedMaterial color={color} dashSize={6} gapSize={4} depthTest={false} transparent /> : <lineBasicMaterial color={color} depthTest={false} transparent />}
+    </line>
+  );
+}
+
+function Guides() {
+  const guides = useUIStore((s) => s.guides);
+  return (
+    <group>
+      {guides.map((g, i) => (
+        <Segment key={i} a={g.a} b={g.b} y={1} color="#b07a3e" dashed />
+      ))}
+    </group>
+  );
+}
+
+const SLOTS = ["north", "south", "west", "east", "nearest"] as const;
+
+/** Distances from the selected piece to each wall and to its nearest neighbour. */
+function Measurements({ room }: { room: Room }) {
+  const selection = useUIStore((s) => s.selection);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const p = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  const lines = React.useMemo(() => {
+    const out: Partial<Record<(typeof SLOTS)[number], { a: { x: number; z: number }; b: { x: number; z: number }; d: number }>> = {};
+    if (!p) return out;
+    const c = wallClearances(p, room);
+    for (const w of ["north", "south", "west", "east"] as const) out[w] = { a: c[w].from, b: c[w].to, d: c[w].distance };
+    const mine = footprint(p);
+    let best: { a: { x: number; z: number }; b: { x: number; z: number }; d: number } | undefined;
+    for (const o of room.furniture) {
+      if (o.id === p.id || CATEGORY_META[o.category].underlay || CATEGORY_META[p.category].underlay) continue;
+      const g = polygonGap(mine, footprint(o));
+      if (g.distance > 0.5 && (!best || g.distance < best.d)) best = { a: g.from, b: g.to, d: g.distance };
+    }
+    if (best) out.nearest = best;
+    return out;
+  }, [p, room]);
+  const visible = !!p && viewMode !== "walk" && viewMode !== "plan";
+  return (
+    <group>
+      {SLOTS.map((k) => {
+        const l = lines[k];
+        const show = visible && !!l && l.d > 0.5;
+        return (
+          <group key={k}>
+            {show && <Segment a={l!.a} b={l!.b} y={2} color={k === "nearest" ? "#4f7a8c" : "#8f8173"} />}
+            <Html position={l ? [(l.a.x + l.b.x) / 2, 4, (l.a.z + l.b.z) / 2] : [0, 0, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: "none", display: show ? undefined : "none" }}>
+              <div className={`whitespace-nowrap rounded-full border px-1.5 py-px text-[10.5px] font-semibold tabular-nums shadow-soft ${k === "nearest" ? "border-[#c9dbe2] bg-[#f2f8fa] text-[#3f6878]" : "border-line bg-surface/95 text-ink-soft"}`}>
+                {l ? `${Math.round(l.d)} cm` : ""}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </group>
+  );
+}

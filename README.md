@@ -4,7 +4,7 @@ A 3D interior design and room planner. Recreate a real room from its measurement
 and explore it in an interactive 3D viewport. Built with Next.js, TypeScript, Tailwind CSS and
 Three.js via React Three Fiber and Drei.
 
-This is **Phase 1: foundation and room builder**. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
+Phases 1 (room builder) and 2 (furniture and placement) are built. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
 how it is put together and what each later phase adds.
 
 ## Run it locally
@@ -60,6 +60,29 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
 - **Projects and rooms.** Multiple projects, rooms per project, duplicate and delete, undo/redo
   (Ctrl+Z / Ctrl+Shift+Z), JSON export/import.
 
+## What Phase 2 adds
+
+- **Furniture library.** 27 generic pieces with typical UK sizes: sofas (including a chaise sofa),
+  armchairs, coffee, dining and bedside tables, dining chairs, beds, wardrobes, chests of drawers,
+  sideboards, TV units, rugs, lamps (floor, table, pendant), mirrors, curtains, plants and decoration.
+  Each is an **approximate procedural model** drawn from its dimensions and clearly labelled as such;
+  none claims to be a manufacturer's model. Real products arrive in Phase 3.
+- **Placement.** Add from the Furniture Library or the Add furniture menu. Click a piece to select it,
+  then drag it across the floor (3D or plan). The Move / Rotate / Resize gizmo works on any axis; rotation
+  steps in 15° while snapping is on. Every value can also be typed: width, depth, height, X/Z position,
+  height off the floor and rotation, plus shape options (arms, chaise side, table shape, fronts, legs…).
+- **Snapping.** Pieces snap to wall faces, the room's centre lines and other pieces' edges and centres,
+  with guides drawn while dragging. Hold Alt to place freely, or switch snapping off.
+- **Measurements.** The selected piece shows its distance to every wall and to its nearest neighbour,
+  in 3D and on the plan.
+- **Layout checks (warnings only).** Overlapping pieces, pieces through a wall or too big for the room,
+  blocked door swings, windows, radiators and built-ins, and gaps under 60 cm between large pieces.
+  Nothing is ever moved for you; every warning can be ignored.
+- **Editing.** Duplicate, delete, lock, against-the-nearest-wall, centre, drop to floor. Every change is
+  one undo step, including a whole drag.
+- **2D plan.** Furniture drawn at true scale with its front edge marked, drag-to-move with snapping,
+  and the same warnings and measurements.
+
 ## Keyboard
 
 | Key | Action |
@@ -68,5 +91,10 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
 | F | Reset the view |
 | W A S D / arrows | Walk (walk mode), Shift to hurry |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
-| Delete | Delete the selected feature (unless locked) |
+| Delete | Delete the selected feature or furniture (unless locked) |
+| Arrows | Nudge the selected furniture 1 cm (Shift: 10 cm) |
+| R / Shift+R | Rotate the selected furniture 90° clockwise / anticlockwise |
+| G / S | Move / resize gizmo |
+| Ctrl+D | Duplicate the selected furniture |
+| Alt (while dragging) | Ignore snapping |
 | Esc | Clear selection |

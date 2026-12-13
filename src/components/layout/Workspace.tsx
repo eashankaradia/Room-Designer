@@ -12,8 +12,13 @@ import {
   Footprints,
   Home,
   Layers2,
+  Magnet,
   Maximize,
+  Move,
   Plus,
+  RotateCw,
+  Scaling,
+  Sofa,
   Scan,
   SquareDashed,
   X,
@@ -28,6 +33,11 @@ import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { RoomForm } from "../room/RoomForm";
 import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
+import { FurnitureIcon } from "../furniture/FurnitureIcon";
+import { useAddFurniture } from "../furniture/useAddFurniture";
+import { CATEGORY_META, CATEGORY_ORDER, PRESETS } from "@/lib/furniture/catalog";
+import { analyseLayout } from "@/lib/geometry/furniture";
+import type { GizmoMode } from "@/lib/store/uiStore";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -56,8 +66,12 @@ export function Workspace() {
       </div>
       {viewMode === "plan" && <FloorPlan2D room={room} />}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
-        <ViewSwitcher />
+        <div className="flex flex-col items-start gap-2">
+          <ViewSwitcher />
+          <FurnitureTools />
+        </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <AddFurnitureMenu />
           <AddFeatureMenu />
           <DisplayControls />
         </div>
@@ -141,6 +155,9 @@ function DisplayControls() {
           <Layers2 className="h-4 w-4" />
         </IconButton>
       )}
+      <IconButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} active={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)}>
+        <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
+      </IconButton>
       {is3D && <WallVisibilityMenu />}
       {is3D && ui.viewMode !== "top" && (
         <IconButton label={ui.showCeiling ? "Hide ceiling" : "Show ceiling"} active={ui.showCeiling || ui.viewMode === "walk"} disabled={ui.viewMode === "walk"} onClick={() => ui.setShowCeiling(!ui.showCeiling)}>
@@ -283,13 +300,104 @@ function AddFeatureMenu() {
   );
 }
 
+function AddFurnitureMenu() {
+  const add = useAddFurniture();
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink shadow-soft hover:border-line-strong">
+          <Plus className="h-4 w-4" /> Add furniture
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Approximate generic models. Edit any size after placing.</p>
+          {CATEGORY_ORDER.filter((c) => PRESETS.some((p) => p.category === c)).map((c) => (
+            <DropdownMenu.Group key={c}>
+              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>
+              {PRESETS.filter((p) => p.category === c).map((p) => (
+                <DropdownMenu.Item key={p.id} onSelect={() => add(p)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                    <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                  <span className="text-[11px] tabular-nums text-muted">
+                    {p.widthCm}×{p.depthCm}
+                  </span>
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Group>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+const GIZMOS: Array<{ id: GizmoMode; label: string; icon: React.ElementType; hint: string }> = [
+  { id: "move", label: "Move", icon: Move, hint: "Drag the piece or its arrows to move it (G)" },
+  { id: "rotate", label: "Rotate", icon: RotateCw, hint: "Drag the ring to rotate in 15° steps (R rotates 90°)" },
+  { id: "resize", label: "Resize", icon: Scaling, hint: "Drag the handles to change width, depth and height (S)" },
+];
+
+/** Shown while a piece of furniture is selected. */
+function FurnitureTools() {
+  const room = useActiveRoom()!;
+  const selection = useUIStore((s) => s.selection);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const gizmo = useUIStore((s) => s.gizmo);
+  const setGizmo = useUIStore((s) => s.setGizmo);
+  const snapping = useUIStore((s) => s.settings.snapping);
+  const updateSettings = useUIStore((s) => s.updateSettings);
+  const item = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  if (!item || viewMode === "walk") return null;
+  return (
+    <Floating className="flex items-center gap-0.5">
+      {viewMode !== "plan" &&
+        GIZMOS.map((g) => {
+          const Icon = g.icon;
+          const active = gizmo === g.id;
+          return (
+            <Tooltip key={g.id} content={g.hint}>
+              <button
+                onClick={() => setGizmo(g.id)}
+                aria-pressed={active}
+                disabled={item.locked}
+                className={cx(
+                  "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors disabled:opacity-40",
+                  active ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{g.label}</span>
+              </button>
+            </Tooltip>
+          );
+        })}
+      <Tooltip content="Snap to walls, the room centre and other pieces (hold Alt while dragging to skip)">
+        <button
+          onClick={() => updateSettings({ snapping: !snapping })}
+          aria-pressed={snapping}
+          className={cx("flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium", snapping ? "text-accent" : "text-ink-soft hover:bg-panel hover:text-ink")}
+        >
+          <Magnet className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Snap {snapping ? "on" : "off"}</span>
+        </button>
+      </Tooltip>
+      {item.locked && <span className="px-2 text-[11.5px] text-muted">Locked</span>}
+    </Floating>
+  );
+}
+
 function BottomBar() {
   const room = useActiveRoom()!;
   const viewMode = useUIStore((s) => s.viewMode);
   const select = useUIStore((s) => s.select);
   const warnings = React.useMemo(() => validateFeatures(room), [room]);
   const errorCount = new Set(warnings.filter((w) => w.severity === "error").map((w) => w.featureId)).size;
-  const warnCount = new Set(warnings.map((w) => w.featureId)).size;
+  const layout = React.useMemo(() => analyseLayout(room).filter((i) => i.severity !== "info"), [room]);
+  const warnCount = new Set(warnings.map((w) => w.featureId)).size + layout.length;
+  const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
       <Floating className="px-3 py-2 text-[12px] text-ink-soft">
@@ -298,10 +406,11 @@ function BottomBar() {
             <b className="font-semibold text-ink">Drag</b> to look · <b className="font-semibold text-ink">W A S D</b> or arrows to walk · <b className="font-semibold text-ink">Shift</b> to hurry
           </span>
         ) : viewMode === "plan" ? (
-          <span>Scroll to zoom · drag to pan · click a wall or feature to select it</span>
+          <span>Scroll to zoom · drag to pan · click to select · drag a selected piece to move it</span>
         ) : (
           <span>
-            Drag to orbit · right-drag to pan · scroll to zoom · <span className="tabular-nums">1 unit = 1 m</span>
+            <span className="hidden md:inline">Drag to orbit · right-drag to pan · scroll to zoom · click furniture, then drag it to move</span>
+            <span className="md:hidden">Drag to orbit · pinch to zoom · tap furniture, then drag it to move</span>
           </span>
         )}
       </Floating>
@@ -310,8 +419,8 @@ function BottomBar() {
           onClick={() => select({ kind: "room" })}
           className="pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"
         >
-          <Badge tone={errorCount ? "danger" : "warn"}>{warnCount}</Badge>
-          {warnCount === 1 ? "feature needs a look" : "features need a look"}
+          <Badge tone={errorCount || layoutErrors ? "danger" : "warn"}>{warnCount}</Badge>
+          {warnCount === 1 ? "thing needs a look" : "things need a look"}
         </button>
       )}
     </div>

@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { temporal } from "zundo";
 import { nanoid } from "nanoid";
-import type { ArchitecturalFeature, FloorPlanReference, Project, ReferencePhoto, Room, WallSide } from "../types";
+import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, Project, ReferencePhoto, Room, WallSide } from "../types";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
 /**
@@ -38,6 +38,11 @@ export interface ProjectState {
   updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
   duplicateFeature: (roomId: string, featureId: string) => string | null;
   deleteFeature: (roomId: string, featureId: string) => void;
+
+  addFurniture: (roomId: string, item: FurniturePlacement) => void;
+  updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>) => void;
+  duplicateFurniture: (roomId: string, id: string) => string | null;
+  deleteFurniture: (roomId: string, id: string) => void;
 
   addPhoto: (roomId: string, photo: Omit<ReferencePhoto, "id">) => void;
   removePhoto: (roomId: string, photoId: string) => void;
@@ -109,6 +114,7 @@ export const useProjectStore = create<ProjectState>()(
             id: nanoid(),
             name: `${source.name} (copy)`,
             features: source.features.map((f) => ({ ...f, id: nanoid() })),
+            furniture: source.furniture.map((f) => ({ ...f, id: nanoid() })),
             createdAt: stamp(),
             updatedAt: stamp(),
           };
@@ -156,6 +162,27 @@ export const useProjectStore = create<ProjectState>()(
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: r.features.filter((f) => f.id !== featureId) })),
           })),
 
+        addFurniture: (roomId, item) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, item] })) })),
+        updateFurniture: (roomId, id, patch) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({
+              ...r,
+              furniture: r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+            })),
+          })),
+        duplicateFurniture: (roomId, id) => {
+          const room = get().rooms.find((r) => r.id === roomId);
+          const source = room?.furniture.find((f) => f.id === id);
+          if (!room || !source) return null;
+          // offset the copy diagonally so it is visible; nothing is auto-fitted
+          const copy: FurniturePlacement = { ...structuredClone(source), id: nanoid(), name: `${source.name} (copy)`, xCm: source.xCm + 20, zCm: source.zCm + 20, locked: false };
+          get().addFurniture(roomId, copy);
+          return copy.id;
+        },
+        deleteFurniture: (roomId, id) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.filter((f) => f.id !== id) })) })),
+
         addPhoto: (roomId, photo) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, photos: [...r.photos, { ...photo, id: nanoid() }] })) })),
         removePhoto: (roomId, photoId) =>
@@ -176,7 +203,13 @@ export const useProjectStore = create<ProjectState>()(
     ),
     {
       name: "room-designer:v1",
-      version: 1,
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = persisted as { rooms?: Room[] };
+        // v2 adds furniture to rooms
+        if (version < 2 && state.rooms) state.rooms = state.rooms.map((r) => ({ ...r, furniture: r.furniture ?? [] }));
+        return state as ProjectState;
+      },
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         projects: s.projects,
@@ -191,5 +224,9 @@ export const useProjectStore = create<ProjectState>()(
 export const useActiveRoom = () =>
   useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId) ?? null);
 
+/**
+ * Live edits (dragging, gizmo transforms) update the 3D objects directly and are
+ * committed once at the end, so each drag is a single undo step.
+ */
 export const undo = () => useProjectStore.temporal.getState().undo();
 export const redo = () => useProjectStore.temporal.getState().redo();

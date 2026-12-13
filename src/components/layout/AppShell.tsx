@@ -58,9 +58,15 @@ function useKeyboardShortcuts() {
         redo();
         return;
       }
-      if (typing || mod || e.altKey) return;
+      if (typing) return;
       const ui = useUIStore.getState();
-      if (e.key === "Escape") ui.select(null);
+      if (furnitureShortcut(e, ui)) return;
+      if (mod || e.altKey) return;
+      if (e.key === "Escape") {
+        ui.setPreview(null);
+        ui.setGuides([]);
+        ui.select(null);
+      }
       else if ((e.key === "Delete" || e.key === "Backspace") && ui.selection?.kind === "feature") {
         const { activeRoomId, rooms, deleteFeature } = useProjectStore.getState();
         const sel = ui.selection;
@@ -81,4 +87,49 @@ function useKeyboardShortcuts() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+}
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** Shortcuts that act on the selected piece of furniture. Returns true when handled. */
+function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.getState>): boolean {
+  if (ui.selection?.kind !== "furniture" || ui.viewMode === "walk") return false;
+  const { activeRoomId, rooms, updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  const id = ui.selection.id;
+  const item = rooms.find((r) => r.id === activeRoomId)?.furniture.find((f) => f.id === id);
+  if (!activeRoomId || !item) return false;
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    const copy = duplicateFurniture(activeRoomId, id);
+    if (copy) ui.select({ kind: "furniture", id: copy });
+    return true;
+  }
+  if (mod || e.altKey) return false;
+  if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    if (!item.locked) {
+      deleteFurniture(activeRoomId, id);
+      ui.select(null);
+    }
+    return true;
+  }
+  if (item.locked) return false;
+  const arrow = ARROWS[e.key];
+  if (arrow) {
+    e.preventDefault();
+    // Arrows move in plan directions: up is north, right is east.
+    const step = e.shiftKey ? 10 : 1;
+    updateFurniture(activeRoomId, id, { xCm: Math.round((item.xCm + arrow[0] * step) * 10) / 10, zCm: Math.round((item.zCm + arrow[1] * step) * 10) / 10 });
+    return true;
+  }
+  const k = e.key.toLowerCase();
+  if (k === "r") {
+    const d = item.rotationDeg + (e.shiftKey ? -90 : 90);
+    updateFurniture(activeRoomId, id, { rotationDeg: ((d % 360) + 360) % 360 });
+    return true;
+  }
+  if (k === "g") return ui.setGizmo("move"), true;
+  if (k === "s") return ui.setGizmo("resize"), true;
+  return false;
 }

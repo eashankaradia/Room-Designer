@@ -9,12 +9,21 @@ import { floorMaterial } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
 import { useUIStore } from "@/lib/store/uiStore";
 import { wallColor } from "../viewport/materials";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { analyseLayout, round as roundHalf, snapPosition } from "@/lib/geometry/furniture";
+import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
+import { PlanGuides, PlanMeasurements, PlanPiece } from "./PlanFurniture";
 
 /**
  * Measured 2D floor plan. SVG user units are centimetres, so everything drawn
  * here is at true scale. Wheel to zoom, drag to pan.
  */
-export function FloorPlan2D({ room }: { room: Room }) {
+export function FloorPlan2D({ room: docRoom }: { room: Room }) {
+  const room = useLiveRoom(docRoom);
+  const showFurniture = useUIStore((s) => s.showFurniture);
+  const issues = React.useMemo(() => analyseLayout(room), [room]);
+  const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
   const svgRef = React.useRef<SVGSVGElement>(null);
   const select = useUIStore((s) => s.select);
   const selection = useUIStore((s) => s.selection);
@@ -72,11 +81,54 @@ export function FloorPlan2D({ room }: { room: Room }) {
   }, []);
 
   const drag = React.useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  /** Dragging a piece of furniture: offset from the pointer to the piece's centre. */
+  const pieceDrag = React.useRef<{ id: string; dx: number; dz: number; moved: boolean } | null>(null);
+  const toCm = (clientX: number, clientY: number) => {
+    const el = svgRef.current!;
+    const rect = el.getBoundingClientRect();
+    return { x: view.x + ((clientX - rect.left) / rect.width) * view.w, z: view.y + ((clientY - rect.top) / rect.height) * view.h };
+  };
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const target = (e.target as Element).closest("[data-select]")?.getAttribute("data-select");
+    if (target?.startsWith("furniture:")) {
+      const id = target.slice("furniture:".length);
+      const item = docRoom.furniture.find((f) => f.id === id);
+      if (item) {
+        select({ kind: "furniture", id });
+        if (!item.locked) {
+          const c = toCm(e.clientX, e.clientY);
+          pieceDrag.current = { id, dx: item.xCm - c.x, dz: item.zCm - c.z, moved: false };
+          drag.current = { x: e.clientX, y: e.clientY, moved: false };
+          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+          return;
+        }
+      }
+    }
     drag.current = { x: e.clientX, y: e.clientY, moved: false };
-    (e.target as Element).setPointerCapture?.(e.pointerId);
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    const pd = pieceDrag.current;
+    if (pd && drag.current) {
+      if (!pd.moved && Math.abs(e.clientX - drag.current.x) + Math.abs(e.clientY - drag.current.y) < 3) return;
+      pd.moved = true;
+      drag.current.moved = true;
+      const item = docRoom.furniture.find((f) => f.id === pd.id);
+      if (!item) return;
+      const c = toCm(e.clientX, e.clientY);
+      const x = c.x + pd.dx;
+      const z = c.z + pd.dz;
+      const ui = useUIStore.getState();
+      const underlay = !!CATEGORY_META[item.category].underlay;
+      const snapped =
+        ui.settings.snapping && !e.altKey
+          ? snapPosition({ ...item, xCm: x, zCm: z }, docRoom, docRoom.furniture.filter((o) => o.id !== item.id && !!CATEGORY_META[o.category].underlay === underlay), Math.max(4, px(8)))
+          : { xCm: roundHalf(x), zCm: roundHalf(z), guides: [] };
+      ui.setPreview({ id: item.id, xCm: snapped.xCm, zCm: snapped.zCm, elevationCm: item.elevationCm, rotationDeg: item.rotationDeg });
+      ui.setGuides(snapped.guides);
+      return;
+    }
     if (!drag.current) return;
     const dx = e.clientX - drag.current.x;
     const dy = e.clientY - drag.current.y;
@@ -85,7 +137,19 @@ export function FloorPlan2D({ room }: { room: Room }) {
     drag.current.y = e.clientY;
     setView((v) => ({ ...v, x: v.x - dx / pxPerCm, y: v.y - dy / pxPerCm }));
   };
-  const onPointerUp = () => setTimeout(() => (drag.current = null), 0);
+  const onPointerUp = () => {
+    const pd = pieceDrag.current;
+    if (pd) {
+      pieceDrag.current = null;
+      const ui = useUIStore.getState();
+      const pv = ui.preview;
+      ui.setPreview(null);
+      ui.setGuides([]);
+      // One document update per drag, so a single undo puts the piece back.
+      if (pd.moved && pv && pv.id === pd.id) useProjectStore.getState().updateFurniture(docRoom.id, pd.id, { xCm: pv.xCm, zCm: pv.zCm });
+    }
+    setTimeout(() => (drag.current = null), 0);
+  };
   // Selection uses one delegated handler: clickable shapes carry data-select.
   const onClick = (e: React.MouseEvent) => {
     if (drag.current?.moved) return;
@@ -95,7 +159,15 @@ export function FloorPlan2D({ room }: { room: Room }) {
     if (kind === "room") select({ kind: "room" });
     else if (kind === "wall") select({ kind: "wall", wall: value as WallSide });
     else if (kind === "feature") select({ kind: "feature", id: value });
+    else if (kind === "furniture") select({ kind: "furniture", id: value });
   };
+  const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  const labelFits = (f: Room["furniture"][number]) => Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
+  const visible = showFurniture ? room.furniture : [];
+  const rugs = visible.filter((f) => CATEGORY_META[f.category].underlay);
+  const pieces = visible
+    .filter((f) => !CATEGORY_META[f.category].underlay)
+    .sort((a, b) => (a.id === selectedPiece?.id ? 1 : b.id === selectedPiece?.id ? -1 : a.elevationCm - b.elevationCm));
 
   const selectedFeature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
   const selectedWall: WallSide | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
@@ -151,6 +223,11 @@ export function FloorPlan2D({ room }: { room: Room }) {
         className="cursor-pointer"
       />
 
+      {/* rugs lie under everything else */}
+      {rugs.map((f) => (
+        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f) && f.id === selectedPiece?.id} />
+      ))}
+
       {/* features that sit in the room (drawn under walls) */}
       {room.features.map((f) => (
         <g key={f.id} data-select={`feature:${f.id}`}>
@@ -180,6 +257,13 @@ export function FloorPlan2D({ room }: { room: Room }) {
           </g>
         );
       })}
+
+      {/* furniture, drawn over the walls so pieces pushed into a wall stay visible */}
+      {pieces.map((f) => (
+        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} />
+      ))}
+      {selectedPiece && showFurniture && <PlanMeasurements room={room} item={selectedPiece} px={px} />}
+      <PlanGuides px={px} />
 
       {/* wall labels, outside each wall and beyond any bay or recess */}
       {WALL_SIDES.map((side) => {
