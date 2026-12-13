@@ -33,6 +33,13 @@ describe("parseDimensions", () => {
   it("fills a rug's size from an unlabelled pair next to a labelled pile height", () => {
     expect(parseDimensions(["Size: 160 x 230cm", "Pile height: 1.5cm"], { category: "rug" })).toMatchObject({ widthCm: 160, depthCm: 230, heightCm: 1.5 });
   });
+  it("reads IKEA style length and width", () => {
+    expect(p("Length: 118 cm", "Width: 78 cm", "Height: 45 cm")).toMatchObject({ widthCm: 118, depthCm: 78, heightCm: 45 });
+    expect(p("Length118 cm", "Width78 cm", "Height45 cm")).toMatchObject({ widthCm: 118, depthCm: 78, heightCm: 45 });
+  });
+  it("treats length as width when depth is given too", () => {
+    expect(p("Length: 210cm, Depth: 95cm, Height: 85cm")).toMatchObject({ widthCm: 210, depthCm: 95, heightCm: 85 });
+  });
   it("reads diameters", () => {
     expect(p("Diameter 80cm, Height 40cm")).toMatchObject({ widthCm: 80, depthCm: 80, heightCm: 40, diameterCm: 80 });
   });

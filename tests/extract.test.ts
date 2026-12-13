@@ -112,6 +112,14 @@ describe("extractFromHtml", () => {
     expect(r.notes.join(" ")).toMatch(/JavaScript/);
   });
 
+  it("reads IKEA style structured width plus a length row", () => {
+    const html = page(
+      ld({ "@type": "Product", name: "LACK Coffee table - black-brown 118x78 cm", width: "78 cm", height: "45 cm", offers: { price: 40, priceCurrency: "GBP" }, image: "https://www.ikea.com/a.jpg" }),
+      "<dl><dt>Length</dt><dd>118 cm</dd><dt>Width</dt><dd>78 cm</dd><dt>Height</dt><dd>45 cm</dd></dl>",
+    );
+    expect(extractFromHtml(html, "https://www.ikea.com/gb/en/p/lack").dimensions).toMatchObject({ widthCm: 118, depthCm: 78, heightCm: 45 });
+  });
+
   it("finds a linked GLB model", () => {
     const html = page(ld({ "@type": "Product", name: "Chair", subjectOf: { "@type": "3DModel" } }) + ld({ "@type": "3DModel", encoding: [{ contentUrl: "https://cdn.example.com/chair.glb" }] }));
     expect(extractFromHtml(html, "https://x.example.com/chair").modelUrl).toBe("https://cdn.example.com/chair.glb");

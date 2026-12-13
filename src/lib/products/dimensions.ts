@@ -15,6 +15,8 @@ export interface DimensionResult {
   depthCm?: number;
   heightCm?: number;
   diameterCm?: number;
+  /** A labelled "length". IKEA and others use length for the long side and width for front to back. */
+  lengthCm?: number;
   seatHeightCm?: number;
   seatDepthCm?: number;
   /** The text the main values came from, for showing the user. */
@@ -155,9 +157,9 @@ export function parseDimensions(lines: string[], opts: { category?: string } = {
       // applied after the loop so explicit width/depth/height win
       result.diameterCm ??= cm;
     } else if (kind === "length") {
-      // rugs: length runs the other way to width; furniture: length is the long side, i.e. width
+      // rugs: length runs the other way to width; furniture: resolved after the loop
       if (isRug) result.depthCm ??= cm;
-      else result.widthCm ??= cm;
+      else result.lengthCm ??= cm;
     } else if (kind === "width") result.widthCm ??= cm;
     else if (kind === "depth") result.depthCm ??= cm;
     else result.heightCm ??= cm;
@@ -167,7 +169,15 @@ export function parseDimensions(lines: string[], opts: { category?: string } = {
     if (c.score < 0) continue;
     for (const t of c.tokens) set(t.kind, t.cm, t.unitAssumed);
     result.snippet ??= c.line;
-    if (result.widthCm !== undefined && result.depthCm !== undefined && result.heightCm !== undefined) break;
+    if ((result.widthCm !== undefined || result.lengthCm !== undefined) && result.depthCm !== undefined && result.heightCm !== undefined) break;
+  }
+
+  if (result.lengthCm !== undefined) {
+    // "Length 118, Width 78, Height 45" (IKEA): length is side to side, width is front to back
+    if (result.widthCm !== undefined && result.depthCm === undefined) {
+      result.depthCm = result.widthCm;
+      result.widthCm = result.lengthCm;
+    } else result.widthCm ??= result.lengthCm;
   }
 
   if (result.diameterCm !== undefined) {

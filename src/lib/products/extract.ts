@@ -289,10 +289,12 @@ export function extractFromHtml(html: string, pageUrl: string, opts: { requested
     ...(r.description ? r.description.split(/(?<=[.;])\s+|\n/) : []),
   ];
   const parsed = parseDimensions(textLines, { category: r.category });
+  // When the page labels a long side "length" and gives no depth, its "width" is front to back (IKEA style).
+  const lengthStyle = parsed.lengthCm !== undefined && dims.depthCm === undefined && r.category !== "rug";
   const merged: DimensionResult = {
     ...parsed,
-    widthCm: dims.widthCm ?? parsed.widthCm,
-    depthCm: dims.depthCm ?? parsed.depthCm,
+    widthCm: lengthStyle ? parsed.widthCm : (dims.widthCm ?? parsed.widthCm),
+    depthCm: lengthStyle ? (parsed.depthCm ?? dims.widthCm) : (dims.depthCm ?? parsed.depthCm),
     heightCm: dims.heightCm ?? parsed.heightCm,
   };
   if (merged.widthCm !== undefined || merged.depthCm !== undefined || merged.heightCm !== undefined) {
