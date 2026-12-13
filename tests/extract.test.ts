@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractFromHtml, looksBlocked } from "../src/lib/products/extract";
-import { assertPublicUrl } from "../src/lib/products/safeFetch";
+import { assertPublicUrl, isPrivateAddress } from "../src/lib/products/safeFetch";
 import { guessCategory, retailerFromUrl } from "../src/lib/products/retailers";
 
 const page = (head: string, body = "") => `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
@@ -129,6 +129,18 @@ describe("retailers and categories", () => {
     expect(guessCategory("Hand-tufted wool rug, 160 x 230cm")).toBe("rug");
     expect(guessCategory("Linen corner sofa with chaise")).toBe("sofa");
     expect(guessCategory("Velvet accent chair")).toBe("armchair");
+  });
+});
+
+describe("isPrivateAddress", () => {
+  it("allows public addresses and blocks private ones", () => {
+    expect(isPrivateAddress("8.8.8.8", 4)).toBe(false);
+    expect(isPrivateAddress("151.101.1.1", 4)).toBe(false);
+    expect(isPrivateAddress("2a04:4e42::1", 6)).toBe(false);
+    expect(isPrivateAddress("192.168.1.10", 4)).toBe(true);
+    expect(isPrivateAddress("::ffff:10.0.0.1", 6)).toBe(true);
+    expect(isPrivateAddress("::ffff:8.8.8.8", 6)).toBe(false);
+    expect(isPrivateAddress("fd00::1", 6)).toBe(true);
   });
 });
 

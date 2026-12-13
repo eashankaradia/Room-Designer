@@ -28,9 +28,19 @@ for (const [net, prefix] of [
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
-  ["::ffff:0:0", 96],
 ] as const)
   blocked.addSubnet(net, prefix, "ipv6");
+
+/**
+ * Note: Node's BlockList also matches IPv4 addresses against IPv4-mapped IPv6
+ * rules (::ffff:0:0/96), so that range must not be added as a rule. Mapped
+ * addresses are unwrapped and checked as IPv4 instead.
+ */
+export function isPrivateAddress(address: string, family: number): boolean {
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return blocked.check(mapped[1], "ipv4");
+  return blocked.check(address, family === 6 ? "ipv6" : "ipv4");
+}
 
 export class FetchError extends Error {
   constructor(
@@ -62,7 +72,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
     throw new FetchError(`Couldn't find the website ${host}.`, "network");
   });
   for (const a of addrs) {
-    if (blocked.check(a.address, a.family === 6 ? "ipv6" : "ipv4")) throw new FetchError("That address isn't on the public internet.", "forbiddenHost");
+    if (isPrivateAddress(a.address, a.family)) throw new FetchError("That address isn't on the public internet.", "forbiddenHost");
   }
   return url;
 }
