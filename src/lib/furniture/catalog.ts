@@ -55,6 +55,8 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   monitor: { label: "Monitor", plural: "Monitors" },
   laptop: { label: "Laptop", plural: "Laptops" },
   appliance: { label: "Appliance", plural: "Appliances" },
+  mediaWall: { label: "Media wall", plural: "Media walls" },
+  staircase: { label: "Staircase", plural: "Staircases", needsCirculation: true },
   other: { label: "Other", plural: "Other" },
 };
 
@@ -186,6 +188,12 @@ export const PRESETS: FurniturePreset[] = [
   { id: "sink", name: "Inset sink and tap", category: "appliance", widthCm: 58, depthCm: 48, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 1 } },
   { id: "sink-double", name: "One-and-a-half bowl sink and tap", category: "appliance", widthCm: 100, depthCm: 50, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 2 } },
   { id: "extractor", name: "Chimney cooker hood (60 cm)", category: "appliance", widthCm: 60, depthCm: 50, heightCm: 90, elevationCm: 150, color: "#c9ccce", accentColor: "#2b2b2b", params: { appliance: "extractor" } },
+  { id: "media-wall-fire", name: "Media wall with fire and TV recess", category: "mediaWall", widthCm: 300, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#26221f", params: { recessInches: 65, fire: true, sideShelves: false, led: true } },
+  { id: "media-wall-shelves", name: "Media wall with side shelves", category: "mediaWall", widthCm: 320, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#8a6a4d", params: { recessInches: 65, fire: false, sideShelves: true, led: true } },
+  { id: "media-wall-full", name: "Media wall with fire and shelves", category: "mediaWall", widthCm: 360, depthCm: 40, heightCm: 240, color: "#3b3936", accentColor: "#8a6a4d", params: { recessInches: 75, fire: true, sideShelves: true, led: true } },
+  { id: "stairs-straight", name: "Straight staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "straight", stairWidthCm: 90, openRisers: false, banister: "right" } },
+  { id: "stairs-turn", name: "Staircase turning at a landing", category: "staircase", widthCm: 190, depthCm: 230, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "turnLeft", stairWidthCm: 90, openRisers: false, banister: "right" } },
+  { id: "stairs-open", name: "Open-tread staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#9b7350", accentColor: "#2b2a28", params: { stairShape: "straight", stairWidthCm: 90, openRisers: true, banister: "both" } },
   { id: "person-standing", name: "Person standing", category: "person", widthCm: 50, depthCm: 30, heightCm: 175, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand" } },
   { id: "person-walking", name: "Person walking", category: "person", widthCm: 50, depthCm: 30, heightCm: 170, color: "#a0705a", accentColor: "#2f3640", params: { pose: "walk" } },
   { id: "person-child", name: "Child", category: "person", widthCm: 36, depthCm: 22, heightCm: 120, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "stand" } },

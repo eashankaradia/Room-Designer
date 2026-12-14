@@ -497,7 +497,7 @@ function ReviewStep({
                   <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {wn.message}
                 </p>
               ))}
-              <ShapeOptions f={{ category: draft.category, params: draft.params, depthCm: d ?? 1000, heightCm: h ?? 500 }} setParams={(p) => set({ params: { ...draft.params, ...p } })} locked={false} />
+              <ShapeOptions f={{ category: draft.category, params: draft.params, depthCm: d ?? 1000, heightCm: h ?? 500, widthCm: w ?? 1000 }} setParams={(p) => set({ params: { ...draft.params, ...p } })} locked={false} />
             </div>
 
             <div>

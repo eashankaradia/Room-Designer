@@ -4,6 +4,7 @@ import * as React from "react";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useUIStore } from "@/lib/store/uiStore";
 
@@ -140,6 +141,35 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       // wall cupboards: dashed outline over whatever is below, as on a kitchen plan
       body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={selected ? fill : "none"} fillOpacity={0.35} stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(5)} ${px(3)}`} />;
       break;
+    case "staircase": {
+      // every tread, then the walking line with an arrow pointing up the stairs
+      const lay = stairLayout(p);
+      const pts: [number, number][] = [];
+      lay.flights.forEach((f, i) => {
+        const a = f.treads[0];
+        const b = f.treads[f.treads.length - 1];
+        if (!a || !b) return;
+        const c = (t: typeof a): [number, number] => [(t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2];
+        if (i === 0) pts.push(f.dir.z !== 0 ? [c(a)[0], a.z1] : [a.x1, c(a)[1]]);
+        else pts.push(c(lay.treads.find((t) => t.landing)!));
+        pts.push(c(b));
+      });
+      const last = pts[pts.length - 1];
+      const prev = pts[pts.length - 2] ?? last;
+      const ang = Math.atan2(last[1] - prev[1], last[0] - prev[0]);
+      const ah = 12;
+      body = (
+        <>
+          {lay.treads.map((t, i) => (
+            <rect key={i} x={t.x0} y={t.z0} width={t.x1 - t.x0} height={t.z1 - t.z0} fill={fill} fillOpacity={t.landing ? 0.5 : 0.35} stroke={stroke} strokeWidth={i === 0 ? sw : thin} />
+          ))}
+          <polyline points={pts.map((q) => q.join(",")).join(" ")} fill="none" stroke={STROKE} strokeWidth={px(1.2)} />
+          <path d={`M ${last[0]} ${last[1]} L ${last[0] - ah * Math.cos(ang - 0.45)} ${last[1] - ah * Math.sin(ang - 0.45)} M ${last[0]} ${last[1]} L ${last[0] - ah * Math.cos(ang + 0.45)} ${last[1] - ah * Math.sin(ang + 0.45)}`} stroke={STROKE} strokeWidth={px(1.2)} fill="none" />
+          <circle cx={pts[0][0]} cy={pts[0][1] - 4} r={2.5} fill={STROKE} />
+        </>
+      );
+      break;
+    }
     case "worktop":
       body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
       break;
@@ -189,7 +219,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool";
+  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase";
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>

@@ -35,7 +35,7 @@ export type FloorMaterialId =
 export type WallFinishKind = "paint" | "wallpaper" | "panelling" | "decorative";
 export type PaintSheen = "matt" | "eggshell" | "satin";
 export type WallpaperPattern = "stripe" | "pinstripe" | "trellis" | "botanical" | "ogee" | "grasscloth" | "check";
-export type PanellingStyle = "shaker" | "tongueGroove" | "slatted" | "picture";
+export type PanellingStyle = "shaker" | "tongueGroove" | "slatted" | "picture" | "boardBatten" | "fluted" | "grid" | "arched";
 export type DecorativeFinish = "limewash" | "microcement" | "venetian" | "brick" | "metroTile";
 
 /** The finish on a wall's interior face. Everything except `color` is optional and defaults sensibly. */
@@ -355,6 +355,8 @@ export type FurnitureCategory =
   | "monitor"
   | "laptop"
   | "appliance"
+  | "mediaWall"
+  | "staircase"
   | "other";
 
 /**
@@ -422,6 +424,22 @@ export interface ProceduralParams {
   handle?: "bar" | "knob" | "none";
   /** Sinks: bowls. */
   bowls?: 1 | 2;
+  /** Media walls: the TV the recess is cut for (inches), 0 for no TV recess. */
+  recessInches?: number;
+  /** Media walls: an electric fire set into the wall below the TV. */
+  fire?: boolean;
+  /** Media walls: open shelves either side, or closed panels. */
+  sideShelves?: boolean;
+  /** Media walls: LED strip lighting in the recesses. */
+  led?: boolean;
+  /** Staircases: straight, or turning at a quarter landing (to the left or right as you go up). */
+  stairShape?: "straight" | "turnLeft" | "turnRight";
+  /** Staircases: tread width in cm (the flight's width). */
+  stairWidthCm?: number;
+  /** Staircases: open risers (gaps between treads). */
+  openRisers?: boolean;
+  /** Staircases: which side has a banister, as you go up. */
+  banister?: "left" | "right" | "both" | "none";
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
   pedestal?: "none" | "left" | "right";
   /** Dressing tables: a mirror on top. */

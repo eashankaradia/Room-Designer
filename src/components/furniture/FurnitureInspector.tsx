@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowDownUp, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
+import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -302,7 +303,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm">; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm">; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -471,6 +472,49 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
       <Row key="handle" label="Handles">
         <Segmented ariaLabel="Handles" value={p.handle ?? "bar"} onChange={guard((handle) => setParams({ handle }))} options={[{ value: "bar", label: "Bar" }, { value: "knob", label: "Knob" }, { value: "none", label: "None" }]} />
       </Row>,
+    );
+  }
+  if (f.category === "mediaWall") {
+    rows.push(
+      <Row key="recess" label="TV recess">
+        <Select<string> ariaLabel="TV recess" value={String(p.recessInches ?? 65)} onChange={guard((v) => setParams({ recessInches: Number(v) }))} options={[{ value: "0", label: "No recess" }, ...[43, 50, 55, 65, 75, 85].map((n) => ({ value: String(n), label: `For a ${n}" TV` }))]} />
+      </Row>,
+      <Row key="fire" label="Electric fire">
+        <Segmented ariaLabel="Electric fire" value={p.fire ? "yes" : "no"} onChange={guard((v) => setParams({ fire: v === "yes" }))} options={[{ value: "yes", label: "Fire" }, { value: "no", label: "None" }]} />
+      </Row>,
+      <Row key="sides" label="Either side">
+        <Segmented ariaLabel="Either side" value={p.sideShelves ? "shelves" : "plain"} onChange={guard((v) => setParams({ sideShelves: v === "shelves" }))} options={[{ value: "shelves", label: "Shelves" }, { value: "plain", label: "Plain" }]} />
+      </Row>,
+      <Row key="led" label="LED strips">
+        <Segmented ariaLabel="LED strips" value={p.led === false ? "off" : "on"} onChange={guard((v) => setParams({ led: v === "on" }))} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
+      </Row>,
+      <p key="mw-hint" className="text-[11px] text-muted">Main colour is the plaster, accent colour the shelves and fire surround. Add a wall-mounted TV and slide it into the recess.</p>,
+    );
+  }
+  if (f.category === "staircase") {
+    const turning = (p.stairShape ?? "straight") !== "straight";
+    const sw = p.stairWidthCm ?? 90;
+    rows.push(
+      <Row key="stair-shape" label="Shape">
+        <Segmented ariaLabel="Stair shape" value={p.stairShape ?? "straight"} onChange={guard((stairShape) => setParams({ stairShape }))} options={[{ value: "straight", label: "Straight" }, { value: "turnLeft", label: "Turns left" }, { value: "turnRight", label: "Turns right" }]} />
+      </Row>,
+      ...(turning
+        ? [<NumberField key="sw" label="Width of each flight" value={sw} min={60} max={150} disabled={locked} onCommit={(stairWidthCm) => setParams({ stairWidthCm })} />]
+        : []),
+      <Row key="risers" label="Risers">
+        <Segmented ariaLabel="Risers" value={p.openRisers ? "open" : "closed"} onChange={guard((v) => setParams({ openRisers: v === "open" }))} options={[{ value: "closed", label: "Closed" }, { value: "open", label: "Open" }]} />
+      </Row>,
+      <Row key="banister" label="Banister">
+        <Segmented ariaLabel="Banister" value={p.banister ?? "right"} onChange={guard((banister) => setParams({ banister }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both" }, { value: "none", label: "None" }]} />
+      </Row>,
+    );
+    const lay = stairLayout(f);
+    rows.push(
+      <p key="stair-hint" className="text-[11px] text-muted">
+        {lay.risers} steps of {lay.riseCm.toFixed(1)} cm, going {lay.goingCm.toFixed(1)} cm. Height is floor to floor: usually the ceiling height plus about 20 cm. Left and right are as you go up.
+        {turning && f.widthCm < sw * 2 + 20 ? " The stair is narrow for a turn: widen it for a proper landing." : ""}
+        {lay.goingCm < 22 ? " The treads are shallow (under 22 cm): make the stair longer for a comfortable climb." : ""}
+      </p>,
     );
   }
   if (f.category === "appliance" && p.appliance === "sink") {

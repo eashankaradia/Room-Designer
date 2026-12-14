@@ -27,6 +27,8 @@ export type Selection =
 
 export interface Settings {
   eyeHeightCm: number;
+  /** Mirrors show a real reflection of the room (one extra render per mirror). */
+  mirrorReflections: boolean;
   walkSpeedCmPerSec: number;
   shadows: boolean;
   showGrid: boolean;
@@ -151,6 +153,7 @@ export const useUIStore = create<UIState>()(
       photoOverlay: { mode: "panel", opacity: 0.5 },
       settings: {
         eyeHeightCm: 160,
+        mirrorReflections: true,
         walkSpeedCmPerSec: 140,
         shadows: true,
         showGrid: true,
