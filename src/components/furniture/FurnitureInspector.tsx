@@ -37,6 +37,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const issues = React.useMemo(() => analyseLayout(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
   const clear = wallClearances(f, room);
   const below = surfaceBelow(f, room);
+  // colours of the other pieces, to match one quickly
+  const roomColours = React.useMemo(() => [...new Set(room.furniture.filter((o) => o.id !== f.id && o.category !== "person").flatMap((o) => [o.color.toLowerCase(), o.accentColor.toLowerCase()]))], [room.furniture, f.id]);
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
   return (
@@ -203,14 +205,14 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
               set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
             }} />
           )}
-          <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} />
+          <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />
           {f.modelKind !== "manufacturer" && (
             <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
-          <ColorField label={accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />
+          <ColorField label={accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>

@@ -572,6 +572,7 @@ function ReviewStep({
               <ColorField
                 label={mainLabel(draft.category)}
                 value={draft.color}
+                palette="items"
                 onChange={(color) => {
                   setColoursTouched(true);
                   set({ color });
@@ -580,6 +581,7 @@ function ReviewStep({
               <ColorField
                 label={accentLabel(draft.category)}
                 value={draft.accentColor}
+                palette="items"
                 onChange={(accentColor) => {
                   setColoursTouched(true);
                   set({ accentColor });
