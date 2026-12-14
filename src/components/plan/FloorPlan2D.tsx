@@ -1,5 +1,8 @@
 "use client";
 
+import { LightMapPlan } from "../lighting/LightMap";
+import { planUpBearing } from "@/lib/daylight";
+
 import * as React from "react";
 import type { ArchitecturalFeature, Room, WallSide } from "@/lib/types";
 import { WALL_SIDES } from "@/lib/types";
@@ -178,6 +181,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         .filter((f) => f.wall === side)
         .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : 0)),
     );
+  const showLightMap = useUIStore((s) => s.lightMap.show);
   const gridMinor = pxPerCm * 10 >= 6;
 
   return (
@@ -220,6 +224,9 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         data-select="room"
         className="cursor-pointer"
       />
+
+      {showLightMap && <LightMapPlan room={room} px={px} />}
+      <CompassRose x={room.lengthCm + t + px(40)} y={-t - px(40)} r={px(20)} upBearing={planUpBearing(room.compass)} set={!!room.compass} px={px} />
 
       {/* rugs lie under everything else */}
       {rugs.map((f) => (
@@ -486,5 +493,18 @@ function FloorPlanImage({ room }: { room: Room }) {
       preserveAspectRatio="none"
       pointerEvents="none"
     />
+  );
+}
+
+/** North arrow: true north, from the room's compass setting (plan top when it isn't set). */
+function CompassRose({ x, y, r, upBearing, set, px }: { x: number; y: number; r: number; upBearing: number; set: boolean; px: (n: number) => number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} pointerEvents="none" data-testid="compass-rose">
+      <circle r={r} fill="#fffdf9" stroke="#cfc5b6" strokeWidth={px(1)} />
+      <g transform={`rotate(${-upBearing})`}>
+        <path d={`M 0 ${-r * 0.82} L ${r * 0.28} ${r * 0.2} L 0 ${r * 0.05} L ${-r * 0.28} ${r * 0.2} Z`} fill={set ? "#b4543a" : "#8c7a68"} />
+        <text y={-r * 1.18} textAnchor="middle" fontSize={px(11)} fontWeight={700} fill="#2f2a25">N</text>
+      </g>
+    </g>
   );
 }

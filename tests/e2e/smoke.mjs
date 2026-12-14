@@ -323,6 +323,48 @@ await page.waitForTimeout(300);
 check((await roomNow()).lighting.preset === "warmEvening", "warm evening lighting preset applied");
 await shot("12b-warm-evening");
 
+// Compass, light switches and the light map
+await page.getByLabel(/^It faces/).fill("30");
+await page.getByLabel(/^It faces/).press("Enter");
+await page.waitForTimeout(200);
+let lit = await roomNow();
+check(lit.compass && lit.compass.bearingDeg === 30, "the room's compass bearing is saved");
+await page.getByRole("radiogroup", { name: "Season" }).getByRole("radio", { name: "Winter" }).click();
+await page.waitForTimeout(200);
+lit = await roomNow();
+check(lit.lighting.sunTime && lit.lighting.sunTime.season === "winter" && lit.lighting.sunElevationDeg < 20, "picking winter moves the sun low in the sky");
+await shot("12b2-winter-afternoon");
+await page.getByRole("radio", { name: /Warm evening/ }).click();
+await page.getByRole("button", { name: "Ceiling light", exact: true }).first().click();
+await page.waitForTimeout(300);
+await page.keyboard.press("Escape");
+await page.getByRole("main").getByRole("button", { name: "Lights and curtains" }).click();
+const switches = page.getByRole("dialog", { name: "Lights and curtains" });
+await switches.getByRole("button", { name: "All off" }).click();
+await page.waitForTimeout(200);
+lit = await roomNow();
+check(lit.furniture.filter((f) => f.category === "lighting").every((f) => f.light && !f.light.on), "all off switches every light off");
+await switches.getByRole("switch", { name: /^Ceiling light/ }).click();
+await page.waitForTimeout(200);
+lit = await roomNow();
+check(lit.furniture.find((f) => f.category === "lighting" && f.params.lamp === "ceiling").light.on && lit.lighting.fixtures > 0, "one light switched back on from the on-screen switches");
+await switches.getByRole("switch", { name: /^Light map/ }).click();
+await page.getByTestId("light-map-legend").waitFor();
+check(/\d+ lx/.test(await page.getByTestId("light-map-legend").innerText()), "the light map shows lux figures");
+await page.keyboard.press("Escape");
+await page.mouse.click(5, 500);
+await shot("12c-light-map-3d");
+await page.keyboard.press("5");
+await page.getByTestId("light-map-plan").waitFor();
+await shot("12d-light-map-plan");
+await page.getByTestId("light-map-legend").getByRole("button", { name: "Hide light map" }).click();
+await page.keyboard.press("2");
+// take the test light out again so the furniture counts below stay as they were
+await page.getByTestId("light-list").getByText("Ceiling light", { exact: true }).click();
+await page.getByRole("main").getByRole("button", { name: "Delete (Del)" }).click();
+await page.waitForTimeout(200);
+check(!(await roomNow()).furniture.some((f) => f.category === "lighting"), "test light removed");
+
 // Saved view and high-quality render
 await page.getByRole("button", { name: "Saved views" }).click();
 await page.getByRole("menuitem", { name: "Save this view" }).click();

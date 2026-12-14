@@ -1,5 +1,6 @@
 "use client";
 
+import { glazing, sunPlanAzimuth } from "@/lib/daylight";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -168,7 +169,10 @@ export function Lighting({ room }: { room: Room }) {
     cam.far = 80;
     cam.updateProjectionMatrix();
   }, [r, L.daylight > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-  const day = Math.min(1, L.daylight);
+  // Closing curtains and blinds dims the daylight that fills the room (the sun's
+  // patches are blocked by the fabric itself, which casts shadows).
+  const { glassM2, openness } = glazing(room);
+  const day = Math.min(1, L.daylight) * (glassM2 > 0 ? 0.12 + 0.88 * openness : 1);
   React.useEffect(() => {
     gl.toneMappingExposure = L.exposure;
   }, [gl, L.exposure]);
@@ -177,7 +181,7 @@ export function Lighting({ room }: { room: Room }) {
   }, [scene, day]);
   const mapSize = quality === "high" ? 4096 : 2048;
   // direction towards the sun: azimuth clockwise from plan north (-Z)
-  const az = THREE.MathUtils.degToRad(L.sunAzimuthDeg);
+  const az = THREE.MathUtils.degToRad(sunPlanAzimuth(L.sunAzimuthDeg, room.compass));
   const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
   const dist = span * 2 + 8;
   const sunPos: [number, number, number] = [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist];
@@ -186,8 +190,8 @@ export function Lighting({ room }: { room: Room }) {
   const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#e2d6c4"), day);
   return (
     <>
-      <hemisphereLight args={[sky, ground, 0.03 + L.ambient * (0.45 + 0.95 * day)]} />
-      <ambientLight intensity={L.ambient * 0.3} color={sky} />
+      <hemisphereLight args={[sky, ground, 0.03 + L.ambient * (0.45 + 0.95 * day) * (glassM2 > 0 ? 0.25 + 0.75 * openness : 1)]} />
+      <ambientLight intensity={L.ambient * 0.3 * (glassM2 > 0 ? 0.3 + 0.7 * openness : 1)} color={sky} />
       {sunIntensity > 0.001 && (
         <directionalLight
           ref={lightRef}

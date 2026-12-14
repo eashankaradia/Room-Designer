@@ -1,0 +1,208 @@
+import type { FurniturePlacement, Room, RoomLighting } from "./types";
+import { TV_NITS, effectiveLevel, lightOf, pointCandela, spotCandela } from "./lighting";
+
+/**
+ * How much light the room's fittings put on a surface, in lux, worked out from
+ * each bulb's lumens with the inverse-square law (the same falloff the 3D view
+ * renders), plus an even share of light bounced off walls and ceiling.
+ *
+ * It is an estimate: lamp shades are treated as letting light out evenly,
+ * furniture doesn't cast shadows here, and daylight isn't included.
+ */
+
+/** Typical reflectance of light-coloured walls and ceiling, used for the bounce estimate. */
+export const ROOM_REFLECTANCE = 0.5;
+
+export interface Emitter {
+  id: string;
+  kind: "point" | "spot" | "lambertDown" | "lambertFront";
+  /** Plan position and height above the floor, cm. */
+  x: number;
+  z: number;
+  y: number;
+  /** Candela straight down the axis (spot, lambertDown) or in every direction (point), at the current level. */
+  candela: number;
+  /** Lumens actually emitted right now (for the bounce estimate). */
+  lumens: number;
+  /** Spot: half beam angle in radians, and the beam axis as a unit vector (x, y, z) in plan axes, y up. */
+  half?: number;
+  axis?: [number, number, number];
+  /** lambertFront (a TV screen): the way it faces in plan, a unit vector (x, z). */
+  front?: [number, number];
+}
+
+/** Height of a fitting's bulb above the floor, matching the 3D models. */
+export function bulbHeightCm(p: FurniturePlacement): number {
+  const h = p.heightCm;
+  switch (p.params.lamp ?? "floor") {
+    case "spot":
+      return p.elevationCm + 0.2;
+    case "strip":
+      return p.elevationCm;
+    case "pendant":
+    case "ceiling":
+      return p.elevationCm + (h - (p.params.lamp === "ceiling" ? Math.min(4, h * 0.2) : 0)) * 0.35;
+    case "wall":
+      return p.elevationCm + h / 2;
+    case "table":
+      return p.elevationCm + h * 0.7;
+    default:
+      return p.elevationCm + h - Math.min(35, h * 0.22) / 2;
+  }
+}
+
+/** The room's lights that are giving out light now, as emitters. */
+export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting, only?: string): Emitter[] {
+  const out: Emitter[] = [];
+  for (const p of room.furniture) {
+    if (only && p.id !== only) continue;
+    if (p.category === "tv" && p.params.tvOn) {
+      // the lit screen: a flat panel of light facing the room
+      const stand = (p.params.tvMount ?? "stand") === "stand";
+      const y0 = stand ? Math.min(7, p.heightCm * 0.15) : 0;
+      const areaM2 = (Math.max(0, p.widthCm - 2) * Math.max(0, p.heightCm - y0 - 2)) / 10000;
+      const rot = (p.rotationDeg * Math.PI) / 180;
+      const candela = TV_NITS * areaM2;
+      out.push({ id: p.id, kind: "lambertFront", x: p.xCm, z: p.zCm, y: p.elevationCm + (y0 + p.heightCm) / 2, candela, lumens: Math.PI * candela, front: [-Math.sin(rot), Math.cos(rot)] });
+      continue;
+    }
+    if (p.category !== "lighting") continue;
+    const level = effectiveLevel(p, lighting);
+    const light = lightOf(p);
+    const lumens = light.lumens * level;
+    if (lumens <= 0) continue;
+    const kind = p.params.lamp ?? "floor";
+    const y = bulbHeightCm(p);
+    if (kind === "spot") {
+      const tilt = ((light.tiltDeg ?? 0) * Math.PI) / 180;
+      const rot = (p.rotationDeg * Math.PI) / 180;
+      // straight down, tilted towards the fitting's front (front = (-sin, cos) in plan)
+      const axis: [number, number, number] = [-Math.sin(rot) * Math.sin(tilt), -Math.cos(tilt), Math.cos(rot) * Math.sin(tilt)];
+      out.push({ id: p.id, kind: "spot", x: p.xCm, z: p.zCm, y, candela: spotCandela(lumens, light.beamDeg ?? 40), lumens, half: (((light.beamDeg ?? 40) * Math.PI) / 180) / 2, axis });
+    } else if (kind === "strip") {
+      // a line of downward-facing Lambertian emitters along the strip
+      const n = Math.max(1, Math.min(12, Math.round(p.widthCm / 25)));
+      const rot = (p.rotationDeg * Math.PI) / 180;
+      for (let i = 0; i < n; i++) {
+        const u = -p.widthCm / 2 + ((i + 0.5) * p.widthCm) / n;
+        out.push({ id: p.id, kind: "lambertDown", x: p.xCm + u * Math.cos(rot), z: p.zCm + u * Math.sin(rot), y, candela: lumens / n / Math.PI, lumens: lumens / n });
+      }
+    } else {
+      out.push({ id: p.id, kind: "point", x: p.xCm, z: p.zCm, y, candela: pointCandela(lumens), lumens });
+    }
+  }
+  return out;
+}
+
+/** Direct illuminance (lux) from one emitter on a horizontal surface at (x, z), height h (all cm). */
+export function directLux(e: Emitter, x: number, z: number, h: number): number {
+  const dx = (x - e.x) / 100;
+  const dz = (z - e.z) / 100;
+  const dy = (e.y - h) / 100;
+  if (dy <= 0.01) return 0; // the bulb is at or below the surface
+  const d2 = dx * dx + dy * dy + dz * dz;
+  const d = Math.sqrt(d2);
+  const cosIn = dy / d; // angle of incidence on a horizontal surface
+  if (e.kind === "point") return (e.candela * cosIn) / d2;
+  if (e.kind === "lambertDown") return (e.candela * cosIn * cosIn) / d2;
+  if (e.kind === "lambertFront") {
+    const cosF = (dx * e.front![0] + dz * e.front![1]) / d;
+    return cosF > 0 ? (e.candela * cosF * cosIn) / d2 : 0;
+  }
+  // spot: full intensity inside the core of the beam, fading over the penumbra (as rendered)
+  const [ax, ay, az] = e.axis!;
+  const cosA = (dx * ax - dy * ay + dz * az) / d; // ay is negative (pointing down); the surface is below
+  const a = Math.acos(Math.min(1, Math.max(-1, cosA)));
+  const inner = e.half! * 0.55;
+  if (a >= e.half!) return 0;
+  const f = a <= inner ? 1 : 1 - (a - inner) / (e.half! - inner);
+  return (e.candela * f * cosIn) / d2;
+}
+
+/** Light bounced off walls and ceiling, spread evenly (lux). */
+export function bounceLux(room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm">, emitters: Emitter[], reflectance = ROOM_REFLECTANCE): number {
+  const L = room.lengthCm / 100;
+  const W = room.widthCm / 100;
+  const H = room.ceilingHeightCm / 100;
+  const surface = 2 * (L * W + L * H + W * H);
+  const lumens = emitters.reduce((n, e) => n + e.lumens, 0);
+  return (lumens * reflectance) / (surface * (1 - reflectance));
+}
+
+export interface LightMap {
+  /** Cell size in cm. */
+  cell: number;
+  cols: number;
+  rows: number;
+  /** Lux per cell, row-major from the north-west corner. */
+  lux: Float32Array;
+  bounce: number;
+  average: number;
+  min: number;
+  max: number;
+  /** Height of the surface measured, cm. */
+  heightCm: number;
+}
+
+export function lightMap(room: Room, heightCm = 0, only?: string): LightMap {
+  const emitters = emittersOf(room, room.lighting, only);
+  const cell = Math.max(5, Math.ceil(Math.max(room.lengthCm, room.widthCm) / 120));
+  const cols = Math.max(1, Math.round(room.lengthCm / cell));
+  const rows = Math.max(1, Math.round(room.widthCm / cell));
+  const cx = room.lengthCm / cols;
+  const cz = room.widthCm / rows;
+  const bounce = bounceLux(room, emitters);
+  const lux = new Float32Array(cols * rows);
+  let sum = 0;
+  let min = Infinity;
+  let max = 0;
+  for (let r = 0; r < rows; r++) {
+    const z = (r + 0.5) * cz;
+    for (let c = 0; c < cols; c++) {
+      const x = (c + 0.5) * cx;
+      let v = bounce;
+      for (const e of emitters) v += directLux(e, x, z, heightCm);
+      lux[r * cols + c] = v;
+      sum += v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
+  return { cell: cx, cols, rows, lux, bounce, average: sum / lux.length, min: emitters.length ? min : 0, max, heightCm };
+}
+
+/** Lux at a point (cm), for readouts. */
+export function luxAt(room: Room, x: number, z: number, heightCm = 0): number {
+  const emitters = emittersOf(room, room.lighting);
+  return bounceLux(room, emitters) + emitters.reduce((n, e) => n + directLux(e, x, z, heightCm), 0);
+}
+
+/** Rough guide to what a light level is good for at home. */
+export const LUX_BANDS: Array<{ upTo: number; label: string; color: [number, number, number] }> = [
+  { upTo: 20, label: "Very dim", color: [24, 26, 48] },
+  { upTo: 50, label: "Dim, mood lighting", color: [52, 48, 110] },
+  { upTo: 150, label: "Relaxing, watching TV", color: [140, 70, 140] },
+  { upTo: 300, label: "General living", color: [222, 112, 74] },
+  { upTo: 500, label: "Reading, cooking", color: [246, 182, 64] },
+  { upTo: Infinity, label: "Bright work light", color: [255, 244, 170] },
+];
+
+export function bandOf(lux: number) {
+  return LUX_BANDS.find((b) => lux < b.upTo) ?? LUX_BANDS[LUX_BANDS.length - 1];
+}
+
+/** A smooth colour for a lux value on a log scale between the band colours. */
+export function luxColor(lux: number): [number, number, number] {
+  const stops = [0, 20, 50, 150, 300, 500, 1000];
+  const cols = [[10, 10, 24], ...LUX_BANDS.map((b) => b.color)] as Array<[number, number, number]>;
+  const v = Math.max(0, lux);
+  for (let i = 1; i < stops.length; i++) {
+    if (v <= stops[i]) {
+      const a = Math.log1p(stops[i - 1]);
+      const b = Math.log1p(stops[i]);
+      const t = (Math.log1p(v) - a) / (b - a);
+      return cols[i - 1].map((c, k) => Math.round(c + (cols[i][k] - c) * t)) as [number, number, number];
+    }
+  }
+  return cols[cols.length - 1];
+}
