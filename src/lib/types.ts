@@ -570,8 +570,25 @@ export interface RoomDesign extends DesignContent {
   description?: string;
   /** The starter room: architecture plus what you already own. New designs start from it. */
   isBase?: boolean;
+  /** Realistic AI pictures of this design, newest first. */
+  mockups?: Mockup[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** A realistic picture of a design made by an AI from the 3D view. */
+export interface Mockup {
+  id: string;
+  /** The finished picture, in IndexedDB (and the account's photo folder when signed in). */
+  imageKey: string;
+  /** The 3D view it was made from. */
+  sourceKey?: string;
+  /** Where it was seen from, in words, such as "Facing the north wall". */
+  angle: string;
+  /** Who made it. */
+  maker: "flux" | "gemini" | "other";
+  prompt: string;
+  createdAt: string;
 }
 
 /** Where a room sits in the house plan: its interior north-west corner, turned in quarter turns. */

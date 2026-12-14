@@ -8,7 +8,7 @@ import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
-import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
@@ -73,6 +73,8 @@ export interface ProjectState {
   setStarterDesign: (roomId: string, designId: string) => void;
   addOwnedFromStarter: (roomId: string) => void;
   describeDesign: (roomId: string, designId: string, description: string) => void;
+  addMockup: (roomId: string, designId: string, mockup: Mockup) => void;
+  removeMockup: (roomId: string, designId: string, mockupId: string) => void;
   markStarterOwned: (roomId: string) => void;
   setOwned: (roomId: string, furnitureId: string, owned: boolean) => void;
   /** Say you own a library product (or not): every placement of it follows, in every room and design. */
@@ -297,6 +299,8 @@ export const useProjectStore = create<ProjectState>()(
         setStarterDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setStarter(r, designId)) })),
         addOwnedFromStarter: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addOwnedFromStarter(r)) })),
         describeDesign: (roomId, designId, description) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.describeDesign(r, designId, description)) })),
+        addMockup: (roomId, designId, mockup) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addMockup(r, designId, mockup)) })),
+        removeMockup: (roomId, designId, mockupId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.removeMockup(r, designId, mockupId)) })),
         setOwned: (roomId, furnitureId, owned) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setOwned(r, furnitureId, owned)) })),
         setProductOwned: (productId, owned) =>
           set((s) => ({

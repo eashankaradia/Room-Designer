@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { DesignContent, FurniturePlacement, HousePlacement, PieceOption, Room, RoomDesign } from "./types";
+import type { DesignContent, FurniturePlacement, HousePlacement, Mockup, PieceOption, Room, RoomDesign } from "./types";
 
 /**
  * Room designs and piece options. Pure functions over a Room, so the store,
@@ -190,6 +190,14 @@ export function addToStarter(room: Room, item: FurniturePlacement): Room {
 
 export function describeDesign(room: Room, id: string, description: string): Room {
   return { ...room, designs: room.designs.map((d) => (d.id === id ? { ...d, description: description.trim() || undefined } : d)) };
+}
+
+export function addMockup(room: Room, designId: string, m: Mockup): Room {
+  return { ...room, designs: room.designs.map((d) => (d.id === designId ? { ...d, mockups: [m, ...(d.mockups ?? [])] } : d)) };
+}
+
+export function removeMockup(room: Room, designId: string, mockupId: string): Room {
+  return { ...room, designs: room.designs.map((d) => (d.id === designId ? { ...d, mockups: (d.mockups ?? []).filter((m) => m.id !== mockupId) } : d)) };
 }
 
 /* ----------------------------- Piece options ------------------------------ */
