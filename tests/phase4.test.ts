@@ -124,3 +124,49 @@ describe("wall finishes", () => {
     }
   });
 });
+
+describe("TV mounting", async () => {
+  const { mountTvOnWall, standTv, moveTvAlongWall, tvWall } = await import("../src/lib/furniture/tvMount");
+  const withUnit = () => {
+    const r = room();
+    const unit = { ...placementFromPreset(PRESETS.find((p) => p.category === "tvUnit")!, r), xCm: 200, zCm: 320 - 20, rotationDeg: 180 };
+    r.furniture.push(unit);
+    const tv = { ...placementFromPreset(preset("tv-65-wall"), r), xCm: 400, zCm: 100 };
+    r.furniture.push(tv);
+    return { r, unit, tv };
+  };
+
+  it("mounts the TV on the wall behind the TV unit, centred and above it", () => {
+    const { r, unit, tv } = withUnit();
+    const { patch } = mountTvOnWall(tv, r);
+    const placed = { ...tv, ...patch };
+    expect(tvWall(placed)).toBe("south");
+    expect(placed.xCm).toBe(200);
+    expect(placed.zCm).toBeCloseTo(320 - placed.depthCm / 2);
+    expect(placed.elevationCm).toBeGreaterThanOrEqual(unit.elevationCm + unit.heightCm + 15);
+    expect(r.lengthCm).toBe(500); // room untouched
+  });
+
+  it("without a unit, uses the nearest wall at seated eye level", () => {
+    const r = room();
+    const tv = { ...placementFromPreset(preset("tv-65-wall"), r), xCm: 480, zCm: 160 };
+    const placed = { ...tv, ...mountTvOnWall(tv, r).patch };
+    expect(tvWall(placed)).toBe("east");
+    expect(placed.elevationCm + placed.heightCm / 2).toBeCloseTo(105, 0);
+  });
+
+  it("moves along or between walls and stays inside the wall", () => {
+    const r = room();
+    const tv = { ...placementFromPreset(preset("tv-65-wall"), r) };
+    expect(moveTvAlongWall(tv, r, "west").zCm).toBe(160);
+    expect(moveTvAlongWall(tv, r, "north", 0).xCm).toBeCloseTo(tv.widthCm / 2);
+  });
+
+  it("stands the TV on the unit when taken off the wall", () => {
+    const { r, unit, tv } = withUnit();
+    const { patch } = standTv(tv, r);
+    expect(patch.elevationCm).toBe(unit.elevationCm + unit.heightCm);
+    expect(patch.xCm).toBe(unit.xCm);
+    expect(patch.params?.tvMount).toBe("stand");
+  });
+});

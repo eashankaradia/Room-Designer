@@ -11,6 +11,7 @@ import {
   Lightbulb,
   Lock,
   Power,
+  MonitorUp,
   Trash2,
   Unlock,
   Eye,
@@ -31,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { Badge, IconButton, Slider, Tooltip, cx } from "@/components/ui";
+import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, FEATURE_META } from "@/lib/defaults";
@@ -488,10 +490,27 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
   if (item.category === "tv") {
     const on = !!item.params.tvOn;
+    const wall = item.params.tvMount === "wall";
+    const unit = nearestUnit(item, room);
+    const mount = () => {
+      if (item.locked) return;
+      const plan = wall ? standTv(item, room) : mountTvOnWall(item, room);
+      updateFurniture(room.id, item.id, plan.patch);
+    };
     return (
-      <IconButton label={on ? "Turn TV off" : "Turn TV on"} active={on} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvOn: !on } })}>
-        <Power className={cx("h-4 w-4", on && "text-accent")} />
-      </IconButton>
+      <>
+        <IconButton label={on ? "Turn TV off" : "Turn TV on"} active={on} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvOn: !on } })}>
+          <Power className={cx("h-4 w-4", on && "text-accent")} />
+        </IconButton>
+        <IconButton
+          label={wall ? (unit ? `Stand it on ${unit.name}` : "Take it off the wall") : unit ? `Mount on the wall above ${unit.name}` : "Mount on the nearest wall"}
+          active={wall}
+          disabled={!!item.locked}
+          onClick={mount}
+        >
+          <MonitorUp className="h-4 w-4" />
+        </IconButton>
+      </>
     );
   }
   if (item.category !== "lighting") return null;
