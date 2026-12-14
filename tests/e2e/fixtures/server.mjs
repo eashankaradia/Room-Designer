@@ -27,6 +27,10 @@ const pages = {
     `<meta property="og:type" content="product"><meta property="og:title" content="Berber Wool Rug"><meta property="og:image" content="${base}/rug.png"><meta property="product:price:amount" content="249"><meta property="product:price:currency" content="GBP"><meta property="og:site_name" content="Rug Shop">`,
     `<h1>Berber Wool Rug</h1><ul><li>Size: 160 x 230cm</li><li>Pile height: 1.5cm</li></ul>`,
   )],
+  "/pin": [200, html(
+    `<meta property="og:title" content="Sage green living room with oak shelving | Pinterest"><meta property="og:image" content="${base}/rug.png"><meta name="pinterestapp:pinner" content="Test Pinner">`,
+  )],
+  "/no-picture": [200, html(`<title>A post without a picture</title>`)],
   "/blocked": [403, html(`<title>Just a moment...</title>`, `<div id="challenge-platform">Checking your browser before accessing.</div>`)],
   "/chair-3d": [200, html(
     ld({ "@type": "Product", name: "Lund Lounge Chair", image: `${base}/sofa.png`, offers: { price: 450, priceCurrency: "GBP" }, additionalProperty: [{ name: "Width", value: "80 cm" }, { name: "Depth", value: "85 cm" }, { name: "Height", value: "78 cm" }] }) +

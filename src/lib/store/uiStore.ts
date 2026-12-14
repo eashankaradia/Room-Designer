@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { SavedView, WallSide } from "../types";
+import type { ProceduralParams, SavedView, WallSide } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
 export type Projection = "perspective" | "orthographic";
@@ -15,6 +15,7 @@ export type SidebarSection =
   | "materials"
   | "lighting"
   | "references"
+  | "inspiration"
   | "settings";
 
 export type Selection =
@@ -43,11 +44,13 @@ interface UIState {
   cutaway: boolean;
   hiddenWalls: WallSide[];
   showFurniture: boolean;
+  /** Dummy people: shown, and walking ones walk. */
+  showPeople: boolean;
   gizmo: GizmoMode;
   /** Snap guides to draw while dragging (plan coordinates, cm). */
   guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
   /** Live transform of the piece being dragged, committed to the document on release. */
-  preview: { id: string; xCm: number; zCm: number; elevationCm: number; rotationDeg: number } | null;
+  preview: { id: string; xCm: number; zCm: number; elevationCm: number; rotationDeg: number; params?: ProceduralParams } | null;
   /** 3D files that failed to load, by placement id, so the inspector can say why the generated model is shown. */
   modelErrors: Record<string, string>;
   showCeiling: boolean;
@@ -70,6 +73,7 @@ interface UIState {
   setCutaway: (v: boolean) => void;
   toggleWall: (w: WallSide) => void;
   setShowFurniture: (v: boolean) => void;
+  setShowPeople: (v: boolean) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
   setPreview: (p: UIState["preview"]) => void;
@@ -98,6 +102,7 @@ export const useUIStore = create<UIState>()(
       cutaway: true,
       hiddenWalls: [],
       showFurniture: true,
+      showPeople: true,
       gizmo: "move",
       guides: [],
       preview: null,
@@ -129,6 +134,7 @@ export const useUIStore = create<UIState>()(
         set((s) => ({ hiddenWalls: s.hiddenWalls.includes(w) ? s.hiddenWalls.filter((x) => x !== w) : [...s.hiddenWalls, w] })),
       showAllWalls: () => set({ hiddenWalls: [] }),
       setShowFurniture: (showFurniture) => set({ showFurniture }),
+      setShowPeople: (showPeople) => set({ showPeople }),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
@@ -174,6 +180,7 @@ export const useUIStore = create<UIState>()(
         cutaway: s.cutaway,
         settings: s.settings,
         showFurniture: s.showFurniture,
+        showPeople: s.showPeople,
         sidebarSection: s.sidebarSection,
         photoOverlay: s.photoOverlay,
       }),

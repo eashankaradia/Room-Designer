@@ -146,6 +146,38 @@ check(s.products.length === 4 && s.rooms[0].furniture.length === 4, "library and
 await page.getByRole("button", { name: /Dollhouse/ }).click();
 await shot("07-after-reload");
 
+// 9. inspiration board: save a link (picture copied into this browser), a link without a picture, then tag and note
+await page.getByRole("button", { name: "Inspiration" }).click();
+await page.getByLabel("Pinterest, Instagram or web link").fill(`${fx}/pin`);
+await page.getByRole("button", { name: "Save link" }).click();
+await page.getByTestId("inspiration-grid").getByRole("button", { name: /Sage green living room/ }).waitFor();
+s = await state();
+let pin = s.inspiration[0];
+check(pin && pin.title === "Sage green living room with oak shelving" && pin.author === "Test Pinner" && pin.imageKey && !pin.imageUrl, "a saved link keeps its title, author and its own copy of the picture");
+await page.getByLabel("Pinterest, Instagram or web link").fill(`${fx}/no-picture`);
+await page.getByRole("button", { name: "Save link" }).click();
+await dialog().getByText("No picture yet. Add a screenshot of the post.").waitFor();
+await dialog().getByLabel("Picture file").setInputFiles("tests/e2e/fixtures/sofa.png");
+await dialog().locator("img").waitFor();
+s = await state();
+check(s.inspiration.length === 2 && s.inspiration[0].imageKey, "a screenshot can be added to a link that had no picture");
+await dialog().getByRole("button", { name: "Close" }).click();
+await page.getByTestId("inspiration-grid").getByRole("button", { name: /Sage green living room/ }).click();
+await dialog().getByLabel("Note").fill("Love the shelving");
+await dialog().getByRole("combobox", { name: "Room" }).click();
+await page.getByRole("option").nth(1).click();
+await dialog().getByRole("button", { name: /reference$/ }).click();
+await dialog().getByRole("status").waitFor();
+s = await state();
+pin = s.inspiration.find((p) => p.title?.startsWith("Sage"));
+check(pin.note === "Love the shelving" && pin.roomId === s.rooms[0].id && s.rooms[0].photos.length === 1, "a pin can carry a note, be tagged to a room and become a room reference image");
+await shot("08-inspiration-pin");
+await dialog().getByRole("button", { name: "Close" }).click();
+await page.getByRole("button", { name: "Board" }).click();
+await dialog().getByRole("heading", { name: "Whole home" }).waitFor();
+await shot("09-inspiration-board");
+await dialog().getByRole("button", { name: "Close" }).click();
+
 const relevant = errors.filter((e) => !/GPU stall|WebGL|swiftshader|Automatic fallback/i.test(e));
 console.log("console errors:", relevant.length ? relevant : "none");
 await browser.close();

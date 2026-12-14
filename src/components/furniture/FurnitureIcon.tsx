@@ -1,4 +1,4 @@
-import { Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
+import { Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
 import type { FurnitureCategory, ProceduralParams } from "@/lib/types";
 
 const ICONS: Record<FurnitureCategory, React.ElementType> = {
@@ -23,6 +23,7 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   curtains: Blinds,
   plant: Sprout,
   decoration: Amphora,
+  person: PersonStanding,
   other: Box,
 };
 

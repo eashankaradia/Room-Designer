@@ -65,10 +65,60 @@ IconButton.displayName = "IconButton";
 
 /* --------------------------------- Tooltip --------------------------------- */
 
+/** Press and hold on a touch screen for this long to see a button's label. */
+const LONG_PRESS_MS = 450;
+
 export function Tooltip({ content, children, side = "bottom" }: { content: React.ReactNode; children: React.ReactNode; side?: "top" | "bottom" | "left" | "right" }) {
+  // Hover opens it with a mouse; on touch screens, a long press shows the label
+  // (and that press doesn't also press the button).
+  const [open, setOpen] = React.useState(false);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hide = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = React.useRef(false);
+  const start = React.useRef<{ x: number; y: number } | null>(null);
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  React.useEffect(() => () => {
+    clear();
+    if (hide.current) clearTimeout(hide.current);
+  }, []);
   return (
-    <TooltipPrimitive.Root delayDuration={350}>
-      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+    <TooltipPrimitive.Root delayDuration={350} open={open} onOpenChange={setOpen}>
+      <TooltipPrimitive.Trigger
+        asChild
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse") return;
+          held.current = false;
+          start.current = { x: e.clientX, y: e.clientY };
+          clear();
+          timer.current = setTimeout(() => {
+            held.current = true;
+            setOpen(true);
+            if (hide.current) clearTimeout(hide.current);
+            hide.current = setTimeout(() => setOpen(false), 1800);
+          }, LONG_PRESS_MS);
+        }}
+        onPointerMove={(e) => {
+          if (!start.current || e.pointerType === "mouse") return;
+          if (Math.abs(e.clientX - start.current.x) + Math.abs(e.clientY - start.current.y) > 10) clear();
+        }}
+        onPointerUp={clear}
+        onPointerCancel={clear}
+        onContextMenu={(e) => {
+          if (held.current || timer.current) e.preventDefault();
+        }}
+        onClickCapture={(e) => {
+          if (held.current) {
+            held.current = false;
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+      >
+        {children}
+      </TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
           side={side}

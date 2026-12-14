@@ -11,7 +11,8 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { wallColor } from "../viewport/materials";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
-import { analyseLayout, round as roundHalf, snapPosition } from "@/lib/geometry/furniture";
+import { analyseLayout } from "@/lib/geometry/furniture";
+import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece } from "./PlanFurniture";
 
@@ -120,12 +121,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const x = c.x + pd.dx;
       const z = c.z + pd.dz;
       const ui = useUIStore.getState();
-      const underlay = !!CATEGORY_META[item.category].underlay;
-      const snapped =
-        ui.settings.snapping && !e.altKey
-          ? snapPosition({ ...item, xCm: x, zCm: z }, docRoom, docRoom.furniture.filter((o) => o.id !== item.id && !!CATEGORY_META[o.category].underlay === underlay), Math.max(4, px(8)))
-          : { xCm: roundHalf(x), zCm: roundHalf(z), guides: [] };
-      ui.setPreview({ id: item.id, xCm: snapped.xCm, zCm: snapped.zCm, elevationCm: item.elevationCm, rotationDeg: item.rotationDeg });
+      const snapped = dragPlacement(item, docRoom, x, z, { pxToCm: px(1), free: !ui.settings.snapping || e.altKey });
+      ui.setPreview({ id: item.id, xCm: snapped.xCm, zCm: snapped.zCm, elevationCm: snapped.elevationCm, rotationDeg: snapped.rotationDeg, params: snapped.params });
       ui.setGuides(snapped.guides);
       return;
     }
@@ -146,7 +143,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       ui.setPreview(null);
       ui.setGuides([]);
       // One document update per drag, so a single undo puts the piece back.
-      if (pd.moved && pv && pv.id === pd.id) useProjectStore.getState().updateFurniture(docRoom.id, pd.id, { xCm: pv.xCm, zCm: pv.zCm });
+      if (pd.moved && pv && pv.id === pd.id) useProjectStore.getState().updateFurniture(docRoom.id, pd.id, { xCm: pv.xCm, zCm: pv.zCm, elevationCm: pv.elevationCm, rotationDeg: pv.rotationDeg, ...(pv.params ? { params: pv.params } : {}) });
     }
     setTimeout(() => (drag.current = null), 0);
   };
@@ -163,7 +160,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   };
   const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
   const labelFits = (f: Room["furniture"][number]) => Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
-  const visible = showFurniture ? room.furniture : [];
+  const showPeople = useUIStore((s) => s.showPeople);
+  const visible = showFurniture ? room.furniture.filter((f) => showPeople || f.category !== "person") : [];
   const rugs = visible.filter((f) => CATEGORY_META[f.category].underlay);
   const pieces = visible
     .filter((f) => !CATEGORY_META[f.category].underlay)

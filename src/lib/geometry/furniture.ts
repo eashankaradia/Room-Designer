@@ -155,6 +155,7 @@ export function snapPosition(
   room: Pick<Room, "lengthCm" | "widthCm">,
   others: FurniturePlacement[],
   threshold = 8,
+  wallThreshold = threshold,
 ): SnapResult {
   const b = bounds(footprint(p));
   const halfW = (b.maxX - b.minX) / 2;
@@ -164,15 +165,16 @@ export function snapPosition(
   const guides: SnapResult["guides"] = [];
 
   // candidate target lines per axis: [value the piece's edge/centre should reach, which part]
-  type Cand = { target: number; offset: number; guide: (v: number) => { a: Vec2; b: Vec2 } };
+  // walls pull from further away (wallThreshold) than other pieces do
+  type Cand = { target: number; offset: number; guide: (v: number) => { a: Vec2; b: Vec2 }; tol?: number };
   const xCands: Cand[] = [
-    { target: 0, offset: halfW, guide: () => ({ a: { x: 0, z: 0 }, b: { x: 0, z: room.widthCm } }) },
-    { target: room.lengthCm, offset: -halfW, guide: () => ({ a: { x: room.lengthCm, z: 0 }, b: { x: room.lengthCm, z: room.widthCm } }) },
+    { target: 0, offset: halfW, tol: wallThreshold, guide: () => ({ a: { x: 0, z: 0 }, b: { x: 0, z: room.widthCm } }) },
+    { target: room.lengthCm, offset: -halfW, tol: wallThreshold, guide: () => ({ a: { x: room.lengthCm, z: 0 }, b: { x: room.lengthCm, z: room.widthCm } }) },
     { target: room.lengthCm / 2, offset: 0, guide: () => ({ a: { x: room.lengthCm / 2, z: 0 }, b: { x: room.lengthCm / 2, z: room.widthCm } }) },
   ];
   const zCands: Cand[] = [
-    { target: 0, offset: halfD, guide: () => ({ a: { x: 0, z: 0 }, b: { x: room.lengthCm, z: 0 } }) },
-    { target: room.widthCm, offset: -halfD, guide: () => ({ a: { x: 0, z: room.widthCm }, b: { x: room.lengthCm, z: room.widthCm } }) },
+    { target: 0, offset: halfD, tol: wallThreshold, guide: () => ({ a: { x: 0, z: 0 }, b: { x: room.lengthCm, z: 0 } }) },
+    { target: room.widthCm, offset: -halfD, tol: wallThreshold, guide: () => ({ a: { x: 0, z: room.widthCm }, b: { x: room.lengthCm, z: room.widthCm } }) },
     { target: room.widthCm / 2, offset: 0, guide: () => ({ a: { x: 0, z: room.widthCm / 2 }, b: { x: room.lengthCm, z: room.widthCm / 2 } }) },
   ];
   for (const o of others) {
@@ -202,7 +204,9 @@ export function snapPosition(
     for (const c of cands) {
       const v = c.target + c.offset;
       const d = Math.abs(v - value);
-      if (d <= threshold && (!best || d < best.d)) best = { v, d, c };
+      // a wall wins over a piece at the same distance
+      const score = c.tol !== undefined ? d - 0.01 : d;
+      if (d <= (c.tol ?? threshold) && (!best || score < best.d)) best = { v, d: score, c };
     }
     return best;
   };
@@ -244,6 +248,27 @@ export function againstNearestWall(p: FurniturePlacement, room: Pick<Room, "leng
     case "east":
       return { wall, xCm: room.lengthCm - half, zCm: p.zCm, rotationDeg: 90 };
   }
+}
+
+/**
+ * Put a piece against a chosen wall: turned to face into the room, its back
+ * flush with that wall, keeping its position along the wall. Works for
+ * L-shaped sofas too (uses the real footprint). Size is never changed.
+ */
+export function againstWall(p: FurniturePlacement, room: Pick<Room, "lengthCm" | "widthCm">, wall: WallSide) {
+  const rotationDeg = { north: 0, east: 90, south: 180, west: 270 }[wall];
+  const turned = { ...p, rotationDeg };
+  const b = bounds(footprintParts(turned).flat());
+  let { xCm, zCm } = p;
+  if (wall === "north") zCm += -b.minZ;
+  if (wall === "south") zCm += room.widthCm - b.maxZ;
+  if (wall === "west") xCm += -b.minX;
+  if (wall === "east") xCm += room.lengthCm - b.maxX;
+  // keep it inside the wall's length
+  const b2 = bounds(footprintParts({ ...turned, xCm, zCm }).flat());
+  if (wall === "north" || wall === "south") xCm += b2.minX < 0 ? -b2.minX : b2.maxX > room.lengthCm ? room.lengthCm - b2.maxX : 0;
+  else zCm += b2.minZ < 0 ? -b2.minZ : b2.maxZ > room.widthCm ? room.widthCm - b2.maxZ : 0;
+  return { xCm: round(xCm), zCm: round(zCm), rotationDeg };
 }
 
 /** Distances from the piece's bounds to each interior wall (cm). Negative = through the wall. */
@@ -295,6 +320,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
   const polys = new Map(items.map((p) => [p.id, footprintParts(p)]));
 
   for (const p of items) {
+    // people are there to judge scale, not furniture to check
+    if (p.category === "person") continue;
     const poly = polys.get(p.id)!;
     const b = bounds(poly.flat());
     const meta = CATEGORY_META[p.category];
@@ -349,6 +376,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if ((ma.underlay || mb.underlay) && !(ma.underlay && mb.underlay)) continue;
       // curtains hang against the wall; furniture in front of them is normal
       if (a.category === "curtains" || b.category === "curtains") continue;
+      if (a.category === "person" || b.category === "person") continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;
@@ -384,7 +412,7 @@ export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture"
   const mine = footprintParts(p);
   let best = { heightCm: 0, name: null as string | null };
   for (const o of room.furniture) {
-    if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains") continue;
+    if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || o.category === "person") continue;
     const top = o.elevationCm + o.heightCm;
     if (top > best.heightCm && partsOverlap(mine, footprintParts(o))) best = { heightCm: top, name: o.name };
   }

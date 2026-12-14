@@ -297,6 +297,7 @@ export type FurnitureCategory =
   | "curtains"
   | "plant"
   | "decoration"
+  | "person"
   | "other";
 
 /**
@@ -308,6 +309,10 @@ export type ModelKind = "procedural" | "manufacturer" | "image";
 
 /** Shape options for the procedural generators. Every field is optional. */
 export interface ProceduralParams {
+  /** People: standing, seated (on a sofa, chair or stool) or walking round the room. */
+  pose?: "stand" | "sit" | "walk";
+  /** People sitting: height of the seat they sit on (cm). */
+  sitCm?: number;
   /** Sofa / armchair arms. */
   arms?: "both" | "left" | "right" | "none";
   /** Sofa chaise end, as you face the sofa (left = the piece's -X end). */
@@ -522,4 +527,24 @@ export interface Project {
   name: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A saved inspiration post (Pinterest, Instagram, any page, or an uploaded screenshot). */
+export interface InspirationPin {
+  id: string;
+  /** Home it belongs to. */
+  projectId: string;
+  /** Room it's for, or null for the whole home. */
+  roomId: string | null;
+  /** Link to the original post; empty for a plain upload. */
+  url: string;
+  source: "pinterest" | "instagram" | "web" | "upload";
+  title?: string;
+  author?: string;
+  note?: string;
+  /** Our own copy of the picture in IndexedDB, so it survives the post's image link expiring. */
+  imageKey?: string;
+  /** The post's picture address, used only if no copy could be saved. */
+  imageUrl?: string;
+  createdAt: string;
 }

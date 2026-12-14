@@ -6,7 +6,7 @@ import { temporal } from "zundo";
 import * as D from "../designs";
 import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
-import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
+import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
 import { defaultRoomLighting } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
@@ -25,6 +25,8 @@ export interface ProjectState {
   products: Product[];
   /** Saved finish combinations, usable in any room. */
   schemes: MaterialScheme[];
+  /** Saved inspiration posts, for every home. */
+  inspiration: InspirationPin[];
   activeProjectId: string | null;
   activeRoomId: string | null;
 
@@ -74,6 +76,10 @@ export interface ProjectState {
   updateProduct: (id: string, patch: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
 
+  addPin: (pin: Omit<InspirationPin, "id" | "createdAt">) => string;
+  updatePin: (id: string, patch: Partial<Omit<InspirationPin, "id" | "createdAt">>) => void;
+  deletePin: (id: string) => void;
+
   addPhoto: (roomId: string, photo: Omit<ReferencePhoto, "id">) => void;
   removePhoto: (roomId: string, photoId: string) => void;
   setFloorPlan: (roomId: string, plan: FloorPlanReference | undefined) => void;
@@ -93,6 +99,7 @@ export const useProjectStore = create<ProjectState>()(
         rooms: [],
         products: [],
         schemes: [],
+        inspiration: [],
         activeProjectId: null,
         activeRoomId: null,
 
@@ -123,7 +130,8 @@ export const useProjectStore = create<ProjectState>()(
             const activeRoomId = rooms.some((r) => r.id === s.activeRoomId)
               ? s.activeRoomId
               : rooms.find((r) => r.projectId === activeProjectId)?.id ?? null;
-            return { projects, rooms, activeProjectId, activeRoomId };
+            const inspiration = s.inspiration.filter((p) => p.projectId !== id);
+            return { projects, rooms, inspiration, activeProjectId, activeRoomId };
           }),
         setActiveProject: (id) =>
           set((s) => ({
@@ -167,7 +175,9 @@ export const useProjectStore = create<ProjectState>()(
             const rooms = s.rooms.filter((r) => r.id !== id);
             const activeRoomId =
               s.activeRoomId === id ? rooms.find((r) => r.projectId === s.activeProjectId)?.id ?? null : s.activeRoomId;
-            return { rooms, activeRoomId };
+            // Pins saved for this room stay on the home's board.
+            const inspiration = s.inspiration.map((p) => (p.roomId === id ? { ...p, roomId: null } : p));
+            return { rooms, activeRoomId, inspiration };
           }),
         setActiveRoom: (id) => set({ activeRoomId: id }),
         setWallFinish: (roomId, wall, finish) =>
@@ -290,6 +300,14 @@ export const useProjectStore = create<ProjectState>()(
         // Placements keep their own copy of size and colours, so removing a product never changes a room.
         deleteProduct: (id) => set((s) => ({ products: s.products.filter((p) => p.id !== id) })),
 
+        addPin: (pin) => {
+          const id = nanoid();
+          set((s) => ({ inspiration: [{ ...pin, id, createdAt: stamp() }, ...s.inspiration] }));
+          return id;
+        },
+        updatePin: (id, patch) => set((s) => ({ inspiration: s.inspiration.map((p) => (p.id === id ? { ...p, ...patch } : p)) })),
+        deletePin: (id) => set((s) => ({ inspiration: s.inspiration.filter((p) => p.id !== id) })),
+
         addPhoto: (roomId, photo) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, photos: [...r.photos, { ...photo, id: nanoid() }] })) })),
         removePhoto: (roomId, photoId) =>
@@ -304,15 +322,16 @@ export const useProjectStore = create<ProjectState>()(
       {
         limit: 200,
         // Only document data participates in undo history.
-        partialize: (s) => ({ projects: s.projects, rooms: s.rooms, products: s.products, schemes: s.schemes }),
-        equality: (a, b) => a.rooms === b.rooms && a.projects === b.projects && a.products === b.products && a.schemes === b.schemes,
+        partialize: (s) => ({ projects: s.projects, rooms: s.rooms, products: s.products, schemes: s.schemes, inspiration: s.inspiration }),
+        equality: (a, b) =>
+          a.rooms === b.rooms && a.projects === b.projects && a.products === b.products && a.schemes === b.schemes && a.inspiration === b.inspiration,
       },
     ),
     {
       name: "room-designer:v1",
-      version: 5,
+      version: 6,
       migrate: (persisted, version) => {
-        const state = persisted as { rooms?: Room[]; products?: Product[]; schemes?: MaterialScheme[] };
+        const state = persisted as { rooms?: Room[]; products?: Product[]; schemes?: MaterialScheme[]; inspiration?: InspirationPin[] };
         // v2 adds furniture to rooms
         if (version < 2 && state.rooms) state.rooms = state.rooms.map((r) => ({ ...r, furniture: r.furniture ?? [] }));
         // v3 adds the product library
@@ -330,6 +349,8 @@ export const useProjectStore = create<ProjectState>()(
           for (const rs of byProject.values()) for (const [id, p] of D.defaultHousePlacements(rs)) places.set(id, p);
           state.rooms = state.rooms.map((r) => D.migrateRoomV5(r, places.get(r.id)));
         }
+        // v6: inspiration board
+        if (version < 6) state.inspiration = state.inspiration ?? [];
         return state as ProjectState;
       },
       storage: createJSONStorage(() => localStorage),
@@ -338,6 +359,7 @@ export const useProjectStore = create<ProjectState>()(
         rooms: s.rooms,
         products: s.products,
         schemes: s.schemes,
+        inspiration: s.inspiration,
         activeProjectId: s.activeProjectId,
         activeRoomId: s.activeRoomId,
       }),
