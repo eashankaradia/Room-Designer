@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { WallSide } from "../types";
+import type { SavedView, WallSide } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan";
 export type Projection = "perspective" | "orthographic";
@@ -59,6 +59,10 @@ interface UIState {
   settings: Settings;
   /** Increments to ask the camera rig to re-frame the room. */
   frameRequest: number;
+  /** A saved view to move the camera to on the next framing. */
+  pendingView: SavedView | null;
+  /** High-quality still render: `scale` multiplies the on-screen resolution. */
+  render: { status: "idle" | "rendering" | "done"; scale: number; url?: string; width?: number; height?: number };
 
   setViewMode: (m: ViewMode) => void;
   setProjection: (p: Projection) => void;
@@ -78,6 +82,11 @@ interface UIState {
   setPhotoOverlay: (p: Partial<UIState["photoOverlay"]>) => void;
   updateSettings: (s: Partial<Settings>) => void;
   requestFrame: () => void;
+  goToView: (v: SavedView) => void;
+  clearPendingView: () => void;
+  startRender: (scale: number) => void;
+  finishRender: (url: string, width: number, height: number) => void;
+  closeRender: () => void;
 }
 
 export const useUIStore = create<UIState>()(
@@ -108,6 +117,8 @@ export const useUIStore = create<UIState>()(
         snapping: true,
       },
       frameRequest: 0,
+      pendingView: null,
+      render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
         set((s) => ({ viewMode, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling })),
@@ -136,6 +147,18 @@ export const useUIStore = create<UIState>()(
       setPhotoOverlay: (p) => set((s) => ({ photoOverlay: { ...s.photoOverlay, ...p } })),
       updateSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       requestFrame: () => set((s) => ({ frameRequest: s.frameRequest + 1 })),
+      goToView: (v) =>
+        set((s) => ({
+          pendingView: v,
+          viewMode: v.mode,
+          projection: v.projection,
+          showCeiling: v.mode === "walk" ? true : s.showCeiling,
+          frameRequest: s.frameRequest + 1,
+        })),
+      clearPendingView: () => set({ pendingView: null }),
+      startRender: (scale) => set({ render: { status: "rendering", scale } }),
+      finishRender: (url, width, height) => set((s) => ({ render: { ...s.render, status: "done", url, width, height } })),
+      closeRender: () => set((s) => ({ render: { status: "idle", scale: s.render.scale } })),
     }),
     {
       name: "room-designer:ui",

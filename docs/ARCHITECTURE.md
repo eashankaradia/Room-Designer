@@ -42,6 +42,24 @@ While dragging, the live transform lives in `uiStore.preview` and is committed t
 release, which keeps a drag to a single undo step. The TransformControls gizmo is portalled to the scene
 root (the room group is scaled 1/100, which would shrink the gizmo).
 
+### Sofas
+
+`lib/furniture/sofa.ts` turns a sofa's size and parameters into a layout in its local frame: footprint
+parts (one rectangle, or two for an L), arms, backs, bases and seats (each facing front or toward a return,
+with a recliner flag) and the footrest area of open recliners. Left and right are as you face the sofa
+(left is -X). The 3D model, the plan drawing and `footprintParts` (used for collisions, gaps and free-space
+placement) all read this one layout.
+
+### Materials and lighting
+
+Wall finishes resolve per wall (`resolveWallFinish`) and are drawn to canvases at real scale
+(`lib/materials/walls.ts`); wall boxes carry UVs in centimetres so `repeat = 1 / tile size`. Panelled
+walls are split at the panel height with a rail. Furniture finishes use object-space triplanar mapping, so
+procedural pieces need no UVs. Light fittings convert lumens to candela (point, spot, area) with one scene
+factor; `effectiveLevel` applies each light's switch, the overhead switch and the room's fittings level.
+The render mode mounts an `EffectComposer` (N8AO and ACES tone mapping) only while rendering, raises the
+pixel ratio, enables shadows for the four brightest lights and captures after a few frames.
+
 ### Product import
 
 `POST /api/products/extract { url }` (or `GET ?url=`) fetches the page server-side with `safeFetch`, which
@@ -109,15 +127,17 @@ tests/                unit tests (Vitest) and a headless-Chrome smoke test
 | 5 | Supabase auth, storage and autosave, designs and versions |
 | 6 | AI design assistant, layout suggestions, design comparison |
 
-## Known limitations (Phases 1–2)
+## Known limitations
 
 - Rooms are rectangular. L-shaped and irregular rooms need a polygon wall model; the wall-frame
   abstraction was written so walls can later be arbitrary segments.
 - Bay windows use 45° sides.
 - Data lives in one browser until Supabase arrives in Phase 5. Use Settings › Export to back up.
-- Furniture models are approximate procedural shapes. Real product data and models come in Phase 3.
-- Collision checks use each piece's rectangular footprint and height, so an L-shaped chaise sofa is
-  treated as its full bounding rectangle, and a piece tucked under a table top is reported as an overlap.
+- Generated furniture models are approximate shapes, always labelled as such.
+- Collision checks use footprint rectangles (two for L-shaped sofas), so a piece tucked under a table
+  top is still reported as an overlap. Warnings never block you.
+- The render is a rasterised still with ambient occlusion, not a path-traced image; reflections come from
+  a generic environment, not the room.
 - Many large retailers block requests from cloud servers, so their pages need manual entry. A browser
   extension or the retailer's own product feed would be the way around that.
 - Uploaded photos and GLB files are stored in this browser only until Supabase Storage arrives (Phase 5),

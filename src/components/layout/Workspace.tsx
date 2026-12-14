@@ -48,6 +48,7 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { placementFromProduct } from "@/lib/products/library";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
+import { RenderButton, SavedViewsMenu } from "./ViewsAndRender";
 import type { FurniturePlacement } from "@/lib/types";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
@@ -176,6 +177,8 @@ function DisplayControls() {
           <AppWindow className="h-4 w-4 rotate-180" />
         </IconButton>
       )}
+      {is3D && <SavedViewsMenu />}
+      {is3D && <RenderButton />}
       <IconButton label="Reset view (F)" onClick={ui.requestFrame}>
         <Maximize className="h-4 w-4" />
       </IconButton>

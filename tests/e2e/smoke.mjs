@@ -208,12 +208,21 @@ check((await furn()).length === 3, "Ctrl+D duplicates the selected piece");
 await page.keyboard.press("Delete");
 await page.waitForTimeout(200);
 check((await furn()).length === 2, "Delete removes the duplicate");
+// the on-screen toolbar (over the viewport) has lock, duplicate and delete
+const toolbar = page.getByRole("main");
 await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
-await page.getByRole("button", { name: "Lock in position" }).click();
+await toolbar.getByRole("button", { name: "Duplicate (Ctrl+D)" }).click();
+await page.waitForTimeout(200);
+check((await furn()).length === 3, "on-screen Duplicate adds a copy");
+await toolbar.getByRole("button", { name: "Delete (Del)" }).click();
+await page.waitForTimeout(200);
+check((await furn()).length === 2, "on-screen Delete removes it without opening settings");
+await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
+await toolbar.getByRole("button", { name: "Lock in position" }).click();
 await page.keyboard.press("Delete");
 await page.waitForTimeout(200);
 check((await furn()).length === 2 && (await furn())[0].locked, "a locked piece is not deleted");
-await page.getByRole("button", { name: "Unlock" }).click();
+await toolbar.getByRole("button", { name: "Unlock", exact: true }).click();
 
 // gizmo modes render
 await page.getByRole("button", { name: "Rotate", exact: true }).click();
@@ -290,10 +299,36 @@ check(reloaded.features.length === afterRedo && reloaded.furniture.length === 2,
 await shot("11-after-reload");
 
 // Materials panel
-await page.getByRole("button", { name: "Materials & Finishes" }).click();
+const nav = page.getByRole("complementary", { name: "Navigation" });
+const roomNow = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0]);
+await nav.getByRole("button", { name: "Materials & Finishes" }).click();
 await page.getByRole("button", { name: /Herringbone oak/ }).click();
+await page.getByRole("radiogroup", { name: "Finish type" }).first().getByRole("radio", { name: "Wallpaper" }).click();
+await page.waitForTimeout(300);
+const papered = await roomNow();
+check(papered.floorMaterial.includes("herringbone"), "herringbone floor applied");
+check(papered.wallFinish.kind === "wallpaper", "walls switched to wallpaper");
+check(papered.lengthCm === 500 && papered.widthCm === 320, "finishes never change the room's dimensions");
 await page.getByRole("button", { name: /Dollhouse/ }).click();
-await shot("12-herringbone");
+await shot("12-herringbone-wallpaper");
+
+// Lighting presets
+await nav.getByRole("button", { name: "Lighting" }).click();
+await page.getByRole("radio", { name: /Warm evening/ }).click();
+await page.waitForTimeout(300);
+check((await roomNow()).lighting.preset === "warmEvening", "warm evening lighting preset applied");
+await shot("12b-warm-evening");
+
+// Saved view and high-quality render
+await page.getByRole("button", { name: "Saved views" }).click();
+await page.getByRole("menuitem", { name: "Save this view" }).click();
+await page.waitForTimeout(300);
+check((await roomNow()).views.length === 1, "camera view saved with the room");
+await page.getByRole("main").getByRole("button", { name: "Render", exact: true }).click();
+await page.getByRole("dialog").getByRole("button", { name: "Render", exact: true }).click();
+await page.getByRole("img", { name: "Rendered view of the room" }).waitFor({ timeout: 180000 });
+check(true, "high-quality render produced an image");
+await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).first().click();
 
 // Mobile layout
 await page.setViewportSize({ width: 390, height: 844 });

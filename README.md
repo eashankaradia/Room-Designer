@@ -4,7 +4,7 @@ A 3D interior design and room planner. Recreate a real room from its measurement
 and explore it in an interactive 3D viewport. Built with Next.js, TypeScript, Tailwind CSS and
 Three.js via React Three Fiber and Drei.
 
-Phases 1 (room builder), 2 (furniture and placement) and 3 (product URL import) are built. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
+Phases 1 (room builder), 2 (furniture and placement), 3 (product URL import) and 4 (materials, lighting and rendering) are built. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
 how it is put together and what each later phase adds.
 
 ## Run it locally
@@ -116,6 +116,35 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
   coloured from the product photo, with the photo laid on rugs and prints. A file that fails to load falls
   back to the generated model and says why.
 - **Free-space placement.** New pieces drop into the nearest clear floor instead of on top of others.
+
+## What Phase 4 adds
+
+- **Wall finishes**, for all walls or each wall on its own: paint (matt, eggshell, satin), seven
+  wallpapers, four panelling styles at dado, 120 cm, full or custom height with its own colour above, and
+  plaster and tile (limewash, microcement, Venetian plaster, brick, metro tile). Patterns repeat at their
+  real size in centimetres.
+- **Floors, skirting and ceiling**: oak, dark oak, walnut, herringbone, carpets and stone/tile with surface
+  relief; square, bullnose or ogee skirting.
+- **Furniture finishes**: fabrics (linen, bouclé, velvet, wool), leather, oak, walnut, dark oak, ash,
+  lacquer, brass, black metal, chrome, marble, travertine and rattan, for the main and accent parts.
+- **Curtains and blinds** for each window or bay: curtains, sheers, roman, roller and venetian blinds,
+  with length, how far they are drawn and how far they extend past the window (they can overlap it).
+- **Rugs** with patterns. **Saved schemes** store a floor, wall, ceiling and skirting combination you can
+  apply to any room; they never touch dimensions or furniture.
+- **Lighting**: ceiling lights, pendants, spotlights, wall lights, table and floor lamps and LED strips,
+  each with on/off, brightness in lumens, colour temperature, beam and direction, plus lampshades.
+  Presets (Daylight, Bright daytime, Warm evening, Ambient evening), sun direction and height, fill light,
+  an overhead-lights switch and exposure. Lights are physically based, so a 2700 K lamp looks warm.
+- **Sofas**: straight, chaise (left or right) and corner sofas with an arm or open chaise end, set up with
+  real seat height, cushion depth, arm and foot sizes; any seats can be recliners, shown open or closed.
+  The plan, the 3D model and the collision footprint come from one layout, so they always agree, and the
+  floor inside an L is free.
+- **New pieces**: TVs from 32" to 98" on the wall or on a stand (screen on or off), leaning floor mirrors,
+  bar stools, side tables and bathroom mirror cabinets. "Onto…" sets a piece on the unit below it.
+- **On-screen toolbar** for the selected piece: light or TV switch, lock, duplicate, delete, gizmos.
+- **Views**: realistic 3D, dollhouse, top, eye-level walk and 2D plan; save camera views per room.
+- **Render**: a still at 1–3× resolution with ambient occlusion and shadows from the brightest
+  fittings, downloadable as PNG. Screenshots are still one click.
 
 ## Keyboard
 
