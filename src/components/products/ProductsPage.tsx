@@ -85,13 +85,13 @@ export function ProductsPage() {
   const open = products.find((p) => p.id === openId) ?? null;
 
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-canvas" data-testid="products-page">
-      <div className="mx-auto max-w-7xl px-5 py-6 lg:px-10">
+    <div className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-canvas" data-testid="products-page">
+      <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-5 lg:px-10">
         <header className="flex flex-wrap items-center gap-3">
           <IconButton label="Back to the room" onClick={() => ui.setPage("editor")}>
             <ArrowLeft className="h-4 w-4" />
           </IconButton>
-          <h1 className="flex-1 font-display text-[28px] font-medium tracking-tight text-ink">Product library</h1>
+          <h1 className="min-w-0 flex-1 font-display text-[28px] font-medium tracking-tight text-ink">Furniture &amp; products</h1>
           <Button variant="primary" onClick={() => ui.setProductDialog({ mode: "new" })}>
             <Plus className="h-4 w-4" /> Add product
           </Button>
@@ -141,11 +141,11 @@ export function ProductsPage() {
               )}
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {groups.get(g)!.map((p) => (
-                  <li key={p.id}>
+                  <li key={p.id} className="min-w-0">
                     <button onClick={() => setOpenId(p.id)} aria-label={`Details of ${p.name}`} data-testid="product-tile" className="block w-full overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
                       <ProductThumb product={p} className="aspect-square w-full rounded-none" />
                       <div className="space-y-0.5 p-2.5">
-                        <p className="line-clamp-2 text-[13px] font-medium leading-snug text-ink">{p.name}</p>
+                        <p className="line-clamp-2 break-words text-[13px] font-medium leading-snug text-ink">{p.name}</p>
                         <p className="truncate text-[12px] text-muted">
                           {p.retailer}
                           {p.price && <span className="text-ink-soft"> · {formatPrice(p.price)}</span>}
@@ -155,7 +155,7 @@ export function ProductsPage() {
                         </p>
                         <div className="flex flex-wrap items-center gap-1 pt-1">
                           <ModelBadge product={p} />
-                          {where.has(p.id) && <Badge>{[...where.get(p.id)!].map(roomName).join(", ")}</Badge>}
+                          {where.has(p.id) && <span className="max-w-full truncate"><Badge>{[...where.get(p.id)!].map(roomName).join(", ")}</Badge></span>}
                         </div>
                       </div>
                     </button>

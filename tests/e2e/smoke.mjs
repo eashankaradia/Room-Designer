@@ -405,7 +405,7 @@ let r5 = await roomNow();
 check(r5.designs.length === 2 && r5.furniture.length === 2 && r5.furniture.every((f) => f.owned), "a design from the starter room starts with what you own");
 check(r5.lengthCm === 500 && r5.features.length === afterRedo, "designs share the room's dimensions and architecture");
 // a new piece in this design isn't owned until ticked; ticking it puts it in the starter too
-await nav2.getByRole("button", { name: "Furniture Library" }).click();
+await nav2.getByRole("button", { name: "Furniture & products" }).click();
 await page.getByRole("combobox", { name: "Furniture type" }).click();
 await page.getByRole("option", { name: /^Armchairs/ }).click();
 check((await page.getByRole("button", { name: /^Add / }).count()) >= 1 && (await page.getByRole("button", { name: "Add Three-seater sofa" }).count()) === 0, "the furniture type dropdown filters the library");

@@ -109,7 +109,7 @@ export function OptionsSection({ room, piece, set, locked }: { room: Room; piece
           placeholder="Add an option…"
           options={[{ value: "copy:", label: "A copy of this one, to change" }, ...candidates]}
         />
-        {!products.some((p) => cats.includes(p.category)) && <p className="text-[11px] text-muted">Import products in Product Collections to compare real pieces here.</p>}
+        {!products.some((p) => cats.includes(p.category)) && <p className="text-[11px] text-muted">Add products in Furniture &amp; products to compare real pieces here.</p>}
       </div>
     </Section>
   );

@@ -46,6 +46,8 @@ interface UIState {
   showFurniture: boolean;
   /** Dummy people: shown, and walking ones walk. */
   showPeople: boolean;
+  /** Hide the buttons over the view, so only the room shows. */
+  controlsHidden: boolean;
   /** The light map: lux from the room's lights on the floor (0) or at table height. */
   lightMap: { show: boolean; heightCm: 0 | 75 };
   gizmo: GizmoMode;
@@ -78,6 +80,7 @@ interface UIState {
   toggleWall: (w: WallSide) => void;
   setShowFurniture: (v: boolean) => void;
   setShowPeople: (v: boolean) => void;
+  setControlsHidden: (v: boolean) => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
@@ -109,6 +112,7 @@ export const useUIStore = create<UIState>()(
       hiddenWalls: [],
       showFurniture: true,
       showPeople: true,
+      controlsHidden: false,
       lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
       guides: [],
@@ -143,6 +147,7 @@ export const useUIStore = create<UIState>()(
       showAllWalls: () => set({ hiddenWalls: [] }),
       setShowFurniture: (showFurniture) => set({ showFurniture }),
       setShowPeople: (showPeople) => set({ showPeople }),
+      setControlsHidden: (controlsHidden) => set({ controlsHidden }),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...p } })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),

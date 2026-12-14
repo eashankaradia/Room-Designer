@@ -27,7 +27,7 @@ export function FurnitureLibraryPanel() {
   return (
     <div className="p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="label-caps">Furniture library</h2>
+        <h2 className="label-caps">Generic furniture</h2>
         <Badge>{filtered.length}</Badge>
       </div>
       <div className="relative mb-3">

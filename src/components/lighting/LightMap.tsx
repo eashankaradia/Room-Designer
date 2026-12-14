@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Lightbulb, LightbulbOff, X } from "lucide-react";
 import { Button, IconButton, Segmented, Switch, cx } from "@/components/ui";
@@ -151,6 +152,19 @@ function Figure({ label, lux }: { label: string; lux: number }) {
 export function LightSwitches({ room }: { room: Room }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const [pos, setPos] = React.useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
+  const toggle = () => {
+    if (open) return setOpen(false);
+    // Placed against the screen (not the toolbar) so it always fits: under the button on a
+    // wide screen, the full width of the screen on a phone.
+    const r = ref.current!.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 24);
+    const left = Math.min(Math.max(12, r.right - width), window.innerWidth - width - 12);
+    const top = r.bottom + 8;
+    setPos({ left, top, width, maxHeight: Math.max(200, window.innerHeight - top - 12) });
+    setOpen(true);
+  };
   const lm = useUIStore((s) => s.lightMap);
   const setLightMap = useUIStore((s) => s.setLightMap);
   const switchLights = useProjectStore((s) => s.switchLights);
@@ -159,24 +173,24 @@ export function LightSwitches({ room }: { room: Room }) {
   const tvs = room.furniture.filter((f) => f.category === "tv");
   React.useEffect(() => {
     if (!open) return;
-    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && !panelRef.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
   return (
     <div ref={ref} className="relative">
-      <IconButton label="Lights and curtains" active={open || lm.show} onClick={() => setOpen(!open)}>
+      <IconButton label="Lights and curtains" active={open || lm.show} onClick={toggle}>
         <Lightbulb className={cx("h-4 w-4", onCount > 0 && "text-accent")} />
       </IconButton>
-      {open && (
-        <div className="absolute right-0 top-full z-30 mt-2 max-h-[75vh] w-[300px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-float" role="dialog" aria-label="Lights and curtains">
+      {open && pos && createPortal(
+        <div ref={panelRef} style={pos} className="fixed z-50 overflow-y-auto overflow-x-hidden rounded-xl border border-line bg-surface p-3 text-left shadow-float" role="dialog" aria-label="Lights and curtains">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[12.5px] font-semibold text-ink">Lights in {room.name}</span>
-            <span className="text-[11.5px] text-muted">{onCount} of {lights.length} on</span>
+            <span className="shrink-0 whitespace-nowrap text-[11.5px] text-muted">{onCount} of {lights.length} on</span>
           </div>
           {lights.length === 0 ? (
-            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights from the Lighting panel or the furniture library.</p>
+            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights from Lighting or Furniture &amp; products.</p>
           ) : (
             <>
               <div className="mb-2 grid grid-cols-2 gap-1.5">
@@ -222,8 +236,9 @@ export function LightSwitches({ room }: { room: Room }) {
           <div className="mt-2 border-t border-line pt-2">
             <Switch label="Light map" description="Colour the room by how much light lands where" checked={lm.show} onChange={(show) => setLightMap({ show })} />
           </div>
-          {room.lighting.daylight > 0.3 && onCount > 0 && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick an evening lighting preset to see your lights on their own.</p>}
-        </div>
+          {room.lighting.daylight > 0.3 && onCount > 0 && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick an evening time in Lighting to see your lights on their own.</p>}
+        </div>,
+        document.body,
       )}
     </div>
   );
