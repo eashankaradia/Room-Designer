@@ -7,11 +7,12 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS } from "@/lib/furniture/catalog";
-import { againstNearestWall, analyseLayout, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
+import { againstWall, analyseLayout, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
+import { nearestSeat } from "@/lib/furniture/people";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallSide } from "@/lib/types";
@@ -100,6 +101,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         )}
       </Section>
 
+      {f.category === "person" && <PersonSection room={room} person={f} set={set} locked={locked} />}
+
       {f.category === "tv" && f.params.tvMount === "wall" && <TvWallSection room={room} tv={f} set={set} locked={locked} />}
 
       <Section title="Position">
@@ -116,9 +119,6 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <Button size="sm" disabled={locked} onClick={() => set({ rotationDeg: norm(f.rotationDeg + 90) })}>
             <RotateCw className="h-3.5 w-3.5" /> 90°
           </Button>
-          <Button size="sm" disabled={locked} onClick={() => { const r = againstNearestWall(f, room); set({ xCm: round(r.xCm), zCm: round(r.zCm), rotationDeg: r.rotationDeg }); }}>
-            <PanelBottomClose className="h-3.5 w-3.5" /> Against wall
-          </Button>
           <Button size="sm" disabled={locked || f.elevationCm === 0} onClick={() => set({ elevationCm: 0 })}>
             <ArrowDownToLine className="h-3.5 w-3.5" /> To floor
           </Button>
@@ -130,6 +130,16 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <Button size="sm" disabled={locked} onClick={() => set({ xCm: room.lengthCm / 2, zCm: room.widthCm / 2 })}>
             <Crosshair className="h-3.5 w-3.5" /> Centre
           </Button>
+        </div>
+        <div className="mt-3 flex items-center gap-1.5" role="group" aria-label="Put against a wall">
+          <span className="flex items-center gap-1 text-[12px] text-ink-soft">
+            <PanelBottomClose className="h-3.5 w-3.5" /> Against
+          </span>
+          {(["north", "east", "south", "west"] as WallSide[]).map((w) => (
+            <Button key={w} size="sm" disabled={locked} aria-label={`Against the ${w} wall`} title={`Back against the ${w} wall, facing into the room`} onClick={() => set(againstWall(f, room, w))}>
+              {w[0].toUpperCase() + w.slice(1)}
+            </Button>
+          ))}
         </div>
         <p className="mb-1.5 mt-4 text-[11.5px] text-muted">Space to each wall</p>
         <dl className="grid grid-cols-4 gap-1 rounded-lg bg-panel px-2 py-2 text-center">
@@ -533,6 +543,49 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
         <p className="text-[11px] text-muted">
           Bottom of the screen {Math.round(tv.elevationCm)} cm from the floor
           {unitTop !== null && tv.elevationCm >= unitTop ? `, ${Math.round(tv.elevationCm - unitTop)} cm above ${unit!.name}` : ""}. You can still drag it along the wall.
+        </p>
+      </div>
+    </Section>
+  );
+}
+
+/** A dummy person: stand, sit on the nearest seat, or walk around the room. */
+function PersonSection({ room, person, set, locked }: { room: Room; person: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
+  const pose = person.params.pose ?? "stand";
+  const seat = nearestSeat(room, person.xCm, person.zCm, 100000, person.id);
+  const seatName = seat ? room.furniture.find((x) => x.id === seat.pieceId)?.name : null;
+  const sitDown = () => {
+    if (!seat) return;
+    set({ xCm: round(seat.xCm), zCm: round(seat.zCm), rotationDeg: seat.rotationDeg, elevationCm: 0, params: { ...person.params, pose: "sit", sitCm: Math.round(seat.seatCm) } });
+  };
+  return (
+    <Section title="Person">
+      <div className="space-y-3">
+        <Segmented<"stand" | "sit" | "walk">
+          ariaLabel="Pose"
+          value={pose}
+          onChange={(v) => {
+            if (locked) return;
+            if (v === "sit") return sitDown();
+            set({ elevationCm: 0, params: { ...person.params, pose: v } });
+          }}
+          options={[
+            { value: "stand", label: "Standing" },
+            { value: "sit", label: "Sitting" },
+            { value: "walk", label: "Walking" },
+          ]}
+        />
+        {seat ? (
+          <Button size="sm" disabled={locked} onClick={sitDown}>
+            Sit on {seatName}
+          </Button>
+        ) : (
+          <p className="text-[11.5px] text-muted">Add a sofa, armchair, chair, stool or bed to sit someone down.</p>
+        )}
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          {pose === "walk"
+            ? "Walks between free spots in the room, around the furniture. Tap them to stop them and move their starting point."
+            : "Drag a person onto a seat and they sit down; drag them off and they stand up. Height is their real height."}
         </p>
       </div>
     </Section>

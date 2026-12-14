@@ -11,6 +11,7 @@ import {
   Lightbulb,
   Lock,
   Power,
+  PersonStanding,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -271,6 +272,11 @@ function DisplayControls() {
       >
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
+      {room.furniture.some((f) => f.category === "person") && (
+        <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
+          <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
+        </IconButton>
+      )}
       {is3D && <WallVisibilityMenu />}
       {is3D && ui.viewMode !== "top" && (
         <IconButton

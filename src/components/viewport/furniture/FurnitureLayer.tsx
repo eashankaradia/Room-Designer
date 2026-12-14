@@ -11,6 +11,8 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
+import { dragPlacement } from "@/lib/geometry/drag";
+import { Walker } from "./Person";
 import { useHouseRoom } from "../houseContext";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
@@ -18,7 +20,8 @@ export function useLiveRoom(room: Room): Room {
   const preview = useUIStore((s) => s.preview);
   return React.useMemo(() => {
     if (!preview) return room;
-    return { ...room, furniture: room.furniture.map((f) => (f.id === preview.id ? { ...f, ...preview } : f)) };
+    const { params, ...pos } = preview;
+    return { ...room, furniture: room.furniture.map((f) => (f.id === preview.id ? { ...f, ...pos, ...(params ? { params } : {}) } : f)) };
   }, [room, preview]);
 }
 
@@ -31,6 +34,14 @@ export function issueSeverityById(issues: SpatialIssue[]) {
 
 const normDeg = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
 
+/** How many centimetres one screen pixel covers at a point in the scene, so snapping feels the same at any zoom. */
+function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
+  if (camera instanceof THREE.OrthographicCamera) return ((camera.top - camera.bottom) / camera.zoom / Math.max(1, heightPx)) * CM_PER_UNIT;
+  const cam = camera as THREE.PerspectiveCamera;
+  const dist = cam.position.distanceTo(at);
+  return ((2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / Math.max(1, heightPx)) * CM_PER_UNIT;
+}
+
 /**
  * Furniture in the 3D scene (inside the room's centimetre group).
  * Select a piece to get its bounding box; drag a selected piece to slide it on
@@ -42,12 +53,15 @@ export function FurnitureLayer({ room }: { room: Room }) {
   const issues = React.useMemo(() => analyseLayout(live), [live]);
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
   const house = useHouseRoom();
+  const showPeople = useUIStore((s) => s.showPeople);
   if (!show) return null;
   return (
     <group>
-      {live.furniture.map((p) => (
-        <Piece key={p.id} p={p} room={room} severity={house ? undefined : severity.get(p.id)} />
-      ))}
+      {live.furniture
+        .filter((p) => showPeople || p.category !== "person")
+        .map((p) => (
+          <Piece key={p.id} p={p} room={room} severity={house ? undefined : severity.get(p.id)} />
+        ))}
       {!house && <Guides />}
       {!house && <Measurements room={live} />}
     </group>
@@ -61,7 +75,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
   const selected = !house && selectedInUi;
   const viewMode = useUIStore((s) => s.viewMode);
   const gizmo = useUIStore((s) => s.gizmo);
-  const { controls, scene } = useThree();
+  const { controls, scene, size } = useThree();
   const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane } | null>(null);
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
   React.useEffect(() => setTarget(ref.current), []);
@@ -101,10 +115,12 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
     const hit = new THREE.Vector3();
     if (!e.ray.intersectPlane(d.plane, hit)) return;
     const h = toPlan(hit);
-    const s = snap(h.x + d.dx, h.z + d.dz, e.altKey);
+    const ui = useUIStore.getState();
+    const live = useProjectStore.getState().rooms.find((r) => r.id === room.id) ?? room;
+    const s = dragPlacement(p, live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping });
     d.moved = true;
-    useUIStore.getState().setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: p.elevationCm, rotationDeg: p.rotationDeg });
-    useUIStore.getState().setGuides(s.guides);
+    ui.setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: s.elevationCm, rotationDeg: s.rotationDeg, params: s.params });
+    ui.setGuides(s.guides);
   };
   const onPointerUp = (e: ThreeEvent<PointerEvent>) => {
     const d = drag.current;
@@ -114,7 +130,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
     (e.target as Element).releasePointerCapture?.(e.pointerId);
     if (controls) (controls as unknown as { enabled: boolean }).enabled = true;
     const pv = useUIStore.getState().preview;
-    if (d.moved && pv) commit({ xCm: pv.xCm, zCm: pv.zCm });
+    if (d.moved && pv) commit({ xCm: pv.xCm, zCm: pv.zCm, elevationCm: pv.elevationCm, rotationDeg: pv.rotationDeg, ...(pv.params ? { params: pv.params } : {}) });
     else useUIStore.getState().setPreview(null);
   };
 
@@ -152,6 +168,10 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
       if (pv) commit({ xCm: pv.xCm, zCm: pv.zCm, elevationCm: pv.elevationCm, rotationDeg: pv.rotationDeg });
     }
   };
+
+  if (p.category === "person" && p.params.pose === "walk" && !selected) {
+    return <Walker p={p} room={room} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
+  }
 
   const outline = selected ? (severity === "error" ? "#c2553f" : severity === "warning" ? "#c58b2c" : "#b07a3e") : severity === "error" ? "#c2553f" : null;
 

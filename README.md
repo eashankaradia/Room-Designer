@@ -160,6 +160,14 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
   the arrows on the toolbar. Each option keeps the spot's back edge, so wall pieces stay on the wall.
 - **TV wall mounting**: one button mounts a TV on the wall above its unit, centred and at a sensible height.
 
+## Snapping, people and inspiration
+
+- **Snapping while dragging** (plan and 3D): pieces pull flush to a wall when close, and line up with the edges and centres of nearby pieces. Hold Alt to drag freely. Wall pieces (wall-mounted TVs, wall lamps, cabinets) slide along the wall they are on; a TV or table lamp dropped on a unit sits on top of it.
+- **Against a wall**: the inspector has one button per wall (north, east, south, west), so you choose the wall.
+- **People**: add a standing, walking or child figure from the furniture library. Drop one on a sofa, chair, stool or bed to sit them there, or use "Sit on ..." in the inspector. Walking people wander the free floor. "Hide people" / "Show people" toggles them. People are ignored by layout warnings.
+- **Labels**: hover a button with a mouse, or long-press it on a phone, to see what it does.
+- **Inspiration**: paste a Pinterest, Instagram or web link to save the post's picture, title and author (a copy of the picture is kept in this browser). Instagram usually hides posts from servers; add a screenshot instead and the link is kept. Tag a pin to a room, add a note, open the board, or use a pin as a room reference image.
+
 ## Keyboard
 
 | Key | Action |

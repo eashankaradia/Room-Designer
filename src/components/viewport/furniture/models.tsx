@@ -1,5 +1,7 @@
 "use client";
 
+import { PersonBody } from "./Person";
+
 import * as React from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
@@ -978,6 +980,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
   const m = useMats(p, p.category === "rug" ? photo : null);
   if (photo && p.category === "decoration") return <Print p={p} m={m} photo={photo} />;
   switch (p.category) {
+    case "person":
+      return <PersonBody p={p} pose={p.params.pose === "sit" ? "sit" : "stand"} />;
     case "sofa":
       return <Sofa p={p} m={m} />;
     case "armchair":

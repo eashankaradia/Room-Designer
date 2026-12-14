@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   Settings,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import { CreateRoomDialog } from "../room/RoomForm";
 import { LightingPanel } from "../room/LightingPanel";
 import { MaterialsPanel } from "../room/MaterialsPanel";
 import { ReferencesPanel } from "../reference/ReferencesPanel";
+import { InspirationPanel } from "../inspiration/InspirationPanel";
 import { SettingsPanel } from "../room/SettingsPanel";
 import { FurnitureLibraryPanel } from "../furniture/FurnitureLibraryPanel";
 import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
@@ -43,6 +45,7 @@ const NAV: NavItem[] = [
   { id: "materials", label: "Materials & Finishes", icon: Palette },
   { id: "lighting", label: "Lighting", icon: Lightbulb },
   { id: "references", label: "Reference Images", icon: ImageIcon },
+  { id: "inspiration", label: "Inspiration", icon: Sparkles },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -110,6 +113,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
           {section === "materials" && <MaterialsPanel />}
           {section === "lighting" && <LightingPanel />}
           {section === "references" && <ReferencesPanel />}
+          {section === "inspiration" && <InspirationPanel />}
           {section === "settings" && <SettingsPanel />}
         </div>
       </aside>

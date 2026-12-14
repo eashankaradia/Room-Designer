@@ -36,6 +36,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   curtains: { label: "Curtains", plural: "Curtains", wallMounted: true },
   plant: { label: "Plant", plural: "Plants" },
   decoration: { label: "Decoration", plural: "Decorations" },
+  person: { label: "Person", plural: "People" },
   other: { label: "Other", plural: "Other" },
 };
 
@@ -122,6 +123,9 @@ export const PRESETS: FurniturePreset[] = [
   { id: "plant", name: "Floor plant", category: "plant", widthCm: 55, depthCm: 55, heightCm: 130, color: "#5f7a52", accentColor: "#c9bba5", params: {} },
   { id: "vase", name: "Vase", category: "decoration", widthCm: 20, depthCm: 20, heightCm: 35, elevationCm: 0, color: "#b49a7d", accentColor: "#b49a7d", params: {} },
   { id: "box", name: "Generic box", category: "other", widthCm: 60, depthCm: 60, heightCm: 60, color: "#cbbfae", accentColor: BLACK, params: {} },
+  { id: "person-standing", name: "Person standing", category: "person", widthCm: 50, depthCm: 30, heightCm: 175, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand" } },
+  { id: "person-walking", name: "Person walking", category: "person", widthCm: 50, depthCm: 30, heightCm: 170, color: "#a0705a", accentColor: "#2f3640", params: { pose: "walk" } },
+  { id: "person-child", name: "Child", category: "person", widthCm: 36, depthCm: 22, heightCm: 120, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "stand" } },
 ];
 
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */

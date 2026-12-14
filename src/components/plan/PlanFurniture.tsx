@@ -99,6 +99,20 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "person": {
+      // shoulders and head from above; a seated person's knees point forward
+      const sit = p.params.pose === "sit";
+      const H = p.heightCm;
+      body = (
+        <>
+          {sit && <rect x={-0.11 * H} y={-0.09 * H} width={0.22 * H} height={0.3 * H} rx={0.05 * H} fill={p.accentColor} fillOpacity={0.8} stroke={stroke} strokeWidth={thin} />}
+          <ellipse cx={0} cy={sit ? -0.09 * H : 0} rx={0.14 * H} ry={0.07 * H} fill={fill} stroke={stroke} strokeWidth={sw} />
+          <circle cx={0} cy={sit ? -0.09 * H : 0} r={0.055 * H} fill="#d8c3ad" stroke={stroke} strokeWidth={thin} />
+          {p.params.pose === "walk" && <path d={`M ${-0.05 * H} ${0.12 * H} L 0 ${0.18 * H} L ${0.05 * H} ${0.12 * H}`} fill="none" stroke={stroke} strokeWidth={sw} />}
+        </>
+      );
+      break;
+    }
     case "barStool":
       body = <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} />;
       break;
