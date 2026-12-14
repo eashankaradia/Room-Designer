@@ -40,3 +40,11 @@ it("offers a view from each inside corner of a rectangle", async () => {
     expect(Math.abs(c.position[2])).toBeLessThan(1.6);
   }
 });
+
+it("with room photos, the prompt says which image is the layout and which are real", () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const room: any = { ...createRoom("h1", { name: "Lounge", lengthCm: 500, widthCm: 320, ceilingHeightCm: 240, wallThicknessCm: 12, skirtingHeightCm: 12 } as never), furniture: [] };
+  const p = mockupPrompt(room, "From the corner", 2);
+  expect(p).toMatch(/Images 2 to 3 are real photos/);
+  expect(p).toMatch(/layout and furniture only from image 1/);
+});

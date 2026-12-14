@@ -115,6 +115,7 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [configured, setConfigured] = React.useState<boolean | null>(null);
   const [geminiSource, setGeminiSource] = React.useState<{ key: string; angle: string; prompt: string } | null>(null);
   const [shown, setShown] = React.useState<Mockup | null>(null);
+  const [usePhotos, setUsePhotos] = React.useState(true);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -129,6 +130,17 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const mockups = design?.mockups ?? [];
   const angles = anglesFor(room);
   const angle = angles.find((a) => a.id === angleId) ?? angles[0];
+  const roomPhotos = room.photos ?? [];
+  /** The room's own reference photos (up to three), if they're to be used. */
+  const photoBlobs = async (): Promise<Blob[]> => {
+    if (!usePhotos) return [];
+    const out: Blob[] = [];
+    for (const ph of roomPhotos.slice(0, 3)) {
+      const url = await getImageUrl(ph.imageKey);
+      if (url) out.push(await (await fetch(url)).blob());
+    }
+    return out;
+  };
 
   /** Move the camera to the chosen angle and take the 3D view. */
   const takeView = async () => {
@@ -150,7 +162,8 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     setNote(null);
     try {
       const { blob, label } = await takeView();
-      const prompt = mockupPrompt(room, label);
+      const photos = await photoBlobs();
+      const prompt = mockupPrompt(room, label, photos.length);
       const input = await shrink(blob, 504);
       const k = 1280 / Math.max(input.width, input.height);
       const form = new FormData();
@@ -159,6 +172,7 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       form.set("width", String(Math.round((input.width * k) / 16) * 16));
       form.set("height", String(Math.round((input.height * k) / 16) * 16));
       form.set("quality", quality);
+      for (const ph of photos) form.append("photo", (await shrink(ph, 504, "image/jpeg")).blob, "photo.jpg");
       const res = await fetch("/api/mockup", { method: "POST", body: form });
       const data = (await res.json().catch(() => ({}))) as { image?: string; error?: string };
       if (!res.ok || !data.image) throw new Error(data.error ?? "The picture couldn't be made. Try again.");
@@ -181,24 +195,30 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     setNote(null);
     try {
       const { blob, label } = await takeView();
-      const prompt = mockupPrompt(room, label);
+      const photos = await photoBlobs();
+      const prompt = mockupPrompt(room, label, photos.length);
       const key = await saveImage(blob);
       setGeminiSource({ key, angle: label, prompt });
       const file = new File([blob], `${room.name.replace(/[^\w-]+/g, "-").toLowerCase()}-view.png`, { type: "image/png" });
       // on phones, share straight into the Gemini app; elsewhere download the picture and copy the words
-      if (navigator.canShare?.({ files: [file] })) {
+      const extra = photos.map((b, i) => new File([b], `room-photo-${i + 1}.${b.type === "image/png" ? "png" : "jpg"}`, { type: b.type || "image/jpeg" }));
+      const files = [file, ...extra];
+      if (navigator.canShare?.({ files })) {
         await navigator.clipboard?.writeText(prompt).catch(() => {});
-        await navigator.share({ files: [file], text: prompt }).catch(() => {});
+        await navigator.share({ files, text: prompt }).catch(() => {});
         setNote("Pick Gemini in the share menu (the words are copied too, in case it only takes the picture). When Gemini has made the picture, save it and add it below.");
       } else {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(file);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        for (const f of files) {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(f);
+          a.download = f.name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+          await wait(300);
+        }
         await navigator.clipboard?.writeText(prompt).catch(() => {});
         window.open("https://gemini.google.com/app", "_blank", "noopener");
-        setNote("The view is downloaded and the words are copied. In Gemini, attach the picture, paste the words and send. Save Gemini's picture, then add it below.");
+        setNote(`The view${extra.length ? ` and ${extra.length} room photo${extra.length === 1 ? "" : "s"} are` : " is"} downloaded and the words are copied. In Gemini, attach ${extra.length ? "the pictures (the 3D view first)" : "the picture"}, paste the words and send. Save Gemini's picture, then add it below.`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -237,6 +257,12 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <Segmented ariaLabel="Quality" value={quality} onChange={setQuality} options={[{ value: "best", label: "Best (≈6 a day)" }, { value: "quick", label: "Quick (≈80 a day)" }]} />
             </div>
           </div>
+          {roomPhotos.length > 0 && (
+            <label className="flex items-center gap-2 text-[12.5px] text-ink">
+              <input type="checkbox" checked={usePhotos} onChange={(e) => setUsePhotos(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
+              Use my real room photos too ({Math.min(3, roomPhotos.length)} of {roomPhotos.length}) so the floor, walls and light match the real room
+            </label>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" disabled={!!busy || configured === false} onClick={() => void makeWithFlux()}>
               {busy === "flux" ? <Loader2 className="h-4 w-4 animate-spin" /> : <WandSparkles className="h-4 w-4" />}

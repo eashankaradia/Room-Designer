@@ -50,7 +50,7 @@ function describePiece(p: FurniturePlacement): string {
 
 const TIME_WORDS: Record<number, string> = { 8: "soft morning daylight", 12: "bright midday daylight", 16: "warm afternoon daylight", 19: "golden evening light", 22: "night, lit by the room's lamps" };
 
-export function mockupPrompt(room: Room, angle: string): string {
+export function mockupPrompt(room: Room, angle: string, photos = 0): string {
   const floor = FLOOR_MATERIALS.find((f) => f.id === room.floorMaterial)?.name ?? "wood";
   const walls = wallsOf(room);
   const wallBits = [...new Set(walls.map((w) => finishLabel(resolveWallFinish(room, w.id)) + " " + colourName(resolveWallFinish(room, w.id).color)))];
@@ -62,7 +62,9 @@ export function mockupPrompt(room: Room, angle: string): string {
   const t = room.lighting.sunTime;
   const light = t ? `${TIME_WORDS[t.hour] ?? "natural daylight"} in ${t.season}` : "natural daylight";
   return [
-    "Turn this 3D render into a photorealistic interior photograph of the same room.",
+    photos
+      ? `Image 1 is a 3D render of the room. ${photos === 1 ? "Image 2 is a real photo" : `Images 2 to ${photos + 1} are real photos`} of the same room. Turn image 1 into a photorealistic interior photograph: take the real floor, walls, windows, doors, ceiling, light and finishes from the photos, but take the camera angle, layout and furniture only from image 1.`
+      : "Turn this 3D render into a photorealistic interior photograph of the same room.",
     "Keep exactly the same camera angle, walls, doors, windows, room proportions and every piece of furniture in exactly the same place, size and shape. Do not add, remove or move anything.",
     "Replace the flat 3D surfaces with real materials, soft realistic shadows, natural reflections and fabric texture. Shot on a full-frame camera, 24 mm lens, interior design magazine style.",
     `Room: ${room.name}, ${Math.round(room.lengthCm)} × ${Math.round(room.widthCm)} cm, ceiling ${Math.round(room.ceilingHeightCm)} cm. View: ${angle}.`,

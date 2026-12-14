@@ -5,7 +5,7 @@
  * and the prompt; the token never leaves the server.
  *
  * GET  -> { configured: boolean }
- * POST multipart { prompt, image (PNG/JPEG under 512 × 512), width, height, quality: best|quick } -> { image: base64 JPEG/PNG }
+ * POST multipart { prompt, image (PNG/JPEG under 512 × 512), photo × up to 3 (real room photos), width, height, quality: best|quick } -> { image: base64 JPEG/PNG }
  */
 
 export const maxDuration = 60;
@@ -51,6 +51,11 @@ export async function POST(request: Request) {
   body.set("width", String(clamp(form.get("width"), 256, 1920, 1024)));
   body.set("height", String(clamp(form.get("height"), 256, 1920, 768)));
   body.set("input_image_0", image, "view.png");
+  // up to three real photos of the room, so the AI can match its actual finishes and light
+  let n = 1;
+  for (const ph of form.getAll("photo").slice(0, 3)) {
+    if (ph instanceof Blob && ph.size <= 4 * 1024 * 1024 && /^image\/(png|jpeg|webp)$/.test(ph.type)) body.set(`input_image_${n++}`, ph, `photo${n}.jpg`);
+  }
   const seed = Number(form.get("seed"));
   if (Number.isInteger(seed) && seed >= 0) body.set("seed", String(seed));
 
