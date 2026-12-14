@@ -3,7 +3,7 @@ import { distToSegment, wallsOf, type ShapeRoom } from "./shape";
 import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { nearestSeat } from "../furniture/people";
-import { footprint, footprintParts, partsOverlap, round, snapPosition, type SnapResult } from "./furniture";
+import { footprint, footprintParts, isAccessory, partsOverlap, round, snapPosition, surfaceHeight, type SnapResult } from "./furniture";
 
 /**
  * Where a piece goes while it is dragged (3D view and plan share this).
@@ -38,10 +38,9 @@ export function isWallPiece(p: Pick<FurniturePlacement, "category" | "params">) 
 }
 
 /** Pieces that sit on top of another piece when dragged over it. */
-export function isTopPiece(p: Pick<FurniturePlacement, "category" | "params">) {
+export function isTopPiece(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">) {
   if (p.category === "tv") return p.params.tvMount !== "wall";
-  if (p.category === "lighting") return p.params.lamp === "table";
-  return false;
+  return isAccessory(p);
 }
 
 
@@ -84,10 +83,17 @@ export function dragPlacement(
         nz = under.zCm;
         guides.push({ a: { x: under.xCm - under.widthCm / 2, z: nz }, b: { x: under.xCm + under.widthCm / 2, z: nz } });
       }
-      return { xCm: round(nx), zCm: round(nz), guides, rotationDeg: under.rotationDeg, elevationCm: under.elevationCm + under.heightCm };
+      // accessories go where you drop them (a cushion in a sofa corner); a TV centres on its unit
+      if (p.category !== "tv") {
+        nx = x;
+        nz = z;
+        guides.length = 0;
+      }
+      return { xCm: round(nx), zCm: round(nz), guides, rotationDeg: p.category === "tv" ? under.rotationDeg : p.rotationDeg, elevationCm: under.elevationCm + surfaceHeight(under) };
     }
+    if (p.category !== "tv") return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: 0 };
     const s = snapPosition({ ...p, xCm: x, zCm: z }, room, sameLayer(p, others), pieceTol, wallTol);
-    return { ...s, rotationDeg: p.rotationDeg, elevationCm: p.category === "tv" || p.params.lamp === "table" ? 0 : p.elevationCm };
+    return { ...s, rotationDeg: p.rotationDeg, elevationCm: 0 };
   }
 
   const s = snapPosition({ ...p, xCm: x, zCm: z }, room, sameLayer(p, others), pieceTol, wallTol);

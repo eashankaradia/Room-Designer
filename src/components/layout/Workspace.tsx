@@ -157,11 +157,12 @@ export function Workspace() {
       )}
       {viewMode === "plan" && <FloorPlan2D room={room} />}
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
-      {viewMode !== "house" && controlsHidden && (
-        <div className="pointer-events-none absolute right-3 top-3 z-10">
+      {/* the show/hide toggle stays in the bottom-right corner either way */}
+      {viewMode !== "house" && !shaping && !openingsStep && (
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10">
           <Floating>
-            <IconButton label="Show buttons" onClick={() => setControlsHidden(false)}>
-              <Eye className="h-4 w-4" />
+            <IconButton label={controlsHidden ? "Show buttons" : "Hide buttons (just the room)"} onClick={() => setControlsHidden(!controlsHidden)}>
+              {controlsHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             </IconButton>
           </Floating>
         </div>
@@ -297,9 +298,6 @@ function DisplayControls() {
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
       <LightSwitches room={room} />
-      <IconButton label="Hide buttons (just the room)" onClick={() => ui.setControlsHidden(true)}>
-        <EyeOff className="h-4 w-4" />
-      </IconButton>
       {room.furniture.some((f) => f.category === "person") && (
         <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
           <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
@@ -908,7 +906,7 @@ function BottomBar() {
     new Set(warnings.map((w) => w.featureId)).size + layout.length;
   const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-16">
       <Floating className="px-3 py-2 text-[12px] text-ink-soft">
         {viewMode === "walk" ? (
           <span>

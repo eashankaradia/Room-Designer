@@ -11,7 +11,7 @@ import { LUX_BANDS, bandOf, lightMap, luxColor, type LightMap } from "@/lib/ligh
 import { LAMP_META, effectiveLevel, lightOf } from "@/lib/lighting";
 import type { Room } from "@/lib/types";
 import { daylightLux } from "@/lib/daylight";
-import { CurtainControls } from "./Daylight";
+import { CurtainControls, SunTimeSection } from "./Daylight";
 
 /** The light map for the room as it is now, recomputed only when lights or the room's size change. */
 export function useLightMap(room: Room, heightCm: number): LightMap {
@@ -187,6 +187,10 @@ export function LightSwitches({ room }: { room: Room }) {
       </IconButton>
       {open && pos && createPortal(
         <div ref={panelRef} style={pos} className="fixed z-50 overflow-y-auto overflow-x-hidden rounded-xl border border-line bg-surface p-3 text-left shadow-float" role="dialog" aria-label="Lights and curtains">
+          <div className="mb-3 border-b border-line pb-3">
+            <p className="mb-2 text-[12.5px] font-semibold text-ink">Season and time of day</p>
+            <SunTimeSection room={room} compact />
+          </div>
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[12.5px] font-semibold text-ink">Lights in {room.name}</span>
             <span className="shrink-0 whitespace-nowrap text-[11.5px] text-muted">{onCount} of {lights.length} on</span>

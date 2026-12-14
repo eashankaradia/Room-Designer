@@ -66,3 +66,21 @@ describe("new products", () => {
     }
   });
 });
+
+import { analyseLayout as analyse } from "../src/lib/geometry/furniture";
+import { dragPlacement } from "../src/lib/geometry/drag";
+import { createRoom as mkRoom, DEFAULT_ROOM_INPUT as DRI } from "../src/lib/defaults";
+import { PRESETS as P, placementFromPreset as fromPreset } from "../src/lib/furniture/catalog";
+
+describe("accessories", () => {
+  it("may overlap furniture and drop onto it", () => {
+    const r = mkRoom("p", { ...DRI, name: "Lounge" });
+    const sofa = { ...fromPreset(P.find((p) => p.id === "sofa-3")!, r), xCm: 200, zCm: 200 };
+    const cushion = { ...fromPreset(P.find((p) => p.category === "cushion")!, r), xCm: 150, zCm: 200 };
+    const room = { ...r, furniture: [sofa, cushion] };
+    expect(analyse(room).filter((i) => i.kind === "collision")).toEqual([]);
+    const moved = dragPlacement(cushion, room, 240, 200, { pxToCm: 1 });
+    expect(moved.elevationCm).toBe(sofa.params.seatHeightCm);
+    expect(moved.xCm).toBe(240);
+  });
+});

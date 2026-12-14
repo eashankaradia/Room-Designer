@@ -421,6 +421,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if (partsOverlap(pa, pb)) {
         // a lamp standing on a table is fine: one rests on top of the other
         if (!vOverlap(vRange(a), vRange(b))) continue;
+        // accessories (cushions, ornaments, a laptop, a kettle) sit on or against furniture
+        if (isAccessory(a) || isAccessory(b)) continue;
         issues.push({ ids: [a.id, b.id], severity: "error", kind: "collision", message: `${a.name} and ${b.name} overlap.` });
         continue;
       }
@@ -435,6 +437,15 @@ export function analyseLayout(room: Room): SpatialIssue[] {
   return issues;
 }
 
+/** Small things that sit on, lean on or tuck into furniture, so they may overlap it. */
+export function isAccessory(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
+  if (p.category === "cushion" || p.category === "decoration" || p.category === "laptop" || p.category === "monitor") return true;
+  if (p.category === "plant") return p.heightCm < 70;
+  if (p.category === "lighting") return p.params.lamp === "table";
+  if (p.category === "appliance") return ["microwave", "coffeeMachine", "kettle", "toaster", "hob", "sink"].includes(p.params.appliance ?? "");
+  return false;
+}
+
 /** The room's walls and their lengths, used by the snapping UI. */
 export function interiorWalls(room: ShapeRoom) {
   return wallsOf(room).map((w: Wall) => ({ wall: w.id, length: w.length }));
@@ -446,7 +457,7 @@ export function interiorWalls(room: ShapeRoom) {
  * "Stand on the piece below" so a TV or lamp can sit on a unit.
  */
 /** Height of the surface things rest on: the seat of a chair or sofa, the top of a dressing table below its mirror. */
-function surfaceHeight(o: FurniturePlacement): number {
+export function surfaceHeight(o: FurniturePlacement): number {
   const seat = o.params.seatHeightCm;
   if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
   if (o.category === "dressingTable" && o.params.withMirror !== false) return Math.min(o.heightCm, 76);
