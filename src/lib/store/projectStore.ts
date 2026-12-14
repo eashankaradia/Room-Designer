@@ -94,6 +94,8 @@ export interface ProjectState {
   /** Several pieces in one step (one undo puts them all back). */
   addFurnitureMany: (roomId: string, items: FurniturePlacement[]) => void;
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>) => void;
+  /** Lock (or unlock) every piece in the room at once, as one undo step. */
+  setAllFurnitureLocked: (roomId: string, locked: boolean) => void;
   duplicateFurniture: (roomId: string, id: string) => string | null;
   deleteFurniture: (roomId: string, id: string) => void;
 
@@ -352,6 +354,10 @@ export const useProjectStore = create<ProjectState>()(
               ...r,
               furniture: r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
             })),
+          })),
+        setAllFurnitureLocked: (roomId, locked) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (!!f.locked === locked ? f : { ...f, locked })) })),
           })),
         duplicateFurniture: (roomId, id) => {
           const room = get().rooms.find((r) => r.id === roomId);

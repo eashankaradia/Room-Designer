@@ -302,6 +302,7 @@ function DisplayControls() {
       >
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
+      <LockAllButton room={room} />
       <LightSwitches room={room} />
       {room.furniture.some((f) => f.category === "person") && (
         <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
@@ -322,6 +323,25 @@ function DisplayControls() {
         <Camera className="h-4 w-4" />
       </IconButton>
     </Floating>
+  );
+}
+
+/** One switch that locks every item in the room, so nothing moves by accident. */
+export function LockAllButton({ room, withLabel }: { room: Room; withLabel?: boolean }) {
+  const setAll = useProjectStore((s) => s.setAllFurnitureLocked);
+  if (room.furniture.length === 0) return null;
+  const all = room.furniture.every((f) => f.locked);
+  const label = all ? "Unlock all items" : "Lock all items";
+  if (withLabel)
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setAll(room.id, !all)} aria-label={label}>
+        {all ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} {all ? "Unlock all" : "Lock all"}
+      </Button>
+    );
+  return (
+    <IconButton label={label} active={all} onClick={() => setAll(room.id, !all)}>
+      {all ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+    </IconButton>
   );
 }
 

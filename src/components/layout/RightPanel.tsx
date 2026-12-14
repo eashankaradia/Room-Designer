@@ -216,9 +216,26 @@ function FurnitureSummary({ room }: { room: Room }) {
   const sev = new Map<string, SpatialIssue["severity"]>();
   const rank = { error: 3, warning: 2, info: 1 } as const;
   for (const i of issues) for (const id of i.ids) if (!sev.has(id) || rank[sev.get(id)!] < rank[i.severity]) sev.set(id, i.severity);
+  const allLocked = room.furniture.length > 0 && room.furniture.every((f) => f.locked);
   return (
     <>
-      <Section title="Furniture" action={<Badge>{room.furniture.length}</Badge>}>
+      <Section
+        title="Furniture"
+        action={
+          <span className="flex items-center gap-1.5">
+            {room.furniture.length > 0 && (
+              <button
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-ink-soft hover:bg-panel hover:text-ink"
+                onClick={() => useProjectStore.getState().setAllFurnitureLocked(room.id, !allLocked)}
+                title={allLocked ? "Unlock every item in the room" : "Lock every item in the room so nothing moves by accident"}
+              >
+                {allLocked ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />} {allLocked ? "Unlock all" : "Lock all"}
+              </button>
+            )}
+            <Badge>{room.furniture.length}</Badge>
+          </span>
+        }
+      >
         {room.furniture.length === 0 ? (
           <p className="text-[12px] text-muted">
             No furniture yet. Open the <b className="font-medium text-ink">Furniture</b> library on the left, or use <b className="font-medium text-ink">Add furniture</b> above the viewport.
