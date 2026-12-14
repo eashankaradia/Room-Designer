@@ -1,4 +1,5 @@
 import type { FurniturePlacement, Room } from "../types";
+import { PLANT_SPECIES } from "../furniture/plants";
 import { CATEGORY_META } from "../furniture/catalog";
 import { FLOOR_MATERIALS } from "../materials/floors";
 import { finishLabel, resolveWallFinish } from "../materials/walls";
@@ -40,7 +41,7 @@ export function colourName(hex: string | undefined): string {
 }
 
 function describePiece(p: FurniturePlacement): string {
-  const type = CATEGORY_META[p.category].label.toLowerCase();
+  const type = p.category === "plant" && p.params.plantSpecies ? `${PLANT_SPECIES[p.params.plantSpecies].label.toLowerCase()} in a pot` : CATEGORY_META[p.category].label.toLowerCase();
   const size = `${Math.round(p.widthCm)}×${Math.round(p.depthCm)}×${Math.round(p.heightCm)} cm`;
   // a product's own name usually says what it is better than its type does
   const what = p.productId && p.name ? `${p.name} (${type})` : `${colourName(p.color)} ${type}`;

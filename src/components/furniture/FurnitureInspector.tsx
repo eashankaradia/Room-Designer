@@ -13,12 +13,13 @@ import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
+import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { FurnitureCategory, FurniturePlacement, KitchenBuiltIn, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { FurnitureCategory, FurniturePlacement, KitchenBuiltIn, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { seatsIn } from "@/lib/furniture/people";
@@ -516,6 +517,52 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
         {lay.goingCm < 22 ? " The treads are shallow (under 22 cm): make the stair longer for a comfortable climb." : ""}
       </p>,
     );
+  }
+  if (f.category === "plant") {
+    const species = p.plantSpecies;
+    // switching plant or size takes that plant's real size, pot and colours
+    const apply = (sp: PlantSpecies, size: PlantSize) => {
+      const patch = plantPatch(sp, size);
+      setParams({ ...patch.params, hanging: patch.hanging || undefined }, {
+        widthCm: patch.widthCm,
+        depthCm: patch.depthCm,
+        heightCm: patch.heightCm,
+        color: patch.color,
+        accentColor: patch.accentColor,
+        ...("name" in f ? { name: patch.name } : {}),
+        ...(patch.elevationCm !== undefined && "elevationCm" in f && (f as FurniturePlacement).elevationCm === 0 ? { elevationCm: patch.elevationCm } : {}),
+      });
+    };
+    const size = species ? (p.plantSize ?? nearestPlantSize(species, f.heightCm)) : "medium";
+    rows.push(
+      <Row key="plant" label="Plant">
+        <Select<string>
+          ariaLabel="Plant"
+          value={species ?? "generic"}
+          onChange={guard((v: string) => {
+            if (v === "generic") setParams({ plantSpecies: undefined, plantSize: undefined, potStyle: undefined, potCm: undefined, hanging: undefined });
+            else apply(v as PlantSpecies, size);
+          })}
+          options={[{ value: "generic", label: "Simple plant shape" }, ...PLANT_ORDER.map((s) => ({ value: s, label: PLANT_SPECIES[s].label }))]}
+        />
+      </Row>,
+    );
+    if (species) {
+      const sizes = PLANT_SPECIES[species].sizes;
+      if (sizes.length > 1)
+        rows.push(
+          <Row key="psize" label="Size">
+            <Segmented<PlantSize> ariaLabel="Plant size" value={size} onChange={guard((sz: PlantSize) => apply(species, sz))} options={sizes.map((x) => ({ value: x.size, label: plantSizeLabel(species, x.size).replace(/^./, (c) => c.toUpperCase()) }))} />
+          </Row>,
+        );
+      rows.push(
+        <Row key="pot" label="Pot">
+          <Select<PotStyle> ariaLabel="Pot" value={p.potStyle ?? "cylinder"} onChange={guard((potStyle: PotStyle) => setParams({ potStyle }))} options={POT_STYLES} />
+        </Row>,
+        <NumberField key="potcm" label="Pot width" value={p.potCm ?? Math.round(f.widthCm * 0.45)} min={4} max={150} disabled={locked} onCommit={(potCm) => setParams({ potCm })} />,
+        <p key="pnote" className="text-[11px] text-muted">{PLANT_SPECIES[species].note}</p>,
+      );
+    }
   }
   if (f.category === "appliance" && p.appliance === "sink") {
     rows.push(

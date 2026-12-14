@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, Product, Room } from "../types";
 import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalog";
 import type { ExtractionResult } from "./extract";
+import { nearestPlantSize, plantPatch, plantSpeciesFromName } from "../furniture/plants";
 
 export const proxiedImage = (url: string) => `/api/proxy/image?url=${encodeURIComponent(url)}`;
 export const proxiedModel = (url: string) => `/api/proxy/model?url=${encodeURIComponent(url)}`;
@@ -49,8 +50,12 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   if (r.dimensions.seatHeightCm && (category === "sofa" || category === "armchair")) params.seatHeightCm = r.dimensions.seatHeightCm;
   if (r.dimensions.diameterCm && (category === "coffeeTable" || category === "diningTable" || category === "rug" || category === "mirror" || category === "bedsideTable" || category === "sideTable")) params.shape = "round";
   if (category === "sofa" && /chaise|corner/i.test(r.name ?? "")) params.chaise = /left/i.test(r.name ?? "") ? "left" : "right";
+  // a named plant ("Faux Fiddle Leaf Fig") gets that plant's model, at the size nearest its height
+  const species = category === "plant" ? plantSpeciesFromName(r.name) : null;
+  if (species) Object.assign(params, plantPatch(species, nearestPlantSize(species, r.dimensions.heightCm ?? 100)).params);
   return {
     ...d,
+    ...(species ? { color: plantPatch(species, "medium").color } : {}),
     name: r.name ?? "",
     retailer: r.retailer,
     brand: r.brand,

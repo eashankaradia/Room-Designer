@@ -71,6 +71,7 @@ import {
 import { analyseLayout } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { placementFromProduct } from "@/lib/products/library";
+import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
@@ -650,7 +651,7 @@ function AddFurnitureMenu() {
           </p>
           {CATEGORY_ORDER.filter((c) =>
             PRESETS.some((p) => p.category === c),
-          ).map((c) => (
+          ).map((c) => c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
                 {CATEGORY_META[c].plural}
@@ -681,6 +682,43 @@ function AddFurnitureMenu() {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/** Plants are many: one row in the Add menu opens them, grouped by plant. */
+function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof PRESETS)[number]) => void }) {
+  const plants = PRESETS.filter((p) => p.category === "plant");
+  const groups = [...new Set(plants.map((p) => p.params.plantSpecies ?? "generic"))];
+  const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Plants</DropdownMenu.Label>
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger className={row} data-testid="add-plants">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+            <FurnitureIcon category="plant" className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">Choose a plant</span>
+          <span className="text-[11px] tabular-nums text-muted">{plants.length}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-muted" />
+        </DropdownMenu.SubTrigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.SubContent sideOffset={4} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+            {groups.map((g) => (
+              <DropdownMenu.Group key={g}>
+                <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{g === "generic" ? "Simple" : PLANT_SPECIES[g].label}</DropdownMenu.Label>
+                {plants.filter((p) => (p.params.plantSpecies ?? "generic") === g).map((p) => (
+                  <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{g === "generic" ? p.name : plantSizeLabel(g, p.params.plantSize ?? "medium").replace(/^./, (x) => x.toUpperCase())}</span>
+                    <span className="text-[11px] tabular-nums text-muted">{p.heightCm} cm tall</span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Group>
+            ))}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Sub>
+    </DropdownMenu.Group>
   );
 }
 

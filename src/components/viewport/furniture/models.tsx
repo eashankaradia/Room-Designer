@@ -11,6 +11,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
+import { PlantModel } from "./PlantModel";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
 import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
@@ -1025,7 +1026,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "mirror":
       return <Mirror p={p} m={m} />;
     case "plant":
-      return <Plant p={p} m={m} />;
+      return p.params.plantSpecies ? <PlantModel p={p} pot={m.accent} soil={m.soil} /> : <Plant p={p} m={m} />;
     case "decoration":
       return <Vase p={p} m={m} />;
     case "desk":
