@@ -2,11 +2,23 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { Room, WallSide } from "@/lib/types";
+import type { Room, WallFinish, WallSide } from "@/lib/types";
 import { WALL_SIDES } from "@/lib/types";
+import { plasterTexture } from "@/lib/materials/floors";
+import { DEFAULT_UPPER_COLOR, SHEENS, panelSplit, patternKey, patternOf, resolveWallFinish, tileSize } from "@/lib/materials/walls";
+
+/** Lower and (for part-height panelling) upper materials of one wall. */
+export interface WallMaterials {
+  lower: THREE.MeshStandardMaterial;
+  upper: THREE.MeshStandardMaterial | null;
+  /** Height where the lower finish stops, or null for one finish floor to ceiling. */
+  split: number | null;
+  /** Cap rail on top of part-height panelling. */
+  rail: THREE.MeshStandardMaterial | null;
+}
 
 export interface RoomMaterials {
-  paint: Record<WallSide, THREE.MeshStandardMaterial>;
+  walls: Record<WallSide, WallMaterials>;
   section: THREE.MeshStandardMaterial;
   exterior: THREE.MeshStandardMaterial;
   skirting: THREE.MeshStandardMaterial;
@@ -24,18 +36,96 @@ export interface RoomMaterials {
 }
 
 export function wallColor(room: Room, side: WallSide) {
-  return room.wallFinishes[side]?.color ?? room.wallColor;
+  return resolveWallFinish(room, side).color;
 }
 
-/** Shared materials for the room shell and fixtures. Recreated only when colours change. */
+/* ------------------------------ pattern textures ----------------------------- */
+
+const patternCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Shared texture for a wall pattern. Wall UVs are in centimetres, so the
+ * texture's repeat is 1 / tile size and the pattern keeps its real size.
+ */
+export function wallPatternTexture(f: WallFinish, bandHeightCm: number): THREE.CanvasTexture | null {
+  const def = patternOf(f);
+  if (!def || typeof document === "undefined") return null;
+  const key = patternKey(f, bandHeightCm);
+  const cached = patternCache.get(key);
+  if (cached) return cached;
+  const size = tileSize(def, bandHeightCm);
+  const canvas = document.createElement("canvas");
+  canvas.width = size.wPx;
+  canvas.height = size.hPx;
+  const ctx = canvas.getContext("2d")!;
+  // flipY (the default) puts the canvas top at the top of the wall.
+  def.draw(ctx, size.wPx, size.hPx, size.ppc, { ...f, patternColor: f.patternColor ?? def.defaultPattern });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1 / size.wCm, 1 / size.hCm);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  if (patternCache.size > 64) patternCache.clear();
+  patternCache.set(key, tex);
+  return tex;
+}
+
+let paintTex: THREE.Texture | null = null;
+function paintTexture() {
+  if (paintTex) return paintTex;
+  const t = plasterTexture().clone();
+  t.repeat.set(1 / 100, 1 / 100);
+  t.needsUpdate = true;
+  paintTex = t;
+  return t;
+}
+
+function finishMaterial(f: WallFinish, bandHeightCm: number): THREE.MeshStandardMaterial {
+  const def = patternOf(f);
+  if (!def) {
+    return new THREE.MeshStandardMaterial({ color: f.color, map: paintTexture(), roughness: SHEENS[f.sheen ?? "matt"].roughness, metalness: 0 });
+  }
+  const map = wallPatternTexture(f, bandHeightCm);
+  const sheen = f.kind === "panelling" ? SHEENS[f.sheen ?? "eggshell"].roughness : def.roughness;
+  return new THREE.MeshStandardMaterial({
+    map,
+    bumpMap: def.bump > 0 ? map : null,
+    bumpScale: def.bump,
+    roughness: sheen,
+    metalness: 0,
+  });
+}
+
+/** Materials for one wall finish on a wall of the given ceiling height. */
+export function wallMaterials(f: WallFinish, ceilingCm: number): WallMaterials {
+  const split = panelSplit(f, ceilingCm);
+  if (split === null) return { lower: finishMaterial(f, ceilingCm), upper: null, split: null, rail: null };
+  const upper: WallFinish = { kind: "paint", color: f.upperColor ?? DEFAULT_UPPER_COLOR, sheen: "matt" };
+  return {
+    lower: finishMaterial(f, split),
+    upper: finishMaterial(upper, ceilingCm - split),
+    split,
+    rail: new THREE.MeshStandardMaterial({ color: f.color, roughness: SHEENS[f.sheen ?? "eggshell"].roughness }),
+  };
+}
+
+/** Shared materials for the room shell and fixtures. Recreated only when finishes change. */
 export function useRoomMaterials(room: Room): RoomMaterials {
-  const colours = WALL_SIDES.map((s) => wallColor(room, s)).join("|");
-  const mats = React.useMemo<RoomMaterials>(() => {
-    const paint = Object.fromEntries(
-      WALL_SIDES.map((s) => [s, new THREE.MeshStandardMaterial({ color: wallColor(room, s), roughness: 0.92, metalness: 0 })]),
-    ) as Record<WallSide, THREE.MeshStandardMaterial>;
+  const finishKey = JSON.stringify([room.wallFinish, room.wallFinishes, room.ceilingHeightCm]);
+  const walls = React.useMemo(() => {
+    return Object.fromEntries(WALL_SIDES.map((s) => [s, wallMaterials(resolveWallFinish(room, s), room.ceilingHeightCm)])) as Record<WallSide, WallMaterials>;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishKey]);
+  React.useEffect(
+    () => () => {
+      for (const w of Object.values(walls)) [w.lower, w.upper, w.rail].forEach((m) => m?.dispose());
+    },
+    [walls],
+  );
+
+  const mats = React.useMemo(() => {
     return {
-      paint,
       section: new THREE.MeshStandardMaterial({ color: "#5a534c", roughness: 1 }),
       exterior: new THREE.MeshStandardMaterial({ color: "#e4ddd2", roughness: 0.95 }),
       skirting: new THREE.MeshStandardMaterial({ color: room.skirtingColor, roughness: 0.45 }),
@@ -59,17 +149,8 @@ export function useRoomMaterials(room: Room): RoomMaterials {
       plastic: new THREE.MeshStandardMaterial({ color: "#f7f6f2", roughness: 0.35 }),
       slot: new THREE.MeshStandardMaterial({ color: "#2a2724", roughness: 0.8 }),
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colours, room.skirtingColor, room.ceilingColor]);
+  }, [room.skirtingColor, room.ceilingColor]);
 
-  React.useEffect(
-    () => () => {
-      for (const v of Object.values(mats)) {
-        if (v instanceof THREE.Material) v.dispose();
-        else for (const m of Object.values(v as Record<string, THREE.Material>)) m.dispose();
-      }
-    },
-    [mats],
-  );
-  return mats;
+  React.useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  return React.useMemo(() => ({ ...mats, walls }), [mats, walls]);
 }

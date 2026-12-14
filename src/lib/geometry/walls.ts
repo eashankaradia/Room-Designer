@@ -103,3 +103,35 @@ export function floorRuns(x0: number, x1: number, openings: Rect[], maxHeight: n
   if (x1 > cursor) runs.push([cursor, x1]);
   return runs;
 }
+
+/** Horizontal runs at height `y` not interrupted by an opening that spans that height (dado and picture rails). */
+export function runsAtHeight(x0: number, x1: number, openings: Rect[], y: number, halfHeight = 2): Array<[number, number]> {
+  const blocking = openings
+    .filter((o) => o.y0 < y + halfHeight && o.y1 > y - halfHeight)
+    .map((o) => [Math.max(x0, o.x0), Math.min(x1, o.x1)] as [number, number])
+    .filter(([a, b]) => b > a)
+    .sort((a, b) => a[0] - b[0]);
+  const runs: Array<[number, number]> = [];
+  let cursor = x0;
+  for (const [a, b] of blocking) {
+    if (a > cursor) runs.push([cursor, a]);
+    cursor = Math.max(cursor, b);
+  }
+  if (x1 > cursor) runs.push([cursor, x1]);
+  return runs;
+}
+
+/** Split wall rectangles at a height, returning the parts below and above it. */
+export function splitRects(rects: Rect[], y: number): { below: Rect[]; above: Rect[] } {
+  const below: Rect[] = [];
+  const above: Rect[] = [];
+  for (const r of rects) {
+    if (r.y1 <= y) below.push(r);
+    else if (r.y0 >= y) above.push(r);
+    else {
+      below.push({ ...r, y1: y });
+      above.push({ ...r, y0: y });
+    }
+  }
+  return { below, above };
+}

@@ -253,6 +253,10 @@ export function checkDimensions(d: { widthCm: number; depthCm: number; heightCm:
     wardrobe: { w: [50, 400], d: [40, 70], h: [150, 260] },
     chestOfDrawers: { w: [40, 180], d: [30, 60], h: [50, 150] },
     rug: { w: [50, 400], d: [50, 500], h: [0.3, 4] },
+    sideTable: { w: [30, 80], d: [30, 80], h: [35, 75] },
+    barStool: { w: [30, 60], d: [30, 60], h: [55, 115] },
+    tv: { w: [50, 220], d: [2, 40], h: [30, 130] },
+    mirrorCabinet: { w: [30, 140], d: [8, 25], h: [40, 100] },
   };
   const t = typical[category];
   if (t) {

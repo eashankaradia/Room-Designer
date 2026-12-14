@@ -18,6 +18,7 @@ import type {
 import { decomposeWall } from "@/lib/geometry/walls";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
+import { WindowDressingMesh } from "./WindowDressing";
 import type { RoomMaterials } from "../materials";
 
 /**
@@ -38,9 +39,19 @@ export function FeatureMesh(props: FeatureProps<ArchitecturalFeature>) {
     case "door":
       return <Door {...(props as FeatureProps<DoorFeature>)} />;
     case "window":
-      return <Window {...(props as FeatureProps<WindowFeature>)} />;
+      return (
+        <>
+          <Window {...(props as FeatureProps<WindowFeature>)} />
+          <WindowDressingMesh feature={feature} room={props.room} />
+        </>
+      );
     case "bayWindow":
-      return <BayWindow {...(props as FeatureProps<BayWindowFeature>)} />;
+      return (
+        <>
+          <BayWindow {...(props as FeatureProps<BayWindowFeature>)} />
+          <WindowDressingMesh feature={feature} room={props.room} />
+        </>
+      );
     case "radiator":
       return <Radiator {...(props as FeatureProps<RadiatorFeature>)} />;
     case "cupboard":
@@ -266,7 +277,7 @@ function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
         return (
           <group key={i} position={[a[0], 0, a[1]]} rotation={[0, rot, 0]}>
             {/* knee wall below the sill: wall-coloured inside */}
-            <Box x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} material={[mats.exterior, mats.exterior, mats.skirting, mats.exterior, mats.paint[f.wall], mats.exterior]} />
+            <Box x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} material={[mats.exterior, mats.exterior, mats.skirting, mats.exterior, mats.walls[f.wall].lower, mats.exterior]} />
             <Box x0={-1} x1={len + 1} y0={sill} y1={sill + 2.5} z0={-tb} z1={4} material={mats.skirting} />
             <GlazedFrame x0={0} x1={len} y0={sill + 2.5} y1={top} zCentre={-tb / 2} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={len > 110 ? 2 : 1} rows={1} />
           </group>
@@ -364,7 +375,7 @@ function Cupboard({ feature: f, mats }: FeatureProps<CupboardFeature>) {
 /* ----------------------------- Chimney breast ----------------------------- */
 
 function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFeature>) {
-  const paint = mats.paint[f.wall];
+  const paint = mats.walls[f.wall].lower;
   const w = f.widthCm;
   const d = f.depthCm;
   const x0 = f.offsetCm;
@@ -378,6 +389,7 @@ function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFea
     <group position={[x0, y0, 0]}>
       {solids.map((r, i) => (
         <Box
+          uvCm
           key={i}
           x0={r.x0}
           x1={r.x1}
@@ -418,7 +430,7 @@ function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFea
 
 function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
   const t = room.wallThicknessCm;
-  const paint = mats.paint[f.wall];
+  const paint = mats.walls[f.wall].lower;
   const x0 = f.offsetCm;
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
@@ -434,10 +446,10 @@ function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
       ) : (
         <>
           <Box x0={x0 - shell} x1={x1 + shell} y0={y0 - (y0 > 0 ? shell : 0)} y1={y1 + shell} z0={-d - shell} z1={-d} material={backMat} />
-          <Box x0={x0 - shell} x1={x0} y0={y0} y1={y1} z0={-d} z1={-t} material={[paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
-          <Box x0={x1} x1={x1 + shell} y0={y0} y1={y1} z0={-d} z1={-t} material={[mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
-          <Box x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior]} />
-          {y0 > 0 && <Box x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior]} />}
+          <Box uvCm x0={x0 - shell} x1={x0} y0={y0} y1={y1} z0={-d} z1={-t} material={[paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
+          <Box uvCm x0={x1} x1={x1 + shell} y0={y0} y1={y1} z0={-d} z1={-t} material={[mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
+          <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior]} />
+          {y0 > 0 && <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior]} />}
         </>
       )}
       {y0 === 0 && <Box x0={x0} x1={x1} y0={-2} y1={0} z0={-d} z1={0} material={mats.oak} castShadow={false} />}
@@ -448,7 +460,7 @@ function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
 /* ------------------------------- Structural ------------------------------- */
 
 function Structural({ feature: f, room, mats }: FeatureProps<StructuralFeature>) {
-  const paint = mats.paint[f.wall];
+  const paint = mats.walls[f.wall].lower;
   const x0 = f.offsetCm;
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
@@ -456,7 +468,7 @@ function Structural({ feature: f, room, mats }: FeatureProps<StructuralFeature>)
   const top = y1 >= room.ceilingHeightCm - 0.01 ? mats.section : paint;
   return (
     <group>
-      <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={f.depthCm} material={[paint, paint, top, paint, paint, paint]} />
+      <Box uvCm x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={f.depthCm} material={[paint, paint, top, paint, paint, paint]} />
       {y0 === 0 && room.skirtingHeightCm > 0 && (
         <>
           <Box x0={x0 - 1.8} x1={x0} y0={0} y1={room.skirtingHeightCm} z0={0} z1={f.depthCm + 1.8} material={mats.skirting} />

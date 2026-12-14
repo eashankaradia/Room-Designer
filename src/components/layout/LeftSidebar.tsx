@@ -10,6 +10,7 @@ import {
   Layers,
   LayoutGrid,
   Palette,
+  Lightbulb,
   Pencil,
   Plus,
   Settings,
@@ -21,6 +22,7 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { CreateRoomDialog } from "../room/RoomForm";
+import { LightingPanel } from "../room/LightingPanel";
 import { MaterialsPanel } from "../room/MaterialsPanel";
 import { ReferencesPanel } from "../reference/ReferencesPanel";
 import { SettingsPanel } from "../room/SettingsPanel";
@@ -37,6 +39,7 @@ const NAV: NavItem[] = [
   { id: "furniture", label: "Furniture Library", icon: Armchair },
   { id: "products", label: "Product Collections", icon: BookMarked },
   { id: "materials", label: "Materials & Finishes", icon: Palette },
+  { id: "lighting", label: "Lighting", icon: Lightbulb },
   { id: "references", label: "Reference Images", icon: ImageIcon },
   { id: "designs", label: "Saved Designs", icon: Layers, phase: "Phase 5", note: "Saved design versions arrive in Phase 5." },
   { id: "settings", label: "Settings", icon: Settings },
@@ -103,6 +106,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
           {section === "furniture" && <FurnitureLibraryPanel />}
           {section === "products" && <ProductLibraryPanel />}
           {section === "materials" && <MaterialsPanel />}
+          {section === "lighting" && <LightingPanel />}
           {section === "references" && <ReferencesPanel />}
           {section === "settings" && <SettingsPanel />}
         </div>
