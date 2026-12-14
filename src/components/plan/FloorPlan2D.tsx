@@ -285,7 +285,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     else if (kind === "furniture") select({ kind: "furniture", id: value });
   };
   const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
-  const labelFits = (f: Room["furniture"][number]) => Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
+  const labelFits = (f: Room["furniture"][number]) => f.category !== "worktop" && f.category !== "kitchenWall" && Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
   const showPeople = useUIStore((s) => s.showPeople);
   const visible = showFurniture ? room.furniture.filter((f) => showPeople || f.category !== "person") : [];
   const rugs = visible.filter((f) => CATEGORY_META[f.category].underlay);

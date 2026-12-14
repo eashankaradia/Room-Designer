@@ -136,6 +136,46 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         />
       );
       break;
+    case "kitchenWall":
+      // wall cupboards: dashed outline over whatever is below, as on a kitchen plan
+      body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={selected ? fill : "none"} fillOpacity={0.35} stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(5)} ${px(3)}`} />;
+      break;
+    case "worktop":
+      body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      break;
+    case "appliance":
+      if (p.params.appliance === "extractor") {
+        body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(5)} ${px(3)}`} />;
+        break;
+      }
+      if (p.params.appliance === "hob") {
+        body = (
+          <>
+            <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="#1d1e20" stroke={stroke} strokeWidth={sw} />
+            {[[-0.24, -0.2, 9], [0.24, -0.2, 7], [-0.24, 0.22, 7], [0.24, 0.22, 9]].map(([fx, fz, r], i) => (
+              <circle key={i} cx={fx * w} cy={fz * d} r={r} fill="none" stroke="#8a8d91" strokeWidth={thin} />
+            ))}
+          </>
+        );
+        break;
+      }
+      if (p.params.appliance === "sink") {
+        const two = (p.params.bowls ?? 1) === 2;
+        body = (
+          <>
+            <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={2} fill="#d9dcde" stroke={stroke} strokeWidth={sw} />
+            {(two ? [[-w / 2 + 3, w * 0.1], [w * 0.1 + 3, w / 2 - 3]] : [[-w / 2 + 3, w / 2 - 3]]).map(([a, b], i) => (
+              <rect key={i} x={a} y={-d / 2 + 9} width={b - a} height={d - 12} rx={3} fill="#eef0f1" stroke={STROKE} strokeWidth={thin} />
+            ))}
+            <circle cx={two ? -w * 0.2 : 0} cy={-d / 2 + 4.5} r={1.8} fill={STROKE} />
+          </>
+        );
+        break;
+      }
+      body = (
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
+      );
+      break;
     default:
       // cabinets, wardrobes, TV units, mirrors and anything else: a box with its front marked
       body = (
@@ -149,7 +189,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool";
+  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool";
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>

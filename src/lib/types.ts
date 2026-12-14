@@ -332,6 +332,10 @@ export type FurnitureCategory =
   | "bedsideTable"
   | "wardrobe"
   | "chestOfDrawers"
+  | "kitchenBase"
+  | "kitchenWall"
+  | "kitchenTall"
+  | "worktop"
   | "rug"
   | "lighting"
   | "mirror"
@@ -412,6 +416,12 @@ export interface ProceduralParams {
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
+  /** Fitted kitchen units: an oven, fridge or other appliance built in. */
+  builtIn?: KitchenBuiltIn;
+  /** Cabinet handles: bar, knob, or none (handleless). */
+  handle?: "bar" | "knob" | "none";
+  /** Sinks: bowls. */
+  bowls?: 1 | 2;
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
   pedestal?: "none" | "left" | "right";
   /** Dressing tables: a mirror on top. */
@@ -422,7 +432,10 @@ export interface ProceduralParams {
   modelYawDeg?: 0 | 90 | 180 | 270;
 }
 
-export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster";
+export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor";
+
+/** What is built into a fitted kitchen unit, behind or instead of its doors. */
+export type KitchenBuiltIn = "none" | "oven" | "doubleOven" | "ovenMicrowave" | "dishwasher" | "washer" | "fridge" | "fridgeFreezer";
 
 /** How a library product is shown in 3D. */
 export type ProductModel =
