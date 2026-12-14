@@ -51,6 +51,7 @@ import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { useOptionAdder } from "../furniture/OptionsSection";
+import { MockupButton } from "../mockup/MockupDialog";
 import { seatView, viewAspect, wallView } from "@/lib/views";
 import { seatsIn } from "@/lib/furniture/people";
 import { SetupSteps, ShapeToolbar } from "../plan/ShapeToolbar";
@@ -308,6 +309,7 @@ function DisplayControls() {
       )}
       {is3D && <WallVisibilityMenu />}
       <LookFromMenu />
+      {is3D && <MockupButton />}
       <IconButton label="Shape the walls" onClick={() => ui.setPlanTool("shape")}>
         <PenLine className="h-4 w-4" />
       </IconButton>

@@ -100,3 +100,57 @@ export function viewAspect(): number {
   const h = c?.clientHeight || window.innerHeight;
   return w / Math.max(1, h);
 }
+
+/**
+ * A photographer's view of a wall: standing against the opposite side of the
+ * room at chest height with a wide lens, so the whole picture is inside the
+ * room (used for realistic mock-ups, which shouldn't see the outside).
+ */
+export function photoView(room: Room, wall: WallId): SavedView | null {
+  const w = wallById(room, wall);
+  if (!w) return null;
+  const mid = { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
+  const across = distanceToWall(room, mid.x, mid.z, w.normal.x, w.normal.z);
+  const back = Number.isFinite(across) ? Math.max(60, across - 25) : 300;
+  const eye = { x: mid.x + w.normal.x * back, z: mid.z + w.normal.z * back };
+  const H = room.ceilingHeightCm;
+  return {
+    id: nanoid(),
+    name: `Facing the ${wallName(room, wall).toLowerCase()}`,
+    mode: "walk",
+    projection: "perspective",
+    position: toScene(room, eye.x, Math.min(150, H * 0.6), eye.z),
+    target: toScene(room, mid.x, Math.min(115, H * 0.48), mid.z),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Standing in each inside corner, looking across the room: the classic interior photo angle. */
+export function cornerViews(room: Room): SavedView[] {
+  const walls = wallsOf(room);
+  const H = room.ceilingHeightCm;
+  const cx = walls.reduce((a, w) => a + w.a.x, 0) / walls.length;
+  const cz = walls.reduce((a, w) => a + w.a.z, 0) / walls.length;
+  const out: SavedView[] = [];
+  walls.forEach((w, i) => {
+    const prev = walls[(i - 1 + walls.length) % walls.length];
+    // only inside corners: the room lies between the two walls' normals
+    const bx = prev.normal.x + w.normal.x;
+    const bz = prev.normal.z + w.normal.z;
+    const len = Math.hypot(bx, bz);
+    if (len < 0.5) return;
+    const turn = prev.dir.x * w.dir.z - prev.dir.z * w.dir.x;
+    if (turn < 0) return; // reflex corner on a clockwise outline
+    const eye = { x: w.a.x + (bx / len) * 45, z: w.a.z + (bz / len) * 45 };
+    out.push({
+      id: nanoid(),
+      name: `From the corner of the ${wallName(room, prev.id).toLowerCase()} and ${wallName(room, w.id).toLowerCase()}`,
+      mode: "walk",
+      projection: "perspective",
+      position: toScene(room, eye.x, Math.min(150, H * 0.6), eye.z),
+      target: toScene(room, cx, Math.min(95, H * 0.4), cz),
+      createdAt: new Date().toISOString(),
+    });
+  });
+  return out;
+}
