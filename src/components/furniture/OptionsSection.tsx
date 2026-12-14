@@ -23,19 +23,15 @@ const RELATED: Partial<Record<FurniturePlacement["category"], FurniturePlacement
  * Compare several pieces in one spot: each option keeps the spot (back edge
  * and centre line), and cycling swaps what stands there.
  */
-export function OptionsSection({ room, piece, set, locked }: { room: Room; piece: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
+/** What can stand in this spot, and how to add one as an option. */
+export function useOptionAdder(room: Room, piece: FurniturePlacement, set: (patch: Partial<FurniturePlacement>) => void, locked: boolean) {
   const products = useProjectStore((s) => s.products);
-  const [adding, setAdding] = React.useState("");
   const cats = RELATED[piece.category] ?? [piece.category];
-  const opts = piece.options ?? [];
-  const index = piece.optionIndex ?? 0;
   const byId = new Map(products.map((p) => [p.id, p]));
-
   const candidates = [
     ...products.filter((p) => cats.includes(p.category)).map((p) => ({ value: `product:${p.id}`, label: `${p.name}${p.price ? ` · ${formatPrice(p.price)}` : ""}`, group: "Your products" })),
     ...PRESETS.filter((p) => cats.includes(p.category)).map((p) => ({ value: `preset:${p.id}`, label: `${p.name} (${p.widthCm}×${p.depthCm})`, group: "Generic pieces" })),
   ];
-
   const add = (value: string) => {
     if (!value || locked) return;
     const [kind, id] = value.split(":");
@@ -53,8 +49,16 @@ export function OptionsSection({ room, piece, set, locked }: { room: Room; piece
     const { id: _ignored, ...option } = optionOf(source);
     void _ignored;
     set(addOption(piece, option));
-    setAdding("");
   };
+  return { candidates, add, byId, hasProducts: products.some((p) => cats.includes(p.category)) };
+}
+
+export function OptionsSection({ room, piece, set, locked }: { room: Room; piece: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
+  const [adding, setAdding] = React.useState("");
+  const { candidates, add: addRaw, byId, hasProducts } = useOptionAdder(room, piece, set, locked);
+  const opts = piece.options ?? [];
+  const index = piece.optionIndex ?? 0;
+  const add = (value: string) => { addRaw(value); setAdding(""); };
 
   return (
     <Section title="Options to compare">
@@ -109,7 +113,7 @@ export function OptionsSection({ room, piece, set, locked }: { room: Room; piece
           placeholder="Add an option…"
           options={[{ value: "copy:", label: "A copy of this one, to change" }, ...candidates]}
         />
-        {!products.some((p) => cats.includes(p.category)) && <p className="text-[11px] text-muted">Add products in Furniture &amp; products to compare real pieces here.</p>}
+        {!hasProducts && <p className="text-[11px] text-muted">Add products in Furniture &amp; products to compare real pieces here.</p>}
       </div>
     </Section>
   );
