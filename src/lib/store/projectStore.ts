@@ -64,6 +64,10 @@ export interface ProjectState {
   describeDesign: (roomId: string, designId: string, description: string) => void;
   markStarterOwned: (roomId: string) => void;
   setOwned: (roomId: string, furnitureId: string, owned: boolean) => void;
+  /** Say you own a library product (or not): every placement of it follows, in every room and design. */
+  setProductOwned: (productId: string, owned: boolean) => void;
+  /** Put a piece straight into a room's starter (owned), whichever design is open. */
+  addToStarter: (roomId: string, item: FurniturePlacement) => void;
   moveUnownedToNewDesign: (roomId: string, name: string) => string | null;
   /** Move or turn a room in the house plan. */
   setHousePlacement: (roomId: string, patch: Partial<HousePlacement>) => void;
@@ -258,6 +262,12 @@ export const useProjectStore = create<ProjectState>()(
         addOwnedFromStarter: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addOwnedFromStarter(r)) })),
         describeDesign: (roomId, designId, description) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.describeDesign(r, designId, description)) })),
         setOwned: (roomId, furnitureId, owned) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setOwned(r, furnitureId, owned)) })),
+        setProductOwned: (productId, owned) =>
+          set((s) => ({
+            products: s.products.map((p) => (p.id === productId ? { ...p, owned, updatedAt: stamp() } : p)),
+            rooms: s.rooms.map((r) => D.setProductOwned(r, productId, owned)),
+          })),
+        addToStarter: (roomId, item) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addToStarter(r, item)) })),
         markStarterOwned: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.markStarterOwned(r)) })),
         moveUnownedToNewDesign: (roomId, name) => {
           const room = get().rooms.find((r) => r.id === roomId);

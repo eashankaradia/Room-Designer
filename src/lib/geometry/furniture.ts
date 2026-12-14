@@ -352,8 +352,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
           issues.push({ ids: [p.id], severity: "warning", kind: "window", message: `${p.name} blocks part of ${f.label} (it is ${Math.round(top - sill)} cm above the sill).` });
         }
       } else if (f.type === "radiator") {
-        const zone = featureZone(room, f, 0, f.depthCm + 4 + 10);
-        if (!meta.underlay && p.category !== "curtains" && top > f.elevationCm && partsOverlap(poly, [zone])) {
+        const zone = f.cover ? featureZone(room, f, 0, f.cover.depthCm, -(f.cover.widthCm - f.widthCm) / 2) : featureZone(room, f, 0, f.depthCm + 4 + 10);
+        if (!meta.underlay && p.category !== "curtains" && top > (f.cover ? f.cover.heightCm : f.elevationCm) && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "warning", kind: "radiator", message: `${p.name} is up against ${f.label}, which blocks heat and can damage the piece.` });
         }
       } else if (f.type === "cupboard" || f.type === "chimneyBreast" || f.type === "structural") {
@@ -408,12 +408,20 @@ export function interiorWalls(room: Pick<Room, "lengthCm" | "widthCm">) {
  * cabinet whose footprint it overlaps), or 0 for the floor. Used by
  * "Stand on the piece below" so a TV or lamp can sit on a unit.
  */
+/** Height of the surface things rest on: the seat of a chair or sofa, the top of a dressing table below its mirror. */
+function surfaceHeight(o: FurniturePlacement): number {
+  const seat = o.params.seatHeightCm;
+  if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
+  if (o.category === "dressingTable" && o.params.withMirror !== false) return Math.min(o.heightCm, 76);
+  return o.heightCm;
+}
+
 export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);
   let best = { heightCm: 0, name: null as string | null, category: null as FurniturePlacement["category"] | null };
   for (const o of room.furniture) {
     if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || o.category === "person") continue;
-    const top = o.elevationCm + o.heightCm;
+    const top = o.elevationCm + surfaceHeight(o);
     if (top > best.heightCm && partsOverlap(mine, footprintParts(o))) best = { heightCm: top, name: o.name, category: o.category };
   }
   return best;

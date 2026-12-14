@@ -387,7 +387,7 @@ function FeaturePlan({ f, room, selected, px }: { f: ArchitecturalFeature; room:
     }
     default: {
       const depth = featureDepth(f);
-      const n0 = f.type === "radiator" ? 4 : 0;
+      const n0 = f.type === "radiator" && !f.cover ? 4 : 0;
       const fill = f.type === "chimneyBreast" || f.type === "structural" ? "url(#wall-hatch)" : f.type === "radiator" ? "#ffffff" : "#efe7da";
       return (
         <g className="cursor-pointer">
@@ -396,7 +396,10 @@ function FeaturePlan({ f, room, selected, px }: { f: ArchitecturalFeature; room:
           {f.type === "chimneyBreast" && f.hasFireplace && (
             <polygon points={quad(frame, o + (w - f.fireplaceWidthCm) / 2, o + (w + f.fireplaceWidthCm) / 2, 1, depth)} fill="#3a3430" stroke={stroke} strokeWidth={sw} />
           )}
-          {f.type === "radiator" && <line {...line(P(o + 2, n0 + depth / 2), P(o + w - 2, n0 + depth / 2))} stroke={stroke} strokeWidth={px(0.7)} />}
+          {f.type === "radiator" && !f.cover && <line {...line(P(o + 2, n0 + depth / 2), P(o + w - 2, n0 + depth / 2))} stroke={stroke} strokeWidth={px(0.7)} />}
+          {f.type === "radiator" && f.cover && (
+            <polygon points={quad(frame, o + w / 2 - f.cover.widthCm / 2, o + w / 2 + f.cover.widthCm / 2, 0, f.cover.depthCm)} fill={f.cover.color} fillOpacity={0.55} stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(3)} ${px(2)}`} />
+          )}
         </g>
       );
     }

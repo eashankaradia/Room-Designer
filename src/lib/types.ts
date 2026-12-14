@@ -46,7 +46,7 @@ export interface WallFinish {
 export type SkirtingProfile = "square" | "bullnose" | "ogee";
 
 /** Curtains and blinds dressed on a window. */
-export type WindowDressingKind = "none" | "curtains" | "sheers" | "roman" | "roller" | "venetian";
+export type WindowDressingKind = "none" | "curtains" | "sheers" | "roman" | "roller" | "venetian" | "vertical" | "pleated" | "shutters";
 export interface WindowDressing {
   kind: WindowDressingKind;
   color: string;
@@ -58,6 +58,8 @@ export interface WindowDressing {
   extendCm: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
+  /** Curtains only: a blind hung inside them, behind the fabric. */
+  blind?: WindowDressing;
 }
 
 /** Surface finishes for generated furniture (manufacturer 3D files keep their own). */
@@ -212,6 +214,19 @@ export interface RadiatorFeature extends FeatureBase {
   depthCm: number;
   style: "panel" | "column";
   color: string;
+  /** A wooden or painted cabinet boxed round the radiator. */
+  cover?: RadiatorCover;
+}
+
+export type RadiatorCoverStyle = "slatted" | "lattice" | "shaker";
+export interface RadiatorCover {
+  style: RadiatorCoverStyle;
+  color: string;
+  finish?: SurfaceFinishId;
+  /** Overall size of the cover; it stands on the floor against the wall. */
+  widthCm: number;
+  heightCm: number;
+  depthCm: number;
 }
 
 export interface CupboardFeature extends FeatureBase {
@@ -302,6 +317,17 @@ export type FurnitureCategory =
   | "plant"
   | "decoration"
   | "person"
+  | "desk"
+  | "officeChair"
+  | "dressingTable"
+  | "footstool"
+  | "bench"
+  | "bin"
+  | "doormat"
+  | "cushion"
+  | "monitor"
+  | "laptop"
+  | "appliance"
   | "other";
 
 /**
@@ -361,9 +387,19 @@ export interface ProceduralParams {
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
+  /** Appliances: which machine. */
+  appliance?: ApplianceKind;
+  /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
+  pedestal?: "none" | "left" | "right";
+  /** Dressing tables: a mirror on top. */
+  withMirror?: boolean;
+  /** Benches and footstools: an upholstered top. */
+  upholstered?: boolean;
   /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
   modelYawDeg?: 0 | 90 | 180 | 270;
 }
+
+export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster";
 
 /** How a library product is shown in 3D. */
 export type ProductModel =
@@ -402,6 +438,8 @@ export interface Product {
   model: ProductModel;
   /** Put the product photo on the generated model where that is meaningful (rugs, prints). */
   usePhotoTexture: boolean;
+  /** You've bought it: wherever it's placed it counts as owned, so it's kept in the starter room. */
+  owned?: boolean;
   /** How the details were obtained, for honesty in the UI. */
   source: { kind: "imported"; status: "ok" | "partial" | "blocked" | "failed" | "notProduct"; fetchedAt: string; fieldsFromPage: string[] } | { kind: "manual" };
   createdAt: string;

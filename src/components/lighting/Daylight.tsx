@@ -86,7 +86,16 @@ export function CurtainControls({ room }: { room: Room }) {
   const windows = glazedOf(room).filter((w) => w.dressing && w.dressing.kind !== "none");
   const day = daylightLux(room, room.lighting.daylight);
   const { glassM2, openness } = glazing(room);
-  const setClosed = (w: Glazed, closedPct: number) => updateFeature(room.id, w.id, { dressing: { ...(w.dressing as WindowDressing), closedPct } });
+  const setClosed = (w: Glazed, closedPct: number, layer: "main" | "blind" | "both" = "both") => {
+    const d = w.dressing as WindowDressing;
+    updateFeature(room.id, w.id, {
+      dressing: {
+        ...d,
+        ...(layer !== "blind" ? { closedPct } : {}),
+        ...(d.blind && layer !== "main" ? { blind: { ...d.blind, closedPct } } : {}),
+      },
+    });
+  };
   if (glassM2 === 0) return <p className="text-[12px] text-muted">No windows yet, so no daylight comes in.</p>;
   return (
     <div className="space-y-2" data-testid="curtains">
@@ -103,16 +112,28 @@ export function CurtainControls({ room }: { room: Room }) {
             <Button size="sm" onClick={() => windows.forEach((w) => setClosed(w, 100))}>Close all</Button>
           </div>
           {windows.map((w) => (
-            <Slider
-              key={w.id}
-              label={`${w.label} · ${w.dressing!.kind === "curtains" || w.dressing!.kind === "sheers" ? "curtains" : "blind"}`}
-              value={w.dressing!.closedPct}
-              min={0}
-              max={100}
-              step={5}
-              format={(v) => (v === 0 ? "Open" : v === 100 ? "Closed" : `${v}% closed`)}
-              onChange={(v) => setClosed(w, v)}
-            />
+            <React.Fragment key={w.id}>
+              <Slider
+                label={`${w.label} · ${w.dressing!.kind === "curtains" || w.dressing!.kind === "sheers" ? "curtains" : w.dressing!.kind === "shutters" ? "shutters" : "blind"}`}
+                value={w.dressing!.closedPct}
+                min={0}
+                max={100}
+                step={5}
+                format={(v) => (v === 0 ? "Open" : v === 100 ? "Closed" : `${v}% closed`)}
+                onChange={(v) => setClosed(w, v, "main")}
+              />
+              {w.dressing!.blind && w.dressing!.blind.kind !== "none" && (
+                <Slider
+                  label={`${w.label} · blind`}
+                  value={w.dressing!.blind.closedPct}
+                  min={0}
+                  max={100}
+                  step={5}
+                  format={(v) => (v === 0 ? "Open" : v === 100 ? "Closed" : `${v}% closed`)}
+                  onChange={(v) => setClosed(w, v, "blind")}
+                />
+              )}
+            </React.Fragment>
           ))}
           <p className="text-[10.5px] text-muted">Shadows from the sun follow the fabric. Letting in {Math.round(windows.reduce((n, w) => n + windowOpenness(w), 0) / windows.length * 100)}% through the dressed windows.</p>
         </>

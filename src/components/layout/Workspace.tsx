@@ -4,12 +4,12 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
-  AppWindow,
   Box as BoxIcon,
   Camera,
   Copy,
   Lightbulb,
   Lock,
+  ArrowDownUp,
   Power,
   PersonStanding,
   Building2,
@@ -25,7 +25,6 @@ import {
   Layers2,
   Link2,
   Magnet,
-  Maximize,
   Move,
   Plus,
   RotateCw,
@@ -43,6 +42,7 @@ import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, FEATURE_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
+import { turnRound } from "@/lib/furniture/flip";
 import { WALL_SIDES, type FeatureType, type WallSide } from "@/lib/types";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { RoomForm } from "../room/RoomForm";
@@ -62,7 +62,6 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { placementFromProduct } from "@/lib/products/library";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
-import { RenderButton, SavedViewsMenu } from "./ViewsAndRender";
 import type { FurniturePlacement } from "@/lib/types";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
@@ -263,22 +262,6 @@ function DisplayControls() {
   return (
     <Floating className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-end gap-0.5">
       {orbiting && (
-        <Tooltip content="Switch between perspective and orthographic projection">
-          <button
-            onClick={() =>
-              ui.setProjection(
-                ui.projection === "perspective"
-                  ? "orthographic"
-                  : "perspective",
-              )
-            }
-            className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink"
-          >
-            {ui.projection === "perspective" ? "Perspective" : "Orthographic"}
-          </button>
-        </Tooltip>
-      )}
-      {orbiting && (
         <IconButton
           label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"}
           active={ui.cutaway}
@@ -304,21 +287,6 @@ function DisplayControls() {
         </IconButton>
       )}
       {is3D && <WallVisibilityMenu />}
-      {is3D && ui.viewMode !== "top" && (
-        <IconButton
-          label={ui.showCeiling ? "Hide ceiling" : "Show ceiling"}
-          active={ui.showCeiling || ui.viewMode === "walk"}
-          disabled={ui.viewMode === "walk"}
-          onClick={() => ui.setShowCeiling(!ui.showCeiling)}
-        >
-          <AppWindow className="h-4 w-4 rotate-180" />
-        </IconButton>
-      )}
-      {is3D && <SavedViewsMenu />}
-      {is3D && <RenderButton />}
-      <IconButton label="Reset view (F)" onClick={ui.requestFrame}>
-        <Maximize className="h-4 w-4" />
-      </IconButton>
       <IconButton
         label="Save screenshot"
         onClick={screenshot}
@@ -716,6 +684,13 @@ function FurnitureTools() {
         ) : (
           <Unlock className="h-4 w-4" />
         )}
+      </IconButton>
+      <IconButton
+        label="Face the other way"
+        disabled={item.locked}
+        onClick={() => updateFurniture(room.id, item.id, turnRound(item))}
+      >
+        <ArrowDownUp className="h-4 w-4" />
       </IconButton>
       <IconButton
         label="Duplicate (Ctrl+D)"

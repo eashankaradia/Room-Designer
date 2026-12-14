@@ -83,6 +83,7 @@ export function openingRect(f: ArchitecturalFeature): Rect | null {
 export function featureDepth(f: ArchitecturalFeature): number {
   switch (f.type) {
     case "radiator":
+      return f.cover ? f.cover.depthCm : f.depthCm;
     case "cupboard":
     case "chimneyBreast":
     case "structural":
