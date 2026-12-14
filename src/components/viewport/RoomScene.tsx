@@ -1,5 +1,7 @@
 "use client";
 
+import { LightMap3D } from "../lighting/LightMap";
+
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
@@ -25,6 +27,7 @@ import { FurnitureLayer } from "./furniture/FurnitureLayer";
  * centre sits at the scene origin.
  */
 export function RoomScene({ room }: { room: Room }) {
+  const showLightMap = useUIStore((s) => s.lightMap.show);
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
@@ -54,6 +57,7 @@ export function RoomScene({ room }: { room: Room }) {
         <Wall key={side} room={room} side={side} mats={mats} />
       ))}
       {!house && <FloorPlanUnderlay room={room} />}
+      {!house && showLightMap && <LightMap3D room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}

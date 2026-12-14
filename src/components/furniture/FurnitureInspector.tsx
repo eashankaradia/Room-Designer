@@ -161,7 +161,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         </dl>
       </Section>
 
-      {f.category === "lighting" && <LightSection f={f} set={set} />}
+      {f.category === "lighting" && <LightSection f={f} set={set} roomId={room.id} />}
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
@@ -223,14 +223,14 @@ function FinishSelect({ label, value, onChange, disabled }: { label: string; val
 }
 
 /** Bulb settings for a light fitting. */
-function LightSection({ f, set }: { f: FurniturePlacement; set: (p: Partial<FurniturePlacement>) => void }) {
+function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Partial<FurniturePlacement>) => void; roomId: string }) {
   const light = lightOf(f);
   const kind = f.params.lamp ?? "floor";
   const setLight = (patch: Partial<typeof light>) => set({ light: { ...light, ...patch } });
   return (
     <Section title="Light">
       <div className="space-y-3.5">
-        <Switch label={light.on ? "On" : "Off"} description={`${LAMP_META[kind].label}${LAMP_META[kind].overhead ? " · follows the room's overhead switch" : ""}`} checked={light.on} onChange={(on) => setLight({ on })} />
+        <Switch label={light.on ? "On" : "Off"} description={`${LAMP_META[kind].label}${LAMP_META[kind].overhead ? " · follows the room's overhead switch" : ""}`} checked={light.on} onChange={(on) => useProjectStore.getState().switchLights(roomId, f.id, on)} />
         <NumberField label="Brightness" unit="lm" hint="lumens" value={light.lumens} {...LIGHT_LIMITS.lumens} step={50} onCommit={(lumens) => setLight({ lumens })} />
         <p className="-mt-2 text-[11px] text-muted">About {Math.round(light.lumens / 10.5)} W old-style bulb equivalent.</p>
         <KelvinSlider label="Colour temperature" value={light.kelvin} onChange={(kelvin) => setLight({ kelvin })} />

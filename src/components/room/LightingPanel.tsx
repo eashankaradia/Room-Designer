@@ -1,6 +1,7 @@
 "use client";
 
 import { RoomContextBar } from "./RoomContextBar";
+import { CompassSection, CurtainControls, SunTimeSection } from "../lighting/Daylight";
 
 import * as React from "react";
 import { Lightbulb, LightbulbOff, Plus } from "lucide-react";
@@ -19,7 +20,6 @@ const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) 
 export function LightingPanel() {
   const room = useActiveRoom();
   const setLighting = useProjectStore((s) => s.setLighting);
-  const updateFurniture = useProjectStore((s) => s.updateFurniture);
   const select = useUIStore((s) => s.select);
   const add = useAddFurniture();
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create or open a room to light it.</p>;
@@ -31,7 +31,28 @@ export function LightingPanel() {
   return (
     <div>
       <RoomContextBar what="Lighting" />
-      <Section title="Presets">
+      <Section title="Sunlight">
+        <SunTimeSection room={room} />
+        <details className="mt-3 rounded-lg border border-line px-3 py-2">
+          <summary className="cursor-pointer text-[12px] font-medium text-ink-soft">Fine-tune the sun</summary>
+          <div className="mt-3 space-y-3">
+          <Slider label="Daylight" value={L.daylight} min={0} max={1.5} step={0.05} format={(v) => (v === 0 ? "Night" : `${Math.round(v * 100)}%`)} onChange={(daylight) => edit({ daylight, sunTime: undefined })} />
+          <Slider label="Sun comes from" value={L.sunAzimuthDeg} min={0} max={359} step={5} format={(v) => `${compass(v)} · ${v}°`} onChange={(sunAzimuthDeg) => edit({ sunAzimuthDeg, sunTime: undefined })} />
+          <Slider label="Sun height" value={L.sunElevationDeg} min={2} max={75} step={1} format={(v) => `${v}°`} onChange={(sunElevationDeg) => edit({ sunElevationDeg, sunTime: undefined })} />
+          <KelvinSlider label="Sunlight colour" value={L.sunKelvin} min={2000} max={7500} onChange={(sunKelvin) => edit({ sunKelvin, sunTime: undefined })} />
+        </div>
+        </details>
+      </Section>
+
+      <Section title="Which way the room faces">
+        <CompassSection room={room} />
+      </Section>
+
+      <Section title="Curtains and blinds">
+        <CurtainControls room={room} />
+      </Section>
+
+      <Section title="Mood presets">
         <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Lighting preset">
           {PRESET_ORDER.map((id) => {
             const meta = LIGHTING_PRESETS[id];
@@ -51,16 +72,6 @@ export function LightingPanel() {
           })}
         </div>
         {L.preset === "custom" && <p className="mt-2 text-[11.5px] text-muted">Custom: adjusted from a preset.</p>}
-      </Section>
-
-      <Section title="Daylight">
-        <div className="space-y-3">
-          <Slider label="Daylight" value={L.daylight} min={0} max={1.5} step={0.05} format={(v) => (v === 0 ? "Night" : `${Math.round(v * 100)}%`)} onChange={(daylight) => edit({ daylight })} />
-          <Slider label="Sun comes from" value={L.sunAzimuthDeg} min={0} max={359} step={5} format={(v) => `${compass(v)} · ${v}°`} onChange={(sunAzimuthDeg) => edit({ sunAzimuthDeg })} />
-          <Slider label="Sun height" value={L.sunElevationDeg} min={2} max={75} step={1} format={(v) => `${v}°`} onChange={(sunElevationDeg) => edit({ sunElevationDeg })} />
-          <KelvinSlider label="Sunlight colour" value={L.sunKelvin} min={2000} max={7500} onChange={(sunKelvin) => edit({ sunKelvin })} />
-          <p className="text-[11px] text-muted">North is the top of the floor plan.</p>
-        </div>
       </Section>
 
       <Section title="Room">
@@ -83,7 +94,7 @@ export function LightingPanel() {
               const meta = LAMP_META[f.params.lamp ?? "floor"];
               return (
                 <li key={f.id} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
-                  <IconButton size="sm" label={light.on ? `Turn ${f.name} off` : `Turn ${f.name} on`} active={light.on} onClick={() => updateFurniture(room.id, f.id, { light: { ...light, on: !light.on } })}>
+                  <IconButton size="sm" label={light.on ? `Turn ${f.name} off` : `Turn ${f.name} on`} active={light.on} onClick={() => useProjectStore.getState().switchLights(room.id, f.id, !light.on)}>
                     {light.on ? <Lightbulb className="h-3.5 w-3.5 text-accent" /> : <LightbulbOff className="h-3.5 w-3.5" />}
                   </IconButton>
                   <button onClick={() => select({ kind: "furniture", id: f.id })} className="min-w-0 flex-1 text-left">

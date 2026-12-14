@@ -1,5 +1,6 @@
 "use client";
 
+import { planUpBearing } from "@/lib/daylight";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
@@ -272,7 +273,13 @@ function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => voi
   const cz = (b.z0 + b.z1) / 2 / CM_PER_UNIT;
   const span = Math.max(b.x1 - b.x0, b.z1 - b.z0) / CM_PER_UNIT;
   // a stand-in "room" the size of the house so the sun's shadow box covers every room
-  const sunRoom = React.useMemo(() => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight }) as Room, [b.x1, b.x0, b.z1, b.z0, daylight]);
+  // The house plan's north comes from any room with a compass set, allowing for how that room is turned in the house.
+  const oriented = rooms.find((r) => r.compass);
+  const houseUp = oriented ? planUpBearing(oriented.compass) - oriented.house.rotationDeg : null;
+  const sunRoom = React.useMemo(
+    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
+    [b.x1, b.x0, b.z1, b.z0, daylight, houseUp],
+  );
   const shadows = useUIStore((s) => s.settings.shadows);
   return (
     <Canvas data-testid="house-canvas" shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>

@@ -50,6 +50,7 @@ import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
+import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
@@ -126,6 +127,7 @@ export function Workspace() {
   const room = useActiveRoom();
   const viewMode = useUIStore((s) => s.viewMode);
   const onHome = useUIStore((s) => s.page !== "editor");
+  const showLightMap = useUIStore((s) => s.lightMap.show);
 
   if (!room) return <EmptyState />;
 
@@ -161,6 +163,11 @@ export function Workspace() {
           </div>
           <BottomBar />
           <PhotoReference />
+          {showLightMap && (
+            <div className="pointer-events-none absolute bottom-16 left-3 z-10">
+              <LightMapLegend room={room} />
+            </div>
+          )}
         </>
       )}
     </div>
@@ -274,6 +281,7 @@ function DisplayControls() {
       >
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
+      <LightSwitches room={room} />
       {room.furniture.some((f) => f.category === "person") && (
         <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
           <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
@@ -794,11 +802,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     <IconButton
       label={light.on ? "Turn light off" : "Turn light on"}
       active={light.on}
-      onClick={() =>
-        updateFurniture(room.id, item.id, {
-          light: { ...light, on: !light.on },
-        })
-      }
+      onClick={() => useProjectStore.getState().switchLights(room.id, item.id, !light.on)}
     >
       <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
     </IconButton>

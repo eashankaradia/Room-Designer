@@ -7,7 +7,7 @@ import * as D from "../designs";
 import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
-import { defaultRoomLighting } from "../lighting";
+import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
 /**
@@ -44,6 +44,8 @@ export interface ProjectState {
   /** Set the default finish (wall = null) or one wall's override (finish = null removes the override). */
   setWallFinish: (roomId: string, wall: WallSide | null, finish: WallFinish | null) => void;
   setLighting: (roomId: string, lighting: RoomLighting) => void;
+  /** Switch a light (or every light, id null) on or off; switching on makes sure it shines. */
+  switchLights: (roomId: string, id: string | null, on: boolean) => void;
   addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
   updateView: (roomId: string, id: string, patch: Partial<SavedView>) => void;
   deleteView: (roomId: string, id: string) => void;
@@ -195,6 +197,8 @@ export const useProjectStore = create<ProjectState>()(
             }),
           })),
         setLighting: (roomId, lighting) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
+        switchLights: (roomId, id, on) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on) })) })),
         addView: (roomId, view) => {
           const id = nanoid();
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, views: [...r.views, { ...view, id, createdAt: stamp() }] })) }));

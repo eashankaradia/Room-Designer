@@ -1,0 +1,122 @@
+"use client";
+
+import * as React from "react";
+import { Button, NumberField, Segmented, Select, Slider } from "@/components/ui";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
+import { editLighting } from "@/lib/lighting";
+import type { ArchitecturalFeature, Room, Season, WallSide, WindowDressing } from "@/lib/types";
+
+const WALL_LABEL: Record<WallSide, string> = { north: "Top wall (north on the plan)", east: "Right wall", south: "Bottom wall", west: "Left wall" };
+const SIDES: WallSide[] = ["north", "east", "south", "west"];
+
+type Glazed = Extract<ArchitecturalFeature, { type: "window" | "bayWindow" }>;
+export const glazedOf = (room: Room) => room.features.filter((f): f is Glazed => f.type === "window" || f.type === "bayWindow");
+
+/** Pick a wall (the one with the main window by default) and the compass bearing it faces. */
+export function CompassSection({ room }: { room: Room }) {
+  const updateRoom = useProjectStore((s) => s.updateRoom);
+  const windows = glazedOf(room);
+  const mainWall = room.compass?.wall ?? [...windows].sort((a, b) => b.widthCm * b.heightCm - a.widthCm * a.heightCm)[0]?.wall ?? "north";
+  const bearing = room.compass?.bearingDeg ?? wallBearing(undefined, mainWall);
+  const set = (wall: WallSide, bearingDeg: number) => updateRoom(room.id, { compass: { wall, bearingDeg: Math.round(((bearingDeg % 360) + 360) % 360) } });
+  const windowWalls = new Set(windows.map((w) => w.wall));
+  return (
+    <div className="space-y-2.5" data-testid="compass">
+      <Select<WallSide>
+        label="Wall to set"
+        value={mainWall}
+        onChange={(w) => set(w, room.compass ? wallBearing(room.compass, w) : wallBearing(undefined, w))}
+        options={SIDES.map((w) => ({ value: w, label: `${WALL_LABEL[w]}${windowWalls.has(w) ? " · has a window" : ""}` }))}
+      />
+      <NumberField label="It faces (compass bearing)" hint="0 = north, 90 = east" unit="°" value={bearing} min={0} max={359} onCommit={(v) => set(mainWall, v)} />
+      <p className="text-[11.5px] text-ink-soft">
+        {SIDES.map((w) => `${w === "north" ? "Top" : w === "east" ? "Right" : w === "south" ? "Bottom" : "Left"} ${compassPoint(wallBearing(room.compass, w))}`).join(" · ")}
+      </p>
+      {!room.compass && <p className="text-[11px] text-muted">Not set yet, so the top of the plan is taken as north. Check the bearing with your phone&apos;s compass, standing at the window looking out.</p>}
+      {room.compass && <p className="text-[11px] text-muted">Plan top faces {Math.round(planUpBearing(room.compass))}° ({compassPoint(planUpBearing(room.compass))}). The sun now comes in from the right side.</p>}
+    </div>
+  );
+}
+
+/** Pick a season and a time of day; the sun, the sky's brightness and its colour follow (UK). */
+export function SunTimeSection({ room }: { room: Room }) {
+  const setLighting = useProjectStore((s) => s.setLighting);
+  const current = room.lighting.sunTime ?? { season: "summer" as Season, hour: 15 };
+  const apply = (season: Season, hour: number) => {
+    const { up, ...sun } = seasonalSun(season, hour);
+    void up;
+    setLighting(room.id, editLighting(room.lighting, { ...sun, sunTime: { season, hour } }));
+  };
+  const sun = seasonalSun(current.season, current.hour);
+  const facing = room.compass ? glazedOf(room).map((w) => wallBearing(room.compass, w.wall)) : [];
+  const sunIn = room.lighting.sunTime && sun.up && facing.some((b) => Math.abs(((sun.sunAzimuthDeg - b + 540) % 360) - 180) < 75);
+  return (
+    <div className="space-y-2.5" data-testid="sun-time">
+      <Segmented<Season>
+        ariaLabel="Season"
+        value={current.season}
+        onChange={(season) => apply(season, current.hour)}
+        options={(["spring", "summer", "autumn", "winter"] as Season[]).map((v) => ({ value: v, label: SEASON_LABEL[v] }))}
+      />
+      <Slider
+        label="Time of day"
+        value={current.hour}
+        min={5}
+        max={22}
+        step={0.5}
+        format={(v) => `${Math.floor(v)}:${v % 1 ? "30" : "00"}`}
+        onChange={(h) => apply(current.season, h)}
+      />
+      {room.lighting.sunTime ? (
+        <p className="text-[11.5px] text-ink-soft">
+          {sun.up ? `Sun in the ${compassPoint(sun.sunAzimuthDeg)}, ${sun.sunElevationDeg}° up.` : "The sun has set."}
+          {room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : " Set which way the room faces below for the sun to come in on the right side."}
+        </p>
+      ) : (
+        <p className="text-[11.5px] text-muted">Pick a season or move the time to light the room as it would be then.</p>
+      )}
+    </div>
+  );
+}
+
+/** Open and close the curtains and blinds on every window, and see the daylight that gets in. */
+export function CurtainControls({ room }: { room: Room }) {
+  const updateFeature = useProjectStore((s) => s.updateFeature);
+  const windows = glazedOf(room).filter((w) => w.dressing && w.dressing.kind !== "none");
+  const day = daylightLux(room, room.lighting.daylight);
+  const { glassM2, openness } = glazing(room);
+  const setClosed = (w: Glazed, closedPct: number) => updateFeature(room.id, w.id, { dressing: { ...(w.dressing as WindowDressing), closedPct } });
+  if (glassM2 === 0) return <p className="text-[12px] text-muted">No windows yet, so no daylight comes in.</p>;
+  return (
+    <div className="space-y-2" data-testid="curtains">
+      <p className="text-[12px] text-ink-soft">
+        Daylight in: about <strong className="font-semibold text-ink">{Math.round(day.lux)} lux</strong> on average
+        {room.lighting.daylight === 0 ? " (it's night in this room)" : ""}, {Math.round(openness * 100)}% of the glass uncovered.
+      </p>
+      {windows.length === 0 ? (
+        <p className="text-[11.5px] text-muted">No curtains or blinds yet. Select a window to add some.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button size="sm" onClick={() => windows.forEach((w) => setClosed(w, 0))}>Open all</Button>
+            <Button size="sm" onClick={() => windows.forEach((w) => setClosed(w, 100))}>Close all</Button>
+          </div>
+          {windows.map((w) => (
+            <Slider
+              key={w.id}
+              label={`${w.label} · ${w.dressing!.kind === "curtains" || w.dressing!.kind === "sheers" ? "curtains" : "blind"}`}
+              value={w.dressing!.closedPct}
+              min={0}
+              max={100}
+              step={5}
+              format={(v) => (v === 0 ? "Open" : v === 100 ? "Closed" : `${v}% closed`)}
+              onChange={(v) => setClosed(w, v)}
+            />
+          ))}
+          <p className="text-[10.5px] text-muted">Shadows from the sun follow the fabric. Letting in {Math.round(windows.reduce((n, w) => n + windowOpenness(w), 0) / windows.length * 100)}% through the dressed windows.</p>
+        </>
+      )}
+    </div>
+  );
+}

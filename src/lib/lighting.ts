@@ -86,6 +86,9 @@ export function describeKelvin(k: number) {
 /** Renderer intensity per candela (see module comment). */
 export const CANDELA_TO_SCENE = 0.035;
 
+/** A TV showing a typical picture: average screen brightness in nits (cd/m²). */
+export const TV_NITS = 220;
+
 /** An isotropic bulb: lumens spread over the full sphere. */
 export const pointCandela = (lumens: number) => lumens / (4 * Math.PI);
 
@@ -130,3 +133,27 @@ export function effectiveLevel(p: Pick<FurniturePlacement, "light" | "params">, 
 }
 
 export const LIGHT_LIMITS = { lumens: { min: 0, max: 10000 }, kelvin: { min: 1800, max: 6500 }, beamDeg: { min: 10, max: 120 }, tiltDeg: { min: -180, max: 180 } } as const;
+
+/**
+ * Switch one light (or, with id null, every light) on or off. Switching a light
+ * on also makes sure it can actually shine: if the room's dimmer is at 0 or the
+ * overhead lights are off, they're turned up so you see what you switched on.
+ */
+export function switchLights(
+  furniture: FurniturePlacement[],
+  lighting: RoomLighting,
+  id: string | null,
+  on: boolean,
+): { furniture: FurniturePlacement[]; lighting: RoomLighting } {
+  const target = (f: FurniturePlacement) => f.category === "lighting" && (id === null || f.id === id);
+  const next = furniture.map((f) => (target(f) ? { ...f, light: { ...lightOf(f), on } } : f));
+  if (!on) return { furniture: next, lighting };
+  const switched = next.filter(target);
+  const needsOverhead = switched.some((f) => LAMP_META[f.params.lamp ?? "floor"].overhead) && !lighting.overhead;
+  const needsLevel = lighting.fixtures <= 0;
+  if (!needsOverhead && !needsLevel) return { furniture: next, lighting };
+  return {
+    furniture: next,
+    lighting: editLighting(lighting, { ...(needsOverhead ? { overhead: true } : {}), ...(needsLevel ? { fixtures: 1 } : {}) }),
+  };
+}

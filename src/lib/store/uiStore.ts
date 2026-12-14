@@ -46,6 +46,8 @@ interface UIState {
   showFurniture: boolean;
   /** Dummy people: shown, and walking ones walk. */
   showPeople: boolean;
+  /** The light map: lux from the room's lights on the floor (0) or at table height. */
+  lightMap: { show: boolean; heightCm: 0 | 75 };
   gizmo: GizmoMode;
   /** Snap guides to draw while dragging (plan coordinates, cm). */
   guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
@@ -76,6 +78,7 @@ interface UIState {
   toggleWall: (w: WallSide) => void;
   setShowFurniture: (v: boolean) => void;
   setShowPeople: (v: boolean) => void;
+  setLightMap: (p: Partial<UIState["lightMap"]>) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
   setPreview: (p: UIState["preview"]) => void;
@@ -106,6 +109,7 @@ export const useUIStore = create<UIState>()(
       hiddenWalls: [],
       showFurniture: true,
       showPeople: true,
+      lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
       guides: [],
       preview: null,
@@ -139,6 +143,7 @@ export const useUIStore = create<UIState>()(
       showAllWalls: () => set({ hiddenWalls: [] }),
       setShowFurniture: (showFurniture) => set({ showFurniture }),
       setShowPeople: (showPeople) => set({ showPeople }),
+      setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...p } })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
@@ -186,6 +191,7 @@ export const useUIStore = create<UIState>()(
         settings: s.settings,
         showFurniture: s.showFurniture,
         showPeople: s.showPeople,
+        lightMap: s.lightMap,
         sidebarSection: s.sidebarSection,
         page: s.page,
         photoOverlay: s.photoOverlay,

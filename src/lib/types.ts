@@ -103,7 +103,11 @@ export interface RoomLighting {
   overhead: boolean;
   /** Camera exposure, 0.5 to 2. */
   exposure: number;
+  /** The season and time of day the sun was set from (UK latitude), if it was. */
+  sunTime?: { season: Season; hour: number };
 }
+
+export type Season = "winter" | "spring" | "summer" | "autumn";
 
 /** A light fitting's bulb. */
 export interface LightSettings {
@@ -519,6 +523,8 @@ export interface Room {
    */
   designs: RoomDesign[];
   activeDesignId: string;
+  /** Which way the room faces: the compass bearing one wall looks out towards (0 = north, 90 = east). */
+  compass?: RoomCompass;
   house: HousePlacement;
   createdAt: string;
   updatedAt: string;
@@ -549,4 +555,10 @@ export interface InspirationPin {
   /** The post's picture address, used only if no copy could be saved. */
   imageUrl?: string;
   createdAt: string;
+}
+
+export interface RoomCompass {
+  wall: WallSide;
+  /** Bearing the wall faces, looking out of the room, degrees clockwise from north. */
+  bearingDeg: number;
 }
