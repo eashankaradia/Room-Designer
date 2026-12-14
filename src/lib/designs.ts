@@ -160,6 +160,34 @@ export function setOwned(room: Room, id: string, owned: boolean): Room {
   return editStarter(next, (fs) => (fs.some((f) => f.id === id) ? fs.map((f) => (f.id === id ? { ...f, owned: true } : f)) : [...fs, { ...structuredClone(piece), owned: true, options: undefined, optionIndex: undefined }]));
 }
 
+/**
+ * Mark every placement of a library product as owned (or not), in every design
+ * of the room. Owned pieces placed in other designs get a copy in the starter.
+ */
+export function setProductOwned(room: Room, productId: string, owned: boolean): Room {
+  let next = room;
+  for (const f of room.furniture) if (f.productId === productId) next = setOwned(next, f.id, owned);
+  const flag = (fs: FurniturePlacement[]) => fs.map((f) => (f.productId === productId ? { ...f, owned } : f));
+  const elsewhere = next.designs.filter((d) => d.id !== next.activeDesignId && !d.isBase).flatMap((d) => d.furniture.filter((f) => f.productId === productId));
+  next = { ...next, designs: next.designs.map((d) => (d.id === next.activeDesignId ? d : { ...d, furniture: flag(d.furniture) })) };
+  if (owned) {
+    for (const piece of elsewhere)
+      next = editStarter(next, (fs) => (fs.some((f) => f.id === piece.id) ? fs : [...fs, { ...structuredClone(piece), owned: true, options: undefined, optionIndex: undefined }]));
+  }
+  return next;
+}
+
+/** Is a product in the room's starter (what you own)? */
+export function inStarter(room: Room, productId: string): boolean {
+  const furniture = onStarter(room) ? room.furniture : baseDesign(room)?.furniture ?? [];
+  return furniture.some((f) => f.productId === productId);
+}
+
+/** Put a piece you own straight into the starter room, whichever design is open. */
+export function addToStarter(room: Room, item: FurniturePlacement): Room {
+  return editStarter(room, (fs) => [...fs, { ...item, owned: true }]);
+}
+
 export function describeDesign(room: Room, id: string, description: string): Room {
   return { ...room, designs: room.designs.map((d) => (d.id === id ? { ...d, description: description.trim() || undefined } : d)) };
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Download, Upload } from "lucide-react";
+import { Download, Maximize, Upload } from "lucide-react";
+import { useActiveRoom } from "@/lib/store/projectStore";
+import { RenderButton, SavedViewsMenu } from "../layout/ViewsAndRender";
 import { Button, NumberField, Section, Segmented, Switch } from "@/components/ui";
 import { useUIStore } from "@/lib/store/uiStore";
 import { defaultHousePlacements, migrateRoomV5 } from "@/lib/designs";
@@ -56,6 +58,7 @@ export function SettingsPanel() {
 
   return (
     <div>
+      <ViewSection />
       <Section title="Walkthrough">
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Eye height" value={settings.eyeHeightCm} min={50} max={250} onCommit={(v) => update({ eyeHeightCm: v })} />
@@ -108,5 +111,47 @@ export function SettingsPanel() {
         {message && <p className="mt-2 text-[12px] text-ink-soft">{message}</p>}
       </Section>
     </div>
+  );
+}
+
+/** Camera options that used to sit on the view: projection, ceiling, saved views, render and reset. */
+function ViewSection() {
+  const room = useActiveRoom();
+  const projection = useUIStore((s) => s.projection);
+  const setProjection = useUIStore((s) => s.setProjection);
+  const showCeiling = useUIStore((s) => s.showCeiling);
+  const setShowCeiling = useUIStore((s) => s.setShowCeiling);
+  const requestFrame = useUIStore((s) => s.requestFrame);
+  if (!room) return null;
+  return (
+    <Section title="View">
+      <div className="space-y-3" data-testid="view-settings">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px]">3D projection</span>
+          <Segmented
+            ariaLabel="3D projection"
+            value={projection}
+            onChange={setProjection}
+            options={[
+              { value: "perspective", label: "Perspective" },
+              { value: "orthographic", label: "Orthographic" },
+            ]}
+          />
+        </div>
+        <Switch label="Show the ceiling" description="In the 3D views (always on when walking round)" checked={showCeiling} onChange={setShowCeiling} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" onClick={requestFrame}>
+            <Maximize className="h-3.5 w-3.5" /> Reset view
+          </Button>
+          <span className="rounded-lg border border-line">
+            <SavedViewsMenu />
+          </span>
+          <span className="rounded-lg border border-line">
+            <RenderButton />
+          </span>
+        </div>
+        <p className="text-[11px] text-muted">Press F to reset the view at any time.</p>
+      </div>
+    </Section>
   );
 }

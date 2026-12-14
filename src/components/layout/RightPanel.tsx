@@ -19,7 +19,8 @@ import {
 } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { FEATURE_META } from "@/lib/defaults";
+import { FEATURE_META, defaultRadiatorCover } from "@/lib/defaults";
+import { surfaceFinish } from "@/lib/materials/surfaces";
 import { floorAreaM2, volumeM3, wallLength } from "@/lib/geometry/room";
 import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
 import { WALL_SIDES, type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type Room, type WallSide } from "@/lib/types";
@@ -545,6 +546,40 @@ function TypeSpecific({ f, set, locked }: { f: ArchitecturalFeature; set: (p: Pa
               <Segmented ariaLabel="Radiator style" value={f.style} onChange={(v) => !locked && s({ style: v })} options={[{ value: "panel", label: "Panel" }, { value: "column", label: "Column" }]} />
             </Row>
             <ColorField label="Colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+            <Switch
+              label="Radiator cover"
+              description="A wooden or painted cabinet boxed round it"
+              checked={!!f.cover}
+              disabled={locked}
+              onChange={(on) => s({ cover: on ? defaultRadiatorCover(f, f.cover) : undefined })}
+            />
+            {f.cover && (
+              <div className="space-y-3 rounded-lg border border-line p-2.5" data-testid="radiator-cover">
+                <Row label="Front">
+                  <Segmented
+                    ariaLabel="Cover front"
+                    value={f.cover.style}
+                    onChange={(style) => !locked && s({ cover: { ...f.cover!, style } })}
+                    options={[{ value: "slatted", label: "Slatted" }, { value: "lattice", label: "Lattice" }, { value: "shaker", label: "Shaker" }]}
+                  />
+                </Row>
+                <Select<string>
+                  label="Finish"
+                  value={f.cover.finish ?? "plain"}
+                  options={[{ value: "oak", label: "Oak" }, { value: "ash", label: "Pale ash" }, { value: "walnut", label: "Walnut" }, { value: "darkOak", label: "Smoked oak" }, { value: "plain", label: "Painted" }]}
+                  onChange={(id) => {
+                    const def = surfaceFinish(id as never);
+                    s({ cover: { ...f.cover!, finish: id as never, ...(def.swatch ? { color: def.swatch } : {}) } });
+                  }}
+                />
+                <ColorField label={f.cover.finish && f.cover.finish !== "plain" ? "Wood tone" : "Paint colour"} value={f.cover.color} disabled={locked} onChange={(color) => s({ cover: { ...f.cover!, color } })} />
+                <div className="grid grid-cols-3 gap-2">
+                  <NumberField label="Width" value={f.cover.widthCm} min={f.widthCm} max={400} disabled={locked} onCommit={(widthCm) => s({ cover: { ...f.cover!, widthCm } })} />
+                  <NumberField label="Height" value={f.cover.heightCm} min={f.elevationCm + f.heightCm} max={200} disabled={locked} onCommit={(heightCm) => s({ cover: { ...f.cover!, heightCm } })} />
+                  <NumberField label="Depth" value={f.cover.depthCm} min={4 + f.depthCm} max={60} disabled={locked} onCommit={(depthCm) => s({ cover: { ...f.cover!, depthCm } })} />
+                </div>
+              </div>
+            )}
           </div>
         </Section>
       );

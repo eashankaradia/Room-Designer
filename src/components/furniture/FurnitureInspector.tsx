@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowDownToLine, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowDownUp, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -16,6 +16,7 @@ import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
+import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallSide } from "@/lib/types";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
@@ -131,6 +132,14 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <Button size="sm" disabled={locked} onClick={() => set({ rotationDeg: norm(f.rotationDeg + 90) })}>
             <RotateCw className="h-3.5 w-3.5" /> 90°
           </Button>
+          <Button size="sm" disabled={locked} onClick={() => set(turnRound(f))} title="Turn it round on the spot to face the other way">
+            <ArrowDownUp className="h-3.5 w-3.5" /> Face the other way
+          </Button>
+          {isHanded(f) && (
+            <Button size="sm" disabled={locked} onClick={() => set(mirrorHand(f))} title="Swap left for right, e.g. move the chaise to the other end">
+              <FlipHorizontal2 className="h-3.5 w-3.5" /> Swap sides
+            </Button>
+          )}
           <Button size="sm" disabled={locked || f.elevationCm === 0} onClick={() => set({ elevationCm: 0 })}>
             <ArrowDownToLine className="h-3.5 w-3.5" /> To floor
           </Button>

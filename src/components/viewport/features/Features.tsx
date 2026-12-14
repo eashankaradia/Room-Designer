@@ -19,6 +19,7 @@ import { decomposeWall } from "@/lib/geometry/walls";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
 import { WindowDressingMesh } from "./WindowDressing";
+import { surfaceMaterial } from "../surfaceMaterials";
 import type { RoomMaterials } from "../materials";
 
 /**
@@ -53,7 +54,12 @@ export function FeatureMesh(props: FeatureProps<ArchitecturalFeature>) {
         </>
       );
     case "radiator":
-      return <Radiator {...(props as FeatureProps<RadiatorFeature>)} />;
+      return (
+        <>
+          <Radiator {...(props as FeatureProps<RadiatorFeature>)} />
+          {feature.cover && <RadiatorCoverMesh feature={feature} />}
+        </>
+      );
     case "cupboard":
       return <Cupboard {...(props as FeatureProps<CupboardFeature>)} />;
     case "chimneyBreast":
@@ -511,6 +517,67 @@ function Socket({ feature: f, mats }: FeatureProps<SocketFeature>) {
           </group>
         );
       })}
+    </group>
+  );
+}
+
+/** A cabinet boxed round a radiator: sides, a top shelf and a grille front that lets the heat out. */
+function RadiatorCoverMesh({ feature: f }: { feature: RadiatorFeature }) {
+  const c = f.cover!;
+  const mat = React.useMemo(() => surfaceMaterial(c.color, c.finish, { roughness: 0.6 }), [c.color, c.finish]);
+  React.useEffect(() => () => mat.dispose(), [mat]);
+  const x0 = f.offsetCm + f.widthCm / 2 - c.widthCm / 2;
+  const x1 = x0 + c.widthCm;
+  const H = c.heightCm;
+  const D = c.depthCm;
+  const side = 1.8;
+  const shelf = 2.2;
+  const plinth = 8;
+  const overhang = 2;
+  const fz0 = D - 1.8;
+  // the grille panel sits inside a frame of stiles and rails
+  const frame = c.style === "shaker" ? 7 : 4.5;
+  const gx0 = x0 + side + frame;
+  const gx1 = x1 - side - frame;
+  const gy0 = plinth + 2;
+  const gy1 = H - shelf - frame;
+  const gw = gx1 - gx0;
+  const gh = gy1 - gy0;
+  const bars: React.ReactNode[] = [];
+  if (gw > 2 && gh > 2) {
+    if (c.style === "slatted") {
+      const n = Math.max(2, Math.floor(gw / 3.2));
+      for (let i = 0; i <= n; i++) {
+        const x = gx0 + (i / n) * gw;
+        bars.push(<Box key={`s${i}`} x0={x - 0.6} x1={x + 0.6} y0={gy0} y1={gy1} z0={fz0} z1={fz0 + 1.2} material={mat} />);
+      }
+    } else {
+      // lattice (and the shaker grille) as a square grid of thin bars
+      const cell = c.style === "lattice" ? 6 : 4;
+      const nx = Math.max(2, Math.round(gw / cell));
+      const ny = Math.max(2, Math.round(gh / cell));
+      for (let i = 0; i <= nx; i++) {
+        const x = gx0 + (i / nx) * gw;
+        bars.push(<Box key={`v${i}`} x0={x - 0.4} x1={x + 0.4} y0={gy0} y1={gy1} z0={fz0} z1={fz0 + 0.8} material={mat} />);
+      }
+      for (let j = 0; j <= ny; j++) {
+        const y = gy0 + (j / ny) * gh;
+        bars.push(<Box key={`h${j}`} x0={gx0} x1={gx1} y0={y - 0.4} y1={y + 0.4} z0={fz0 + 0.4} z1={fz0 + 1.2} material={mat} />);
+      }
+    }
+  }
+  return (
+    <group>
+      <Box x0={x0} x1={x0 + side} y0={0} y1={H - shelf} z0={0} z1={D} material={mat} />
+      <Box x0={x1 - side} x1={x1} y0={0} y1={H - shelf} z0={0} z1={D} material={mat} />
+      <Box x0={x0 - overhang} x1={x1 + overhang} y0={H - shelf} y1={H} z0={0} z1={D + overhang} material={mat} />
+      <Box x0={x0 + side} x1={x1 - side} y0={0} y1={plinth} z0={fz0 - 0.5} z1={D} material={mat} />
+      {/* frame round the grille */}
+      <Box x0={x0 + side} x1={gx0} y0={plinth} y1={H - shelf} z0={fz0} z1={D} material={mat} />
+      <Box x0={gx1} x1={x1 - side} y0={plinth} y1={H - shelf} z0={fz0} z1={D} material={mat} />
+      <Box x0={gx0} x1={gx1} y0={gy1} y1={H - shelf} z0={fz0} z1={D} material={mat} />
+      <Box x0={gx0} x1={gx1} y0={plinth} y1={gy0} z0={fz0} z1={D} material={mat} />
+      {bars}
     </group>
   );
 }

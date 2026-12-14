@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, Box, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Dialog, IconButton, Select, TextInput, cx } from "@/components/ui";
+import { ArrowLeft, Box, Check, ExternalLink, Home, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Badge, Button, Dialog, IconButton, Select, Switch, TextInput, cx } from "@/components/ui";
+import { inStarter } from "@/lib/designs";
+import { placementFromProduct } from "@/lib/products/library";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/furniture/catalog";
@@ -15,6 +17,7 @@ type Sort = "newest" | "priceUp" | "priceDown" | "name" | "widthUp";
 type Group = "type" | "retailer" | "room" | "none";
 type PlacedFilter = "any" | "placed" | "unplaced";
 type ModelFilter = "any" | "manufacturer" | "approx";
+type OwnedFilter = "any" | "owned" | "notOwned";
 
 const SORTS: Record<Sort, (a: Product, b: Product) => number> = {
   newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
@@ -45,6 +48,7 @@ export function ProductsPage() {
   const [retailer, setRetailer] = React.useState("all");
   const [placed, setPlaced] = React.useState<PlacedFilter>("any");
   const [model, setModel] = React.useState<ModelFilter>("any");
+  const [owned, setOwnedFilter] = React.useState<OwnedFilter>("any");
   const [maxPrice, setMaxPrice] = React.useState("");
   const [sort, setSort] = React.useState<Sort>("newest");
   const [group, setGroup] = React.useState<Group>("type");
@@ -63,6 +67,7 @@ export function ProductsPage() {
         (category === "all" || p.category === category) &&
         (retailer === "all" || p.retailer === retailer) &&
         (placed === "any" || (placed === "placed") === where.has(p.id)) &&
+        (owned === "any" || (owned === "owned") === !!p.owned) &&
         (model === "any" || (model === "manufacturer") === (modelKindOf(p) === "manufacturer")) &&
         (!maxPrice || !(limit > 0) || (p.price && p.price.amount <= limit)) &&
         (!q || [p.name, p.retailer, p.brand, CATEGORY_META[p.category].label, ...p.colours, ...p.materials, p.notes, p.description].some((t) => t?.toLowerCase().includes(q))),
@@ -79,7 +84,7 @@ export function ProductsPage() {
     for (const k of keys) groups.set(k, [...(groups.get(k) ?? []), p]);
   }
   const groupOrder = [...groups.keys()].sort((a, b) => (a === "Not placed yet" ? 1 : b === "Not placed yet" ? -1 : a.localeCompare(b)));
-  const filtersOn = category !== "all" || retailer !== "all" || placed !== "any" || model !== "any" || !!maxPrice || !!q;
+  const filtersOn = category !== "all" || retailer !== "all" || placed !== "any" || owned !== "any" || model !== "any" || !!maxPrice || !!q;
   const total = filtered.reduce((n, p) => n + (p.price?.amount ?? 0), 0);
   const currencies = new Set(filtered.filter((p) => p.price).map((p) => p.price!.currency));
   const open = products.find((p) => p.id === openId) ?? null;
@@ -101,18 +106,21 @@ export function ProductsPage() {
           {currencies.size === 1 && total > 0 && ` · ${formatPrice({ amount: total, currency: [...currencies][0] })} together`}
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3 xl:grid-cols-6">
-          <div className="relative col-span-2 sm:col-span-3 xl:col-span-6">
+        <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3 xl:grid-cols-7">
+          <div className="relative col-span-2 sm:col-span-3 xl:col-span-7">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
             <TextInput aria-label="Search the library" placeholder="Name, shop, colour, material…" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
           </div>
           <Select<FurnitureCategory | "all"> ariaLabel="Type" value={category} onChange={setCategory} options={[{ value: "all", label: "All types" }, ...usedTypes.map((c) => ({ value: c, label: CATEGORY_META[c].plural }))]} />
           <Select ariaLabel="Shop" value={retailer} onChange={setRetailer} options={[{ value: "all", label: "All shops" }, ...retailers.map((r) => ({ value: r, label: r }))]} />
           <Select<PlacedFilter> ariaLabel="Placed" value={placed} onChange={setPlaced} options={[{ value: "any", label: "Placed or not" }, { value: "placed", label: "In a room" }, { value: "unplaced", label: "Not placed yet" }]} />
+          <Select<OwnedFilter> ariaLabel="Owned" value={owned} onChange={setOwnedFilter} options={[{ value: "any", label: "Owned or not" }, { value: "owned", label: "I own it" }, { value: "notOwned", label: "Not bought yet" }]} />
           <Select<ModelFilter> ariaLabel="3D model" value={model} onChange={setModel} options={[{ value: "any", label: "Any 3D model" }, { value: "manufacturer", label: "Manufacturer 3D file" }, { value: "approx", label: "Approximate model" }]} />
           <TextInput aria-label="Maximum price" placeholder="Max price" inputMode="decimal" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.replace(/[^\d.]/g, ""))} />
           <Select<Sort> ariaLabel="Sort" value={sort} onChange={setSort} options={[{ value: "newest", label: "Newest first" }, { value: "priceUp", label: "Price, low to high" }, { value: "priceDown", label: "Price, high to low" }, { value: "name", label: "Name" }, { value: "widthUp", label: "Narrowest first" }]} />
         </div>
+        {products.length > 0 && <OwnedPicker products={products} room={room} />}
+
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-[12px] text-muted">Group by</span>
           {(["type", "retailer", "room", "none"] as Group[]).map((g) => (
@@ -121,7 +129,7 @@ export function ProductsPage() {
             </button>
           ))}
           {filtersOn && (
-            <Button size="sm" variant="ghost" onClick={() => { setQuery(""); setCategory("all"); setRetailer("all"); setPlaced("any"); setModel("any"); setMaxPrice(""); }}>
+            <Button size="sm" variant="ghost" onClick={() => { setQuery(""); setCategory("all"); setRetailer("all"); setPlaced("any"); setOwnedFilter("any"); setModel("any"); setMaxPrice(""); }}>
               Clear filters
             </Button>
           )}
@@ -154,6 +162,7 @@ export function ProductsPage() {
                           {p.widthCm} × {p.depthCm} × {p.heightCm} cm
                         </p>
                         <div className="flex flex-wrap items-center gap-1 pt-1">
+                          {p.owned && <Badge tone="accent">Owned</Badge>}
                           <ModelBadge product={p} />
                           {where.has(p.id) && <span className="max-w-full truncate"><Badge>{[...where.get(p.id)!].map(roomName).join(", ")}</Badge></span>}
                         </div>
@@ -217,6 +226,7 @@ function ProductDetail({ product: p, rooms, room, onClose, onDelete }: { product
             <dt className="text-muted">Details from</dt>
             <dd>{p.source.kind === "manual" ? "Entered by you" : fromPage.length ? `The shop's page (${fromPage.join(", ")})` : "Entered by you"}</dd>
           </dl>
+          <Switch label="I own this" description="Kept in your starter room wherever you place it" checked={!!p.owned} onChange={(v) => useProjectStore.getState().setProductOwned(p.id, v)} />
           {p.description && <p className="max-h-32 overflow-y-auto whitespace-pre-line text-[12.5px] text-ink-soft">{p.description}</p>}
           {p.notes && <p className="rounded-lg bg-panel px-3 py-2 text-[12.5px] text-ink-soft">{p.notes}</p>}
           <div className="flex flex-wrap gap-2 border-t border-line pt-3">
@@ -248,5 +258,53 @@ function ProductDetail({ product: p, rooms, room, onClose, onDelete }: { product
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Tick what you've bought. Owned products are kept in the starter room of every room they're in. */
+function OwnedPicker({ products, room }: { products: Product[]; room: Room | null }) {
+  const setProductOwned = useProjectStore((s) => s.setProductOwned);
+  const addToStarter = useProjectStore((s) => s.addToStarter);
+  const [open, setOpen] = React.useState(() => !products.some((p) => p.owned));
+  const count = products.filter((p) => p.owned).length;
+  const sorted = [...products].sort((a, b) => Number(!!b.owned) - Number(!!a.owned) || CATEGORY_META[a.category].label.localeCompare(CATEGORY_META[b.category].label) || a.name.localeCompare(b.name));
+  return (
+    <section className="mt-3 rounded-xl border border-line bg-surface" data-testid="owned-picker">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2.5 text-left">
+        <Home className="h-4 w-4 shrink-0 text-ink-soft" />
+        <span className="min-w-0 flex-1 text-[13.5px] font-medium text-ink">What I own</span>
+        <span className="text-[12px] text-muted">{count} of {products.length} ticked</span>
+      </button>
+      {open && (
+        <div className="border-t border-line px-3 pb-3 pt-2">
+          <p className="mb-2 text-[12px] text-muted">
+            Tick the things you&apos;ve bought. They&apos;re kept in the starter room of each room they&apos;re placed in{room ? `, and you can put one straight into ${room.name}'s starter room here` : ""}.
+          </p>
+          <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+            {sorted.map((p) => {
+              const missing = !!(p.owned && room && !inStarter(room, p.id));
+              return (
+                <li key={p.id} className="flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-panel">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                    <input type="checkbox" className="h-4 w-4 shrink-0 accent-[var(--color-accent,#8a6a4c)]" checked={!!p.owned} onChange={(e) => setProductOwned(p.id, e.target.checked)} aria-label={`I own ${p.name}`} />
+                    <ProductThumb product={p} className="h-8 w-8 shrink-0 rounded-md" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] text-ink">{p.name}</span>
+                      <span className="block truncate text-[11px] text-muted">{CATEGORY_META[p.category].label}{p.retailer ? ` · ${p.retailer}` : ""}</span>
+                    </span>
+                  </label>
+                  {missing && room && (
+                    <Button size="sm" onClick={() => addToStarter(room.id, placementFromProduct(p, room))} title={`Put it in ${room.name}'s starter room`}>
+                      <Plus className="h-3.5 w-3.5" /> {room.name}
+                    </Button>
+                  )}
+                  {p.owned && room && !missing && <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-label={`In ${room.name}'s starter room`} />}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

@@ -45,6 +45,17 @@ export function hostOf(url: string): string {
 
 /** Keyword rules, checked in order, so more specific phrases come first. */
 const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
+  [/\b(washing machine|washer dryer|tumble dryer|dishwasher|fridge ?freezer|american fridge|microwave|coffee machine|espresso machine|bean to cup|kettle|toaster)s?\b/i, "appliance"],
+  [/\b(office chair|desk chair|gaming chair|task chair|ergonomic chair)s?\b/i, "officeChair"],
+  [/\b(dressing table|vanity table|makeup table)s?\b/i, "dressingTable"],
+  [/\b(desk|writing table|computer table|workstation)s?\b/i, "desk"],
+  [/\b(monitor|computer screen|display screen)s?\b/i, "monitor"],
+  [/\b(laptop|notebook computer|macbook|chromebook)s?\b/i, "laptop"],
+  [/\b(footstool|pouffe|pouf|ottoman footstool|foot stool)s?\b/i, "footstool"],
+  [/\b(bench|hallway bench|dining bench|storage bench)(es)?\b/i, "bench"],
+  [/\b(bin|pedal bin|waste ?paper basket|rubbish bin|recycling bin|dustbin)s?\b/i, "bin"],
+  [/\b(door ?mat|coir mat|entrance mat)s?\b/i, "doormat"],
+  [/\b(cushion|scatter cushion|throw pillow)s?\b/i, "cushion"],
   [/\b(tv (unit|stand|cabinet|bench)|media (unit|console)|entertainment unit)\b/i, "tvUnit"],
   [/\b(mirror(ed)? (bathroom )?cabinet|bathroom cabinet with mirror|medicine cabinet)s?\b/i, "mirrorCabinet"],
   [/\b(smart tv|oled|qled|television|\d{2}["”]? ?(inch|in)? (4k|uhd|hd) tv|\btv\b)/i, "tv"],
@@ -65,7 +76,7 @@ const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
   [/\b(mirror)s?\b/i, "mirror"],
   [/\b(curtain|curtains|drape|blind|blinds)\b/i, "curtains"],
   [/\b(plant|planter|faux tree|artificial tree)s?\b/i, "plant"],
-  [/\b(vase|cushion|throw|print|wall art|ornament|candle|frame|clock|bowl|sculpture)s?\b/i, "decoration"],
+  [/\b(vase|throw|print|wall art|ornament|candle|frame|clock|bowl|sculpture)s?\b/i, "decoration"],
   [/\b(console table|table)s?\b/i, "coffeeTable"],
   [/\b(chair)s?\b/i, "armchair"],
   [/\bbed\b/i, "bed"],

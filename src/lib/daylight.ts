@@ -1,4 +1,4 @@
-import type { ArchitecturalFeature, Room, RoomCompass, Season, WallSide, WindowDressingKind } from "./types";
+import type { ArchitecturalFeature, Room, RoomCompass, Season, WallSide, WindowDressing, WindowDressingKind } from "./types";
 
 /**
  * Daylight and orientation: which way the room faces, where the sun is, and
@@ -47,16 +47,21 @@ export function sunPosition(month: number, hour: number, latDeg = 51.5): { azimu
 }
 
 /** How much light a dressing stops when fully closed. */
-export const DRESSING_BLOCK: Record<WindowDressingKind, number> = { none: 0, curtains: 0.95, sheers: 0.4, roman: 0.9, roller: 0.9, venetian: 0.8 };
+export const DRESSING_BLOCK: Record<WindowDressingKind, number> = { none: 0, curtains: 0.95, sheers: 0.4, roman: 0.9, roller: 0.9, venetian: 0.8, vertical: 0.8, pleated: 0.85, shutters: 0.85 };
 
 type Glazed = Extract<ArchitecturalFeature, { type: "window" | "bayWindow" }>;
 const isGlazed = (f: ArchitecturalFeature): f is Glazed => f.type === "window" || f.type === "bayWindow";
 
 /** Share of a window's light that gets past its curtains or blind, 0..1. */
 export function windowOpenness(f: Glazed): number {
-  const d = f.dressing;
+  return dressingOpenness(f.dressing);
+}
+
+/** Share of light a dressing lets through, including a blind hung inside curtains. */
+export function dressingOpenness(d: WindowDressing | undefined): number {
   if (!d || d.kind === "none") return 1;
-  return 1 - (Math.min(100, Math.max(0, d.closedPct)) / 100) * DRESSING_BLOCK[d.kind];
+  const own = 1 - (Math.min(100, Math.max(0, d.closedPct)) / 100) * DRESSING_BLOCK[d.kind];
+  return own * (d.blind ? dressingOpenness(d.blind) : 1);
 }
 
 /** Glass area (m²) and how much of it is letting light in, after curtains and blinds. */

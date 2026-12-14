@@ -6,6 +6,11 @@ import { Badge, Select, TextInput } from "@/components/ui";
 import { CATEGORY_META, CATEGORY_ORDER, PRESETS, type FurniturePreset } from "@/lib/furniture/catalog";
 import type { FurnitureCategory } from "@/lib/types";
 import { FurnitureIcon } from "./FurnitureIcon";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore } from "@/lib/store/uiStore";
+import { defaultDressing } from "@/lib/defaults";
+import { DRESSING_OPTIONS } from "@/components/room/WindowDressingEditor";
+import type { ArchitecturalFeature, WindowDressingKind } from "@/lib/types";
 import { useAddFurniture } from "./useAddFurniture";
 
 /**
@@ -45,6 +50,7 @@ export function FurnitureLibraryPanel() {
           ]}
         />
       </div>
+      <WindowDressings />
       <p className="mb-3 text-[11.5px] leading-relaxed text-muted">
         Generic pieces drawn from their dimensions. They are approximate models, not manufacturers&apos; 3D files. Every size can be changed after placing.
       </p>
@@ -90,5 +96,40 @@ function PresetRow({ preset, onAdd }: { preset: FurniturePreset; onAdd: () => vo
       </span>
       <Plus className="h-3.5 w-3.5 text-muted opacity-0 transition-opacity group-hover:opacity-100" />
     </button>
+  );
+}
+
+type Glazed = Extract<ArchitecturalFeature, { type: "window" | "bayWindow" }>;
+
+/** Blinds and curtains go on windows rather than in the room, so pick them per window here. */
+function WindowDressings() {
+  const room = useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId));
+  const updateFeature = useProjectStore((s) => s.updateFeature);
+  const select = useUIStore((s) => s.select);
+  if (!room) return null;
+  const windows = room.features.filter((f): f is Glazed => f.type === "window" || f.type === "bayWindow");
+  if (windows.length === 0) return null;
+  return (
+    <details className="mb-3 rounded-lg border border-line" data-testid="window-dressings">
+      <summary className="cursor-pointer px-2.5 py-2 text-[12.5px] font-medium text-ink">Blinds and curtains on your windows</summary>
+      <div className="space-y-2 px-2.5 pb-2.5">
+        {windows.map((w) => (
+          <div key={w.id} className="flex items-center gap-2">
+            <button className="min-w-0 flex-1 truncate text-left text-[12px] text-ink-soft hover:text-ink" onClick={() => select({ kind: "feature", id: w.id })} title="Select the window for colours and more">
+              {w.label}
+            </button>
+            <div className="w-40 shrink-0">
+              <Select<WindowDressingKind>
+                ariaLabel={`Dressing for ${w.label}`}
+                value={w.dressing?.kind ?? "none"}
+                options={DRESSING_OPTIONS}
+                onChange={(k) => updateFeature(room.id, w.id, { dressing: k === "none" ? undefined : defaultDressing(k, w.dressing) })}
+              />
+            </div>
+          </div>
+        ))}
+        <p className="text-[11px] text-muted">Tap a window&apos;s name for colours, a blind behind curtains, and how far they&apos;re closed.</p>
+      </div>
+    </details>
   );
 }

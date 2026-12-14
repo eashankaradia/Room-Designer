@@ -186,10 +186,23 @@ export function defaultDressing(kind: import("./types").WindowDressingKind, prev
   const curtains = kind === "curtains" || kind === "sheers";
   return {
     kind,
-    color: prev?.color ?? (kind === "sheers" ? "#f4f1ea" : kind === "venetian" ? "#e9e4db" : "#cfc2ae"),
+    color: prev?.color ?? (kind === "sheers" ? "#f4f1ea" : kind === "venetian" || kind === "shutters" ? "#eeebe4" : kind === "vertical" || kind === "pleated" ? "#e4ddd0" : "#cfc2ae"),
     length: prev?.length ?? (curtains ? "floor" : "sill"),
-    closedPct: prev?.closedPct ?? (curtains ? 0 : 35),
+    closedPct: prev?.closedPct ?? (curtains ? 0 : kind === "shutters" ? 0 : 35),
     extendCm: prev?.extendCm ?? 20,
-    hardwareColor: prev?.hardwareColor ?? "#2d2a27",
+    hardwareColor: prev?.hardwareColor ?? (kind === "shutters" ? "#eeebe4" : "#2d2a27"),
+    ...(curtains && prev?.blind ? { blind: prev.blind } : {}),
+  };
+}
+
+/** A cover sized to box a radiator in: 5 cm clear each side, a shelf 8 cm above it, 8 cm in front. */
+export function defaultRadiatorCover(r: Pick<import("./types").RadiatorFeature, "widthCm" | "heightCm" | "elevationCm" | "depthCm">, prev?: import("./types").RadiatorCover): import("./types").RadiatorCover {
+  return {
+    style: prev?.style ?? "slatted",
+    color: prev?.color ?? "#b58d62",
+    finish: prev?.finish ?? "oak",
+    widthCm: Math.round(r.widthCm + 10),
+    heightCm: Math.round(Math.max(70, r.elevationCm + r.heightCm + 8)),
+    depthCm: Math.round(Math.max(18, 4 + r.depthCm + 8)),
   };
 }

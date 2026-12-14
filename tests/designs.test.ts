@@ -157,3 +157,16 @@ describe("starter room holds only what you own", () => {
     expect(D.describeDesign(r, id, " ").designs[0].description).toBeUndefined();
   });
 });
+
+describe("owning a library product", () => {
+  it("marks every placement owned and copies ones in other designs into the starter", () => {
+    let room: Room = createRoom("p", DEFAULT_ROOM_INPUT);
+    const piece = { id: "a", name: "Sofa", category: "sofa" as const, modelKind: "procedural" as const, productId: "prod1", xCm: 100, zCm: 100, elevationCm: 0, rotationDeg: 0, widthCm: 200, depthCm: 90, heightCm: 85, color: "#ccc", accentColor: "#333", params: {} };
+    room = D.addDesign(room, "Ideas", "starter").room;
+    room = { ...room, furniture: [...room.furniture, piece] };
+    expect(D.inStarter(room, "prod1")).toBe(false);
+    room = D.setProductOwned(room, "prod1", true);
+    expect(room.furniture.find((f) => f.id === "a")?.owned).toBe(true);
+    expect(D.inStarter(room, "prod1")).toBe(true);
+  });
+});

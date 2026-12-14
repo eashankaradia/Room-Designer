@@ -1,4 +1,4 @@
-import { Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
+import { Armchair as _A, BookOpen, Briefcase, Footprints, Laptop, Microwave, MonitorSmartphone, Square, RectangleEllipsis, Refrigerator, Trash2, WashingMachine, Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
 import type { FurnitureCategory, ProceduralParams } from "@/lib/types";
 
 const ICONS: Record<FurnitureCategory, React.ElementType> = {
@@ -24,6 +24,17 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   plant: Sprout,
   decoration: Amphora,
   person: PersonStanding,
+  desk: Briefcase,
+  officeChair: _A,
+  dressingTable: BookOpen,
+  footstool: Footprints,
+  bench: RectangleEllipsis,
+  bin: Trash2,
+  doormat: RectangleHorizontal,
+  cushion: Square,
+  monitor: MonitorSmartphone,
+  laptop: Laptop,
+  appliance: WashingMachine,
   other: Box,
 };
 
@@ -34,5 +45,7 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "lighting" && params?.lamp === "spot") Icon = Spotlight;
   if (category === "lighting" && params?.lamp === "wall") Icon = LampWallUp;
   if (category === "lighting" && params?.lamp === "strip") Icon = Lightbulb;
+  if (category === "appliance" && params?.appliance === "fridgeFreezer") Icon = Refrigerator;
+  if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
   return <Icon className={className} strokeWidth={1.75} />;
 }

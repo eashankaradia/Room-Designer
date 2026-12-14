@@ -128,9 +128,11 @@ await shot("09-walk-towards-bay");
 
 // orthographic toggle
 await page.getByRole("button", { name: /^3D/ }).click();
-await page.getByRole("button", { name: "Perspective" }).click();
+check((await page.getByRole("main").getByRole("button", { name: "Perspective" }).count()) === 0, "view options are off the view (in Settings)");
+await page.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: "Settings" }).click();
+await page.getByTestId("view-settings").getByRole("radio", { name: "Orthographic" }).click();
 await shot("10-orthographic");
-await page.getByRole("button", { name: "Orthographic" }).click();
+await page.getByTestId("view-settings").getByRole("radio", { name: "Perspective" }).click();
 
 // undo / redo: change the window width, undo it, redo it
 const win1 = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].features.find((f) => f.type === "window").widthCm);
@@ -366,11 +368,12 @@ await page.waitForTimeout(200);
 check(!(await roomNow()).furniture.some((f) => f.category === "lighting"), "test light removed");
 
 // Saved view and high-quality render
-await page.getByRole("button", { name: "Saved views" }).click();
+await nav.getByRole("button", { name: "Settings" }).click();
+await page.getByTestId("view-settings").getByRole("button", { name: "Saved views" }).click();
 await page.getByRole("menuitem", { name: "Save this view" }).click();
 await page.waitForTimeout(300);
 check((await roomNow()).views.length === 1, "camera view saved with the room");
-await page.getByRole("main").getByRole("button", { name: "Render", exact: true }).click();
+await page.getByTestId("view-settings").getByRole("button", { name: "Render", exact: true }).click();
 await page.getByRole("dialog").getByRole("button", { name: "Render", exact: true }).click();
 await page.getByRole("img", { name: "Rendered view of the room" }).waitFor({ timeout: 180000 });
 check(true, "high-quality render produced an image");

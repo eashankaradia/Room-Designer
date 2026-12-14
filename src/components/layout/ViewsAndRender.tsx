@@ -31,12 +31,13 @@ export function SavedViewsMenu() {
         <DropdownMenu.Trigger asChild>
           <button aria-label="Saved views" className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-ink-soft hover:bg-panel hover:text-ink", room.views.length > 0 && "text-ink")}>
             <Bookmark className="h-4 w-4" />
-            {room.views.length > 0 && <span className="text-[11.5px] font-medium tabular-nums">{room.views.length}</span>}
+            <span className="text-[12px] font-medium">Saved views</span>
+            {room.views.length > 0 && <span className="text-[11.5px] font-medium tabular-nums">({room.views.length})</span>}
           </button>
         </DropdownMenu.Trigger>
       </Tooltip>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-64 rounded-xl border border-line bg-surface p-1 shadow-float">
+        <DropdownMenu.Content align="start" sideOffset={6} className="z-50 w-64 rounded-xl border border-line bg-surface p-1 shadow-float">
           <DropdownMenu.Item
             disabled={viewMode === "plan"}
             onSelect={save}
@@ -78,7 +79,7 @@ export function RenderButton() {
       <Tooltip content="High-quality render of this view">
         <button aria-label="Render" disabled={viewMode === "plan"} onClick={() => setOpen(true)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-40">
           <Sparkles className="h-4 w-4" />
-          <span className="hidden lg:inline">Render</span>
+          <span>High-quality render</span>
         </button>
       </Tooltip>
       <RenderDialog open={open} onOpenChange={setOpen} />

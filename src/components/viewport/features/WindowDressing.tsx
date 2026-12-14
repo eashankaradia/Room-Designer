@@ -17,8 +17,59 @@ export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeatur
   const x1 = f.offsetCm + f.widthCm;
   const top = f.elevationCm + f.heightCm;
   const sill = f.type === "bayWindow" ? 0 : f.elevationCm;
-  if (d.kind === "curtains" || d.kind === "sheers") return <Curtains d={d} x0={x0} x1={x1} top={top} sill={sill} room={room} />;
-  return <Blind d={d} x0={x0} x1={x1} top={top} sill={f.type === "bayWindow" ? f.elevationCm : sill} room={room} />;
+  const blindSill = f.type === "bayWindow" ? f.elevationCm : sill;
+  if (d.kind === "curtains" || d.kind === "sheers")
+    return (
+      <group>
+        <Curtains d={d} x0={x0} x1={x1} top={top} sill={sill} room={room} />
+        {d.blind && d.blind.kind !== "none" && <Blind d={d.blind} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />}
+      </group>
+    );
+  if (d.kind === "shutters") return <Shutters d={d} x0={x0} x1={x1} top={top} sill={blindSill} />;
+  return <Blind d={d} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />;
+}
+
+/** Plantation shutters fitted across the opening: hinged panels of louvres that tilt shut. */
+function Shutters({ d, x0, x1, top, sill }: { d: WindowDressing; x0: number; x1: number; top: number; sill: number }) {
+  const shut = Math.min(100, Math.max(0, d.closedPct)) / 100;
+  const mat = useStandardMaterial({ color: d.color, roughness: 0.6 }, d.color);
+  const w = x1 - x0;
+  const h = Math.max(10, top - sill);
+  const panels = Math.max(1, Math.round(w / 45));
+  const pw = w / panels;
+  const stile = 4.5;
+  const rail = 6;
+  const pitch = 8.9;
+  const z = 2.5;
+  // tall shutters get a divider rail half way so each half tilts like the real thing
+  const mid = h > 140 ? sill + h / 2 : null;
+  const bands: Array<[number, number]> = mid ? [[sill + rail, mid - rail / 2], [mid + rail / 2, top - rail]] : [[sill + rail, top - rail]];
+  // open louvres lie flat (seen edge-on), shut ones stand upright and overlap
+  const tilt = (Math.PI / 2) * (1 - shut) * 0.92;
+  return (
+    <group>
+      {Array.from({ length: panels }, (_, i) => {
+        const a = x0 + i * pw;
+        const b = a + pw;
+        return (
+          <group key={i}>
+            <Box x0={a} x1={a + stile} y0={sill} y1={top} z0={z - 1.5} z1={z + 1.5} material={mat} castShadow />
+            <Box x0={b - stile} x1={b} y0={sill} y1={top} z0={z - 1.5} z1={z + 1.5} material={mat} castShadow />
+            <Box x0={a} x1={b} y0={sill} y1={sill + rail} z0={z - 1.5} z1={z + 1.5} material={mat} castShadow />
+            <Box x0={a} x1={b} y0={top - rail} y1={top} z0={z - 1.5} z1={z + 1.5} material={mat} castShadow />
+            {mid && <Box x0={a} x1={b} y0={mid - rail / 2} y1={mid + rail / 2} z0={z - 1.5} z1={z + 1.5} material={mat} castShadow />}
+            {bands.flatMap(([y0, y1], bi) =>
+              Array.from({ length: Math.max(1, Math.floor((y1 - y0) / pitch)) }, (_, j) => (
+                <mesh key={`${bi}-${j}`} position={[(a + b) / 2, y0 + pitch / 2 + j * pitch, z]} rotation={[tilt, 0, 0]} material={mat} castShadow receiveShadow>
+                  <boxGeometry args={[pw - stile * 2, pitch + 0.6, 0.9]} />
+                </mesh>
+              )),
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
 }
 
 /** A gathered curtain panel: a strip of fabric folded into soft pleats. */
@@ -124,6 +175,30 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
       </group>
     );
   }
+  if (d.kind === "vertical") {
+    // 89 mm vanes hanging from the rail, drawn across from the left; open vanes turn edge-on
+    const vane = 8.9;
+    const width = bx1 - bx0;
+    const covered = Math.max(vane * 1.5, width * lowered);
+    const n = Math.max(2, Math.round(width / (vane * 0.9)));
+    const pitch = n > 1 ? (covered - vane) / (n - 1) : 0;
+    const bottom = Math.max(sill, 1);
+    const height = Math.max(5, railY - 3 - bottom);
+    const yaw = lowered >= 0.98 ? 0.25 : lowered > 0.1 ? 0.5 : 1.35;
+    return (
+      <group>
+        <Box x0={bx0} x1={bx1} y0={railY - 3} y1={railY + 1} z0={z - 1} z1={z + 4} material={hw} castShadow={false} />
+        {Array.from({ length: n }, (_, i) => (
+          <mesh key={i} position={[bx0 + vane / 2 + i * pitch, bottom + height / 2, z + 1.5]} rotation={[0, yaw, 0]} material={fabric} castShadow receiveShadow>
+            <boxGeometry args={[vane, height, 0.2]} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+  if (d.kind === "pleated") {
+    return <Pleated d={d} fabric={fabric} hw={hw} bx0={bx0} bx1={bx1} railY={railY} drop={drop} z={z} />;
+  }
   // venetian: 25 mm slats with 22 mm spacing; raised slats stack under the headrail
   const pitch = 2.2;
   const slats = Math.max(0, Math.floor(drop / pitch));
@@ -140,6 +215,30 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
           <boxGeometry args={[bx1 - bx0 - 1, 0.15, 2.5]} />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+/** A pleated (concertina) blind: crisp 2 cm folds that bunch up at the top when raised. */
+function Pleated({ fabric, hw, bx0, bx1, railY, drop, z }: { d: WindowDressing; fabric: THREE.Material; hw: THREE.Material; bx0: number; bx1: number; railY: number; drop: number; z: number }) {
+  const geo = React.useMemo(() => {
+    const h = Math.max(1, drop);
+    const folds = Math.max(1, Math.round(h / 2));
+    const g = new THREE.PlaneGeometry(bx1 - bx0 - 2, h, 1, folds * 2);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const row = Math.round(((pos.getY(i) + h / 2) / h) * folds * 2);
+      pos.setZ(i, row % 2 ? 0.9 : 0);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, [bx0, bx1, drop]);
+  React.useEffect(() => () => geo.dispose(), [geo]);
+  return (
+    <group>
+      <Box x0={bx0} x1={bx1} y0={railY - 3} y1={railY + 1} z0={z - 1} z1={z + 3} material={hw} castShadow={false} />
+      {drop > 1 && <mesh geometry={geo} material={fabric} position={[(bx0 + bx1) / 2, railY - 3 - drop / 2, z + 1]} castShadow receiveShadow />}
+      <Box x0={bx0 + 0.5} x1={bx1 - 0.5} y0={railY - 5 - drop} y1={railY - 3 - drop} z0={z} z1={z + 2.5} material={hw} />
     </group>
   );
 }

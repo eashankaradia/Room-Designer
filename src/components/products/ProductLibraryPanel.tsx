@@ -18,7 +18,10 @@ export function ModelBadge({ product }: { product: Product }) {
 
 export function placeProduct(p: Product, room: Room) {
   const item = placementFromProduct(p, room);
-  useProjectStore.getState().addFurniture(room.id, item);
+  const store = useProjectStore.getState();
+  store.addFurniture(room.id, item);
+  // something you own counts as owned wherever it goes, and is kept in the starter room
+  if (p.owned) store.setOwned(room.id, item.id, true);
   const ui = useUIStore.getState();
   ui.setShowFurniture(true);
   ui.setGizmo("move");

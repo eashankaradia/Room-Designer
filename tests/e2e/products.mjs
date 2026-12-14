@@ -160,6 +160,26 @@ await page.getByTestId("product-tile").filter({ hasText: "Elmstead" }).click();
 await dialog().getByText(/^W 220 × D \d+ × H \d+ cm$/).waitFor();
 await shot("08b-products-page");
 await dialog().getByRole("button", { name: "Close" }).click();
+
+// 8c. tick what you own: placed copies become owned, an unplaced one can go straight into the starter room
+{
+  const before = await state();
+  const placedIds = new Set(before.rooms[0].furniture.map((f) => f.productId).filter(Boolean));
+  const placedP = before.products.find((p) => placedIds.has(p.id));
+  const unplacedP = before.products.find((p) => !placedIds.has(p.id));
+  const picker = page.getByTestId("owned-picker");
+  if (!(await picker.getByRole("checkbox").first().isVisible().catch(() => false))) await picker.getByRole("button", { name: /What I own/ }).click();
+  await picker.getByRole("checkbox", { name: `I own ${placedP.name}` }).check();
+  let after = await state();
+  check(after.products.find((p) => p.id === placedP.id).owned && after.rooms[0].furniture.filter((f) => f.productId === placedP.id).every((f) => f.owned), "ticking a product you own marks its placed copies as owned");
+  if (unplacedP) {
+    await picker.getByRole("checkbox", { name: `I own ${unplacedP.name}` }).check();
+    await picker.getByRole("button", { name: after.rooms[0].name, exact: false }).first().click();
+    after = await state();
+    check(after.rooms[0].furniture.some((f) => f.productId === unplacedP.id && f.owned), "an owned product can be put straight into the starter room");
+  }
+  await shot("08c-what-i-own");
+}
 await page.getByRole("button", { name: "Back to the room" }).click();
 check((await page.getByTestId("products-page").count()) === 0, "back from the library page returns to the room");
 
