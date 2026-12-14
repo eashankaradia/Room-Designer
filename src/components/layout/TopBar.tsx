@@ -3,8 +3,9 @@
 import * as React from "react";
 import { useStore } from "zustand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, CheckCircle2, ChevronDown, Layers, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
-import { IconButton } from "@/components/ui";
+import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, RefreshCw, Layers, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
+import { IconButton, cx } from "@/components/ui";
+import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 
@@ -37,9 +38,7 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
         )}
       </nav>
       <div className="ml-auto flex items-center gap-1">
-        <span className="mr-2 hidden items-center gap-1.5 text-[12px] text-muted md:flex" title={updatedAt ? new Date(updatedAt).toLocaleString() : undefined}>
-          <CheckCircle2 className="h-3.5 w-3.5 text-taupe" /> Saved on this device
-        </span>
+        <SaveStatus updatedAt={updatedAt} onOpen={() => { if (window.innerWidth < 1024) onToggleLeft(); }} />
         <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
           <Undo2 className="h-4 w-4" />
         </IconButton>
@@ -102,5 +101,24 @@ function DesignSwitcher() {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+function SaveStatus({ updatedAt, onOpen }: { updatedAt?: string | number | null; onOpen: () => void }) {
+  const { email, status } = useCloudStore();
+  const setSection = useUIStore((s) => s.setSidebarSection);
+  const setPage = useUIStore((s) => s.setPage);
+  const text = !email ? "Saved on this device" : status === "syncing" ? "Saving…" : status === "saved" ? "Saved to your account" : status === "offline" ? "Offline, saved on this device" : "Not saved to your account";
+  const Icon = !email ? CheckCircle2 : status === "saved" ? Cloud : status === "syncing" ? RefreshCw : CloudOff;
+  return (
+    <button
+      onClick={() => { setPage("editor"); setSection("settings"); onOpen(); }}
+      className="mr-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-panel hover:text-ink"
+      title={updatedAt ? new Date(updatedAt).toLocaleString() : undefined}
+      aria-label={`${text}. Open account settings`}
+    >
+      <Icon className={cx("h-3.5 w-3.5", status === "saved" && email ? "text-accent" : status === "error" && email ? "text-danger" : "text-taupe", status === "syncing" && email && "animate-spin")} />
+      <span className="hidden md:inline">{text}</span>
+    </button>
   );
 }

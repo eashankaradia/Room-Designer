@@ -1,5 +1,6 @@
 "use client";
 
+import { startCloudSync } from "@/lib/cloud/sync";
 import * as React from "react";
 import { TooltipProvider } from "@/components/ui";
 import { useProjectStore, undo, redo } from "@/lib/store/projectStore";
@@ -18,6 +19,7 @@ export function AppShell() {
 
   React.useEffect(() => {
     useProjectStore.getState().ensureProject();
+    startCloudSync();
     // Loading saved work should not be undoable.
     useProjectStore.temporal.getState().clear();
   }, []);
