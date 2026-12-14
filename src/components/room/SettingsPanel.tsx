@@ -10,6 +10,7 @@ import { defaultHousePlacements, migrateRoomV5 } from "@/lib/designs";
 import { migrateRoomV4, useProjectStore } from "@/lib/store/projectStore";
 import type { Product, Project, Room } from "@/lib/types";
 import { nanoid } from "nanoid";
+import { CloudSection } from "./CloudSection";
 
 export function SettingsPanel() {
   const settings = useUIStore((s) => s.settings);
@@ -58,6 +59,7 @@ export function SettingsPanel() {
 
   return (
     <div>
+      <CloudSection />
       <ViewSection />
       <Section title="Walkthrough">
         <div className="grid grid-cols-2 gap-3">
@@ -87,7 +89,7 @@ export function SettingsPanel() {
       </Section>
       <Section title="Data">
         <p className="mb-3 text-[12px] text-muted">
-          Work is saved automatically in this browser. Export a backup of the current project, or import one.
+          Work is saved automatically in this browser, and to your account when you sign in. Export a backup of the current project, or import one.
         </p>
         <div className="flex gap-2">
           <Button size="sm" onClick={exportData}>
