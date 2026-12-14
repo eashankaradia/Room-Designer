@@ -58,6 +58,8 @@ interface UIState {
   productDialog: { mode: "new"; placeAfter?: boolean } | { mode: "edit"; id: string } | null;
   selection: Selection;
   sidebarSection: SidebarSection;
+  /** The home page (summaries and links) or the editor. */
+  page: "home" | "editor" | "products";
   activePhotoId: string | null;
   photoOverlay: { mode: "panel" | "overlay"; opacity: number };
   settings: Settings;
@@ -83,6 +85,7 @@ interface UIState {
   setProductDialog: (d: UIState["productDialog"]) => void;
   select: (s: Selection) => void;
   setSidebarSection: (s: SidebarSection) => void;
+  setPage: (page: "home" | "editor" | "products") => void;
   setActivePhoto: (id: string | null) => void;
   setPhotoOverlay: (p: Partial<UIState["photoOverlay"]>) => void;
   updateSettings: (s: Partial<Settings>) => void;
@@ -111,6 +114,7 @@ export const useUIStore = create<UIState>()(
       productDialog: null,
       selection: null,
       sidebarSection: "rooms",
+      page: "home",
       activePhotoId: null,
       photoOverlay: { mode: "panel", opacity: 0.5 },
       settings: {
@@ -150,6 +154,7 @@ export const useUIStore = create<UIState>()(
       setProductDialog: (productDialog) => set({ productDialog }),
       select: (selection) => set({ selection }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
+      setPage: (page) => set({ page }),
       setActivePhoto: (activePhotoId) => set({ activePhotoId }),
       setPhotoOverlay: (p) => set((s) => ({ photoOverlay: { ...s.photoOverlay, ...p } })),
       updateSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
@@ -182,6 +187,7 @@ export const useUIStore = create<UIState>()(
         showFurniture: s.showFurniture,
         showPeople: s.showPeople,
         sidebarSection: s.sidebarSection,
+        page: s.page,
         photoOverlay: s.photoOverlay,
       }),
     },

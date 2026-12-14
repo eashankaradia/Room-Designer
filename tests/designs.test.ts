@@ -113,3 +113,47 @@ describe("house", () => {
     expect(m.house.level).toBe(0);
   });
 });
+
+describe("starter room holds only what you own", () => {
+  it("marks pieces added to the starter as owned, but not people or pieces in other designs", () => {
+    let r = room();
+    expect(D.asAdded(r, placementFromPreset(preset("sofa-3"), r)).owned).toBe(true);
+    expect(D.asAdded(r, placementFromPreset(preset("person-standing"), r)).owned).toBeUndefined();
+    r = D.addDesign(r, "B", "current").room;
+    expect(D.asAdded(r, placementFromPreset(preset("sofa-3"), r)).owned).toBeUndefined();
+  });
+
+  it("owning a piece in another design adds it to the starter", () => {
+    let r = room();
+    const starterId = r.activeDesignId;
+    r = D.addDesign(r, "B", "starter").room;
+    const lamp = placementFromPreset(preset("coffee-rect"), r);
+    r = { ...r, furniture: [lamp] };
+    r = D.setOwned(r, lamp.id, true);
+    expect(r.furniture[0].owned).toBe(true);
+    expect(r.designs.find((d) => d.id === starterId)!.furniture.map((f) => [f.id, f.owned])).toEqual([[lamp.id, true]]);
+  });
+
+  it("moves pieces you don't own out of the starter into a new design without losing any", () => {
+    let r = room();
+    const sofa = { ...placementFromPreset(preset("sofa-3"), r), owned: true };
+    const table = placementFromPreset(preset("coffee-rect"), r);
+    r = { ...r, furniture: [sofa, table] };
+    expect(D.unownedInStarter(r).map((f) => f.id)).toEqual([table.id]);
+    const starterId = r.activeDesignId;
+    const moved = D.moveUnownedToNewDesign(r, "");
+    r = moved.room;
+    expect(r.activeDesignId).toBe(moved.id);
+    expect(r.furniture.map((f) => f.id)).toEqual([sofa.id, table.id]);
+    expect(r.designs.find((d) => d.id === starterId)!.furniture.map((f) => f.id)).toEqual([sofa.id]);
+    expect(D.unownedInStarter(r)).toHaveLength(0);
+    expect(D.markStarterOwned({ ...room(), furniture: [table] }).furniture[0].owned).toBe(true);
+  });
+
+  it("keeps a description on a design", () => {
+    const r = room();
+    const id = r.activeDesignId;
+    expect(D.describeDesign(r, id, "  Green walls  ").designs[0].description).toBe("Green walls");
+    expect(D.describeDesign(r, id, " ").designs[0].description).toBeUndefined();
+  });
+});

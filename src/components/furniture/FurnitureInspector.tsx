@@ -10,9 +10,10 @@ import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS } from "@/lib/furniture
 import { againstWall, analyseLayout, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
-import { tvSize } from "@/lib/furniture/catalog";
+import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
 import { nearestSeat } from "@/lib/furniture/people";
+import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallSide } from "@/lib/types";
@@ -74,12 +75,23 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             onChange={(category) => set({ category })}
             options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_META[c].label }))}
           />
-          <Switch
-            label="I already own this"
-            description={f.owned ? "Kept in the starter room and brought into new designs." : "Owned pieces in the starter room are carried into new designs."}
-            checked={!!f.owned}
-            onChange={(owned) => set({ owned })}
-          />
+          {f.category !== "person" &&
+            (onStarter(room) ? (
+              <Switch
+                label="I already own this"
+                description={f.owned ? "The starter room only holds things you own. To try something new, start a new design." : "Pieces you don't own don't belong in the starter room. Tick this, or move them out from Room Designs."}
+                checked={!!f.owned}
+                disabled={!!f.owned}
+                onChange={(owned) => set({ owned })}
+              />
+            ) : (
+              <Switch
+                label="I already own this"
+                description={f.owned ? "It's in the starter room too, and comes into new designs." : "Tick this once you've bought it. It's added to the starter room as well."}
+                checked={!!f.owned}
+                onChange={(owned) => useProjectStore.getState().setOwned(room.id, f.id, owned)}
+              />
+            ))}
         </div>
       </Section>
 
@@ -124,7 +136,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           </Button>
           {below.name && (
             <Button size="sm" disabled={locked || Math.abs(f.elevationCm - below.heightCm) < 0.05} onClick={() => set({ elevationCm: round(below.heightCm) })} title={`Sit on top of ${below.name}, ${round(below.heightCm)} cm up`}>
-              <ArrowDownToLine className="h-3.5 w-3.5" /> Onto {below.name}
+              <ArrowDownToLine className="h-3.5 w-3.5" /> Onto the {below.category ? typeName(below.category) : "piece below"}
             </Button>
           )}
           <Button size="sm" disabled={locked} onClick={() => set({ xCm: room.lengthCm / 2, zCm: room.widthCm / 2 })}>
@@ -511,7 +523,7 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
         <div className="flex flex-wrap gap-1.5">
           {unit && (
             <Button size="sm" disabled={locked} onClick={() => set(mountTvOnWall(tv, room).patch)}>
-              Centre over {unit.name}
+              Centre over the {typeName(unit.category)}
             </Button>
           )}
           <Button size="sm" disabled={locked} onClick={() => set(moveTvAlongWall(tv, room, wall, len / 2))}>
@@ -553,7 +565,8 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
 function PersonSection({ room, person, set, locked }: { room: Room; person: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
   const pose = person.params.pose ?? "stand";
   const seat = nearestSeat(room, person.xCm, person.zCm, 100000, person.id);
-  const seatName = seat ? room.furniture.find((x) => x.id === seat.pieceId)?.name : null;
+  const seatPiece = seat ? room.furniture.find((x) => x.id === seat.pieceId) : undefined;
+  const seatName = seatPiece ? `the ${typeName(seatPiece.category)}` : null;
   const sitDown = () => {
     if (!seat) return;
     set({ xCm: round(seat.xCm), zCm: round(seat.zCm), rotationDeg: seat.rotationDeg, elevationCm: 0, params: { ...person.params, pose: "sit", sitCm: Math.round(seat.seatCm) } });

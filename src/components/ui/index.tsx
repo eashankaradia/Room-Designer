@@ -23,10 +23,11 @@ export const Button = React.forwardRef<
   <button
     ref={ref}
     className={cx(
-      "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors select-none",
+      // Long labels wrap inside the button instead of spilling out of it.
+      "inline-flex max-w-full min-w-0 items-center justify-center gap-1.5 rounded-lg text-center font-medium leading-tight transition-colors select-none [&>svg]:shrink-0",
       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
       "disabled:opacity-45 disabled:pointer-events-none",
-      size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-9 px-3.5 text-[13px]",
+      size === "sm" ? "min-h-7 px-2.5 py-1 text-[12.5px]" : "min-h-9 px-3.5 py-1.5 text-[13px]",
       variant === "primary" && "bg-ink text-canvas hover:bg-ink-soft",
       variant === "secondary" && "bg-surface border border-line text-ink hover:border-line-strong hover:bg-white shadow-[0_1px_1px_rgb(42_39_36/0.03)]",
       variant === "ghost" && "text-ink-soft hover:bg-panel hover:text-ink",

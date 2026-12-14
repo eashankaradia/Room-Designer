@@ -1,19 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { Box, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Dialog, IconButton, TextInput, cx } from "@/components/ui";
+import { Box, ExternalLink, Maximize2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Badge, Button, Dialog, IconButton, Select, TextInput } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/furniture/catalog";
 import { formatPrice, modelKindOf, placementFromProduct } from "@/lib/products/library";
-import type { FurnitureCategory, Product } from "@/lib/types";
+import type { FurnitureCategory, Product, Room } from "@/lib/types";
 import { ProductThumb } from "./ProductImage";
 
 export function ModelBadge({ product }: { product: Product }) {
   const kind = modelKindOf(product);
   if (kind === "manufacturer") return <Badge tone="accent"><span className="whitespace-nowrap">3D file</span></Badge>;
   return <Badge><span className="whitespace-nowrap">{kind === "image" ? "Approx. + photo" : "Approximate"}</span></Badge>;
+}
+
+export function placeProduct(p: Product, room: Room) {
+  const item = placementFromProduct(p, room);
+  useProjectStore.getState().addFurniture(room.id, item);
+  const ui = useUIStore.getState();
+  ui.setShowFurniture(true);
+  ui.setGizmo("move");
+  ui.select({ kind: "furniture", id: item.id });
 }
 
 /** The product library: every imported or manually added product, usable in any room. */
@@ -39,15 +48,7 @@ export function ProductLibraryPanel() {
   );
   const used = CATEGORY_ORDER.filter((c) => products.some((p) => p.category === c));
 
-  const place = (p: Product) => {
-    if (!room) return;
-    const item = placementFromProduct(p, room);
-    useProjectStore.getState().addFurniture(room.id, item);
-    const ui = useUIStore.getState();
-    ui.setShowFurniture(true);
-    ui.setGizmo("move");
-    ui.select({ kind: "furniture", id: item.id });
-  };
+  const place = (p: Product) => room && placeProduct(p, room);
 
   return (
     <div className="p-4">
@@ -55,9 +56,14 @@ export function ProductLibraryPanel() {
         <h2 className="label-caps">Product library</h2>
         <Badge>{products.length}</Badge>
       </div>
-      <Button variant="primary" className="mb-3 w-full" onClick={() => open({ mode: "new" })}>
-        <Plus className="h-4 w-4" /> Add product
-      </Button>
+      <div className="mb-3 grid grid-cols-2 gap-1.5">
+        <Button variant="primary" onClick={() => open({ mode: "new" })}>
+          <Plus className="h-4 w-4" /> Add product
+        </Button>
+        <Button onClick={() => useUIStore.getState().setPage("products")} disabled={products.length === 0}>
+          <Maximize2 className="h-4 w-4" /> Full page
+        </Button>
+      </div>
       {products.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-muted">
           <p className="mb-1 font-medium text-ink-soft">No products yet</p>
@@ -70,17 +76,13 @@ export function ProductLibraryPanel() {
             <TextInput aria-label="Search products" placeholder="Search name, retailer, colour…" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
           </div>
           {used.length > 1 && (
-            <div className="mb-3 flex flex-wrap gap-1">
-              {(["all", ...used] as const).map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setCategory(c)}
-                  aria-pressed={category === c}
-                  className={cx("h-6 rounded-full border px-2 text-[11px] font-medium transition-colors", category === c ? "border-ink bg-ink text-canvas" : "border-line text-ink-soft hover:border-line-strong")}
-                >
-                  {c === "all" ? "All" : CATEGORY_META[c].plural}
-                </button>
-              ))}
+            <div className="mb-3">
+              <Select<FurnitureCategory | "all">
+                ariaLabel="Product type"
+                value={category}
+                onChange={setCategory}
+                options={[{ value: "all", label: `All types (${products.length})` }, ...used.map((c) => ({ value: c, label: `${CATEGORY_META[c].plural} (${products.filter((p) => p.category === c).length})` }))]}
+              />
             </div>
           )}
           {filtered.length === 0 && <p className="py-6 text-center text-[12.5px] text-muted">Nothing matches.</p>}
@@ -125,27 +127,33 @@ export function ProductLibraryPanel() {
           </ul>
         </>
       )}
-      <Dialog open={!!confirm} onOpenChange={(v) => !v && setConfirm(null)} title="Delete product?" description={confirm ? `“${confirm.name}” will be removed from the library.` : undefined}>
-        {confirm && (
-          <>
-            <p className="text-[13px] text-ink-soft">
-              {uses.get(confirm.id) ? `It's placed ${uses.get(confirm.id)} time${uses.get(confirm.id) === 1 ? "" : "s"}; those pieces stay in their rooms with their current size and colours.` : "It isn't placed in any room."} You can undo this.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button onClick={() => setConfirm(null)}>Cancel</Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  useProjectStore.getState().deleteProduct(confirm.id);
-                  setConfirm(null);
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </Button>
-            </div>
-          </>
-        )}
-      </Dialog>
+      <DeleteProductDialog product={confirm} uses={confirm ? uses.get(confirm.id) ?? 0 : 0} onClose={() => setConfirm(null)} />
     </div>
+  );
+}
+
+export function DeleteProductDialog({ product, uses, onClose }: { product: Product | null; uses: number; onClose: () => void }) {
+  return (
+    <Dialog open={!!product} onOpenChange={(v) => !v && onClose()} title="Delete product?" description={product ? `“${product.name}” will be removed from the library.` : undefined}>
+      {product && (
+        <>
+          <p className="text-[13px] text-ink-soft">
+            {uses ? `It's placed ${uses} time${uses === 1 ? "" : "s"}; those pieces stay in their rooms with their current size and colours.` : "It isn't placed in any room."} You can undo this.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button onClick={onClose}>Cancel</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                useProjectStore.getState().deleteProduct(product.id);
+                onClose();
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </Button>
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }

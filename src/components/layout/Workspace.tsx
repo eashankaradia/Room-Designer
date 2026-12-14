@@ -54,6 +54,7 @@ import {
   CATEGORY_META,
   CATEGORY_ORDER,
   PRESETS,
+  typeName,
 } from "@/lib/furniture/catalog";
 import { analyseLayout } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
@@ -124,10 +125,11 @@ const VIEWS: Array<{
 export function Workspace() {
   const room = useActiveRoom();
   const viewMode = useUIStore((s) => s.viewMode);
+  const onHome = useUIStore((s) => s.page !== "editor");
 
   if (!room) return <EmptyState />;
 
-  const away = viewMode === "plan" || viewMode === "house";
+  const away = viewMode === "plan" || viewMode === "house" || onHome;
   return (
     <div className="absolute inset-0 overflow-hidden">
       {/* The 3D canvas stays mounted (and paused) while the plan or house view is shown, so switching views is instant. */}
@@ -647,7 +649,7 @@ function FurnitureTools() {
         className="max-w-[9rem] truncate px-2 text-[12px] font-semibold text-ink"
         title={item.name}
       >
-        {item.name}
+        {CATEGORY_META[item.category].label}
       </span>
       <QuickToggles item={item} />
       {(item.options?.length ?? 0) > 1 && (
@@ -776,7 +778,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
           <Power className={cx("h-4 w-4", on && "text-accent")} />
         </IconButton>
         <IconButton
-          label={wall ? (unit ? `Stand it on ${unit.name}` : "Take it off the wall") : unit ? `Mount on the wall above ${unit.name}` : "Mount on the nearest wall"}
+          label={wall ? (unit ? `Stand it on the ${typeName(unit.category)}` : "Take it off the wall") : unit ? `Mount on the wall above the ${typeName(unit.category)}` : "Mount on the nearest wall"}
           active={wall}
           disabled={!!item.locked}
           onClick={mount}

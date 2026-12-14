@@ -168,6 +168,14 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
 - **Labels**: hover a button with a mouse, or long-press it on a phone, to see what it does.
 - **Inspiration**: paste a Pinterest, Instagram or web link to save the post's picture, title and author (a copy of the picture is kept in this browser). Instagram usually hides posts from servers; add a screenshot instead and the link is kept. Tag a pin to a room, add a note, open the board, or use a pin as a room reference image.
 
+## Home page and product library page
+
+- **Home page** (Home in the menu, or the logo): rooms with their current design, floor area, designs, pieces you own, the cost of new pieces, saved inspiration, recent products and links into each part of the app.
+- **Starter room = what you own**: anything added to the starter room counts as owned. Ticking "I already own this" in another design adds the piece to the starter room too. Older starter rooms with unowned pieces get a prompt to move them into a new design (nothing is lost) or mark them as owned.
+- **Design descriptions**: add a note to each room design; it shows on the list, the home page and Compare.
+- **Product library page**: "Full page" in Product Collections opens a full-screen library with filters (type, shop, placed or not, 3D model, maximum price), sorting, grouping (type, shop, room) and a detail view for each product.
+- Materials and Lighting say which room (and design) they change, with a room switcher.
+
 ## Keyboard
 
 | Key | Action |

@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Copy, GitCompare, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Copy, GitCompare, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { baseDesign, designContent } from "@/lib/designs";
+import { baseDesign, designContent, unownedInStarter } from "@/lib/designs";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
@@ -65,9 +65,10 @@ export function DesignThumb({ room, content, className }: { room: Room; content:
 export function DesignsPanel() {
   const room = useActiveRoom();
   const products = useProjectStore((s) => s.products);
-  const { addDesign, switchDesign, renameDesign, deleteDesign, setStarterDesign, addOwnedFromStarter } = useProjectStore.getState();
+  const { addDesign, switchDesign, renameDesign, deleteDesign, setStarterDesign, addOwnedFromStarter, describeDesign, markStarterOwned, moveUnownedToNewDesign } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const [editing, setEditing] = React.useState<string | null>(null);
+  const [describing, setDescribing] = React.useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState<RoomDesign | null>(null);
   const [comparing, setComparing] = React.useState(false);
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create a room first.</p>;
@@ -75,6 +76,7 @@ export function DesignsPanel() {
   const starter = baseDesign(room);
   const onStarter = starter?.id === room.activeDesignId;
   const have = new Set(room.furniture.map((f) => f.id));
+  const unowned = unownedInStarter(room);
   const missingOwned = onStarter ? 0 : (starter?.furniture ?? []).filter((f) => f.owned && !have.has(f.id)).length;
   const switchTo = (id: string) => {
     select(null);
@@ -104,6 +106,23 @@ export function DesignsPanel() {
         <p className="mb-3 rounded-lg bg-panel/70 px-3 py-2 text-[11.5px] text-ink-soft">
           Nothing in the starter room is marked as owned yet, so <em>From starter</em> gives an empty room with the starter&apos;s finishes.
         </p>
+      )}
+      {unowned.length > 0 && (
+        <div className="mb-3 rounded-xl border border-warn/40 bg-warn/10 p-3" data-testid="starter-unowned">
+          <p className="text-[12px] text-ink-soft">
+            The starter room should only hold things you&apos;ve bought, but {unowned.length === 1 ? "1 piece isn't" : `${unowned.length} pieces aren't`} marked as owned:{" "}
+            {unowned.slice(0, 4).map((f) => f.name).join(", ")}
+            {unowned.length > 4 && ` and ${unowned.length - 4} more`}.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Button size="sm" onClick={() => { select(null); moveUnownedToNewDesign(room.id, ""); }}>
+              Move them to a new design
+            </Button>
+            <Button size="sm" onClick={() => markStarterOwned(room.id)}>
+              I own them all
+            </Button>
+          </div>
+        </div>
       )}
       <ul className="space-y-2">
         {room.designs.map((d) => {
@@ -143,6 +162,7 @@ export function DesignsPanel() {
                           {sum.owned > 0 && ` · ${sum.owned} owned`}
                           {!d.isBase && sum.fresh > 0 && ` · ${sum.fresh} new`}
                         </span>
+                        {d.description && <span className="mt-0.5 line-clamp-2 block text-[11.5px] italic text-ink-soft">{d.description}</span>}
                         {!d.isBase && sum.currency && (
                           <span className="block text-[11.5px] text-ink-soft">
                             New pieces {money(sum.total, sum.currency)}
@@ -154,6 +174,9 @@ export function DesignsPanel() {
                     <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <IconButton size="sm" label="Rename design" onClick={() => setEditing(d.id)}>
                         <Pencil className="h-3.5 w-3.5" />
+                      </IconButton>
+                      <IconButton size="sm" label={d.description ? "Edit description" : "Add a description"} onClick={() => setDescribing(d.id)}>
+                        <NotebookPen className="h-3.5 w-3.5" />
                       </IconButton>
                       {!d.isBase && (
                         <IconButton size="sm" label="Make this the starter room" onClick={() => setStarterDesign(room.id, d.id)}>
@@ -168,6 +191,24 @@ export function DesignsPanel() {
                     </div>
                   </div>
                 </div>
+                {describing === d.id && (
+                  <textarea
+                    autoFocus
+                    aria-label="Design description"
+                    defaultValue={d.description ?? ""}
+                    rows={3}
+                    placeholder="What is this design trying? e.g. Corner sofa facing the window, green walls, budget £2,000"
+                    onBlur={(e) => {
+                      describeDesign(room.id, d.id, e.target.value);
+                      setDescribing(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setDescribing(null);
+                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.target as HTMLTextAreaElement).blur();
+                    }}
+                    className="mt-2 w-full rounded-lg border border-line bg-surface px-2.5 py-2 text-[12.5px] text-ink outline-none focus:border-accent"
+                  />
+                )}
               </div>
             </li>
           );
@@ -190,7 +231,7 @@ export function DesignsPanel() {
           <GitCompare className="h-4 w-4" /> Compare designs
         </Button>
         <p className="text-[11.5px] leading-relaxed text-muted">
-          Mark furniture you already have with <em>I already own this</em> in its settings, on the starter room. To try several TV units or coffee tables in one spot, use <em>Options to compare</em> on the piece.
+          Anything you add to the starter room counts as owned. In other designs, tick <em>I already own this</em> once you&apos;ve bought a piece and it joins the starter room too. To try several TV units or coffee tables in one spot, use <em>Options to compare</em> on the piece.
         </p>
       </div>
 
@@ -250,6 +291,7 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
                 <span className="truncate text-[13.5px] font-medium text-ink">{d.name}</span>
                 {d.isBase && <Badge tone="accent">Starter</Badge>}
               </div>
+              {d.description && <p className="mb-2 text-[12px] italic text-ink-soft">{d.description}</p>}
               <DesignThumb room={room} content={c} className="rounded-md" />
               <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[12px]">
                 <dt className="text-muted">Pieces</dt>

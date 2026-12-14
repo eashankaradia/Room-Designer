@@ -59,6 +59,10 @@ export interface ProjectState {
   deleteDesign: (roomId: string, designId: string) => void;
   setStarterDesign: (roomId: string, designId: string) => void;
   addOwnedFromStarter: (roomId: string) => void;
+  describeDesign: (roomId: string, designId: string, description: string) => void;
+  markStarterOwned: (roomId: string) => void;
+  setOwned: (roomId: string, furnitureId: string, owned: boolean) => void;
+  moveUnownedToNewDesign: (roomId: string, name: string) => string | null;
   /** Move or turn a room in the house plan. */
   setHousePlacement: (roomId: string, patch: Partial<HousePlacement>) => void;
 
@@ -248,6 +252,16 @@ export const useProjectStore = create<ProjectState>()(
         deleteDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.deleteDesign(r, designId)) })),
         setStarterDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setStarter(r, designId)) })),
         addOwnedFromStarter: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addOwnedFromStarter(r)) })),
+        describeDesign: (roomId, designId, description) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.describeDesign(r, designId, description)) })),
+        setOwned: (roomId, furnitureId, owned) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setOwned(r, furnitureId, owned)) })),
+        markStarterOwned: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.markStarterOwned(r)) })),
+        moveUnownedToNewDesign: (roomId, name) => {
+          const room = get().rooms.find((r) => r.id === roomId);
+          if (!room) return null;
+          const { room: next, id } = D.moveUnownedToNewDesign(room, name);
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => next) }));
+          return id;
+        },
         setHousePlacement: (roomId, patch) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, house: { ...r.house, ...patch } })) })),
 
         addFeature: (roomId, feature) =>
@@ -273,8 +287,9 @@ export const useProjectStore = create<ProjectState>()(
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: r.features.filter((f) => f.id !== featureId) })),
           })),
 
+        // The starter room only holds what you own, so anything added to it is marked owned.
         addFurniture: (roomId, item) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, item] })) })),
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, D.asAdded(r, item)] })) })),
         updateFurniture: (roomId, id, patch) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({

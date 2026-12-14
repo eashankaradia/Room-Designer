@@ -9,6 +9,8 @@ import { LeftSidebar } from "./LeftSidebar";
 import { RightPanel } from "./RightPanel";
 import { Workspace } from "./Workspace";
 import { AddProductDialog } from "../products/AddProductDialog";
+import { HomePage } from "../home/HomePage";
+import { ProductsPage } from "../products/ProductsPage";
 
 export function AppShell() {
   const [leftOpen, setLeftOpen] = React.useState(false);
@@ -22,6 +24,16 @@ export function AppShell() {
 
   useKeyboardShortcuts();
 
+  // The home page shows when the home has rooms; opening or creating a room goes to the editor.
+  const page = useUIStore((s) => s.page);
+  const hasRooms = useProjectStore((s) => s.rooms.some((r) => r.projectId === s.activeProjectId));
+  const activeRoomId = useProjectStore((s) => s.activeRoomId);
+  const lastRoom = React.useRef(activeRoomId);
+  React.useEffect(() => {
+    if (lastRoom.current !== activeRoomId && activeRoomId) useUIStore.getState().setPage("editor");
+    lastRoom.current = activeRoomId;
+  }, [activeRoomId]);
+
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col bg-canvas text-ink">
@@ -30,6 +42,8 @@ export function AppShell() {
           <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />
           <main className="relative min-w-0 flex-1">
             <Workspace />
+            {page === "home" && hasRooms && <HomePage />}
+            {page === "products" && <ProductsPage />}
           </main>
           <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />
         </div>

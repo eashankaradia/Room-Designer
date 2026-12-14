@@ -6,6 +6,7 @@ import {
   BookMarked,
   Copy,
   FolderOpen,
+  Home,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
@@ -52,6 +53,8 @@ const NAV: NavItem[] = [
 export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const section = useUIStore((s) => s.sidebarSection);
   const setSection = useUIStore((s) => s.setSidebarSection);
+  const page = useUIStore((s) => s.page);
+  const setPage = useUIStore((s) => s.setPage);
 
   return (
     <>
@@ -71,6 +74,20 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
           </IconButton>
         </div>
         <nav className="space-y-0.5 border-b border-line p-2">
+          <button
+            onClick={() => {
+              setPage("home");
+              onClose();
+            }}
+            aria-current={page === "home" ? "page" : undefined}
+            className={cx(
+              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+              page === "home" ? "bg-panel font-medium text-ink" : "text-ink-soft hover:bg-panel/70 hover:text-ink",
+            )}
+          >
+            <Home className={cx("h-4 w-4", page === "home" ? "text-accent" : "")} strokeWidth={1.75} />
+            Home
+          </button>
           {NAV.map((item) => {
             const Icon = item.icon;
             if ("phase" in item) {
@@ -87,11 +104,14 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
                 </Tooltip>
               );
             }
-            const active = section === item.id;
+            const active = page !== "home" && section === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => setSection(item.id)}
+                onClick={() => {
+                  setSection(item.id);
+                  setPage("editor");
+                }}
                 aria-current={active ? "page" : undefined}
                 className={cx(
                   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",

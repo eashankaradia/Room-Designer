@@ -203,3 +203,9 @@ export const FURNITURE_LIMITS = {
   depthCm: { min: 0.5, max: 1000 },
   heightCm: { min: 0.5, max: 500 },
 } as const;
+
+/** "sofa", "TV unit": a piece's type for short labels, where a product's full name would be too long. */
+export function typeName(category: FurnitureCategory): string {
+  const l = CATEGORY_META[category].label;
+  return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l;
+}

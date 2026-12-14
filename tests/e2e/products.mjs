@@ -146,6 +146,23 @@ check(s.products.length === 4 && s.rooms[0].furniture.length === 4, "library and
 await page.getByRole("button", { name: /Dollhouse/ }).click();
 await shot("07-after-reload");
 
+// 8b. the library as a full page: filter, group and see a product's details
+await page.getByRole("button", { name: "Product Collections" }).click();
+await page.getByRole("button", { name: "Full page" }).click();
+await page.getByTestId("products-page").waitFor();
+check((await page.getByTestId("product-tile").count()) === 4, "the full library page shows every product");
+await page.getByTestId("products-page").getByRole("combobox", { name: "Placed" }).click();
+await page.getByRole("option", { name: "Not placed yet" }).click();
+check((await page.getByTestId("product-tile").count()) < 4, "the placed filter narrows the list");
+await page.getByTestId("products-page").getByRole("button", { name: "Clear filters" }).click();
+await page.getByTestId("products-page").getByRole("button", { name: "Shop", exact: true }).click();
+await page.getByTestId("product-tile").filter({ hasText: "Elmstead" }).click();
+await dialog().getByText(/^W 220 × D \d+ × H \d+ cm$/).waitFor();
+await shot("08b-products-page");
+await dialog().getByRole("button", { name: "Close" }).click();
+await page.getByRole("button", { name: "Back to the room" }).click();
+check((await page.getByTestId("products-page").count()) === 0, "back from the library page returns to the room");
+
 // 9. inspiration board: save a link (picture copied into this browser), a link without a picture, then tag and note
 await page.getByRole("button", { name: "Inspiration" }).click();
 await page.getByLabel("Pinterest, Instagram or web link").fill(`${fx}/pin`);
