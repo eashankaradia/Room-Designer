@@ -12,8 +12,9 @@ import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
+import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
-import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId } from "@/lib/types";
+import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallSide } from "@/lib/types";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
 
@@ -89,8 +90,17 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => set({ depthCm })} />
           <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => set({ heightCm })} />
         </div>
-        {f.modelKind !== "manufacturer" && <ShapeOptions f={f} setParams={setParams} locked={locked} />}
+        {f.modelKind !== "manufacturer" && (
+          <ShapeOptions
+            f={f}
+            setParams={setParams}
+            locked={locked}
+            onTvMount={(m) => set((m === "wall" ? mountTvOnWall(f, room) : standTv(f, room)).patch)}
+          />
+        )}
       </Section>
+
+      {f.category === "tv" && f.params.tvMount === "wall" && <TvWallSection room={room} tv={f} set={set} locked={locked} />}
 
       <Section title="Position">
         <div className="grid grid-cols-2 gap-3">
@@ -240,7 +250,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm">; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm">; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -419,7 +429,7 @@ export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacem
         />
       </Row>,
       <Row key="tvmount" label="Mount">
-        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((tvMount: "wall" | "stand") => setParams({ tvMount }, tvSize(inches, tvMount)))} options={[{ value: "stand", label: "On a stand" }, { value: "wall", label: "On the wall" }]} />
+        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((tvMount: "wall" | "stand") => (onTvMount ? onTvMount(tvMount) : setParams({ tvMount }, tvSize(inches, tvMount))))} options={[{ value: "stand", label: "On a stand" }, { value: "wall", label: "On the wall" }]} />
       </Row>,
       <Switch key="tvon" label="Screen on" checked={!!p.tvOn} disabled={locked} onChange={(tvOn) => setParams({ tvOn })} />,
       <p key="tvnote" className="text-[11px] text-muted">Size is worked out from the diagonal (16:9). Type the exact width and height above if you have the spec.</p>,
@@ -465,4 +475,66 @@ export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacem
   }
   if (!rows.length) return null;
   return <div className="mt-4 space-y-3">{rows}</div>;
+}
+
+const WALL_NAMES: Record<WallSide, string> = { north: "North", east: "East", south: "South", west: "West" };
+/** The end of each wall that "along" is measured from, as named on the plan. */
+const WALL_START: Record<WallSide, string> = { north: "west", south: "west", east: "north", west: "north" };
+
+/** Where a wall-mounted TV sits: which wall, how far along, how high, with one-click centring. */
+function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
+  const wall = tvWall(tv);
+  const along = alongWall(tv, wall);
+  const len = wallLengthOf(room, wall);
+  const unit = nearestUnit(tv, room);
+  const centre = tv.elevationCm + tv.heightCm / 2;
+  const unitTop = unit ? unit.elevationCm + unit.heightCm : null;
+  return (
+    <Section title="On the wall">
+      <div className="space-y-3">
+        <Segmented<WallSide>
+          ariaLabel="TV wall"
+          value={wall}
+          onChange={(w) => !locked && set(moveTvAlongWall(tv, room, w))}
+          options={(["north", "east", "south", "west"] as WallSide[]).map((w) => ({ value: w, label: WALL_NAMES[w] }))}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {unit && (
+            <Button size="sm" disabled={locked} onClick={() => set(mountTvOnWall(tv, room).patch)}>
+              Centre over {unit.name}
+            </Button>
+          )}
+          <Button size="sm" disabled={locked} onClick={() => set(moveTvAlongWall(tv, room, wall, len / 2))}>
+            Centre on wall
+          </Button>
+          <Button size="sm" disabled={locked} onClick={() => set({ elevationCm: elevationForCentre(SEATED_EYE_CM, tv.heightCm, room.ceilingHeightCm) })}>
+            Eye level ({SEATED_EYE_CM} cm)
+          </Button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label={`Centre from ${WALL_START[wall]} end`}
+            value={Math.round(along)}
+            disabled={locked}
+            min={0}
+            max={len}
+            onCommit={(a) => set(moveTvAlongWall(tv, room, wall, a))}
+          />
+          <NumberField
+            label="Screen centre height"
+            hint="from the floor"
+            value={Math.round(centre)}
+            disabled={locked}
+            min={0}
+            max={room.ceilingHeightCm}
+            onCommit={(c) => set({ elevationCm: elevationForCentre(c, tv.heightCm, room.ceilingHeightCm) })}
+          />
+        </div>
+        <p className="text-[11px] text-muted">
+          Bottom of the screen {Math.round(tv.elevationCm)} cm from the floor
+          {unitTop !== null && tv.elevationCm >= unitTop ? `, ${Math.round(tv.elevationCm - unitTop)} cm above ${unit!.name}` : ""}. You can still drag it along the wall.
+        </p>
+      </div>
+    </Section>
+  );
 }
