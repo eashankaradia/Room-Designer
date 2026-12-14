@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Button, NumberField, Segmented, Select, Slider } from "@/components/ui";
+import { Button, NumberField, Segmented, Select, Slider, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
 import { editLighting } from "@/lib/lighting";
@@ -39,7 +39,15 @@ export function CompassSection({ room }: { room: Room }) {
 }
 
 /** Pick a season and a time of day; the sun, the sky's brightness and its colour follow (UK). */
-export function SunTimeSection({ room }: { room: Room }) {
+const TIMES = [
+  { hour: 8, label: "Morning" },
+  { hour: 12, label: "Midday" },
+  { hour: 16, label: "Afternoon" },
+  { hour: 19, label: "Evening" },
+  { hour: 22, label: "Night" },
+];
+
+export function SunTimeSection({ room, compact }: { room: Room; compact?: boolean }) {
   const setLighting = useProjectStore((s) => s.setLighting);
   const current = room.lighting.sunTime ?? { season: "summer" as Season, hour: 15 };
   const apply = (season: Season, hour: number) => {
@@ -58,6 +66,25 @@ export function SunTimeSection({ room }: { room: Room }) {
         onChange={(season) => apply(season, current.hour)}
         options={(["spring", "summer", "autumn", "winter"] as Season[]).map((v) => ({ value: v, label: SEASON_LABEL[v] }))}
       />
+      {compact ? (
+        <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Time of day">
+          {TIMES.map((t) => {
+            const on = !!room.lighting.sunTime && Math.abs(current.hour - t.hour) < 1.5;
+            return (
+              <button
+                key={t.hour}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => apply(current.season, t.hour)}
+                className={cx("rounded-md border px-1 py-1.5 text-[11.5px]", on ? "border-ink bg-panel font-medium text-ink" : "border-line text-ink-soft")}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <Slider
         label="Time of day"
         value={current.hour}
@@ -67,10 +94,11 @@ export function SunTimeSection({ room }: { room: Room }) {
         format={(v) => `${Math.floor(v)}:${v % 1 ? "30" : "00"}`}
         onChange={(h) => apply(current.season, h)}
       />
+      )}
       {room.lighting.sunTime ? (
         <p className="text-[11.5px] text-ink-soft">
           {sun.up ? `Sun in the ${compassPoint(sun.sunAzimuthDeg)}, ${sun.sunElevationDeg}° up.` : "The sun has set."}
-          {room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : " Set which way the room faces below for the sun to come in on the right side."}
+          {room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : compact ? " Set which way the room faces under Lighting for the sun to come in on the right side." : " Set which way the room faces below for the sun to come in on the right side."}
         </p>
       ) : (
         <p className="text-[11.5px] text-muted">Pick a season or move the time to light the room as it would be then.</p>
