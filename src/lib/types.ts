@@ -427,6 +427,57 @@ export interface FurniturePlacement {
   /** Light fittings only. */
   light?: LightSettings;
   locked?: boolean;
+  /** Already bought: kept in the starter room and carried into new designs. */
+  owned?: boolean;
+  /** Alternatives being compared for this spot (e.g. three TV units). The active one is `options[optionIndex]`. */
+  options?: PieceOption[];
+  optionIndex?: number;
+}
+
+/** One alternative for a piece: everything except where it stands. */
+export interface PieceOption {
+  id: string;
+  name: string;
+  category: FurnitureCategory;
+  modelKind: ModelKind;
+  productId?: string;
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  color: string;
+  accentColor: string;
+  params: ProceduralParams;
+  finish?: FurniturePlacement["finish"];
+}
+
+/** What changes between designs of one room. Architecture and dimensions are shared. */
+export interface DesignContent {
+  furniture: FurniturePlacement[];
+  floorMaterial: FloorMaterialId;
+  wallFinish: WallFinish;
+  wallFinishes: Partial<Record<WallSide, WallFinish>>;
+  ceilingColor: string;
+  skirtingColor: string;
+  skirtingProfile: SkirtingProfile;
+  lighting: RoomLighting;
+}
+
+export interface RoomDesign extends DesignContent {
+  id: string;
+  name: string;
+  /** The starter room: architecture plus what you already own. New designs start from it. */
+  isBase?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Where a room sits in the house plan: its interior north-west corner, turned in quarter turns. */
+export interface HousePlacement {
+  xCm: number;
+  zCm: number;
+  rotationDeg: 0 | 90 | 180 | 270;
+  /** Storey: 0 = ground floor. */
+  level: number;
 }
 
 export interface Room {
@@ -454,6 +505,14 @@ export interface Room {
   furniture: FurniturePlacement[];
   photos: ReferencePhoto[];
   floorPlan?: FloorPlanReference;
+  /**
+   * Saved designs of this room. The active design's content lives on the room
+   * itself (furniture, finishes, lighting); the entry here is refreshed when you
+   * switch away from it.
+   */
+  designs: RoomDesign[];
+  activeDesignId: string;
+  house: HousePlacement;
   createdAt: string;
   updatedAt: string;
 }

@@ -13,6 +13,7 @@ import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
+import { RoomRootContext, useHouseRoom } from "./houseContext";
 import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
@@ -25,12 +26,17 @@ import { FurnitureLayer } from "./furniture/FurnitureLayer";
  */
 export function RoomScene({ room }: { room: Room }) {
   const mats = useRoomMaterials(room);
-  const select = useUIStore((s) => s.select);
+  const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
   const viewMode = useUIStore((s) => s.viewMode);
+  const house = useHouseRoom();
+  const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
+  const rootRef = React.useRef<THREE.Group>(null);
 
   return (
-    <group scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
+    <RoomRootContext.Provider value={rootRef}>
+    <SelectContext.Provider value={select}>
+    <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <Floor room={room} onSelect={() => select({ kind: "room" })} />
       <Ceiling room={room} mats={mats} />
       {/* structural slab under the floor and walls */}
@@ -47,13 +53,26 @@ export function RoomScene({ room }: { room: Room }) {
       {WALL_SIDES.map((side) => (
         <Wall key={side} room={room} side={side} mats={mats} />
       ))}
-      <FloorPlanUnderlay room={room} />
+      {!house && <FloorPlanUnderlay room={room} />}
       <FurnitureLayer room={room} />
-      <SelectionBox room={room} />
+      {!house && <SelectionBox room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
-      <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />
+      {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
     </group>
+    </SelectContext.Provider>
+    </RoomRootContext.Provider>
   );
+}
+
+/** Clicks inside the room select things, or open the room when it is part of the house view. */
+const SelectContext = React.createContext<(s: Parameters<ReturnType<typeof useUIStore.getState>["select"]>[0]) => void>(() => {});
+
+const _cam = new THREE.Vector3();
+/** Camera position in the room's plan coordinates (cm), wherever the room sits in the scene. */
+function cameraInRoom(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Pick<Room, "lengthCm" | "widthCm">) {
+  const g = root?.current;
+  if (g) return g.worldToLocal(_cam.copy(camera.position));
+  return _cam.set(camera.position.x * CM_PER_UNIT + room.lengthCm / 2, camera.position.y * CM_PER_UNIT, camera.position.z * CM_PER_UNIT + room.widthCm / 2);
 }
 
 /* ---------------------------------- Floor ---------------------------------- */
@@ -90,9 +109,10 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const ref = React.useRef<THREE.Mesh>(null);
   const showCeiling = useUIStore((s) => s.showCeiling);
   const viewMode = useUIStore((s) => s.viewMode);
+  const root = React.useContext(RoomRootContext);
   useFrame(({ camera }) => {
     if (!ref.current) return;
-    const camY = camera.position.y * CM_PER_UNIT;
+    const camY = cameraInRoom(camera, root, room).y;
     ref.current.visible = (showCeiling || viewMode === "walk") && camY < room.ceilingHeightCm && viewMode !== "top";
   });
   return (
@@ -112,7 +132,7 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
   const features = room.features.filter((f) => f.wall === side);
   const openings = features.map(openingRect).filter((r): r is Rect => r !== null);
   const openingKey = JSON.stringify(openings);
-  const select = useUIStore((s) => s.select);
+  const select = React.useContext(SelectContext);
 
   const solids = React.useMemo(() => decomposeWall(-ext, frame.length + ext, H, openings), [ext, frame.length, H, openingKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const stubHeight = Math.max(3, Math.min(room.skirtingHeightCm || 10, 15));
@@ -121,16 +141,19 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
 
   const fullRef = React.useRef<THREE.Group>(null);
   const stubRef = React.useRef<THREE.Group>(null);
+  const root = React.useContext(RoomRootContext);
+  const house = useHouseRoom();
 
   // Cut-away: hide the wall when the camera is on its outer side (dollhouse view).
   useFrame(({ camera }) => {
     const ui = useUIStore.getState();
     const manual = ui.hiddenWalls.includes(side);
-    const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse");
-    let hidden = manual;
+    const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house");
+    let hidden = house ? false : manual;
     if (!hidden && auto) {
-      const px = camera.position.x * CM_PER_UNIT + room.lengthCm / 2;
-      const pz = camera.position.z * CM_PER_UNIT + room.widthCm / 2;
+      const c = cameraInRoom(camera, root, room);
+      const px = c.x;
+      const pz = c.z;
       const d = (px - frame.originX) * frame.normalX + (pz - frame.originZ) * frame.normalZ;
       hidden = d < 0;
     }

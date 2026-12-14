@@ -11,6 +11,7 @@ import { againstNearestWall, analyseLayout, round, surfaceBelow, wallClearances 
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize } from "@/lib/furniture/catalog";
+import { OptionsSection } from "./OptionsSection";
 import { KelvinSlider } from "../room/LightingPanel";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId } from "@/lib/types";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
@@ -71,8 +72,16 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             onChange={(category) => set({ category })}
             options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_META[c].label }))}
           />
+          <Switch
+            label="I already own this"
+            description={f.owned ? "Kept in the starter room and brought into new designs." : "Owned pieces in the starter room are carried into new designs."}
+            checked={!!f.owned}
+            onChange={(owned) => set({ owned })}
+          />
         </div>
       </Section>
+
+      <OptionsSection room={room} piece={f} set={set} locked={locked} />
 
       <Section title="Dimensions">
         <div className="grid grid-cols-3 gap-2.5">

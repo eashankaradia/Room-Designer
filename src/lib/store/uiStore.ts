@@ -4,11 +4,12 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { SavedView, WallSide } from "../types";
 
-export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan";
+export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
 export type Projection = "perspective" | "orthographic";
 export type SidebarSection =
   | "projects"
   | "rooms"
+  | "designs"
   | "furniture"
   | "products"
   | "materials"

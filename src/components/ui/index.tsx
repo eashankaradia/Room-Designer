@@ -230,6 +230,7 @@ export function Select<T extends string>({
   options,
   disabled,
   ariaLabel,
+  placeholder,
 }: {
   label?: string;
   value: T;
@@ -237,6 +238,7 @@ export function Select<T extends string>({
   options: SelectOption<T>[];
   disabled?: boolean;
   ariaLabel?: string;
+  placeholder?: string;
 }) {
   const current = options.find((o) => o.value === value);
   const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
@@ -251,7 +253,7 @@ export function Select<T extends string>({
           <span className="flex min-w-0 items-center gap-2">
             {current?.swatch && <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/10" style={{ background: current.swatch }} />}
             <span className="truncate">
-              <SelectPrimitive.Value />
+              <SelectPrimitive.Value placeholder={placeholder} />
             </span>
           </span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />

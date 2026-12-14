@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { useStore } from "zustand";
-import { CheckCircle2, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check, CheckCircle2, ChevronDown, Layers, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
 import { IconButton } from "@/components/ui";
+import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 
 export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => void; onToggleRight: () => void }) {
@@ -29,6 +31,8 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
           <>
             <span className="text-line-strong">/</span>
             <span className="truncate font-medium text-ink">{room.name}</span>
+            <span className="text-line-strong">/</span>
+            <DesignSwitcher />
           </>
         )}
       </nav>
@@ -57,5 +61,46 @@ function Logo() {
       <path d="M7 18V9.5L13 6l6 3.5V18" fill="none" stroke="#e4d8c5" strokeWidth="1.6" strokeLinejoin="round" />
       <path d="M10.5 18v-4.5h5V18" fill="none" stroke="#e4d8c5" strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** Which design of the room is on screen, with a quick switch. */
+function DesignSwitcher() {
+  const room = useActiveRoom()!;
+  const switchDesign = useProjectStore((s) => s.switchDesign);
+  const select = useUIStore((s) => s.select);
+  const setSection = useUIStore((s) => s.setSidebarSection);
+  const current = room.designs.find((d) => d.id === room.activeDesignId);
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button aria-label="Switch design" className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-ink-soft hover:bg-panel hover:text-ink">
+          <span className="max-w-[10rem] truncate">{current?.name ?? "Design"}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content sideOffset={6} align="start" className="z-50 min-w-[220px] rounded-lg border border-line bg-surface p-1 shadow-float">
+          {room.designs.map((d) => (
+            <DropdownMenu.Item
+              key={d.id}
+              onSelect={() => {
+                select(null);
+                switchDesign(room.id, d.id);
+              }}
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel"
+            >
+              <span className="w-4">{d.id === room.activeDesignId && <Check className="h-3.5 w-3.5 text-accent" />}</span>
+              <span className="flex-1 truncate">{d.name}</span>
+              {d.isBase && <span className="text-[11px] text-muted">Starter</span>}
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.Item onSelect={() => setSection("designs")} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel">
+            <Layers className="h-3.5 w-3.5" /> Manage designs…
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }

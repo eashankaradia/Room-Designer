@@ -330,6 +330,53 @@ await page.getByRole("img", { name: "Rendered view of the room" }).waitFor({ tim
 check(true, "high-quality render produced an image");
 await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).first().click();
 
+// Owned pieces, options to compare, and room designs
+await page.keyboard.press("2");
+const pick = async (name) => {
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name }).first().click();
+};
+await pick(/^Three-seater sofa/);
+await page.getByRole("switch", { name: /^I already own this/ }).click();
+await page.waitForTimeout(200);
+check((await furn()).find((f) => f.category === "sofa").owned === true, "sofa marked as already owned");
+await pick(/^Rectangular coffee table/);
+await page.getByRole("combobox", { name: "Add an option" }).click();
+await page.getByRole("option", { name: /^Round coffee table/ }).click();
+await page.waitForTimeout(300);
+let table = (await furn()).find((f) => f.category === "coffeeTable");
+check(table.options.length === 2 && table.name === "Round coffee table", "round table added as a second option in the same spot");
+await page.getByRole("main").getByRole("button", { name: "Next option" }).click();
+await page.waitForTimeout(200);
+table = (await furn()).find((f) => f.category === "coffeeTable");
+check(table.name === "Rectangular coffee table" && table.optionIndex === 0, "toolbar arrows cycle back to the first option");
+await shot("20-options");
+
+const nav2 = page.getByRole("complementary", { name: "Navigation" });
+await nav2.getByRole("button", { name: "Room Designs" }).click();
+await page.getByRole("button", { name: "From starter" }).click();
+await page.waitForTimeout(300);
+let r5 = await roomNow();
+check(r5.designs.length === 2 && r5.furniture.length === 1 && r5.furniture[0].owned, "a design from the starter room keeps only what you own");
+check(r5.lengthCm === 500 && r5.features.length === afterRedo, "designs share the room's dimensions and architecture");
+await shot("21-new-design");
+await page.getByRole("button", { name: "Switch design" }).click();
+await page.getByRole("menuitem", { name: /Starter room/ }).click();
+await page.waitForTimeout(300);
+r5 = await roomNow();
+check(r5.furniture.length === 2, "switching back restores the starter room's furniture");
+
+// Whole-house view
+await page.getByRole("button", { name: /^House/ }).first().click();
+await page.locator('[data-testid="house-plan"]').waitFor();
+check((await page.locator("[data-room]").count()) === 1, "house plan shows the room");
+await shot("22-house-plan");
+await page.getByRole("radio", { name: "All rooms in 3D" }).click();
+await page.locator('[data-testid="house-canvas"] canvas').waitFor();
+await shot("23-house-3d");
+await page.getByRole("radio", { name: "House plan" }).click();
+await page.keyboard.press("2");
+
 // Mobile layout
 await page.setViewportSize({ width: 390, height: 844 });
 await shot("13-mobile");

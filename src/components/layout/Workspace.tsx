@@ -11,6 +11,9 @@ import {
   Lightbulb,
   Lock,
   Power,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
   Trash2,
   Unlock,
   Eye,
@@ -31,6 +34,8 @@ import {
   X,
 } from "lucide-react";
 import { Badge, IconButton, Slider, Tooltip, cx } from "@/components/ui";
+import { showOption } from "@/lib/designs";
+import { HouseView } from "../house/HouseView";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, FEATURE_META } from "@/lib/defaults";
@@ -42,7 +47,11 @@ import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
-import { CATEGORY_META, CATEGORY_ORDER, PRESETS } from "@/lib/furniture/catalog";
+import {
+  CATEGORY_META,
+  CATEGORY_ORDER,
+  PRESETS,
+} from "@/lib/furniture/catalog";
 import { analyseLayout } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { placementFromProduct } from "@/lib/products/library";
@@ -53,15 +62,60 @@ import type { FurniturePlacement } from "@/lib/types";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
-  loading: () => <div className="absolute inset-0 animate-pulse bg-[#ece7df]" />,
+  loading: () => (
+    <div className="absolute inset-0 animate-pulse bg-[#ece7df]" />
+  ),
 });
 
-const VIEWS: Array<{ id: ViewMode; label: string; icon: React.ElementType; key: string; hint: string }> = [
-  { id: "orbit", label: "3D", icon: BoxIcon, key: "1", hint: "Orbit around the room" },
-  { id: "dollhouse", label: "Dollhouse", icon: Home, key: "2", hint: "Angled overhead view with near walls cut away" },
-  { id: "top", label: "Top", icon: Scan, key: "3", hint: "Bird's-eye orthographic view" },
-  { id: "walk", label: "Walk", icon: Footprints, key: "4", hint: "Eye-level walkthrough" },
-  { id: "plan", label: "Plan", icon: SquareDashed, key: "5", hint: "Measured 2D floor plan" },
+const VIEWS: Array<{
+  id: ViewMode;
+  label: string;
+  icon: React.ElementType;
+  key: string;
+  hint: string;
+}> = [
+  {
+    id: "orbit",
+    label: "3D",
+    icon: BoxIcon,
+    key: "1",
+    hint: "Orbit around the room",
+  },
+  {
+    id: "dollhouse",
+    label: "Dollhouse",
+    icon: Home,
+    key: "2",
+    hint: "Angled overhead view with near walls cut away",
+  },
+  {
+    id: "top",
+    label: "Top",
+    icon: Scan,
+    key: "3",
+    hint: "Bird's-eye orthographic view",
+  },
+  {
+    id: "walk",
+    label: "Walk",
+    icon: Footprints,
+    key: "4",
+    hint: "Eye-level walkthrough",
+  },
+  {
+    id: "plan",
+    label: "Plan",
+    icon: SquareDashed,
+    key: "5",
+    hint: "Measured 2D floor plan",
+  },
+  {
+    id: "house",
+    label: "House",
+    icon: Building2,
+    key: "6",
+    hint: "Every room of the home together",
+  },
 ];
 
 export function Workspace() {
@@ -70,33 +124,61 @@ export function Workspace() {
 
   if (!room) return <EmptyState />;
 
+  const away = viewMode === "plan" || viewMode === "house";
   return (
     <div className="absolute inset-0 overflow-hidden">
-      {/* The 3D canvas stays mounted (and paused) while the 2D plan is shown, so switching views is instant. */}
-      <div className={cx("absolute inset-0", viewMode === "plan" && "invisible")} aria-hidden={viewMode === "plan"}>
-        <Viewport3D room={room} paused={viewMode === "plan"} />
+      {/* The 3D canvas stays mounted (and paused) while the plan or house view is shown, so switching views is instant. */}
+      <div
+        className={cx("absolute inset-0", away && "invisible")}
+        aria-hidden={away}
+      >
+        <Viewport3D room={room} paused={away} />
       </div>
+      {viewMode === "house" && (
+        <div className="absolute inset-0 z-10">
+          <HouseView switcher={<ViewSwitcher />} />
+        </div>
+      )}
       {viewMode === "plan" && <FloorPlan2D room={room} />}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
-        <div className="flex flex-col items-start gap-2">
-          <ViewSwitcher />
-          <FurnitureTools />
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <AddProductButton />
-          <AddFurnitureMenu />
-          <AddFeatureMenu />
-          <DisplayControls />
-        </div>
-      </div>
-      <BottomBar />
-      <PhotoReference />
+      {viewMode !== "house" && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
+            <div className="flex flex-col items-start gap-2">
+              <ViewSwitcher />
+              <FurnitureTools />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <AddProductButton />
+              <AddFurnitureMenu />
+              <AddFeatureMenu />
+              <DisplayControls />
+            </div>
+          </div>
+          <BottomBar />
+          <PhotoReference />
+        </>
+      )}
     </div>
   );
 }
 
-function Floating({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur", className)}>{children}</div>;
+function Floating({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cx(
+        "pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 function ViewSwitcher() {
@@ -114,7 +196,9 @@ function ViewSwitcher() {
               aria-pressed={active}
               className={cx(
                 "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors",
-                active ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel hover:text-ink",
+                active
+                  ? "bg-ink text-canvas"
+                  : "text-ink-soft hover:bg-panel hover:text-ink",
               )}
             >
               <Icon className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -156,7 +240,13 @@ function DisplayControls() {
       {orbiting && (
         <Tooltip content="Switch between perspective and orthographic projection">
           <button
-            onClick={() => ui.setProjection(ui.projection === "perspective" ? "orthographic" : "perspective")}
+            onClick={() =>
+              ui.setProjection(
+                ui.projection === "perspective"
+                  ? "orthographic"
+                  : "perspective",
+              )
+            }
             className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink"
           >
             {ui.projection === "perspective" ? "Perspective" : "Orthographic"}
@@ -164,16 +254,29 @@ function DisplayControls() {
         </Tooltip>
       )}
       {orbiting && (
-        <IconButton label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"} active={ui.cutaway} onClick={() => ui.setCutaway(!ui.cutaway)}>
+        <IconButton
+          label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"}
+          active={ui.cutaway}
+          onClick={() => ui.setCutaway(!ui.cutaway)}
+        >
           <Layers2 className="h-4 w-4" />
         </IconButton>
       )}
-      <IconButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} active={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)}>
+      <IconButton
+        label={ui.showFurniture ? "Hide furniture" : "Show furniture"}
+        active={!ui.showFurniture}
+        onClick={() => ui.setShowFurniture(!ui.showFurniture)}
+      >
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
       {is3D && <WallVisibilityMenu />}
       {is3D && ui.viewMode !== "top" && (
-        <IconButton label={ui.showCeiling ? "Hide ceiling" : "Show ceiling"} active={ui.showCeiling || ui.viewMode === "walk"} disabled={ui.viewMode === "walk"} onClick={() => ui.setShowCeiling(!ui.showCeiling)}>
+        <IconButton
+          label={ui.showCeiling ? "Hide ceiling" : "Show ceiling"}
+          active={ui.showCeiling || ui.viewMode === "walk"}
+          disabled={ui.viewMode === "walk"}
+          onClick={() => ui.setShowCeiling(!ui.showCeiling)}
+        >
           <AppWindow className="h-4 w-4 rotate-180" />
         </IconButton>
       )}
@@ -182,7 +285,11 @@ function DisplayControls() {
       <IconButton label="Reset view (F)" onClick={ui.requestFrame}>
         <Maximize className="h-4 w-4" />
       </IconButton>
-      <IconButton label="Save screenshot" onClick={screenshot} className={flash ? "bg-accent-soft" : undefined}>
+      <IconButton
+        label="Save screenshot"
+        onClick={screenshot}
+        className={flash ? "bg-accent-soft" : undefined}
+      >
         <Camera className="h-4 w-4" />
       </IconButton>
     </Floating>
@@ -190,7 +297,9 @@ function DisplayControls() {
 }
 
 async function planToPng(): Promise<string | null> {
-  const svg = document.querySelector<SVGSVGElement>('[data-testid="floor-plan"]');
+  const svg = document.querySelector<SVGSVGElement>(
+    '[data-testid="floor-plan"]',
+  );
   if (!svg) return null;
   const { width, height } = svg.getBoundingClientRect();
   const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -225,14 +334,28 @@ function WallVisibilityMenu() {
     <DropdownMenu.Root>
       <Tooltip content="Show or hide individual walls">
         <DropdownMenu.Trigger asChild>
-          <button aria-label="Wall visibility" className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-ink-soft hover:bg-panel hover:text-ink", hiddenWalls.length > 0 && "text-accent")}>
-            {hiddenWalls.length > 0 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          <button
+            aria-label="Wall visibility"
+            className={cx(
+              "inline-flex h-8 items-center gap-1 rounded-lg px-2 text-ink-soft hover:bg-panel hover:text-ink",
+              hiddenWalls.length > 0 && "text-accent",
+            )}
+          >
+            {hiddenWalls.length > 0 ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
             <span className="text-[12px] font-medium">Walls</span>
           </button>
         </DropdownMenu.Trigger>
       </Tooltip>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-48 rounded-xl border border-line bg-surface p-1 shadow-float">
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={6}
+          className="z-50 w-48 rounded-xl border border-line bg-surface p-1 shadow-float"
+        >
           {WALL_SIDES.map((w) => (
             <DropdownMenu.CheckboxItem
               key={w}
@@ -241,14 +364,26 @@ function WallVisibilityMenu() {
               onCheckedChange={() => toggleWall(w)}
               className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] capitalize outline-none data-[highlighted]:bg-panel"
             >
-              <span className={cx("flex h-4 w-4 items-center justify-center rounded border", hiddenWalls.includes(w) ? "border-line-strong" : "border-ink bg-ink text-canvas")}>
-                {!hiddenWalls.includes(w) && <span className="text-[10px]">✓</span>}
+              <span
+                className={cx(
+                  "flex h-4 w-4 items-center justify-center rounded border",
+                  hiddenWalls.includes(w)
+                    ? "border-line-strong"
+                    : "border-ink bg-ink text-canvas",
+                )}
+              >
+                {!hiddenWalls.includes(w) && (
+                  <span className="text-[10px]">✓</span>
+                )}
               </span>
               {w} wall
             </DropdownMenu.CheckboxItem>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
-          <DropdownMenu.Item onSelect={showAll} className="flex h-8 cursor-pointer items-center rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel">
+          <DropdownMenu.Item
+            onSelect={showAll}
+            className="flex h-8 cursor-pointer items-center rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel"
+          >
             Show all walls
           </DropdownMenu.Item>
         </DropdownMenu.Content>
@@ -257,7 +392,17 @@ function WallVisibilityMenu() {
   );
 }
 
-const FEATURE_ORDER: FeatureType[] = ["door", "window", "bayWindow", "radiator", "socket", "cupboard", "chimneyBreast", "alcove", "structural"];
+const FEATURE_ORDER: FeatureType[] = [
+  "door",
+  "window",
+  "bayWindow",
+  "radiator",
+  "socket",
+  "cupboard",
+  "chimneyBreast",
+  "alcove",
+  "structural",
+];
 
 export function useAddFeature() {
   const room = useActiveRoom();
@@ -268,7 +413,7 @@ export function useAddFeature() {
     selection?.kind === "wall"
       ? selection.wall
       : selection?.kind === "feature"
-        ? room?.features.find((f) => f.id === selection.id)?.wall ?? "north"
+        ? (room?.features.find((f) => f.id === selection.id)?.wall ?? "north")
         : "north";
   return {
     targetWall,
@@ -291,8 +436,14 @@ function AddFeatureMenu() {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-72 rounded-xl border border-line bg-surface p-1 shadow-float">
-          <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">Adds to the {targetWall} wall</DropdownMenu.Label>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={6}
+          className="z-50 w-72 rounded-xl border border-line bg-surface p-1 shadow-float"
+        >
+          <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">
+            Adds to the {targetWall} wall
+          </DropdownMenu.Label>
           {FEATURE_ORDER.map((type) => (
             <DropdownMenu.Item
               key={type}
@@ -303,12 +454,19 @@ function AddFeatureMenu() {
                 <FeatureIcon type={type} className="h-4 w-4" />
               </span>
               <span>
-                <span className="block text-[13px] font-medium text-ink">{FEATURE_META[type].label}</span>
-                <span className="block text-[11.5px] text-muted">{FEATURE_META[type].description}</span>
+                <span className="block text-[13px] font-medium text-ink">
+                  {FEATURE_META[type].label}
+                </span>
+                <span className="block text-[11.5px] text-muted">
+                  {FEATURE_META[type].description}
+                </span>
               </span>
             </DropdownMenu.Item>
           ))}
-          <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">Select a wall first to add to a different wall. You can move it later.</p>
+          <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">
+            Select a wall first to add to a different wall. You can move it
+            later.
+          </p>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -319,7 +477,10 @@ function AddProductButton() {
   const open = useUIStore((s) => s.setProductDialog);
   return (
     <Tooltip content="Import a product from a retailer's link">
-      <button onClick={() => open({ mode: "new" })} className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink shadow-soft hover:border-line-strong">
+      <button
+        onClick={() => open({ mode: "new" })}
+        className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink shadow-soft hover:border-line-strong"
+      >
         <Link2 className="h-4 w-4" /> Add product
       </button>
     </Tooltip>
@@ -336,24 +497,51 @@ function AddFurnitureMenu() {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
-          <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={6}
+          className="z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float"
+        >
+          <DropdownMenu.Item
+            onSelect={() =>
+              useUIStore.getState().setProductDialog({ mode: "new" })
+            }
+            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
+          >
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
               <Link2 className="h-3.5 w-3.5" />
             </span>
-            <span className="text-[12.5px] font-medium text-ink">Import a product from a link…</span>
+            <span className="text-[12.5px] font-medium text-ink">
+              Import a product from a link…
+            </span>
           </DropdownMenu.Item>
           <RecentProducts />
-          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>
-          {CATEGORY_ORDER.filter((c) => PRESETS.some((p) => p.category === c)).map((c) => (
+          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">
+            Generic pieces are approximate models. Edit any size after placing.
+          </p>
+          {CATEGORY_ORDER.filter((c) =>
+            PRESETS.some((p) => p.category === c),
+          ).map((c) => (
             <DropdownMenu.Group key={c}>
-              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>
+              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
+                {CATEGORY_META[c].plural}
+              </DropdownMenu.Label>
               {PRESETS.filter((p) => p.category === c).map((p) => (
-                <DropdownMenu.Item key={p.id} onSelect={() => add(p)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel">
+                <DropdownMenu.Item
+                  key={p.id}
+                  onSelect={() => add(p)}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
+                >
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
-                    <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+                    <FurnitureIcon
+                      category={p.category}
+                      params={p.params}
+                      className="h-3.5 w-3.5"
+                    />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
+                    {p.name}
+                  </span>
                   <span className="text-[11px] tabular-nums text-muted">
                     {p.widthCm}×{p.depthCm}
                   </span>
@@ -373,7 +561,9 @@ function RecentProducts() {
   if (!products.length || !room) return null;
   return (
     <DropdownMenu.Group>
-      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Your products</DropdownMenu.Label>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
+        Your products
+      </DropdownMenu.Label>
       {products.slice(0, 6).map((p) => (
         <DropdownMenu.Item
           key={p.id}
@@ -388,7 +578,9 @@ function RecentProducts() {
           className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
         >
           <ProductThumb product={p} className="h-6 w-6 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
+            {p.name}
+          </span>
           <span className="text-[11px] tabular-nums text-muted">
             {p.widthCm}×{p.depthCm}
           </span>
@@ -398,10 +590,30 @@ function RecentProducts() {
   );
 }
 
-const GIZMOS: Array<{ id: GizmoMode; label: string; icon: React.ElementType; hint: string }> = [
-  { id: "move", label: "Move", icon: Move, hint: "Drag the piece or its arrows to move it (G)" },
-  { id: "rotate", label: "Rotate", icon: RotateCw, hint: "Drag the ring to rotate in 15° steps (R rotates 90°)" },
-  { id: "resize", label: "Resize", icon: Scaling, hint: "Drag the handles to change width, depth and height (S)" },
+const GIZMOS: Array<{
+  id: GizmoMode;
+  label: string;
+  icon: React.ElementType;
+  hint: string;
+}> = [
+  {
+    id: "move",
+    label: "Move",
+    icon: Move,
+    hint: "Drag the piece or its arrows to move it (G)",
+  },
+  {
+    id: "rotate",
+    label: "Rotate",
+    icon: RotateCw,
+    hint: "Drag the ring to rotate in 15° steps (R rotates 90°)",
+  },
+  {
+    id: "resize",
+    label: "Resize",
+    icon: Scaling,
+    hint: "Drag the handles to change width, depth and height (S)",
+  },
 ];
 
 /** Shown while a piece of furniture is selected. */
@@ -413,18 +625,63 @@ function FurnitureTools() {
   const setGizmo = useUIStore((s) => s.setGizmo);
   const snapping = useUIStore((s) => s.settings.snapping);
   const updateSettings = useUIStore((s) => s.updateSettings);
-  const item = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  const item =
+    selection?.kind === "furniture"
+      ? room.furniture.find((f) => f.id === selection.id)
+      : undefined;
   const select = useUIStore((s) => s.select);
-  const { updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  const { updateFurniture, duplicateFurniture, deleteFurniture } =
+    useProjectStore.getState();
   if (!item) return null;
   return (
     <Floating className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center gap-0.5">
-      <span className="max-w-[9rem] truncate px-2 text-[12px] font-semibold text-ink" title={item.name}>
+      <span
+        className="max-w-[9rem] truncate px-2 text-[12px] font-semibold text-ink"
+        title={item.name}
+      >
         {item.name}
       </span>
       <QuickToggles item={item} />
-      <IconButton label={item.locked ? "Unlock" : "Lock in position"} active={!!item.locked} onClick={() => updateFurniture(room.id, item.id, { locked: !item.locked })}>
-        {item.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+      {(item.options?.length ?? 0) > 1 && (
+        <span className="flex items-center rounded-lg bg-panel/70">
+          <IconButton
+            label="Previous option"
+            disabled={item.locked}
+            onClick={() =>
+              updateFurniture(room.id, item.id, showOption(item, "prev"))
+            }
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </IconButton>
+          <span
+            className="px-0.5 text-[11.5px] tabular-nums text-ink-soft"
+            aria-label="Option shown"
+          >
+            {(item.optionIndex ?? 0) + 1}/{item.options!.length}
+          </span>
+          <IconButton
+            label="Next option"
+            disabled={item.locked}
+            onClick={() =>
+              updateFurniture(room.id, item.id, showOption(item, "next"))
+            }
+          >
+            <ChevronRight className="h-4 w-4" />
+          </IconButton>
+        </span>
+      )}
+      <IconButton
+        label={item.locked ? "Unlock" : "Lock in position"}
+        active={!!item.locked}
+        onClick={() =>
+          updateFurniture(room.id, item.id, { locked: !item.locked })
+        }
+      >
+        {item.locked ? (
+          <Lock className="h-4 w-4" />
+        ) : (
+          <Unlock className="h-4 w-4" />
+        )}
       </IconButton>
       <IconButton
         label="Duplicate (Ctrl+D)"
@@ -447,7 +704,8 @@ function FurnitureTools() {
         <Trash2 className="h-4 w-4" />
       </IconButton>
       <span className="mx-0.5 h-5 w-px bg-line" />
-      {viewMode !== "plan" && viewMode !== "walk" &&
+      {viewMode !== "plan" &&
+        viewMode !== "walk" &&
         GIZMOS.map((g) => {
           const Icon = g.icon;
           const active = gizmo === g.id;
@@ -459,7 +717,9 @@ function FurnitureTools() {
                 disabled={item.locked}
                 className={cx(
                   "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors disabled:opacity-40",
-                  active ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink",
+                  active
+                    ? "bg-accent-soft text-ink"
+                    : "text-ink-soft hover:bg-panel hover:text-ink",
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -472,10 +732,17 @@ function FurnitureTools() {
         <button
           onClick={() => updateSettings({ snapping: !snapping })}
           aria-pressed={snapping}
-          className={cx("flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium", snapping ? "text-accent" : "text-ink-soft hover:bg-panel hover:text-ink")}
+          className={cx(
+            "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium",
+            snapping
+              ? "text-accent"
+              : "text-ink-soft hover:bg-panel hover:text-ink",
+          )}
         >
           <Magnet className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Snap {snapping ? "on" : "off"}</span>
+          <span className="hidden sm:inline">
+            Snap {snapping ? "on" : "off"}
+          </span>
         </button>
       </Tooltip>
     </Floating>
@@ -489,7 +756,15 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
   if (item.category === "tv") {
     const on = !!item.params.tvOn;
     return (
-      <IconButton label={on ? "Turn TV off" : "Turn TV on"} active={on} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvOn: !on } })}>
+      <IconButton
+        label={on ? "Turn TV off" : "Turn TV on"}
+        active={on}
+        onClick={() =>
+          updateFurniture(room.id, item.id, {
+            params: { ...item.params, tvOn: !on },
+          })
+        }
+      >
         <Power className={cx("h-4 w-4", on && "text-accent")} />
       </IconButton>
     );
@@ -497,7 +772,15 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
   if (item.category !== "lighting") return null;
   const light = lightOf(item);
   return (
-    <IconButton label={light.on ? "Turn light off" : "Turn light on"} active={light.on} onClick={() => updateFurniture(room.id, item.id, { light: { ...light, on: !light.on } })}>
+    <IconButton
+      label={light.on ? "Turn light off" : "Turn light on"}
+      active={light.on}
+      onClick={() =>
+        updateFurniture(room.id, item.id, {
+          light: { ...light, on: !light.on },
+        })
+      }
+    >
       <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
     </IconButton>
   );
@@ -508,23 +791,40 @@ function BottomBar() {
   const viewMode = useUIStore((s) => s.viewMode);
   const select = useUIStore((s) => s.select);
   const warnings = React.useMemo(() => validateFeatures(room), [room]);
-  const errorCount = new Set(warnings.filter((w) => w.severity === "error").map((w) => w.featureId)).size;
-  const layout = React.useMemo(() => analyseLayout(room).filter((i) => i.severity !== "info"), [room]);
-  const warnCount = new Set(warnings.map((w) => w.featureId)).size + layout.length;
+  const errorCount = new Set(
+    warnings.filter((w) => w.severity === "error").map((w) => w.featureId),
+  ).size;
+  const layout = React.useMemo(
+    () => analyseLayout(room).filter((i) => i.severity !== "info"),
+    [room],
+  );
+  const warnCount =
+    new Set(warnings.map((w) => w.featureId)).size + layout.length;
   const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
       <Floating className="px-3 py-2 text-[12px] text-ink-soft">
         {viewMode === "walk" ? (
           <span>
-            <b className="font-semibold text-ink">Drag</b> to look · <b className="font-semibold text-ink">W A S D</b> or arrows to walk · <b className="font-semibold text-ink">Shift</b> to hurry
+            <b className="font-semibold text-ink">Drag</b> to look ·{" "}
+            <b className="font-semibold text-ink">W A S D</b> or arrows to walk
+            · <b className="font-semibold text-ink">Shift</b> to hurry
           </span>
         ) : viewMode === "plan" ? (
-          <span>Scroll to zoom · drag to pan · click to select · drag a selected piece to move it</span>
+          <span>
+            Scroll to zoom · drag to pan · click to select · drag a selected
+            piece to move it
+          </span>
         ) : (
           <span>
-            <span className="hidden md:inline">Drag to orbit · right-drag to pan · scroll to zoom · click furniture, then drag it to move</span>
-            <span className="md:hidden">Drag to orbit · pinch to zoom · tap furniture, then drag it to move</span>
+            <span className="hidden md:inline">
+              Drag to orbit · right-drag to pan · scroll to zoom · click
+              furniture, then drag it to move
+            </span>
+            <span className="md:hidden">
+              Drag to orbit · pinch to zoom · tap furniture, then drag it to
+              move
+            </span>
           </span>
         )}
       </Floating>
@@ -533,7 +833,9 @@ function BottomBar() {
           onClick={() => select({ kind: "room" })}
           className="pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"
         >
-          <Badge tone={errorCount || layoutErrors ? "danger" : "warn"}>{warnCount}</Badge>
+          <Badge tone={errorCount || layoutErrors ? "danger" : "warn"}>
+            {warnCount}
+          </Badge>
           {warnCount === 1 ? "thing needs a look" : "things need a look"}
         </button>
       )}
@@ -554,26 +856,58 @@ function PhotoReference() {
     <>
       {overlay.mode === "overlay" && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={{ opacity: overlay.opacity }} />
+        <img
+          src={url}
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+          style={{ opacity: overlay.opacity }}
+        />
       )}
       <div className="absolute bottom-16 right-3 w-72 overflow-hidden rounded-xl border border-line bg-surface shadow-float">
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <span className="flex-1 truncate text-[12px] font-medium">{photo.name}</span>
+          <span className="flex-1 truncate text-[12px] font-medium">
+            {photo.name}
+          </span>
           <button
-            onClick={() => setOverlay({ mode: overlay.mode === "panel" ? "overlay" : "panel" })}
-            className={cx("rounded-md px-2 py-0.5 text-[11px] font-medium", overlay.mode === "overlay" ? "bg-ink text-canvas" : "bg-panel text-ink-soft hover:text-ink")}
+            onClick={() =>
+              setOverlay({
+                mode: overlay.mode === "panel" ? "overlay" : "panel",
+              })
+            }
+            className={cx(
+              "rounded-md px-2 py-0.5 text-[11px] font-medium",
+              overlay.mode === "overlay"
+                ? "bg-ink text-canvas"
+                : "bg-panel text-ink-soft hover:text-ink",
+            )}
           >
             Overlay
           </button>
-          <IconButton size="sm" label="Close photo" onClick={() => setActivePhoto(null)}>
+          <IconButton
+            size="sm"
+            label="Close photo"
+            onClick={() => setActivePhoto(null)}
+          >
             <X className="h-3.5 w-3.5" />
           </IconButton>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={photo.name} className="block max-h-56 w-full object-cover" />
+        <img
+          src={url}
+          alt={photo.name}
+          className="block max-h-56 w-full object-cover"
+        />
         {overlay.mode === "overlay" && (
           <div className="px-3 py-2">
-            <Slider label="Overlay opacity" value={overlay.opacity} min={0.1} max={0.9} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setOverlay({ opacity: v })} />
+            <Slider
+              label="Overlay opacity"
+              value={overlay.opacity}
+              min={0.1}
+              max={0.9}
+              step={0.05}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => setOverlay({ opacity: v })}
+            />
           </div>
         )}
       </div>
@@ -582,25 +916,41 @@ function PhotoReference() {
 }
 
 function EmptyState() {
-  const projectName = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId)?.name);
+  const projectName = useProjectStore(
+    (s) => s.projects.find((p) => p.id === s.activeProjectId)?.name,
+  );
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-5xl flex-col items-center justify-center gap-10 px-6 py-10 lg:flex-row lg:items-center">
         <div className="max-w-sm">
           <p className="label-caps mb-3">{projectName ?? "New project"}</p>
-          <h1 className="font-display text-[34px] font-medium leading-[1.1] tracking-tight text-ink">Start with a real room.</h1>
+          <h1 className="font-display text-[34px] font-medium leading-[1.1] tracking-tight text-ink">
+            Start with a real room.
+          </h1>
           <p className="mt-4 text-[14px] leading-relaxed text-ink-soft">
-            Enter the measurements of a room in your home. You&apos;ll get an accurate 3D model to add doors, windows, radiators and
-            other fixed features to, then walk around it at eye level.
+            Enter the measurements of a room in your home. You&apos;ll get an
+            accurate 3D model to add doors, windows, radiators and other fixed
+            features to, then walk around it at eye level.
           </p>
           <ul className="mt-6 space-y-2 text-[13px] text-ink-soft">
-            <li className="flex gap-2"><span className="text-accent">—</span> Every dimension is stored in centimetres, exactly as entered.</li>
-            <li className="flex gap-2"><span className="text-accent">—</span> Doors and windows cut real openings in the walls.</li>
-            <li className="flex gap-2"><span className="text-accent">—</span> Your work saves automatically on this device.</li>
+            <li className="flex gap-2">
+              <span className="text-accent">—</span> Every dimension is stored
+              in centimetres, exactly as entered.
+            </li>
+            <li className="flex gap-2">
+              <span className="text-accent">—</span> Doors and windows cut real
+              openings in the walls.
+            </li>
+            <li className="flex gap-2">
+              <span className="text-accent">—</span> Your work saves
+              automatically on this device.
+            </li>
           </ul>
         </div>
         <div className="w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-float">
-          <h2 className="mb-5 font-display text-[20px] font-medium">Create a room</h2>
+          <h2 className="mb-5 font-display text-[20px] font-medium">
+            Create a room
+          </h2>
           <RoomForm />
         </div>
       </div>

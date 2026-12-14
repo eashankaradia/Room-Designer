@@ -149,7 +149,7 @@ function RenderJob({ scale }: { scale: number }) {
 
 /* --------------------------------- Lighting -------------------------------- */
 
-function Lighting({ room }: { room: Room }) {
+export function Lighting({ room }: { room: Room }) {
   const quality = useUIStore((s) => s.settings.quality);
   const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;

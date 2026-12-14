@@ -39,7 +39,7 @@ export function AppShell() {
   );
 }
 
-const VIEW_KEYS: Record<string, ViewMode> = { "1": "orbit", "2": "dollhouse", "3": "top", "4": "walk", "5": "plan" };
+const VIEW_KEYS: Record<string, ViewMode> = { "1": "orbit", "2": "dollhouse", "3": "top", "4": "walk", "5": "plan", "6": "house" };
 
 function useKeyboardShortcuts() {
   React.useEffect(() => {
@@ -69,7 +69,7 @@ function useKeyboardShortcuts() {
         ui.setGuides([]);
         ui.select(null);
       }
-      else if ((e.key === "Delete" || e.key === "Backspace") && ui.selection?.kind === "feature") {
+      else if ((e.key === "Delete" || e.key === "Backspace") && ui.selection?.kind === "feature" && ui.viewMode !== "house") {
         const { activeRoomId, rooms, deleteFeature } = useProjectStore.getState();
         const sel = ui.selection;
         const feature = rooms.find((r) => r.id === activeRoomId)?.features.find((f) => f.id === sel.id);
@@ -95,7 +95,7 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 
 /** Shortcuts that act on the selected piece of furniture. Returns true when handled. */
 function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.getState>): boolean {
-  if (ui.selection?.kind !== "furniture" || ui.viewMode === "walk") return false;
+  if (ui.selection?.kind !== "furniture" || ui.viewMode === "walk" || ui.viewMode === "house") return false;
   const { activeRoomId, rooms, updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
   const id = ui.selection.id;
   const item = rooms.find((r) => r.id === activeRoomId)?.furniture.find((f) => f.id === id);

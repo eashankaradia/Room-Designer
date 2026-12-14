@@ -4,6 +4,7 @@ import * as React from "react";
 import { Download, Upload } from "lucide-react";
 import { Button, NumberField, Section, Segmented, Switch } from "@/components/ui";
 import { useUIStore } from "@/lib/store/uiStore";
+import { defaultHousePlacements, migrateRoomV5 } from "@/lib/designs";
 import { migrateRoomV4, useProjectStore } from "@/lib/store/projectStore";
 import type { Product, Project, Room } from "@/lib/types";
 import { nanoid } from "nanoid";
@@ -37,7 +38,10 @@ export function SettingsPanel() {
       const projectId = nanoid();
       const project: Project = { ...data.project, id: projectId, name: `${data.project.name} (imported)` };
       // Reference images live in this browser's storage and are not part of the export.
-      const rooms: Room[] = data.rooms.map(migrateRoomV4).map((r) => ({ ...r, id: nanoid(), projectId, photos: [], floorPlan: undefined, furniture: (r.furniture ?? []).map((f) => ({ ...f, id: nanoid() })) }));
+      const v4 = data.rooms.map(migrateRoomV4).map((r) => ({ ...r, furniture: r.furniture ?? [] }));
+      const places = defaultHousePlacements(v4);
+      // furniture ids are kept: designs in the file refer to them; ids only need to be unique within a room
+      const rooms: Room[] = v4.map((r) => ({ ...migrateRoomV5(r, places.get(r.id)), id: nanoid(), projectId, photos: [], floorPlan: undefined }));
       useProjectStore.setState((s) => {
         // products keep their ids so placements still point at them; ones already in the library are kept as they are
         const known = new Set(s.products.map((p) => p.id));

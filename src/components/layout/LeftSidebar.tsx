@@ -21,6 +21,7 @@ import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/com
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
+import { DesignsPanel } from "../designs/DesignsPanel";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { LightingPanel } from "../room/LightingPanel";
 import { MaterialsPanel } from "../room/MaterialsPanel";
@@ -34,14 +35,14 @@ type NavItem =
   | { id: string; label: string; icon: React.ElementType; phase: string; note: string };
 
 const NAV: NavItem[] = [
-  { id: "projects", label: "My Projects", icon: FolderOpen },
+  { id: "projects", label: "My Homes", icon: FolderOpen },
   { id: "rooms", label: "Rooms", icon: LayoutGrid },
+  { id: "designs", label: "Room Designs", icon: Layers },
   { id: "furniture", label: "Furniture Library", icon: Armchair },
   { id: "products", label: "Product Collections", icon: BookMarked },
   { id: "materials", label: "Materials & Finishes", icon: Palette },
   { id: "lighting", label: "Lighting", icon: Lightbulb },
   { id: "references", label: "Reference Images", icon: ImageIcon },
-  { id: "designs", label: "Saved Designs", icon: Layers, phase: "Phase 5", note: "Saved design versions arrive in Phase 5." },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -103,6 +104,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
         <div className="min-h-0 flex-1 overflow-y-auto">
           {section === "projects" && <ProjectsPanel />}
           {section === "rooms" && <RoomsPanel />}
+          {section === "designs" && <DesignsPanel />}
           {section === "furniture" && <FurnitureLibraryPanel />}
           {section === "products" && <ProductLibraryPanel />}
           {section === "materials" && <MaterialsPanel />}
@@ -131,7 +133,7 @@ function ProjectsPanel() {
   return (
     <div className="p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="label-caps">My projects</h2>
+        <h2 className="label-caps">My homes</h2>
         <Button size="sm" onClick={() => setCreating(true)}>
           <Plus className="h-3.5 w-3.5" /> New
         </Button>
@@ -185,7 +187,7 @@ function ProjectsPanel() {
         })}
       </ul>
 
-      <Dialog open={creating} onOpenChange={setCreating} title="New project" description="A project holds the rooms of one home." width="max-w-md">
+      <Dialog open={creating} onOpenChange={setCreating} title="New home" description="A home holds all of its rooms, which you can see together in the house view." width="max-w-md">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -196,10 +198,10 @@ function ProjectsPanel() {
           }}
           className="space-y-4"
         >
-          <TextInput autoFocus placeholder="e.g. Our flat" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" />
+          <TextInput autoFocus placeholder="e.g. Our flat" value={name} onChange={(e) => setName(e.target.value)} aria-label="Home name" />
           <div className="flex justify-end">
             <Button type="submit" variant="primary">
-              Create project
+              Create home
             </Button>
           </div>
         </form>
@@ -208,9 +210,9 @@ function ProjectsPanel() {
       <ConfirmDialog
         open={!!confirmDelete}
         onOpenChange={(v) => !v && setConfirmDelete(null)}
-        title="Delete project?"
-        body="This deletes the project and all of its rooms from this device. You can undo straight after with Ctrl+Z."
-        confirmLabel="Delete project"
+        title="Delete home?"
+        body="This deletes the home and all of its rooms from this device. You can undo straight after with Ctrl+Z."
+        confirmLabel="Delete home"
         onConfirm={() => {
           if (confirmDelete) deleteProject(confirmDelete);
           setConfirmDelete(null);

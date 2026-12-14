@@ -146,6 +146,20 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
 - **Render**: a still at 1–3× resolution with ambient occlusion and shadows from the brightest
   fittings, downloadable as PNG. Screenshots are still one click.
 
+## Homes, designs and options
+
+- **House view** (key 6): every room of the home on one plan. Drag rooms into place; they snap so
+  neighbouring rooms share a wall. Turn rooms 90°, put them on other floors, and see all the rooms
+  together in 3D. Moving a room in the house never changes its size.
+- **Room designs**: each room has a starter room (its architecture plus what you already own) and as many
+  designs as you like. A new design starts from the starter (only owned pieces) or copies the current one.
+  Switch designs from the breadcrumb, and compare up to three side by side with plans and the cost of the
+  new pieces.
+- **I already own this** on any piece marks it as owned.
+- **Options to compare**: put several TV units, coffee tables or sofas in one spot and flick between them with
+  the arrows on the toolbar. Each option keeps the spot's back edge, so wall pieces stay on the wall.
+- **TV wall mounting**: one button mounts a TV on the wall above its unit, centred and at a sensible height.
+
 ## Keyboard
 
 | Key | Action |

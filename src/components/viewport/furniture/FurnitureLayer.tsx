@@ -11,6 +11,7 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
+import { useHouseRoom } from "../houseContext";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
 export function useLiveRoom(room: Room): Room {
@@ -40,21 +41,24 @@ export function FurnitureLayer({ room }: { room: Room }) {
   const live = useLiveRoom(room);
   const issues = React.useMemo(() => analyseLayout(live), [live]);
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
+  const house = useHouseRoom();
   if (!show) return null;
   return (
     <group>
       {live.furniture.map((p) => (
-        <Piece key={p.id} p={p} room={room} severity={severity.get(p.id)} />
+        <Piece key={p.id} p={p} room={room} severity={house ? undefined : severity.get(p.id)} />
       ))}
-      <Guides />
-      <Measurements room={live} />
+      {!house && <Guides />}
+      {!house && <Measurements room={live} />}
     </group>
   );
 }
 
 function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; severity?: SpatialIssue["severity"] }) {
   const ref = React.useRef<THREE.Group>(null!);
-  const selected = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
+  const house = useHouseRoom();
+  const selectedInUi = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
+  const selected = !house && selectedInUi;
   const viewMode = useUIStore((s) => s.viewMode);
   const gizmo = useUIStore((s) => s.gizmo);
   const { controls, scene } = useThree();
@@ -62,7 +66,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
   React.useEffect(() => setTarget(ref.current), []);
 
-  const editable = !p.locked && viewMode !== "walk";
+  const editable = !house && !p.locked && viewMode !== "walk";
   const toPlan = (v: THREE.Vector3) => ({ x: v.x * CM_PER_UNIT + room.lengthCm / 2, z: v.z * CM_PER_UNIT + room.widthCm / 2 });
 
   const snap = (x: number, z: number, free: boolean) => {
@@ -161,7 +165,8 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
         onClick={(e) => {
           if (e.delta > 4) return;
           e.stopPropagation();
-          useUIStore.getState().select({ kind: "furniture", id: p.id });
+          if (house) house.onOpen();
+          else useUIStore.getState().select({ kind: "furniture", id: p.id });
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

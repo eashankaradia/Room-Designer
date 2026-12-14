@@ -18,7 +18,7 @@ export function SavedViewsMenu() {
   const addView = useProjectStore((s) => s.addView);
   const deleteView = useProjectStore((s) => s.deleteView);
   const save = async () => {
-    if (viewMode === "plan") return;
+    if (viewMode === "plan" || viewMode === "house") return;
     const { currentCamera } = await import("../viewport/Viewport3D");
     const cam = currentCamera();
     if (!cam) return;
