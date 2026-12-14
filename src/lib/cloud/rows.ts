@@ -1,0 +1,96 @@
+import type { InspirationPin, MaterialScheme, Product, Project, Room } from "@/lib/types";
+
+/** The saved document: the same slices the browser keeps in localStorage. */
+export interface Doc {
+  projects: Project[];
+  rooms: Room[];
+  products: Product[];
+  schemes: MaterialScheme[];
+  inspiration: InspirationPin[];
+}
+
+export type Table = "rd_homes" | "rd_rooms" | "rd_products" | "rd_schemes" | "rd_inspiration";
+export const TABLES: Table[] = ["rd_homes", "rd_rooms", "rd_products", "rd_schemes", "rd_inspiration"];
+
+export interface Row {
+  id: string;
+  data: unknown;
+  name?: string;
+  home_id?: string | null;
+}
+
+/** One JSON string per object, keyed by table then id, so changes can be found by comparing strings. */
+export type Snapshot = Record<Table, Map<string, string>>;
+
+export function toRows(doc: Doc): Record<Table, Row[]> {
+  return {
+    rd_homes: doc.projects.map((p) => ({ id: p.id, name: p.name, data: p })),
+    rd_rooms: doc.rooms.map((r) => ({ id: r.id, name: r.name, home_id: r.projectId, data: r })),
+    rd_products: doc.products.map((p) => ({ id: p.id, name: p.name, data: p })),
+    rd_schemes: doc.schemes.map((s) => ({ id: s.id, data: s })),
+    rd_inspiration: doc.inspiration.map((i) => ({ id: i.id, home_id: i.projectId ?? null, data: i })),
+  };
+}
+
+export function snapshot(doc: Doc): Snapshot {
+  const rows = toRows(doc);
+  const out = {} as Snapshot;
+  for (const t of TABLES) out[t] = new Map(rows[t].map((r) => [r.id, JSON.stringify(r.data)]));
+  return out;
+}
+
+export function emptySnapshot(): Snapshot {
+  const out = {} as Snapshot;
+  for (const t of TABLES) out[t] = new Map();
+  return out;
+}
+
+/** What to upsert and delete to turn `before` into `doc`. */
+export function diff(before: Snapshot, doc: Doc): { upserts: Record<Table, Row[]>; deletes: Record<Table, string[]>; count: number } {
+  const rows = toRows(doc);
+  const upserts = {} as Record<Table, Row[]>;
+  const deletes = {} as Record<Table, string[]>;
+  let count = 0;
+  for (const t of TABLES) {
+    const seen = new Set<string>();
+    upserts[t] = rows[t].filter((r) => {
+      seen.add(r.id);
+      return before[t].get(r.id) !== JSON.stringify(r.data);
+    });
+    deletes[t] = [...before[t].keys()].filter((id) => !seen.has(id));
+    count += upserts[t].length + deletes[t].length;
+  }
+  return { upserts, deletes, count };
+}
+
+export function fromRows(rows: Record<Table, { id: string; data: unknown }[]>): Doc {
+  return {
+    projects: rows.rd_homes.map((r) => r.data as Project),
+    rooms: rows.rd_rooms.map((r) => r.data as Room),
+    products: rows.rd_products.map((r) => r.data as Product),
+    schemes: rows.rd_schemes.map((r) => r.data as MaterialScheme),
+    inspiration: rows.rd_inspiration.map((r) => r.data as InspirationPin),
+  };
+}
+
+/**
+ * First sign-in on a device: what is already in the account wins, and anything
+ * only on this device is added to it, so nothing made before signing in is lost.
+ */
+export function mergeFirst(local: Doc, cloud: Doc): Doc {
+  const union = <T extends { id: string }>(c: T[], l: T[]) => {
+    const ids = new Set(c.map((x) => x.id));
+    return [...c, ...l.filter((x) => !ids.has(x.id))];
+  };
+  return {
+    projects: union(cloud.projects, local.projects),
+    rooms: union(cloud.rooms, local.rooms),
+    products: union(cloud.products, local.products),
+    schemes: union(cloud.schemes, local.schemes),
+    inspiration: union(cloud.inspiration, local.inspiration),
+  };
+}
+
+export function isEmpty(doc: Doc): boolean {
+  return !doc.projects.length && !doc.rooms.length && !doc.products.length && !doc.schemes.length && !doc.inspiration.length;
+}
