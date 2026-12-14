@@ -128,6 +128,8 @@ export function Workspace() {
   const viewMode = useUIStore((s) => s.viewMode);
   const onHome = useUIStore((s) => s.page !== "editor");
   const showLightMap = useUIStore((s) => s.lightMap.show);
+  const controlsHidden = useUIStore((s) => s.controlsHidden);
+  const setControlsHidden = useUIStore((s) => s.setControlsHidden);
 
   if (!room) return <EmptyState />;
 
@@ -147,17 +149,28 @@ export function Workspace() {
         </div>
       )}
       {viewMode === "plan" && <FloorPlan2D room={room} />}
-      {viewMode !== "house" && (
+      {viewMode !== "house" && controlsHidden && (
+        <div className="pointer-events-none absolute right-3 top-3 z-10">
+          <Floating>
+            <IconButton label="Show buttons" onClick={() => setControlsHidden(false)}>
+              <Eye className="h-4 w-4" />
+            </IconButton>
+          </Floating>
+        </div>
+      )}
+      {viewMode !== "house" && !controlsHidden && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
             <div className="flex flex-col items-start gap-2">
               <ViewSwitcher />
               <FurnitureTools />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <AddProductButton />
-              <AddFurnitureMenu />
-              <AddFeatureMenu />
+            <div className="flex max-w-full flex-col items-end gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-end">
+              <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2" data-testid="add-buttons">
+                <AddProductButton />
+                <AddFurnitureMenu />
+                <AddFeatureMenu />
+              </div>
               <DisplayControls />
             </div>
           </div>
@@ -248,7 +261,7 @@ function DisplayControls() {
   };
 
   return (
-    <Floating className="flex items-center gap-0.5">
+    <Floating className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-end gap-0.5">
       {orbiting && (
         <Tooltip content="Switch between perspective and orthographic projection">
           <button
@@ -282,6 +295,9 @@ function DisplayControls() {
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
       <LightSwitches room={room} />
+      <IconButton label="Hide buttons (just the room)" onClick={() => ui.setControlsHidden(true)}>
+        <EyeOff className="h-4 w-4" />
+      </IconButton>
       {room.furniture.some((f) => f.category === "person") && (
         <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
           <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
@@ -449,8 +465,8 @@ function AddFeatureMenu() {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-[13px] font-medium text-canvas shadow-soft hover:bg-ink-soft">
-          <Plus className="h-4 w-4" /> Add architecture
+        <button className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
+          <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add architecture</span><span className="sm:hidden">Architecture</span>
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -497,9 +513,9 @@ function AddProductButton() {
     <Tooltip content="Import a product from a retailer's link">
       <button
         onClick={() => open({ mode: "new" })}
-        className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink shadow-soft hover:border-line-strong"
+        className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong"
       >
-        <Link2 className="h-4 w-4" /> Add product
+        <Link2 className="h-4 w-4" /> <span className="hidden sm:inline">Add product</span><span className="sm:hidden">Product</span>
       </button>
     </Tooltip>
   );
@@ -510,8 +526,8 @@ function AddFurnitureMenu() {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink shadow-soft hover:border-line-strong">
-          <Plus className="h-4 w-4" /> Add furniture
+        <button className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
+          <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add furniture</span><span className="sm:hidden">Furniture</span>
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

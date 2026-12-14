@@ -509,8 +509,8 @@ export function Dialog({ open, onOpenChange, title, description, children, width
           className={cx("fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-float", width)}
         >
           <div className="mb-5 flex items-start justify-between gap-4">
-            <div>
-              <DialogPrimitive.Title className="font-display text-[22px] font-medium text-ink">{title}</DialogPrimitive.Title>
+            <div className="min-w-0">
+              <DialogPrimitive.Title className="break-words font-display text-[22px] font-medium text-ink">{title}</DialogPrimitive.Title>
               {description && <DialogPrimitive.Description className="mt-1 text-[13px] text-muted">{description}</DialogPrimitive.Description>}
             </div>
             <DialogPrimitive.Close className="rounded-md p-1 text-muted hover:bg-panel hover:text-ink" aria-label="Close">

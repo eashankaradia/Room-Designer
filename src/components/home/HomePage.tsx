@@ -54,12 +54,12 @@ export function HomePage() {
   };
 
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-canvas" data-testid="home-page">
-      <div className="mx-auto max-w-6xl px-5 py-8 lg:px-10">
+    <div className="absolute inset-0 z-20 overflow-y-auto overflow-x-hidden bg-canvas" data-testid="home-page">
+      <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-5 sm:py-8 lg:px-10">
         <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="label-caps mb-2">Home</p>
-            <h1 className="font-display text-[34px] font-medium leading-tight tracking-tight text-ink">{project.name}</h1>
+            <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-tight text-ink sm:text-[34px]">{project.name}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
             {lastRoom && (
@@ -101,8 +101,8 @@ export function HomePage() {
           )}
         </section>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <section>
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <section className="min-w-0">
             <SectionHead title="Saved inspiration" action={{ label: pins.length ? "Open inspiration" : "Save a post", icon: Sparkles, onClick: () => goTo("inspiration") }} />
             {pins.length === 0 ? (
               <p className="text-[13px] text-muted">Save Pinterest and Instagram posts, or screenshots, and tag them to rooms.</p>
@@ -114,17 +114,17 @@ export function HomePage() {
               </div>
             )}
           </section>
-          <section>
+          <section className="min-w-0">
             <SectionHead title="Product collections" action={{ label: "Open the product library", icon: BookMarked, onClick: () => { ui.setSidebarSection("products"); ui.setPage(products.length ? "products" : "editor"); } }} />
             {products.length === 0 ? (
               <p className="text-[13px] text-muted">Paste a link from a shop to save a real product with its size, price and photos.</p>
             ) : (
               <ul className="space-y-1.5">
                 {recentProducts.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-2">
+                  <li key={p.id} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-surface p-2">
                     <ProductThumb product={p} className="h-10 w-10 shrink-0 rounded-md" />
                     <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{p.name}</span>
-                    {p.price && <span className="text-[12px] tabular-nums text-ink-soft">{money(p.price.amount, p.price.currency)}</span>}
+                    {p.price && <span className="shrink-0 text-[12px] tabular-nums text-ink-soft">{money(p.price.amount, p.price.currency)}</span>}
                   </li>
                 ))}
                 {products.length > recentProducts.length && <li className="text-[12px] text-muted">and {products.length - recentProducts.length} more</li>}
@@ -150,9 +150,9 @@ export function HomePage() {
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <div className="rounded-xl border border-line bg-surface px-3 py-2.5">
+    <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2.5">
       <dt className="text-[11.5px] text-muted">{label}</dt>
-      <dd className="mt-0.5 font-display text-[20px] font-medium tabular-nums text-ink">{value}</dd>
+      <dd className="mt-0.5 break-words font-display text-[20px] font-medium tabular-nums text-ink">{value}</dd>
       {hint && <dd className="text-[11px] text-muted">{hint}</dd>}
     </div>
   );
@@ -161,7 +161,7 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
 function SectionHead({ title, action }: { title: string; action?: { label: string; icon: React.ElementType; onClick: () => void } }) {
   const Icon = action?.icon;
   return (
-    <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <h2 className="label-caps">{title}</h2>
       {action && Icon && (
         <Button size="sm" variant="ghost" onClick={action.onClick}>
@@ -204,7 +204,7 @@ function PinTile({ pin, onOpen }: { pin: InspirationPin; onOpen: () => void }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={img} alt="" className="h-full w-full object-cover" loading="lazy" />
       ) : (
-        <span className="flex h-full items-center justify-center p-1 text-center text-[10.5px] text-muted">{pin.title ?? "No picture"}</span>
+        <span className="flex h-full items-center justify-center overflow-hidden p-1 text-center text-[10.5px] text-muted"><span className="line-clamp-4 break-words">{pin.title ?? "No picture"}</span></span>
       )}
     </button>
   );
@@ -214,7 +214,7 @@ function QuickLink({ icon: Icon, label, note, onClick }: { icon: React.ElementTy
   return (
     <button onClick={onClick} className="rounded-xl border border-line bg-surface p-3 text-left transition-colors hover:border-accent">
       <Icon className="h-4 w-4 text-accent" />
-      <span className="mt-2 block text-[13px] font-medium text-ink">{label}</span>
+      <span className="mt-2 block break-words text-[13px] font-medium text-ink">{label}</span>
       <span className="block text-[11.5px] text-muted">{note}</span>
     </button>
   );
