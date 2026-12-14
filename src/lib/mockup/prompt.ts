@@ -50,6 +50,12 @@ function describePiece(p: FurniturePlacement): string {
 
 const TIME_WORDS: Record<number, string> = { 8: "soft morning daylight", 12: "bright midday daylight", 16: "warm afternoon daylight", 19: "golden evening light", 22: "night, lit by the room's lamps" };
 
+/** Plain words for how big the room is, so the AI doesn't inflate it. */
+export function roomSize(room: Pick<Room, "lengthCm" | "widthCm">): string {
+  const m2 = (room.lengthCm * room.widthCm) / 10000;
+  return m2 < 9 ? "small" : m2 < 16 ? "modest-sized" : m2 < 25 ? "medium-sized" : "large";
+}
+
 export function mockupPrompt(room: Room, angle: string, photos = 0): string {
   const floor = FLOOR_MATERIALS.find((f) => f.id === room.floorMaterial)?.name ?? "wood";
   const walls = wallsOf(room);
@@ -64,10 +70,11 @@ export function mockupPrompt(room: Room, angle: string, photos = 0): string {
   return [
     photos
       ? `Image 1 is a 3D render of the room. ${photos === 1 ? "Image 2 is a real photo" : `Images 2 to ${photos + 1} are real photos`} of the same room. Turn image 1 into a photorealistic interior photograph: take the real floor, walls, windows, doors, ceiling, light and finishes from the photos, but take the camera angle, layout and furniture only from image 1.`
-      : "Turn this 3D render into a photorealistic interior photograph of the same room.",
-    "Keep exactly the same camera angle, walls, doors, windows, room proportions and every piece of furniture in exactly the same place, size and shape. Do not add, remove or move anything.",
-    "Replace the flat 3D surfaces with real materials, soft realistic shadows, natural reflections and fabric texture. Shot on a full-frame camera, 24 mm lens, interior design magazine style.",
-    `Room: ${room.name}, ${Math.round(room.lengthCm)} × ${Math.round(room.widthCm)} cm, ceiling ${Math.round(room.ceilingHeightCm)} cm. View: ${angle}.`,
+      : "Image 1 is a 3D render of a room. Turn it into a photorealistic interior photograph of the same room.",
+    "Keep exactly the same camera angle and framing. Every wall, corner, edge, door and window stays exactly where image 1 shows it, so the room keeps its real size: do not make the room bigger, deeper, wider or taller, and do not add floor, ceiling or wall that image 1 doesn't show.",
+    "Every piece of furniture stays in exactly the same place, size and shape, and takes up the same share of the floor as in image 1. Do not add, remove or move anything.",
+    "Replace the flat 3D surfaces with real materials, soft realistic shadows, natural reflections and fabric texture. Same lens and perspective as image 1, natural interior photograph, interior design magazine style.",
+    `Room: ${room.name}, a ${roomSize(room)} room (${Math.round(room.lengthCm)} × ${Math.round(room.widthCm)} cm), ceiling ${Math.round(room.ceilingHeightCm)} cm. View: ${angle}, at eye level inside the room.`,
     `Floor: ${floor}. Walls: ${wallBits.slice(0, 2).join("; ").toLowerCase()}${special.length ? `; ${special.join("; ")}` : ""}.`,
     pieces.length ? `Furniture: ${pieces.join("; ")}.` : "",
     `Light: ${light}.`,

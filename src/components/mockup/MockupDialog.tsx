@@ -8,7 +8,7 @@ import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { deleteImage, getImageUrl, saveImage } from "@/lib/images";
 import { mockupPrompt } from "@/lib/mockup/prompt";
-import { cornerViews, photoView } from "@/lib/views";
+import { cameraInsideRoom, cornerViews, photoView } from "@/lib/views";
 import { wallsOf } from "@/lib/geometry/shape";
 import type { Mockup, Room, SavedView } from "@/lib/types";
 
@@ -78,16 +78,26 @@ function useImageUrl(key?: string) {
 }
 
 type Angle = { id: string; label: string; view: () => SavedView | null };
+type Camera = { position: [number, number, number]; target: [number, number, number] };
 
-function anglesFor(room: Room): Angle[] {
+/**
+ * Angles for a mock-up, all from inside the room. A view from outside (the
+ * dollhouse or an orbit view) shows empty space around the room, and the AI
+ * fills it with more floor and ceiling, so the room comes out bigger.
+ */
+function anglesFor(room: Room, here: Camera | null): Angle[] {
+  const inside = (v: { position: [number, number, number] }) => cameraInsideRoom(room, v.position);
+  const now: Angle[] = here && inside(here)
+    ? [{ id: "current", label: "Where you're standing now", view: () => ({ id: "current", name: "Where you're standing now", mode: "walk", projection: "perspective", position: here.position, target: here.target, createdAt: new Date().toISOString() }) }]
+    : [];
   return [
-    { id: "current", label: "The view on screen now", view: () => null },
+    ...now,
     ...cornerViews(room).map((c, i) => ({ id: `corner:${i}`, label: c.name, view: () => cornerViews(room)[i] ?? null })),
     ...wallsOf(room).map((w) => {
       const v = () => photoView(room, w.id);
       return { id: `wall:${w.id}`, label: v()?.name ?? w.id, view: v };
     }),
-    ...(room.views ?? []).filter((v) => v.mode !== "top").map((v) => ({ id: `view:${v.id}`, label: `Saved view: ${v.name}`, view: () => v })),
+    ...(room.views ?? []).filter((v) => v.mode !== "top" && inside(v)).map((v) => ({ id: `view:${v.id}`, label: `Saved view: ${v.name}`, view: () => ({ ...v, mode: "walk" as const, projection: "perspective" as const }) })),
   ];
 }
 
@@ -107,7 +117,9 @@ export function MockupButton() {
 export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const room = useActiveRoom();
   const addMockup = useProjectStore((s) => s.addMockup);
-  const [angleId, setAngleId] = React.useState("current");
+  const [angleId, setAngleId] = React.useState<string | null>(null);
+  // where the camera was when the dialog opened (null until read, or in plan)
+  const [here, setHere] = React.useState<Camera | null>(null);
   const [quality, setQuality] = React.useState<"best" | "quick">("best");
   const [busy, setBusy] = React.useState<null | "flux" | "gemini">(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -119,6 +131,15 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
+    const mode = useUIStore.getState().viewMode;
+    if (mode === "plan" || mode === "house") return;
+    void import("../viewport/Viewport3D").then(({ currentCamera }) => {
+      const cam = currentCamera();
+      if (cam) setHere({ position: cam.position, target: cam.target });
+    });
+  }, []);
+
+  React.useEffect(() => {
     void fetch("/api/mockup")
       .then((r) => r.json())
       .then((d: { configured?: boolean }) => setConfigured(!!d.configured))
@@ -128,8 +149,9 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   if (!room) return null;
   const design = room.designs.find((d) => d.id === room.activeDesignId);
   const mockups = design?.mockups ?? [];
-  const angles = anglesFor(room);
+  const angles = anglesFor(room, here);
   const angle = angles.find((a) => a.id === angleId) ?? angles[0];
+  const screenIsOutside = !!here && !cameraInsideRoom(room, here.position);
   const roomPhotos = room.photos ?? [];
   /** The room's own reference photos (up to three), if they're to be used. */
   const photoBlobs = async (): Promise<Blob[]> => {
@@ -146,12 +168,12 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const takeView = async () => {
     const ui = useUIStore.getState();
     if (ui.viewMode === "plan" || ui.viewMode === "house") ui.setViewMode("orbit");
+    // always shot at eye level from inside the room, with the ceiling showing
     const v = angle.view();
-    if (v) {
-      ui.goToView(v);
-      await wait(1200);
-    } else await wait(300);
-    const label = angle.id === "current" ? "Your chosen view" : (v?.name ?? angle.label).replace(/^Saved view: /, "");
+    if (!v) throw new Error("Pick an angle first.");
+    ui.goToView(v);
+    await wait(1200);
+    const label = (v.name ?? angle.label).replace(/^Saved view: /, "");
     return { blob: await captureView(), label };
   };
 
@@ -251,6 +273,9 @@ export function MockupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <div>
               <p className="mb-1 text-[11.5px] font-medium text-ink-soft">Angle</p>
               <Select<string> ariaLabel="Angle" value={angle.id} onChange={setAngleId} options={angles.map((a) => ({ value: a.id, label: a.label }))} />
+              {screenIsOutside && (
+                <p className="mt-1 text-[11.5px] text-muted">Pictures are taken from inside the room. Your view on screen is from outside it, and the AI would fill the space around the room and make it look bigger.</p>
+              )}
             </div>
             <div>
               <p className="mb-1 text-[11.5px] font-medium text-ink-soft">Quality</p>

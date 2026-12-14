@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import type { FurniturePlacement, Room, SavedView, WallId } from "./types";
-import { wallById, wallName, wallsOf, type ShapeRoom } from "./geometry/shape";
+import { distToSegment, pointInRoom, wallById, wallName, wallsOf, type ShapeRoom } from "./geometry/shape";
 import { facingRotation, wallFacedBy } from "./geometry/wallPlace";
 import type { Seat } from "./furniture/people";
 
@@ -153,4 +153,18 @@ export function cornerViews(room: Room): SavedView[] {
     });
   });
   return out;
+}
+
+/**
+ * Whether a camera stands inside the room, below the ceiling. Realistic
+ * mock-ups need this: from outside, the picture shows empty space around the
+ * room, and an AI fills that space with more room, making it look bigger.
+ */
+export function cameraInsideRoom(room: Room, position: [number, number, number], marginCm = 10): boolean {
+  const x = position[0] * 100 + room.lengthCm / 2;
+  const y = position[1] * 100;
+  const z = position[2] * 100 + room.widthCm / 2;
+  if (y <= 0 || y >= room.ceilingHeightCm - 5) return false;
+  const p = { x, z };
+  return pointInRoom(room, p, 0) && wallsOf(room).every((w) => distToSegment(p, w.a, w.b) >= marginCm);
 }

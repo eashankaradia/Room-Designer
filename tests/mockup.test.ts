@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { colourName, mockupPrompt } from "../src/lib/mockup/prompt";
-import { photoView } from "../src/lib/views";
+import { colourName, mockupPrompt, roomSize } from "../src/lib/mockup/prompt";
+import { cameraInsideRoom, photoView } from "../src/lib/views";
 import { createRoom } from "../src/lib/defaults";
 
 describe("mock-up prompt", () => {
@@ -47,4 +47,19 @@ it("with room photos, the prompt says which image is the layout and which are re
   const p = mockupPrompt(room, "From the corner", 2);
   expect(p).toMatch(/Images 2 to 3 are real photos/);
   expect(p).toMatch(/layout and furniture only from image 1/);
+});
+
+describe("mock-up room size", () => {
+  const room = { lengthCm: 400, widthCm: 300, ceilingHeightCm: 240, wallThicknessCm: 10 } as unknown as Parameters<typeof cameraInsideRoom>[0];
+  it("knows a camera inside the room from one outside it", () => {
+    expect(cameraInsideRoom(room, [0, 1.5, 0])).toBe(true);
+    expect(cameraInsideRoom(room, [1.7, 1.5, 1.2])).toBe(true);
+    expect(cameraInsideRoom(room, [3, 4, 3])).toBe(false); // dollhouse, above and outside
+    expect(cameraInsideRoom(room, [0, 3, 0])).toBe(false); // above the ceiling
+    expect(cameraInsideRoom(room, [2.5, 1.5, 0])).toBe(false); // beyond the east wall
+  });
+  it("tells the AI not to make the room bigger", () => {
+    expect(roomSize({ lengthCm: 400, widthCm: 300 })).toBe("modest-sized");
+    expect(roomSize({ lengthCm: 250, widthCm: 250 })).toBe("small");
+  });
 });
