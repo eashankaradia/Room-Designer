@@ -1,5 +1,5 @@
 import type { FurniturePlacement, Room, RoomLighting } from "./types";
-import { pointInRoom } from "./geometry/shape";
+import { pointInRoom, surfaceM2, type ShapeRoom } from "./geometry/shape";
 import { TV_NITS, effectiveLevel, lightOf, pointCandela, spotCandela } from "./lighting";
 
 /**
@@ -121,11 +121,8 @@ export function directLux(e: Emitter, x: number, z: number, h: number): number {
 }
 
 /** Light bounced off walls and ceiling, spread evenly (lux). */
-export function bounceLux(room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm">, emitters: Emitter[], reflectance = ROOM_REFLECTANCE): number {
-  const L = room.lengthCm / 100;
-  const W = room.widthCm / 100;
-  const H = room.ceilingHeightCm / 100;
-  const surface = 2 * (L * W + L * H + W * H);
+export function bounceLux(room: ShapeRoom & Pick<Room, "ceilingHeightCm">, emitters: Emitter[], reflectance = ROOM_REFLECTANCE): number {
+  const surface = surfaceM2(room);
   const lumens = emitters.reduce((n, e) => n + e.lumens, 0);
   return (lumens * reflectance) / (surface * (1 - reflectance));
 }

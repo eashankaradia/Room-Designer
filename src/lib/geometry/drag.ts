@@ -3,7 +3,7 @@ import { distToSegment, wallsOf, type ShapeRoom } from "./shape";
 import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { nearestSeat } from "../furniture/people";
-import { bounds, footprint, footprintParts, partsOverlap, round, snapPosition, type SnapResult, type Vec2 } from "./furniture";
+import { footprint, footprintParts, partsOverlap, round, snapPosition, type SnapResult } from "./furniture";
 
 /**
  * Where a piece goes while it is dragged (3D view and plan share this).

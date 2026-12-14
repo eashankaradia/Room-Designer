@@ -1,5 +1,5 @@
 import type { ArchitecturalFeature, Room, RoomShape, WallId } from "../types";
-import { normaliseShape, rectShape, removeCorner as removeCornerOf, setWallLength as setWallLengthOf, shapeOf, splitWall as splitWallOf, wallsOf } from "./shape";
+import { distToSegment, moveWall as moveWallOf, normaliseShape, rectShape, removeCorner as removeCornerOf, setWallLength as setWallLengthOf, shapeFromCorners, shapeOf, splitWall as splitWallOf, wallsOf, type Wall } from "./shape";
 
 /**
  * Room-level edits of the floor outline. The outline is kept clockwise with
@@ -12,9 +12,11 @@ export function withShape(room: Room, shape: RoomShape): Room {
   const dx = n.dx;
   const dz = n.dz;
   const shift = <T extends { xCm: number; zCm: number }>(f: T): T => (dx || dz ? { ...f, xCm: f.xCm + dx, zCm: f.zCm + dz } : f);
+  // a plain rectangle with the four compass walls needs no outline: it keeps its length and width fields
+  const plain = isPlainRect({ ...room, shape: n.shape, lengthCm: n.lengthCm, widthCm: n.widthCm });
   return {
     ...room,
-    shape: n.shape,
+    shape: plain ? undefined : n.shape,
     lengthCm: n.lengthCm,
     widthCm: n.widthCm,
     furniture: room.furniture.map(shift),
@@ -75,4 +77,84 @@ export function moveCornerTo(room: Room, index: number, to: { xCm: number; zCm: 
 export function featuresOffWalls(room: Room): ArchitecturalFeature[] {
   const walls = new Map(wallsOf(room).map((w) => [w.id, w.length]));
   return room.features.filter((f) => !walls.has(f.wall) || f.offsetCm + f.widthCm > (walls.get(f.wall) ?? 0) + 0.5);
+}
+
+/** Push a wall in or out (positive = into the room), keeping its features where they are along it. */
+export function pushWall(room: Room, wall: WallId, deltaCm: number): Room {
+  const base = makeShaped(room);
+  return withShape(base, moveWallOf(shapeOf(base), wall, deltaCm));
+}
+
+/**
+ * Replace the outline with newly drawn corners (in the room's plan
+ * coordinates). Doors, windows and other features move to the nearest new
+ * wall at the same place; wall names, finishes and the compass follow the
+ * nearest new wall facing the same way.
+ */
+export function redrawRoom(room: Room, corners: Array<{ xCm: number; zCm: number }>): Room {
+  const old = wallsOf(room);
+  const drawn = shapeFromCorners(corners);
+  const fresh = wallsOf({ lengthCm: room.lengthCm, widthCm: room.widthCm, shape: normaliseShape(drawn).shape });
+  const n = normaliseShape(drawn);
+  const toNew = (p: { x: number; z: number }) => ({ x: p.x + n.dx, z: p.z + n.dz });
+  const sameFacing = (a: Wall, b: Wall) => a.normal.x * b.normal.x + a.normal.z * b.normal.z > 0.999;
+  const nearest = (p: { x: number; z: number }, like?: Wall) => {
+    let best: Wall | undefined;
+    let bd = Infinity;
+    for (const w of fresh) {
+      if (like && !sameFacing(w, like)) continue;
+      const d = distToSegment(p, w.a, w.b);
+      if (d < bd) {
+        bd = d;
+        best = w;
+      }
+    }
+    return best;
+  };
+  const features = room.features.map((f) => {
+    const w = old.find((o) => o.id === f.wall);
+    if (!w) return f;
+    const mid = f.offsetCm + f.widthCm / 2;
+    const p = toNew({ x: w.a.x + w.dir.x * mid, z: w.a.z + w.dir.z * mid });
+    const to = nearest(p, w) ?? nearest(p);
+    if (!to) return f;
+    const along = (p.x - to.a.x) * to.dir.x + (p.z - to.a.z) * to.dir.z;
+    const offsetCm = Math.round(Math.max(0, Math.min(to.length - f.widthCm, along - f.widthCm / 2)) * 10) / 10;
+    return { ...f, wall: to.id, offsetCm };
+  });
+  const remap = new Map<WallId, WallId>();
+  for (const w of old) {
+    const to = nearest(toNew({ x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 }), w);
+    if (to && !remap.has(w.id)) remap.set(w.id, to.id);
+  }
+  const mapKeys = <T,>(rec: Partial<Record<WallId, T>> | undefined): Partial<Record<WallId, T>> | undefined => {
+    if (!rec) return rec;
+    const out: Partial<Record<WallId, T>> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      const to = remap.get(k);
+      if (to && v !== undefined && out[to] === undefined) out[to] = v as T;
+    }
+    return out;
+  };
+  let compass = room.compass;
+  if (compass) {
+    const to = remap.get(compass.wall);
+    const was = old.find((w) => w.id === compass!.wall);
+    if (to) compass = { ...compass, wall: to };
+    else if (was && fresh[0]) {
+      // no new wall faces the same way: keep the room's true orientation via the first wall
+      const ang = (w: Wall) => (Math.atan2(-w.normal.x, w.normal.z) * 180) / Math.PI;
+      compass = { ...compass, wall: fresh[0].id, bearingDeg: (((compass.bearingDeg + ang(fresh[0]) - ang(was)) % 360) + 360) % 360 };
+    }
+  }
+  return withShape(
+    {
+      ...room,
+      features,
+      wallNames: mapKeys(room.wallNames) as Room["wallNames"],
+      wallFinishes: mapKeys(room.wallFinishes) as Room["wallFinishes"],
+      compass,
+    },
+    drawn,
+  );
 }

@@ -35,6 +35,9 @@ export interface Settings {
   snapping: boolean;
 }
 
+export type PlanTool = "select" | "shape" | "draw";
+export type SetupStep = "walls" | "openings";
+
 export type GizmoMode = "move" | "rotate" | "resize";
 
 interface UIState {
@@ -51,6 +54,14 @@ interface UIState {
   /** The light map: lux from the room's lights on the floor (0) or at table height. */
   lightMap: { show: boolean; heightCm: 0 | 75 };
   gizmo: GizmoMode;
+  /** What a tap on the plan does: select things, reshape the walls, or draw a new outline. */
+  planTool: PlanTool;
+  /** Corners placed so far while drawing a room outline (plan cm). */
+  drawPoints: Array<{ xCm: number; zCm: number }>;
+  /** Setting up a new room's structure (walls, then doors and windows) before furnishing it. */
+  setup: { roomId: string; step: SetupStep } | null;
+  /** The corner picked while reshaping, by index round the outline. */
+  shapeCorner: number | null;
   /** Snap guides to draw while dragging (plan coordinates, cm). */
   guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
   /** Live transform of the piece being dragged, committed to the document on release. */
@@ -75,6 +86,11 @@ interface UIState {
   render: { status: "idle" | "rendering" | "done"; scale: number; url?: string; width?: number; height?: number };
 
   setViewMode: (m: ViewMode) => void;
+  setPlanTool: (t: PlanTool) => void;
+  setDrawPoints: (p: Array<{ xCm: number; zCm: number }>) => void;
+  /** Move the new-room setup to a step, or finish it (null: on to furniture). */
+  setSetup: (roomId: string, step: SetupStep | null, draw?: boolean) => void;
+  setShapeCorner: (i: number | null) => void;
   setProjection: (p: Projection) => void;
   setCutaway: (v: boolean) => void;
   toggleWall: (w: WallId) => void;
@@ -115,6 +131,10 @@ export const useUIStore = create<UIState>()(
       controlsHidden: false,
       lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
+      planTool: "select",
+      drawPoints: [],
+      shapeCorner: null,
+      setup: null,
       guides: [],
       preview: null,
       modelErrors: {},
@@ -139,7 +159,26 @@ export const useUIStore = create<UIState>()(
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling })),
+        set((s) => ({ viewMode, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
+      setDrawPoints: (drawPoints) => set({ drawPoints }),
+      setSetup: (roomId, step, draw) =>
+        set((s) =>
+          step === null
+            ? { setup: null, planTool: "select", drawPoints: [], viewMode: "orbit", frameRequest: s.frameRequest + 1, sidebarSection: "furniture", page: "editor" }
+            : {
+                setup: { roomId, step },
+                viewMode: "plan",
+                planTool: step === "walls" ? (draw ? "draw" : "shape") : "select",
+                drawPoints: [],
+                shapeCorner: null,
+                selection: step === "openings" ? { kind: "room" } : null,
+                frameRequest: s.frameRequest + 1,
+                page: "editor",
+              },
+        ),
+      setShapeCorner: (shapeCorner) => set({ shapeCorner }),
+      setPlanTool: (planTool) =>
+        set((s) => ({ planTool, drawPoints: [], shapeCorner: null, viewMode: planTool === "select" ? s.viewMode : "plan", selection: planTool === "select" ? s.selection : null, frameRequest: planTool === "select" ? s.frameRequest : s.frameRequest + 1 })),
       setProjection: (projection) => set((s) => ({ projection, frameRequest: s.frameRequest + 1 })),
       setCutaway: (cutaway) => set({ cutaway }),
       toggleWall: (w) =>

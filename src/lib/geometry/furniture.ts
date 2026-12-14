@@ -2,7 +2,7 @@ import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../
 import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./shape";
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
-import { wallFrame, wallToPlan, wallLength } from "./room";
+import { wallFrame, wallToPlan } from "./room";
 import { sofaLayout } from "../furniture/sofa";
 
 /**
@@ -354,7 +354,6 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     // people are there to judge scale, not furniture to check
     if (p.category === "person") continue;
     const poly = polys.get(p.id)!;
-    const b = bounds(poly.flat());
     const meta = CATEGORY_META[p.category];
 
     // larger than the room in either direction, whichever way it is turned
@@ -377,7 +376,14 @@ export function analyseLayout(room: Room): SpatialIssue[] {
         if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "warning", kind: "door", message: `${p.name} is in the way of ${f.label}${f.swing === "inward" ? " as it swings open" : ""}.` });
         }
-      } else if (f.type === "window" || f.type === "bayWindow") {
+      } else if (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors")) {
+        const inward = f.style === "frenchDoors" && f.swing === "inward";
+        const leaf = f.style === "frenchDoors" ? f.widthCm / (f.leaves === 1 ? 1 : 2) : 0;
+        const zone = featureZone(room, f, 0, inward ? leaf : WALKWAY_CM);
+        if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
+          issues.push({ ids: [p.id], severity: "warning", kind: "door", message: `${p.name} is in the way of ${f.label}${inward ? " as they swing open" : ""}.` });
+        }
+      } else if ((f.type === "window" && f.style !== "glassWall") || f.type === "bayWindow") {
         const zone = featureZone(room, f, 0, 35, 2);
         if (p.category !== "curtains" && !meta.underlay && top > sill + 1 && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "warning", kind: "window", message: `${p.name} blocks part of ${f.label} (it is ${Math.round(top - sill)} cm above the sill).` });

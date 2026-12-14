@@ -55,6 +55,11 @@ export function perimeterCm(room: ShapeRoom): number {
   return wallsOf(room).reduce((n, w) => n + w.length, 0);
 }
 
+/** Floor, ceiling and wall area in m² (for bounced-light estimates). */
+export function surfaceM2(room: ShapeRoom & { ceilingHeightCm: number }): number {
+  return (2 * areaCm2(room) + perimeterCm(room) * room.ceilingHeightCm) / 10000;
+}
+
 export interface Wall {
   id: WallId;
   index: number;
@@ -242,6 +247,7 @@ export function moveCorner(shape: RoomShape, index: number, to: { xCm: number; z
 export function setWallLength(shape: RoomShape, id: WallId, lengthCm: number): RoomShape {
   const n = shape.points.length;
   const i = shape.wallIds.indexOf(id);
+  if (i < 0) return shape;
   const a = shape.points[i];
   const b = shape.points[(i + 1) % n];
   const len = Math.hypot(b.xCm - a.xCm, b.zCm - a.zCm);
@@ -254,13 +260,14 @@ export function setWallLength(shape: RoomShape, id: WallId, lengthCm: number): R
   for (let k = 1; k < n; k++) {
     const j = (i + k) % n;
     moved.add(j);
-    // stop after the first corner where the following wall is not perpendicular to the change
+    // walls at right angles to the change move with it unchanged; the first wall that
+    // isn't (usually the opposite, parallel wall) takes up the change in length
     const p = shape.points[j];
     const q = shape.points[(j + 1) % n];
     const wl = Math.hypot(q.xCm - p.xCm, q.zCm - p.zCm);
     if (wl > 0) {
       const cos = Math.abs(((q.xCm - p.xCm) * dx + (q.zCm - p.zCm) * dz) / (wl * Math.hypot(dx, dz) || 1));
-      if (cos < 0.999) break;
+      if (cos > 0.001) break;
     }
   }
   return { ...shape, points: shape.points.map((p, j) => (moved.has(j) ? { xCm: r1(p.xCm + dx), zCm: r1(p.zCm + dz) } : p)) };
@@ -308,4 +315,71 @@ export function cornerPostQuads(room: ShapeRoom, t: number): Array<{ quad: Pt[];
     const quad = [p, { x: p.x - prev.normal.x * t, z: p.z - prev.normal.z * t }, outer[i], { x: p.x - w.normal.x * t, z: p.z - w.normal.z * t }];
     return [{ quad, walls: [prev.id, w.id] as [WallId, WallId] }];
   });
+}
+
+/** Push a whole wall in or out along its inward normal (positive = into the room). Its two corners move; the walls either side stretch. */
+export function moveWall(shape: RoomShape, id: WallId, deltaCm: number): RoomShape {
+  const n = shape.points.length;
+  const i = shape.wallIds.indexOf(id);
+  if (i < 0) return shape;
+  const a = shape.points[i];
+  const b = shape.points[(i + 1) % n];
+  const len = Math.hypot(b.xCm - a.xCm, b.zCm - a.zCm) || 1;
+  const nx = -(b.zCm - a.zCm) / len;
+  const nz = (b.xCm - a.xCm) / len;
+  // clockwise outline in screen axes: the inward normal is (-dir.z, dir.x)
+  return {
+    ...shape,
+    points: shape.points.map((p, k) => (k === i || k === (i + 1) % n ? { xCm: r1(p.xCm + nx * deltaCm), zCm: r1(p.zCm + nz * deltaCm) } : p)),
+  };
+}
+
+function segmentsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+  const d1 = o(c, d, a);
+  const d2 = o(c, d, b);
+  const d3 = o(a, b, c);
+  const d4 = o(a, b, d);
+  return ((d1 > 1e-6 && d2 < -1e-6) || (d1 < -1e-6 && d2 > 1e-6)) && ((d3 > 1e-6 && d4 < -1e-6) || (d3 < -1e-6 && d4 > 1e-6));
+}
+
+/**
+ * Whether an outline can be a room: at least 3 corners, every wall at least
+ * `minWall` long, no walls crossing and some floor area.
+ */
+export function isValidOutline(points: Array<{ xCm: number; zCm: number }>, minWall = 5): boolean {
+  const n = points.length;
+  if (n < 3) return false;
+  const pts = points.map((p) => ({ x: p.xCm, z: p.zCm }));
+  if (Math.abs(signedArea2(pts)) < 100) return false;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    if (Math.hypot(b.x - a.x, b.z - a.z) < minWall) return false;
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // neighbours share a corner
+      if (segmentsCross(a, b, pts[j], pts[(j + 1) % n])) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * An outline from corners drawn in any order round the room. A drawn
+ * axis-aligned rectangle becomes a plain room with north/east/south/west walls.
+ * Corners in a straight line are kept (they may be where a wall changes).
+ */
+export function shapeFromCorners(points: Array<{ xCm: number; zCm: number }>): RoomShape {
+  const pts = points.map((p) => ({ xCm: r1(p.xCm), zCm: r1(p.zCm) }));
+  const xs = [...new Set(pts.map((p) => p.xCm))];
+  const zs = [...new Set(pts.map((p) => p.zCm))];
+  if (pts.length === 4 && xs.length === 2 && zs.length === 2) {
+    const L = Math.abs(xs[1] - xs[0]);
+    const W = Math.abs(zs[1] - zs[0]);
+    const s = rectShape(L, W);
+    const minX = Math.min(...xs);
+    const minZ = Math.min(...zs);
+    return { ...s, points: s.points.map((p) => ({ xCm: p.xCm + minX, zCm: p.zCm + minZ })) };
+  }
+  return { points: pts, wallIds: pts.map(() => newWallId()) };
 }

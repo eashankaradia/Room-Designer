@@ -53,6 +53,8 @@ export interface ProjectState {
   setWallLength: (roomId: string, wall: WallId, lengthCm: number) => void;
   moveCorner: (roomId: string, index: number, to: { xCm: number; zCm: number }) => void;
   setWallName: (roomId: string, wall: WallId, name: string) => void;
+  pushWall: (roomId: string, wall: WallId, deltaCm: number) => void;
+  redrawRoom: (roomId: string, corners: Array<{ xCm: number; zCm: number }>) => void;
   /** Switch a light (or every light, id null) on or off; switching on makes sure it shines. */
   switchLights: (roomId: string, id: string | null, on: boolean) => void;
   addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
@@ -180,6 +182,8 @@ export const useProjectStore = create<ProjectState>()(
         removeCorner: (roomId, index) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.removeCorner(r, index)) })),
         setWallLength: (roomId, wall, lengthCm) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.setWallLength(r, wall, lengthCm)) })),
         moveCorner: (roomId, index, to) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.moveCornerTo(r, index, to)) })),
+        pushWall: (roomId, wall, deltaCm) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.pushWall(r, wall, deltaCm)) })),
+        redrawRoom: (roomId, corners) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.redrawRoom(r, corners)) })),
         setWallName: (roomId, wall, name) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => {

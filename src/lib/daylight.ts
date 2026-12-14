@@ -1,5 +1,5 @@
 import type { ArchitecturalFeature, Room, RoomCompass, Season, WallId, WindowDressing, WindowDressingKind } from "./types";
-import { wallById, type ShapeRoom } from "./geometry/shape";
+import { surfaceM2, wallById, type ShapeRoom } from "./geometry/shape";
 
 /**
  * Daylight and orientation: which way the room faces, where the sun is, and
@@ -91,11 +91,8 @@ export function glazing(room: Pick<Room, "features">) {
  * view of the sky (θ 65°), pale surfaces (R 0.5), under an overcast sky of
  * 10,000 lux scaled by the scene's daylight level.
  */
-export function daylightLux(room: Pick<Room, "features" | "lengthCm" | "widthCm" | "ceilingHeightCm">, daylight: number): { lux: number; dfPct: number } {
-  const L = room.lengthCm / 100;
-  const W = room.widthCm / 100;
-  const H = room.ceilingHeightCm / 100;
-  const A = 2 * (L * W + L * H + W * H);
+export function daylightLux(room: ShapeRoom & Pick<Room, "features" | "ceilingHeightCm">, daylight: number): { lux: number; dfPct: number } {
+  const A = surfaceM2(room);
   const { openM2 } = glazing(room);
   const df = (0.7 * openM2 * 65) / (A * (1 - 0.25));
   return { lux: (df / 100) * 10000 * Math.min(1.5, Math.max(0, daylight)), dfPct: df };

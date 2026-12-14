@@ -201,8 +201,19 @@ export interface DoorFeature extends FeatureBase {
   color: string;
 }
 
+/** What a glazed opening is: a window, glass doors, or a fixed glass wall. */
+export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWall";
+
 export interface WindowFeature extends FeatureBase {
   type: "window";
+  /** Missing means a plain window. */
+  style?: GlazingStyle;
+  /** French doors: one or a pair of glazed leaves. Sliding doors: number of panels (2-4). */
+  leaves?: number;
+  /** French doors: which way the leaves open. */
+  swing?: "inward" | "outward";
+  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. */
+  openAngleDeg?: number;
   /** Vertical glazing bars. */
   paneColumns: number;
   /** Horizontal glazing bars. */
