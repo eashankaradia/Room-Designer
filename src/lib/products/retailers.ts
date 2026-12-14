@@ -45,7 +45,11 @@ export function hostOf(url: string): string {
 
 /** Keyword rules, checked in order, so more specific phrases come first. */
 const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
-  [/\b(washing machine|washer dryer|tumble dryer|dishwasher|fridge ?freezer|american fridge|microwave|coffee machine|espresso machine|bean to cup|kettle|toaster)s?\b/i, "appliance"],
+  [/\b(worktop|work surface|breakfast bar top)s?\b/i, "worktop"],
+  [/\b(base unit|base cabinet|sink unit|drawer line unit)s?\b/i, "kitchenBase"],
+  [/\b(wall unit|wall cabinet)s?\b/i, "kitchenWall"],
+  [/\b(larder unit|tall unit|oven housing|tall housing)s?\b/i, "kitchenTall"],
+  [/\b(washing machine|washer dryer|tumble dryer|dishwasher|fridge ?freezer|american fridge|microwave|coffee machine|espresso machine|bean to cup|kettle|toaster|induction hob|gas hob|hob|cooker hood|extractor hood|kitchen sink)s?\b/i, "appliance"],
   [/\b(office chair|desk chair|gaming chair|task chair|ergonomic chair)s?\b/i, "officeChair"],
   [/\b(dressing table|vanity table|makeup table)s?\b/i, "dressingTable"],
   [/\b(desk|writing table|computer table|workstation)s?\b/i, "desk"],

@@ -1040,6 +1040,12 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <Laptop p={p} m={m} />;
     case "appliance":
       return <Appliance p={p} m={m} />;
+    case "kitchenBase":
+    case "kitchenWall":
+    case "kitchenTall":
+      return <KitchenUnit p={p} m={m} />;
+    case "worktop":
+      return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={0.3} />;
     default:
       return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={2} />;
   }
@@ -1272,6 +1278,180 @@ function Laptop({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /* --------------------------------- Appliances -------------------------------- */
 
+/* ------------------------------ Fitted kitchen ----------------------------- */
+
+const GAP = 0.3;
+const DOOR_T = 1.9;
+
+/** One cabinet front (a door or drawer face) with its handle. */
+function KFront({ x0, x1, y0, y1, z, m, handle, at }: { x0: number; x1: number; y0: number; y1: number; z: number; m: Mats; handle: "bar" | "knob" | "none"; at: "top" | "left" | "right" | "bottom" }) {
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const hx = at === "left" ? x0 + 4 : at === "right" ? x1 - 4 : cx;
+  const hy = at === "top" ? y1 - 5 : at === "bottom" ? y0 + 5 : cy;
+  const horizontal = at === "top" || at === "bottom";
+  const len = horizontal ? Math.min(32, (x1 - x0) * 0.5) : Math.min(28, (y1 - y0) * 0.4);
+  return (
+    <group>
+      <B x0={x0 + GAP} x1={x1 - GAP} y0={y0 + GAP} y1={y1 - GAP} z0={z} z1={z + DOOR_T} m={m.main} r={0.25} />
+      {handle === "bar" && (
+        <B x0={horizontal ? hx - len / 2 : hx - 0.6} x1={horizontal ? hx + len / 2 : hx + 0.6} y0={horizontal ? hy - 0.6 : hy - len / 2} y1={horizontal ? hy + 0.6 : hy + len / 2} z0={z + DOOR_T + 1.6} z1={z + DOOR_T + 2.8} m={m.metal} r={0.4} />
+      )}
+      {handle === "bar" &&
+        (horizontal ? [hx - len / 2 + 1.5, hx + len / 2 - 1.5] : [hy - len / 2 + 1.5, hy + len / 2 - 1.5]).map((v, i) => (
+          <B key={i} x0={horizontal ? v - 0.5 : hx - 0.5} x1={horizontal ? v + 0.5 : hx + 0.5} y0={horizontal ? hy - 0.5 : v - 0.5} y1={horizontal ? hy + 0.5 : v + 0.5} z0={z + DOOR_T} z1={z + DOOR_T + 1.7} m={m.metal} />
+        ))}
+      {handle === "knob" && (
+        <mesh position={[hx, hy, z + DOOR_T + 1.3]} rotation={[Math.PI / 2, 0, 0]} material={m.metal}>
+          <cylinderGeometry args={[1.4, 1.1, 2.6, 16]} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+/** A built-in oven (or microwave) front: steel fascia, dark glass, handle bar. */
+function KOven({ x0, x1, y0, y1, z, m, glass, steel }: { x0: number; x1: number; y0: number; y1: number; z: number; m: Mats; glass: THREE.Material; steel: THREE.Material }) {
+  const h = y1 - y0;
+  return (
+    <group>
+      <B x0={x0 + GAP} x1={x1 - GAP} y0={y0 + GAP} y1={y1 - GAP} z0={z} z1={z + DOOR_T} m={steel} />
+      <B x0={x0 + 4} x1={x1 - 4} y0={y0 + 4} y1={y1 - Math.min(12, h * 0.22)} z0={z + DOOR_T} z1={z + DOOR_T + 0.3} m={glass} />
+      <B x0={x0 + 8} x1={x1 - 8} y0={y1 - Math.min(16, h * 0.3)} y1={y1 - Math.min(14, h * 0.27)} z0={z + DOOR_T + 1.5} z1={z + DOOR_T + 3} m={m.metal} r={0.5} />
+      {/* control strip */}
+      <B x0={x0 + 4} x1={x1 - 4} y0={y1 - Math.min(9, h * 0.16)} y1={y1 - 2} z0={z + DOOR_T} z1={z + DOOR_T + 0.3} m={glass} />
+    </group>
+  );
+}
+
+/**
+ * Fitted kitchen units: base units on a 15 cm plinth, wall units, and tall
+ * units, with doors, drawers, open shelves or a built-in appliance.
+ */
+function KitchenUnit({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const h = p.heightCm;
+  const kind = p.category;
+  const handle = p.params.handle ?? "bar";
+  const built = p.params.builtIn ?? "none";
+  const fronts = p.params.fronts ?? (kind === "kitchenBase" ? "mixed" : "doors");
+  const sections = Math.max(1, Math.round(p.params.sections ?? (w > 70 ? 2 : 1)));
+  const glass = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#16191c", roughness: 0.08, metalness: 0.4 }), []);
+  const steel = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#a9adb0", roughness: 0.35, metalness: 0.8 }), []);
+  const dark = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#3a3631", roughness: 0.9 }), []);
+  React.useEffect(() => () => [glass, steel, dark].forEach((x) => x.dispose()), [glass, steel, dark]);
+  const plinth = kind === "kitchenWall" ? 0 : Math.min(15, h * 0.2);
+  const zf = d / 2 - DOOR_T; // the face of the carcass; fronts sit in front of it
+  const x0 = -w / 2;
+  const x1 = w / 2;
+  const doorsAcross = (y0: number, y1: number, n: number, hAt: "top" | "bottom" | "side") =>
+    Array.from({ length: n }, (_, i) => {
+      const a = x0 + (w * i) / n;
+      const b = x0 + (w * (i + 1)) / n;
+      // a pair of doors has handles at the meeting edges
+      const at = hAt === "side" ? (n === 1 ? "right" : i % 2 === 0 ? "right" : "left") : hAt;
+      return <KFront key={`${y0}-${i}`} x0={a} x1={b} y0={y0} y1={y1} z={zf} m={m} handle={handle} at={at} />;
+    });
+
+  let faces: React.ReactNode = null;
+  if (kind === "kitchenBase") {
+    const top = h;
+    if (built === "oven") {
+      faces = (
+        <>
+          <KFront x0={x0} x1={x1} y0={top - 14} y1={top} z={zf} m={m} handle={handle} at="top" />
+          <KOven x0={x0} x1={x1} y0={plinth} y1={top - 14} z={zf} m={m} glass={glass} steel={steel} />
+        </>
+      );
+    } else if (built !== "none") {
+      // integrated appliance behind a full-height door
+      faces = <KFront x0={x0} x1={x1} y0={plinth} y1={top} z={zf} m={m} handle={handle} at="top" />;
+    } else if (fronts === "drawers") {
+      const n = Math.max(2, Math.min(4, sections));
+      const span = top - plinth;
+      faces = Array.from({ length: n }, (_, i) => {
+        const a = plinth + (span * i) / n;
+        return <KFront key={i} x0={x0} x1={x1} y0={a} y1={a + span / n} z={zf} m={m} handle={handle} at="top" />;
+      });
+    } else if (fronts === "open") {
+      faces = null;
+    } else if (fronts === "mixed") {
+      faces = (
+        <>
+          <KFront x0={x0} x1={x1} y0={top - 16} y1={top} z={zf} m={m} handle={handle} at="top" />
+          {doorsAcross(plinth, top - 16, sections, "top")}
+        </>
+      );
+    } else faces = doorsAcross(plinth, top, sections, "top");
+  } else if (kind === "kitchenWall") {
+    faces = fronts === "open" ? null : doorsAcross(0, h, sections, "bottom");
+  } else {
+    // tall units
+    const span = h - plinth;
+    if (built === "oven" || built === "doubleOven" || built === "ovenMicrowave") {
+      const ovenTop = plinth + Math.min(span, 150);
+      const ovenBottom = ovenTop - (built === "oven" ? 60 : 98);
+      faces = (
+        <>
+          <KFront x0={x0} x1={x1} y0={plinth} y1={ovenBottom} z={zf} m={m} handle={handle} at="top" />
+          {built === "oven" ? (
+            <KOven x0={x0} x1={x1} y0={ovenBottom} y1={ovenTop} z={zf} m={m} glass={glass} steel={steel} />
+          ) : (
+            <>
+              <KOven x0={x0} x1={x1} y0={ovenBottom} y1={ovenBottom + 60} z={zf} m={m} glass={glass} steel={steel} />
+              <KOven x0={x0} x1={x1} y0={ovenBottom + 60} y1={ovenTop} z={zf} m={m} glass={glass} steel={steel} />
+            </>
+          )}
+          <KFront x0={x0} x1={x1} y0={ovenTop} y1={h} z={zf} m={m} handle={handle} at="bottom" />
+        </>
+      );
+    } else if (built === "fridgeFreezer") {
+      const split = plinth + span * 0.42;
+      faces = (
+        <>
+          <KFront x0={x0} x1={x1} y0={plinth} y1={split} z={zf} m={m} handle={handle} at="top" />
+          <KFront x0={x0} x1={x1} y0={split} y1={h} z={zf} m={m} handle={handle} at="bottom" />
+        </>
+      );
+    } else if (built === "fridge") {
+      faces = <KFront x0={x0} x1={x1} y0={plinth} y1={h} z={zf} m={m} handle={handle} at={sections > 1 ? "top" : "right"} />;
+    } else {
+      const split = plinth + span * 0.4;
+      faces = (
+        <>
+          {doorsAcross(plinth, split, sections, "top")}
+          {doorsAcross(split, h, sections, "bottom")}
+        </>
+      );
+    }
+  }
+
+  const open = (kind !== "kitchenTall" && fronts === "open" && built === "none") || (kind === "kitchenWall" && fronts === "open");
+  const shelves = open ? [1, 2].map((i) => plinth + ((h - plinth) * i) / 3) : [];
+  return (
+    <group>
+      {/* plinth, set back from the fronts */}
+      {plinth > 0 && <B x0={x0} x1={x1} y0={0} y1={plinth} z0={-d / 2} z1={zf - 5} m={dark} />}
+      {open ? (
+        <>
+          <B x0={x0} x1={x1} y0={plinth} y1={h} z0={-d / 2} z1={-d / 2 + 1.6} m={m.main} />
+          <B x0={x0} x1={x0 + 1.8} y0={plinth} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
+          <B x0={x1 - 1.8} x1={x1} y0={plinth} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
+          <B x0={x0} x1={x1} y0={plinth} y1={plinth + 1.8} z0={-d / 2} z1={d / 2} m={m.main} />
+          <B x0={x0} x1={x1} y0={h - 1.8} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
+          {shelves.map((y) => (
+            <B key={y} x0={x0 + 1.8} x1={x1 - 1.8} y0={y - 0.9} y1={y + 0.9} z0={-d / 2 + 1.6} z1={d / 2 - 1} m={m.main} />
+          ))}
+        </>
+      ) : (
+        <B x0={x0} x1={x1} y0={plinth} y1={h} z0={-d / 2} z1={zf} m={m.main} />
+      )}
+      {faces}
+    </group>
+  );
+}
+
 function Appliance({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
@@ -1352,6 +1532,54 @@ function Appliance({ p, m }: { p: FurniturePlacement; m: Mats }) {
           <B x0={-2} x1={2} y0={h - 4} y1={h} z0={-d / 2} z1={0} m={m.accent} r={1} />
         </group>
       );
+    case "hob": {
+      const rings: Array<[number, number, number]> = [
+        [-w * 0.24, -d * 0.2, 9],
+        [w * 0.24, -d * 0.2, 7],
+        [-w * 0.24, d * 0.22, 7],
+        [w * 0.24, d * 0.22, 9],
+      ];
+      return (
+        <group>
+          <B x0={-w / 2} x1={w / 2} y0={0} y1={Math.max(0.6, h)} z0={-d / 2} z1={d / 2} m={glass} r={0.2} />
+          {rings.map(([x, z, r], i) => (
+            <mesh key={i} position={[x, Math.max(0.6, h) + 0.02, z]} rotation={[-Math.PI / 2, 0, 0]} material={m.accent}>
+              <ringGeometry args={[r - 0.35, r, 40]} />
+            </mesh>
+          ))}
+        </group>
+      );
+    }
+    case "sink": {
+      const two = (p.params.bowls ?? 1) === 2;
+      const rim = 1;
+      const tapH = Math.max(18, h - 2);
+      const bowls = two ? [[-w / 2 + 3, w * 0.1], [w * 0.1 + 3, w / 2 - 3]] : [[-w / 2 + 3, w / 2 - 3]];
+      return (
+        <group>
+          <B x0={-w / 2} x1={w / 2} y0={0} y1={rim} z0={-d / 2} z1={d / 2} m={m.metal} r={0.4} />
+          {bowls.map(([a, b], i) => (
+            <B key={i} x0={a} x1={b} y0={rim} y1={rim + 0.05} z0={-d / 2 + 9} z1={d / 2 - 3} m={glass} />
+          ))}
+          {/* mixer tap at the back */}
+          <mesh position={[two ? -w * 0.2 : 0, rim + tapH / 2, -d / 2 + 4.5]} material={m.metal} castShadow>
+            <cylinderGeometry args={[1.4, 1.8, tapH, 16]} />
+          </mesh>
+          <B x0={(two ? -w * 0.2 : 0) - 1} x1={(two ? -w * 0.2 : 0) + 1} y0={rim + tapH - 2} y1={rim + tapH} z0={-d / 2 + 4.5} z1={-d / 2 + 20} m={m.metal} r={0.8} />
+        </group>
+      );
+    }
+    case "extractor": {
+      const canopy = Math.min(14, h * 0.3);
+      const cw = Math.min(26, w * 0.45);
+      return (
+        <group>
+          <B x0={-w / 2} x1={w / 2} y0={0} y1={canopy} z0={-d / 2} z1={d / 2} m={m.main} r={0.6} />
+          <B x0={-w / 2 + 3} x1={w / 2 - 3} y0={-0.2} y1={0.2} z0={-d / 2 + 3} z1={d / 2 - 3} m={m.accent} />
+          <B x0={-cw / 2} x1={cw / 2} y0={canopy} y1={h} z0={-d / 2} z1={-d / 2 + Math.min(26, d * 0.55)} m={m.main} />
+        </group>
+      );
+    }
     case "toaster":
       return (
         <group>

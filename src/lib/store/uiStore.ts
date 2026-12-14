@@ -56,6 +56,8 @@ interface UIState {
   gizmo: GizmoMode;
   /** What a tap on the plan does: select things, reshape the walls, or draw a new outline. */
   planTool: PlanTool;
+  /** The "Fit a kitchen" dialog. */
+  kitchenDialog: boolean;
   /** Corners placed so far while drawing a room outline (plan cm). */
   drawPoints: Array<{ xCm: number; zCm: number }>;
   /** Setting up a new room's structure (walls, then doors and windows) before furnishing it. */
@@ -87,6 +89,7 @@ interface UIState {
 
   setViewMode: (m: ViewMode) => void;
   setPlanTool: (t: PlanTool) => void;
+  setKitchenDialog: (open: boolean) => void;
   setDrawPoints: (p: Array<{ xCm: number; zCm: number }>) => void;
   /** Move the new-room setup to a step, or finish it (null: on to furniture). */
   setSetup: (roomId: string, step: SetupStep | null, draw?: boolean) => void;
@@ -132,6 +135,7 @@ export const useUIStore = create<UIState>()(
       lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
       planTool: "select",
+      kitchenDialog: false,
       drawPoints: [],
       shapeCorner: null,
       setup: null,
@@ -161,6 +165,7 @@ export const useUIStore = create<UIState>()(
       setViewMode: (viewMode) =>
         set((s) => ({ viewMode, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
+      setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setSetup: (roomId, step, draw) =>
         set((s) =>
           step === null

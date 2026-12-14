@@ -17,7 +17,7 @@ import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { FurnitureCategory, FurniturePlacement, KitchenBuiltIn, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
@@ -434,6 +434,46 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
         <Segmented ariaLabel="Fronts" value={p.fronts ?? "doors"} onChange={guard((fronts) => setParams({ fronts }))} options={[{ value: "doors", label: "Doors" }, { value: "drawers", label: "Drawers" }, { value: "mixed", label: "Mixed" }, { value: "open", label: "Open" }]} />
       </Row>,
       <NumberField key="sections" label="Sections across" unit="" value={p.sections ?? 2} min={1} max={8} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(sections) => setParams({ sections })} />,
+    );
+  }
+  if (f.category === "kitchenBase" || f.category === "kitchenWall" || f.category === "kitchenTall") {
+    const builtOptions: Array<{ value: KitchenBuiltIn; label: string }> =
+      f.category === "kitchenBase"
+        ? [{ value: "none", label: "Cupboard" }, { value: "oven", label: "Built-in oven" }, { value: "dishwasher", label: "Dishwasher" }, { value: "washer", label: "Washing machine" }, { value: "fridge", label: "Under-counter fridge" }]
+        : f.category === "kitchenTall"
+          ? [{ value: "none", label: "Larder cupboard" }, { value: "oven", label: "Built-in oven" }, { value: "ovenMicrowave", label: "Oven and microwave" }, { value: "doubleOven", label: "Double oven" }, { value: "fridgeFreezer", label: "Fridge freezer" }, { value: "fridge", label: "Tall fridge" }]
+          : [];
+    if (builtOptions.length)
+      rows.push(
+        <Row key="built" label="Inside">
+          <Select<KitchenBuiltIn> ariaLabel="Built in" value={p.builtIn ?? "none"} onChange={guard((builtIn) => setParams({ builtIn }))} options={builtOptions} />
+        </Row>,
+      );
+    if ((p.builtIn ?? "none") === "none" && f.category !== "kitchenTall")
+      rows.push(
+        <Row key="fronts" label="Fronts">
+          <Segmented
+            ariaLabel="Fronts"
+            value={p.fronts ?? (f.category === "kitchenBase" ? "mixed" : "doors")}
+            onChange={guard((fronts) => setParams({ fronts }))}
+            options={f.category === "kitchenBase" ? [{ value: "doors", label: "Doors" }, { value: "mixed", label: "Drawer + doors" }, { value: "drawers", label: "Drawers" }] : [{ value: "doors", label: "Doors" }, { value: "open", label: "Open shelves" }]}
+          />
+        </Row>,
+        <Row key="sections" label={p.fronts === "drawers" ? "Drawers" : "Doors"}>
+          <Segmented ariaLabel="How many" value={String(Math.max(1, Math.min(4, p.sections ?? 1))) as "1" | "2" | "3" | "4"} onChange={guard((v) => setParams({ sections: Number(v) }))} options={(p.fronts === "drawers" ? ["2", "3", "4"] : ["1", "2"]).map((v) => ({ value: v as "1" | "2" | "3" | "4", label: v }))} />
+        </Row>,
+      );
+    rows.push(
+      <Row key="handle" label="Handles">
+        <Segmented ariaLabel="Handles" value={p.handle ?? "bar"} onChange={guard((handle) => setParams({ handle }))} options={[{ value: "bar", label: "Bar" }, { value: "knob", label: "Knob" }, { value: "none", label: "None" }]} />
+      </Row>,
+    );
+  }
+  if (f.category === "appliance" && p.appliance === "sink") {
+    rows.push(
+      <Row key="bowls" label="Bowls">
+        <Segmented ariaLabel="Bowls" value={String(p.bowls ?? 1) as "1" | "2"} onChange={guard((v) => setParams({ bowls: Number(v) as 1 | 2 }))} options={[{ value: "1", label: "One" }, { value: "2", label: "One and a half" }]} />
+      </Row>,
     );
   }
   if (f.category === "lighting") {

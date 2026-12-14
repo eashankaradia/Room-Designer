@@ -50,6 +50,17 @@ export function FurnitureLibraryPanel() {
           ]}
         />
       </div>
+      <button
+        type="button"
+        onClick={() => useUIStore.getState().setKitchenDialog(true)}
+        className="mb-3 flex w-full items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-left hover:border-line-strong"
+      >
+        <FurnitureIcon category="kitchenBase" className="h-4 w-4 text-ink-soft" />
+        <span>
+          <span className="block text-[13px] font-medium text-ink">Fit a kitchen</span>
+          <span className="block text-[11.5px] text-muted">Units, worktop, sink, hob and oven along a wall, or a peninsula</span>
+        </span>
+      </button>
       <WindowDressings />
       <p className="mb-3 text-[11.5px] leading-relaxed text-muted">
         Generic pieces drawn from their dimensions. They are approximate models, not manufacturers&apos; 3D files. Every size can be changed after placing.

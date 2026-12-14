@@ -14,6 +14,9 @@ export interface CategoryMeta {
   needsCirculation?: boolean;
 }
 
+const KITCHEN_WHITE = "#f3f1ec";
+const HANDLE = "#b9b4ac";
+
 export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   sofa: { label: "Sofa", plural: "Sofas", needsCirculation: true },
   armchair: { label: "Armchair", plural: "Armchairs", needsCirculation: true },
@@ -29,6 +32,10 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   bedsideTable: { label: "Bedside table", plural: "Bedside tables" },
   wardrobe: { label: "Wardrobe", plural: "Wardrobes", needsCirculation: true },
   chestOfDrawers: { label: "Chest of drawers", plural: "Chests of drawers", needsCirculation: true },
+  kitchenBase: { label: "Kitchen base unit", plural: "Kitchen base units" },
+  kitchenWall: { label: "Kitchen wall unit", plural: "Kitchen wall units", wallMounted: true },
+  kitchenTall: { label: "Kitchen tall unit", plural: "Kitchen tall units" },
+  worktop: { label: "Worktop", plural: "Worktops" },
   rug: { label: "Rug", plural: "Rugs", underlay: true },
   lighting: { label: "Lighting", plural: "Lighting" },
   mirror: { label: "Mirror", plural: "Mirrors", wallMounted: true },
@@ -158,6 +165,27 @@ export const PRESETS: FurniturePreset[] = [
   { id: "coffee-machine", name: "Coffee machine", category: "appliance", widthCm: 24, depthCm: 40, heightCm: 35, color: "#2b2b2b", accentColor: "#b9bcc0", params: { appliance: "coffeeMachine" } },
   { id: "kettle", name: "Kettle", category: "appliance", widthCm: 22, depthCm: 16, heightCm: 25, color: "#e9e6df", accentColor: BLACK, params: { appliance: "kettle" } },
   { id: "toaster", name: "Toaster", category: "appliance", widthCm: 30, depthCm: 18, heightCm: 20, color: "#e9e6df", accentColor: BLACK, params: { appliance: "toaster" } },
+  // fitted kitchen: 87 cm base units (15 cm plinth), 4 cm worktops on top at 87, wall units from 145 cm
+  { id: "kitchen-base-600", name: "Base unit, door and drawer (60 cm)", category: "kitchenBase", widthCm: 60, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { fronts: "mixed", sections: 1, handle: "bar" } },
+  { id: "kitchen-base-1000", name: "Base unit, two doors (100 cm)", category: "kitchenBase", widthCm: 100, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { fronts: "doors", sections: 2, handle: "bar" } },
+  { id: "kitchen-base-drawers", name: "Base unit, three drawers (60 cm)", category: "kitchenBase", widthCm: 60, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { fronts: "drawers", sections: 3, handle: "bar" } },
+  { id: "kitchen-base-oven", name: "Base unit with built-in oven (60 cm)", category: "kitchenBase", widthCm: 60, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "oven", handle: "bar" } },
+  { id: "kitchen-base-dishwasher", name: "Integrated dishwasher (60 cm)", category: "kitchenBase", widthCm: 60, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "dishwasher", handle: "bar" } },
+  { id: "kitchen-base-washer", name: "Integrated washing machine (60 cm)", category: "kitchenBase", widthCm: 60, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "washer", handle: "bar" } },
+  { id: "kitchen-base-fridge", name: "Under-counter fridge (60 cm)", category: "kitchenBase", widthCm: 60, depthCm: 60, heightCm: 87, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "fridge", handle: "bar" } },
+  { id: "kitchen-wall-600", name: "Wall unit (60 cm)", category: "kitchenWall", widthCm: 60, depthCm: 33, heightCm: 72, elevationCm: 145, color: KITCHEN_WHITE, accentColor: HANDLE, params: { fronts: "doors", sections: 1, handle: "bar" } },
+  { id: "kitchen-wall-1000", name: "Wall unit, two doors (100 cm)", category: "kitchenWall", widthCm: 100, depthCm: 33, heightCm: 72, elevationCm: 145, color: KITCHEN_WHITE, accentColor: HANDLE, params: { fronts: "doors", sections: 2, handle: "bar" } },
+  { id: "kitchen-wall-open", name: "Open wall shelf unit (60 cm)", category: "kitchenWall", widthCm: 60, depthCm: 33, heightCm: 72, elevationCm: 145, color: KITCHEN_WHITE, accentColor: HANDLE, params: { fronts: "open", sections: 1 } },
+  { id: "kitchen-tall-larder", name: "Tall larder unit (60 cm)", category: "kitchenTall", widthCm: 60, depthCm: 60, heightCm: 220, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "none", handle: "bar" } },
+  { id: "kitchen-tall-oven", name: "Tall unit with built-in oven (60 cm)", category: "kitchenTall", widthCm: 60, depthCm: 60, heightCm: 220, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "oven", handle: "bar" } },
+  { id: "kitchen-tall-double-oven", name: "Tall unit with oven and microwave (60 cm)", category: "kitchenTall", widthCm: 60, depthCm: 60, heightCm: 220, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "ovenMicrowave", handle: "bar" } },
+  { id: "kitchen-tall-fridge", name: "Tall integrated fridge freezer (60 cm)", category: "kitchenTall", widthCm: 60, depthCm: 60, heightCm: 220, color: KITCHEN_WHITE, accentColor: HANDLE, params: { builtIn: "fridgeFreezer", handle: "bar" } },
+  { id: "worktop-300", name: "Worktop (300 cm)", category: "worktop", widthCm: 300, depthCm: 62, heightCm: 4, elevationCm: 87, color: "#ece9e3", accentColor: "#ece9e3", params: {} },
+  { id: "worktop-bar", name: "Breakfast bar worktop (180 × 92 cm)", category: "worktop", widthCm: 180, depthCm: 92, heightCm: 4, elevationCm: 87, color: "#ece9e3", accentColor: "#ece9e3", params: {} },
+  { id: "hob", name: "Induction hob (60 cm)", category: "appliance", widthCm: 59, depthCm: 52, heightCm: 1, elevationCm: 91, color: "#151617", accentColor: "#6d7074", params: { appliance: "hob" } },
+  { id: "sink", name: "Inset sink and tap", category: "appliance", widthCm: 58, depthCm: 48, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 1 } },
+  { id: "sink-double", name: "One-and-a-half bowl sink and tap", category: "appliance", widthCm: 100, depthCm: 50, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 2 } },
+  { id: "extractor", name: "Chimney cooker hood (60 cm)", category: "appliance", widthCm: 60, depthCm: 50, heightCm: 90, elevationCm: 150, color: "#c9ccce", accentColor: "#2b2b2b", params: { appliance: "extractor" } },
   { id: "person-standing", name: "Person standing", category: "person", widthCm: 50, depthCm: 30, heightCm: 175, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand" } },
   { id: "person-walking", name: "Person walking", category: "person", widthCm: 50, depthCm: 30, heightCm: 170, color: "#a0705a", accentColor: "#2f3640", params: { pose: "walk" } },
   { id: "person-child", name: "Child", category: "person", widthCm: 36, depthCm: 22, heightCm: 120, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "stand" } },

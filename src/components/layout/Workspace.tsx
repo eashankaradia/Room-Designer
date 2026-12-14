@@ -48,6 +48,7 @@ import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { SetupSteps, ShapeToolbar } from "../plan/ShapeToolbar";
+import { KitchenDialog } from "../furniture/KitchenDialog";
 import { RoomForm } from "../room/RoomForm";
 import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
@@ -133,6 +134,8 @@ export function Workspace() {
   const controlsHidden = useUIStore((s) => s.controlsHidden);
   const setControlsHidden = useUIStore((s) => s.setControlsHidden);
   const shaping = useUIStore((s) => s.planTool !== "select" && s.viewMode === "plan");
+  const kitchenOpen = useUIStore((s) => s.kitchenDialog);
+  const setKitchenOpen = useUIStore((s) => s.setKitchenDialog);
   const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
   if (!room) return <EmptyState />;
@@ -153,6 +156,7 @@ export function Workspace() {
         </div>
       )}
       {viewMode === "plan" && <FloorPlan2D room={room} />}
+      {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {viewMode !== "house" && controlsHidden && (
         <div className="pointer-events-none absolute right-3 top-3 z-10">
           <Floating>
@@ -595,6 +599,15 @@ function AddFurnitureMenu() {
             <span className="text-[12.5px] font-medium text-ink">
               Import a product from a link…
             </span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onSelect={() => useUIStore.getState().setKitchenDialog(true)}
+            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+              <FurnitureIcon category="kitchenBase" className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-[12.5px] font-medium text-ink">Fit a kitchen…</span>
           </DropdownMenu.Item>
           <RecentProducts />
           <p className="px-2 pb-1 pt-2 text-[11px] text-muted">

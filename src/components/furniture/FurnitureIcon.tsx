@@ -16,6 +16,10 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   bedsideTable: Archive,
   wardrobe: Container,
   chestOfDrawers: Archive,
+  kitchenBase: Columns2,
+  kitchenWall: Columns2,
+  kitchenTall: Refrigerator,
+  worktop: RectangleHorizontal,
   rug: RectangleHorizontal,
   lighting: LampFloor,
   mirror: Frame,
@@ -46,6 +50,7 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "lighting" && params?.lamp === "wall") Icon = LampWallUp;
   if (category === "lighting" && params?.lamp === "strip") Icon = Lightbulb;
   if (category === "appliance" && params?.appliance === "fridgeFreezer") Icon = Refrigerator;
+  if (category === "appliance" && (params?.appliance === "hob" || params?.appliance === "sink" || params?.appliance === "extractor")) Icon = Square;
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
   return <Icon className={className} strokeWidth={1.75} />;
 }
