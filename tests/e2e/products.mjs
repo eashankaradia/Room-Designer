@@ -89,7 +89,7 @@ await fill("Height", 80);
 await dialog().getByRole("button", { name: "Save to library" }).click();
 s = await state();
 check(s.products.length === 3 && s.products[0].name === "Oak sideboard" && s.products[0].url === `${fx}/blocked` && s.products[0].source.status === "blocked", "manually completed product keeps the link and records that the page was blocked");
-check(await page.getByRole("heading", { name: "Product library" }).isVisible(), "library opens after saving");
+check(await page.getByRole("heading", { name: "Your products" }).isVisible(), "library opens after saving");
 
 // 4. manual entry without a link
 await page.getByRole("button", { name: "Add product" }).first().click();
@@ -115,7 +115,7 @@ check(!(await page.getByText(/couldn't be loaded/).isVisible()), "GLB loaded wit
 await shot("05-glb-placed");
 
 // 6. library: search, edit and push changes to placed copies
-await page.getByRole("button", { name: "Product Collections" }).click();
+await page.getByRole("button", { name: "Furniture & products" }).click();
 check((await page.getByTestId("product-card").count()) === 5, "library lists five products");
 await page.getByLabel("Search products").fill("rug");
 check((await page.getByTestId("product-card").count()) === 1, "search filters the library");
@@ -147,7 +147,7 @@ await page.getByRole("button", { name: /Dollhouse/ }).click();
 await shot("07-after-reload");
 
 // 8b. the library as a full page: filter, group and see a product's details
-await page.getByRole("button", { name: "Product Collections" }).click();
+await page.getByRole("button", { name: "Furniture & products" }).click();
 await page.getByRole("button", { name: "Full page" }).click();
 await page.getByTestId("products-page").waitFor();
 check((await page.getByTestId("product-tile").count()) === 4, "the full library page shows every product");

@@ -53,7 +53,7 @@ export function ProductLibraryPanel() {
   return (
     <div className="p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="label-caps">Product library</h2>
+        <h2 className="label-caps">Your products</h2>
         <Badge>{products.length}</Badge>
       </div>
       <div className="mb-3 grid grid-cols-2 gap-1.5">

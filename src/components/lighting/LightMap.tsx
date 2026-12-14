@@ -190,7 +190,7 @@ export function LightSwitches({ room }: { room: Room }) {
             <span className="shrink-0 whitespace-nowrap text-[11.5px] text-muted">{onCount} of {lights.length} on</span>
           </div>
           {lights.length === 0 ? (
-            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights from the Lighting panel or the furniture library.</p>
+            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights from Lighting or Furniture &amp; products.</p>
           ) : (
             <>
               <div className="mb-2 grid grid-cols-2 gap-1.5">

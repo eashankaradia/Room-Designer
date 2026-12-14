@@ -77,6 +77,7 @@ export function DesignsPanel() {
   const onStarter = starter?.id === room.activeDesignId;
   const have = new Set(room.furniture.map((f) => f.id));
   const unowned = unownedInStarter(room);
+  const ownedItems = (onStarter ? room.furniture : starter?.furniture ?? []).filter((f) => f.owned);
   const missingOwned = onStarter ? 0 : (starter?.furniture ?? []).filter((f) => f.owned && !have.has(f.id)).length;
   const switchTo = (id: string) => {
     select(null);
@@ -90,7 +91,7 @@ export function DesignsPanel() {
         <Badge>{room.designs.length}</Badge>
       </div>
       <p className="mb-3 text-[12px] leading-relaxed text-muted">
-        Every design shares the room&apos;s walls, doors and windows. The <strong className="font-medium text-ink-soft">starter room</strong> holds what you already own; new designs start from it.
+        The <strong className="font-medium text-ink-soft">starter room</strong> is your room with the things you own. Every design shares its walls, doors and windows.
       </p>
 
       <div className="mb-4 grid grid-cols-2 gap-1.5">
@@ -102,16 +103,25 @@ export function DesignsPanel() {
         </Button>
       </div>
 
-      {!(starter?.id === room.activeDesignId ? room.furniture : starter?.furniture ?? []).some((f) => f.owned) && (
-        <p className="mb-3 rounded-lg bg-panel/70 px-3 py-2 text-[11.5px] text-ink-soft">
-          Nothing in the starter room is marked as owned yet, so <em>From starter</em> gives an empty room with the starter&apos;s finishes.
-        </p>
-      )}
+      <div className="mb-3 rounded-xl border border-line bg-panel/50 p-3" data-testid="owned-list">
+        <p className="mb-1 text-[12px] font-semibold text-ink">You own</p>
+        {ownedItems.length === 0 ? (
+          <p className="text-[12px] text-muted">Nothing yet.</p>
+        ) : (
+          <ul className="space-y-0.5 text-[12px] text-ink-soft">
+            {ownedItems.map((f) => (
+              <li key={f.id} className="truncate">
+                {CATEGORY_META[f.category].label}
+                {f.productId && <span className="text-muted"> · {f.name}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {unowned.length > 0 && (
         <div className="mb-3 rounded-xl border border-warn/40 bg-warn/10 p-3" data-testid="starter-unowned">
           <p className="text-[12px] text-ink-soft">
-            The starter room should only hold things you&apos;ve bought, but {unowned.length === 1 ? "1 piece isn't" : `${unowned.length} pieces aren't`} marked as owned:{" "}
-            {unowned.slice(0, 4).map((f) => f.name).join(", ")}
+            Not marked as owned: {unowned.slice(0, 4).map((f) => CATEGORY_META[f.category].label.toLowerCase()).join(", ")}
             {unowned.length > 4 && ` and ${unowned.length - 4} more`}.
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -119,7 +129,7 @@ export function DesignsPanel() {
               Move them to a new design
             </Button>
             <Button size="sm" onClick={() => markStarterOwned(room.id)}>
-              I own them all
+              I own them
             </Button>
           </div>
         </div>
@@ -218,7 +228,7 @@ export function DesignsPanel() {
       {missingOwned > 0 && (
         <div className="mt-3 rounded-xl border border-line bg-panel/60 p-3">
           <p className="text-[12px] text-ink-soft">
-            {missingOwned} {missingOwned === 1 ? "piece you own is" : "pieces you own are"} in the starter room but not in this design.
+            {missingOwned === 1 ? "1 thing you own isn't" : `${missingOwned} things you own aren't`} in this design.
           </p>
           <Button size="sm" className="mt-2" onClick={() => addOwnedFromStarter(room.id)}>
             <PackageCheck className="h-3.5 w-3.5" /> Bring them in
@@ -231,7 +241,7 @@ export function DesignsPanel() {
           <GitCompare className="h-4 w-4" /> Compare designs
         </Button>
         <p className="text-[11.5px] leading-relaxed text-muted">
-          Anything you add to the starter room counts as owned. In other designs, tick <em>I already own this</em> once you&apos;ve bought a piece and it joins the starter room too. To try several TV units or coffee tables in one spot, use <em>Options to compare</em> on the piece.
+          Bought something from another design? Tick <em>I already own this</em> on it.
         </p>
       </div>
 

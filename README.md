@@ -170,10 +170,10 @@ npm run test:e2e    # browser smoke test against a running server on :3000 (need
 
 ## Home page and product library page
 
-- **Home page** (Home in the menu, or the logo): rooms with their current design, floor area, designs, pieces you own, the cost of new pieces, saved inspiration, recent products and links into each part of the app.
+- **Home page** (Home in the menu, or the logo): quick links to your rooms and your furniture and products.
 - **Starter room = what you own**: anything added to the starter room counts as owned. Ticking "I already own this" in another design adds the piece to the starter room too. Older starter rooms with unowned pieces get a prompt to move them into a new design (nothing is lost) or mark them as owned.
 - **Design descriptions**: add a note to each room design; it shows on the list, the home page and Compare.
-- **Product library page**: "Full page" in Product Collections opens a full-screen library with filters (type, shop, placed or not, 3D model, maximum price), sorting, grouping (type, shop, room) and a detail view for each product.
+- **Furniture & products**: one menu section with your saved products and the generic furniture. "Full page" opens a full-screen library with filters (type, shop, placed or not, 3D model, maximum price), sorting, grouping (type, shop, room) and a detail view for each product.
 - Materials and Lighting say which room (and design) they change, with a room switcher.
 
 ## Light, sun and curtains

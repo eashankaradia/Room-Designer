@@ -79,7 +79,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             (onStarter(room) ? (
               <Switch
                 label="I already own this"
-                description={f.owned ? "The starter room only holds things you own. To try something new, start a new design." : "Pieces you don't own don't belong in the starter room. Tick this, or move them out from Room Designs."}
+                description={f.owned ? "Everything in the starter room is yours." : "Tick if you own it."}
                 checked={!!f.owned}
                 disabled={!!f.owned}
                 onChange={(owned) => set({ owned })}
@@ -87,7 +87,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             ) : (
               <Switch
                 label="I already own this"
-                description={f.owned ? "It's in the starter room too, and comes into new designs." : "Tick this once you've bought it. It's added to the starter room as well."}
+                description={f.owned ? "Also in your starter room." : "Tick once you've bought it."}
                 checked={!!f.owned}
                 onChange={(owned) => useProjectStore.getState().setOwned(room.id, f.id, owned)}
               />

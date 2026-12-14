@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   Armchair,
-  BookMarked,
   Copy,
   FolderOpen,
   Home,
@@ -41,8 +40,7 @@ const NAV: NavItem[] = [
   { id: "projects", label: "My Homes", icon: FolderOpen },
   { id: "rooms", label: "Rooms", icon: LayoutGrid },
   { id: "designs", label: "Room Designs", icon: Layers },
-  { id: "furniture", label: "Furniture Library", icon: Armchair },
-  { id: "products", label: "Product Collections", icon: BookMarked },
+  { id: "products", label: "Furniture & products", icon: Armchair },
   { id: "materials", label: "Materials & Finishes", icon: Palette },
   { id: "lighting", label: "Lighting", icon: Lightbulb },
   { id: "references", label: "Reference Images", icon: ImageIcon },
@@ -104,7 +102,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
                 </Tooltip>
               );
             }
-            const active = page !== "home" && section === item.id;
+            const active = page !== "home" && (section === item.id || (item.id === "products" && section === "furniture"));
             return (
               <button
                 key={item.id}
@@ -128,8 +126,14 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
           {section === "projects" && <ProjectsPanel />}
           {section === "rooms" && <RoomsPanel />}
           {section === "designs" && <DesignsPanel />}
-          {section === "furniture" && <FurnitureLibraryPanel />}
-          {section === "products" && <ProductLibraryPanel />}
+          {(section === "furniture" || section === "products") && (
+            <>
+              <ProductLibraryPanel />
+              <div className="border-t border-line">
+                <FurnitureLibraryPanel />
+              </div>
+            </>
+          )}
           {section === "materials" && <MaterialsPanel />}
           {section === "lighting" && <LightingPanel />}
           {section === "references" && <ReferencesPanel />}
