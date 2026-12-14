@@ -18,9 +18,130 @@ export type FloorMaterialId =
   | "porcelain-tile"
   | "polished-concrete";
 
+/* ------------------------------ Finishes (Phase 4) ------------------------------ */
+
+export type WallFinishKind = "paint" | "wallpaper" | "panelling" | "decorative";
+export type PaintSheen = "matt" | "eggshell" | "satin";
+export type WallpaperPattern = "stripe" | "pinstripe" | "trellis" | "botanical" | "ogee" | "grasscloth" | "check";
+export type PanellingStyle = "shaker" | "tongueGroove" | "slatted" | "picture";
+export type DecorativeFinish = "limewash" | "microcement" | "venetian" | "brick" | "metroTile";
+
+/** The finish on a wall's interior face. Everything except `color` is optional and defaults sensibly. */
 export interface WallFinish {
-  /** Hex colour of the paint on the interior face. */
+  kind?: WallFinishKind;
+  /** Paint colour; the base/ground colour for wallpaper, panelling and decorative finishes. */
   color: string;
+  sheen?: PaintSheen;
+  wallpaper?: WallpaperPattern;
+  /** Pattern colour for wallpaper; grout or mortar for brick and tile. */
+  patternColor?: string;
+  panelling?: PanellingStyle;
+  /** Panelling height from the floor. 0 means full height. Painted wall above. */
+  panelHeightCm?: number;
+  /** Paint colour above the panelling (defaults to the room's paint). */
+  upperColor?: string;
+  decorative?: DecorativeFinish;
+}
+
+export type SkirtingProfile = "square" | "bullnose" | "ogee";
+
+/** Curtains and blinds dressed on a window. */
+export type WindowDressingKind = "none" | "curtains" | "sheers" | "roman" | "roller" | "venetian";
+export interface WindowDressing {
+  kind: WindowDressingKind;
+  color: string;
+  /** Curtains: how far the drop falls. */
+  length: "sill" | "belowSill" | "floor";
+  /** Curtains: 0 = drawn open, 100 = fully closed. Blinds: 0 = raised, 100 = fully lowered. */
+  closedPct: number;
+  /** Curtains: how far the pole extends past each side of the opening. */
+  extendCm: number;
+  /** Pole, rail or slat colour. */
+  hardwareColor: string;
+}
+
+/** Surface finishes for generated furniture (manufacturer 3D files keep their own). */
+export type SurfaceFinishId =
+  | "plain"
+  | "linen"
+  | "boucle"
+  | "velvet"
+  | "wool"
+  | "leather"
+  | "oak"
+  | "walnut"
+  | "darkOak"
+  | "ash"
+  | "lacquer"
+  | "brass"
+  | "blackMetal"
+  | "chrome"
+  | "marble"
+  | "travertine"
+  | "rattan";
+
+export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract";
+
+/* --------------------------------- Lighting --------------------------------- */
+
+export type LightingPresetId = "daylight" | "brightDay" | "warmEvening" | "ambientEvening";
+
+/** Scene-wide light for a room. Presets fill these values; any edit makes it "custom". */
+export interface RoomLighting {
+  preset: LightingPresetId | "custom";
+  /** Strength of sun and sky, 0 (night) to 1.5. */
+  daylight: number;
+  /** Compass direction the sun comes from, clockwise from plan north (the top of the plan). */
+  sunAzimuthDeg: number;
+  sunElevationDeg: number;
+  sunKelvin: number;
+  /** Soft bounce/fill light, 0 to 1. */
+  ambient: number;
+  /** Master dimmer for the room's light fittings, 0 (all off) to 1.5. */
+  fixtures: number;
+  /** Ceiling lights, pendants and spotlights on. Lamps and wall lights follow `fixtures` only. */
+  overhead: boolean;
+  /** Camera exposure, 0.5 to 2. */
+  exposure: number;
+}
+
+/** A light fitting's bulb. */
+export interface LightSettings {
+  on: boolean;
+  /** Light output in lumens. */
+  lumens: number;
+  /** Colour temperature in kelvin (2200 very warm to 6500 cool daylight). */
+  kelvin: number;
+  /** Spotlights: beam angle. */
+  beamDeg?: number;
+  /** Spotlights and wall lights: tilt from straight down (spot) or from the wall (wall light), degrees. */
+  tiltDeg?: number;
+}
+
+/** A saved camera position, so a view can be revisited and compared. */
+export interface SavedView {
+  id: string;
+  name: string;
+  mode: "orbit" | "dollhouse" | "top" | "walk";
+  projection: "perspective" | "orthographic";
+  /** Scene metres, room centre at the origin. */
+  position: [number, number, number];
+  target: [number, number, number];
+  zoom?: number;
+  createdAt: string;
+}
+
+/** A saved combination of finishes that can be applied to any room. */
+export interface MaterialScheme {
+  id: string;
+  name: string;
+  floorMaterial: FloorMaterialId;
+  wallFinish: WallFinish;
+  wallFinishes: Partial<Record<WallSide, WallFinish>>;
+  ceilingColor: string;
+  skirtingColor: string;
+  skirtingProfile: SkirtingProfile;
+  createdAt: string;
 }
 
 export type FeatureType =
@@ -71,6 +192,7 @@ export interface WindowFeature extends FeatureBase {
   /** How far the interior window board projects beyond the wall face. */
   sillDepthCm: number;
   frameColor: string;
+  dressing?: WindowDressing;
 }
 
 export interface BayWindowFeature extends FeatureBase {
@@ -78,6 +200,7 @@ export interface BayWindowFeature extends FeatureBase {
   /** How far the bay projects outward beyond the wall's interior face. */
   projectionCm: number;
   frameColor: string;
+  dressing?: WindowDressing;
 }
 
 export interface RadiatorFeature extends FeatureBase {
@@ -156,10 +279,13 @@ export type FurnitureCategory =
   | "sofa"
   | "armchair"
   | "coffeeTable"
+  | "sideTable"
   | "tvUnit"
+  | "tv"
   | "sideboard"
   | "diningTable"
   | "diningChair"
+  | "barStool"
   | "bed"
   | "bedsideTable"
   | "wardrobe"
@@ -167,6 +293,7 @@ export type FurnitureCategory =
   | "rug"
   | "lighting"
   | "mirror"
+  | "mirrorCabinet"
   | "curtains"
   | "plant"
   | "decoration"
@@ -183,11 +310,29 @@ export type ModelKind = "procedural" | "manufacturer" | "image";
 export interface ProceduralParams {
   /** Sofa / armchair arms. */
   arms?: "both" | "left" | "right" | "none";
-  /** Sofa chaise end, seen from the front. */
+  /** Sofa chaise end, as you face the sofa (left = the piece's -X end). */
   chaise?: "none" | "left" | "right";
-  /** Depth of the main seating section when the overall depth includes a chaise. */
+  /** Width of the chaise (straight sofas). */
+  chaiseWidthCm?: number;
+  /** Corner (L-shaped) sofa: which end turns forward, as you face the sofa. The overall width and depth are the two outside lengths. */
+  corner?: "none" | "left" | "right";
+  /** Corner sofas: the forward-facing end finishes with an arm or open (a chaise end). */
+  returnEnd?: "arm" | "open";
+  /** Back-to-front depth of a seating run (the "depth" retailers quote for chaise and corner sofas). */
   seatDepthCm?: number;
+  /** Usable depth of the seat cushion, front edge to the back cushion. */
+  cushionDepthCm?: number;
   seatHeightCm?: number;
+  armWidthCm?: number;
+  armHeightCm?: number;
+  /** Height of the legs (foot height). */
+  legHeightCm?: number;
+  /** Seats that recline, by index (left to right along the back, then along the corner return). */
+  recliners?: number[];
+  /** Show recliners open, footrests out. */
+  reclined?: boolean;
+  /** Overall depth of a seating run with its recliners open. */
+  openDepthCm?: number;
   /** Tables, rugs, mirrors. */
   shape?: "rect" | "round" | "oval";
   /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
@@ -195,7 +340,17 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip";
+  /** Mirrors: hung on the wall, or standing on the floor leaning against it. */
+  mount?: "wall" | "leaning";
+  /** TVs: screen diagonal in inches (16:9), on a stand or wall bracket, and whether it is switched on. */
+  screenInches?: number;
+  tvMount?: "wall" | "stand";
+  tvOn?: boolean;
+  /** Lamp shade on a light fitting. */
+  shade?: "drum" | "cone" | "dome" | "globe" | "none";
+  /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
+  rugPattern?: RugPattern;
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
   /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
   modelYawDeg?: 0 | 90 | 180 | 270;
@@ -267,6 +422,10 @@ export interface FurniturePlacement {
   /** Secondary colour (legs, frame, handles). */
   accentColor: string;
   params: ProceduralParams;
+  /** Surface finishes of the generated model's main and accent parts. */
+  finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId };
+  /** Light fittings only. */
+  light?: LightSettings;
   locked?: boolean;
 }
 
@@ -282,11 +441,15 @@ export interface Room {
   wallThicknessCm: number;
   skirtingHeightCm: number;
   floorMaterial: FloorMaterialId;
-  /** Default wall colour, overridable per wall. */
-  wallColor: string;
+  /** Default finish for every wall. */
+  wallFinish: WallFinish;
+  /** Per-wall overrides of the default finish. */
   wallFinishes: Partial<Record<WallSide, WallFinish>>;
   ceilingColor: string;
   skirtingColor: string;
+  skirtingProfile: SkirtingProfile;
+  lighting: RoomLighting;
+  views: SavedView[];
   features: ArchitecturalFeature[];
   furniture: FurniturePlacement[];
   photos: ReferencePhoto[];

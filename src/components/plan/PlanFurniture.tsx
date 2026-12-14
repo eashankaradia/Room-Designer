@@ -3,7 +3,8 @@
 import * as React from "react";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
-import { footprint, polygonGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { sofaLayout } from "@/lib/furniture/sofa";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const STROKE = "#2a2724";
@@ -37,23 +38,34 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       break;
     case "sofa":
     case "armchair": {
-      const back = Math.min(22, d * 0.25);
-      const armW = Math.min(20, w * 0.15);
-      const arms = p.params.arms ?? "both";
-      const seatD = p.params.chaise && p.params.chaise !== "none" ? Math.min(p.params.seatDepthCm ?? d, d) : d;
-      const chaiseW = Math.min(w * 0.4, 95);
-      const outline =
-        p.params.chaise === "right"
-          ? `M ${-w / 2} ${-d / 2} H ${w / 2} V ${d / 2} H ${w / 2 - chaiseW} V ${-d / 2 + seatD} H ${-w / 2} Z`
-          : p.params.chaise === "left"
-            ? `M ${-w / 2} ${-d / 2} H ${w / 2} V ${-d / 2 + seatD} H ${-w / 2 + chaiseW} V ${d / 2} H ${-w / 2} Z`
-            : `M ${-w / 2} ${-d / 2} H ${w / 2} V ${d / 2} H ${-w / 2} Z`;
+      const lay = sofaLayout(p);
+      const rect = (r: { x0: number; x1: number; z0: number; z1: number }) => ({ x: r.x0, y: r.z0, width: r.x1 - r.x0, height: r.z1 - r.z0 });
       body = (
         <>
-          <path d={outline} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
-          <line x1={-w / 2} y1={-d / 2 + back} x2={w / 2} y2={-d / 2 + back} stroke={STROKE} strokeWidth={thin} />
-          {(arms === "both" || arms === "left") && <line x1={-w / 2 + armW} y1={-d / 2 + back} x2={-w / 2 + armW} y2={-d / 2 + seatD} stroke={STROKE} strokeWidth={thin} />}
-          {(arms === "both" || arms === "right") && <line x1={w / 2 - armW} y1={-d / 2 + back} x2={w / 2 - armW} y2={-d / 2 + seatD} stroke={STROKE} strokeWidth={thin} />}
+          {lay.openParts.map((r, i) => (
+            <rect key={`o${i}`} {...rect(r)} fill={fill} fillOpacity={0.25} stroke={STROKE} strokeWidth={thin} strokeDasharray={`${px(3)} ${px(2)}`} />
+          ))}
+          {/* outline of the L (or rectangle), then the seat divisions inside it */}
+          {lay.parts.map((r, i) => (
+            <rect key={`p${i}`} {...rect(r)} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
+          ))}
+          {lay.parts.length > 1 && <rect {...rect(lay.parts[1])} x={lay.parts[1].x0 + sw} width={lay.parts[1].x1 - lay.parts[1].x0 - 2 * sw} y={lay.parts[1].z0 - sw * 1.5} height={sw * 3} fill={fill} />}
+          {lay.backs.map((r, i) => (
+            <rect key={`b${i}`} {...rect(r)} fill="none" stroke={STROKE} strokeWidth={thin} />
+          ))}
+          {lay.arms.map((r, i) => (
+            <rect key={`a${i}`} {...rect(r)} fill="none" stroke={STROKE} strokeWidth={thin} />
+          ))}
+          {lay.seats.map((st, i) => (
+            <g key={`s${i}`}>
+              <rect {...rect(st.rect)} fill="none" stroke={STROKE} strokeWidth={thin} strokeOpacity={0.55} />
+              {st.recliner && (
+                <text x={(st.rect.x0 + st.rect.x1) / 2} y={(st.rect.z0 + st.rect.z1) / 2} fontSize={px(9)} textAnchor="middle" dominantBaseline="middle" fill={STROKE} opacity={0.7}>
+                  R
+                </text>
+              )}
+            </g>
+          ))}
         </>
       );
       break;
@@ -87,9 +99,13 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "barStool":
+      body = <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      break;
     case "coffeeTable":
     case "diningTable":
     case "bedsideTable":
+    case "sideTable":
       body = round ? (
         <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} />
       ) : (
@@ -118,7 +134,8 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       );
   }
 
-  const showFront = !meta.underlay && p.category !== "curtains" && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "lighting" || p.category === "plant"));
+  const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
+  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool";
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -165,11 +182,11 @@ export function PlanMeasurements({ room, item, px }: { room: Room; item: Furnitu
   const clear = wallClearances(item, room);
   const lines: Array<{ from: { x: number; z: number }; to: { x: number; z: number }; label: string; kind: "wall" | "piece" }> = [];
   for (const c of Object.values(clear)) if (c.distance > 0.5) lines.push({ from: c.from, to: c.to, label: `${Math.round(c.distance * 10) / 10}`, kind: "wall" });
-  const fp = footprint(item);
+  const fp = footprintParts(item);
   let nearest: { distance: number; from: { x: number; z: number }; to: { x: number; z: number } } | null = null;
   for (const o of room.furniture) {
     if (o.id === item.id || CATEGORY_META[o.category].underlay || CATEGORY_META[item.category].underlay) continue;
-    const g = polygonGap(fp, footprint(o));
+    const g = partsGap(fp, footprintParts(o));
     if (g.distance > 0.5 && (!nearest || g.distance < nearest.distance)) nearest = g;
   }
   if (nearest) lines.push({ from: nearest.from, to: nearest.to, label: `${Math.round(nearest.distance * 10) / 10}`, kind: "piece" });

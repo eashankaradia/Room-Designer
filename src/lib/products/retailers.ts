@@ -46,10 +46,14 @@ export function hostOf(url: string): string {
 /** Keyword rules, checked in order, so more specific phrases come first. */
 const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
   [/\b(tv (unit|stand|cabinet|bench)|media (unit|console)|entertainment unit)\b/i, "tvUnit"],
+  [/\b(mirror(ed)? (bathroom )?cabinet|bathroom cabinet with mirror|medicine cabinet)s?\b/i, "mirrorCabinet"],
+  [/\b(smart tv|oled|qled|television|\d{2}["”]? ?(inch|in)? (4k|uhd|hd) tv|\btv\b)/i, "tv"],
+  [/\b(bar stool|counter stool|kitchen stool|breakfast stool)s?\b/i, "barStool"],
+  [/\b(side table|end table|lamp table|accent table)s?\b/i, "sideTable"],
   [/\b(coffee table|cocktail table)\b/i, "coffeeTable"],
   [/\b(bedside|nightstand|night stand)\b/i, "bedsideTable"],
   [/\b(dining table|kitchen table|extending table)\b/i, "diningTable"],
-  [/\b(dining chair|kitchen chair|side chair|bar stool|stool)s?\b/i, "diningChair"],
+  [/\b(dining chair|kitchen chair|side chair|stool)s?\b/i, "diningChair"],
   [/\b(chest of drawers|tallboy|dresser)\b/i, "chestOfDrawers"],
   [/\b(sideboard|buffet|credenza|cabinet|bookcase|shelving unit|display unit)\b/i, "sideboard"],
   [/\b(wardrobe|armoire|closet)s?\b/i, "wardrobe"],
@@ -62,7 +66,7 @@ const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
   [/\b(curtain|curtains|drape|blind|blinds)\b/i, "curtains"],
   [/\b(plant|planter|faux tree|artificial tree)s?\b/i, "plant"],
   [/\b(vase|cushion|throw|print|wall art|ornament|candle|frame|clock|bowl|sculpture)s?\b/i, "decoration"],
-  [/\b(side table|end table|console table|table)s?\b/i, "coffeeTable"],
+  [/\b(console table|table)s?\b/i, "coffeeTable"],
   [/\b(chair)s?\b/i, "armchair"],
   [/\bbed\b/i, "bed"],
 ];

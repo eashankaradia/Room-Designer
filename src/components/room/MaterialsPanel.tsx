@@ -1,11 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { RotateCcw } from "lucide-react";
-import { ColorField, IconButton, Section, cx } from "@/components/ui";
+import { RotateCcw, Save, Trash2 } from "lucide-react";
+import { Badge, Button, ColorField, FieldLabel, IconButton, Section, Segmented, TextInput, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore } from "@/lib/store/uiStore";
 import { FLOOR_MATERIALS, type FloorMaterialDef } from "@/lib/materials/floors";
-import { WALL_SIDES, type WallSide } from "@/lib/types";
+import { finishLabel, patternOf, resolveWallFinish } from "@/lib/materials/walls";
+import { WALL_SIDES, type BayWindowFeature, type MaterialScheme, type SkirtingProfile, type WallFinish, type WallSide, type WindowFeature } from "@/lib/types";
+import { PatternThumb, WallFinishEditor } from "./WallFinishEditor";
+import { WindowDressingEditor } from "./WindowDressingEditor";
 
 const thumbCache = new Map<string, string>();
 function useThumbnail(def: FloorMaterialDef) {
@@ -57,11 +61,16 @@ function MaterialTile({ def, active, onClick }: { def: FloorMaterialDef; active:
 export function MaterialsPanel() {
   const room = useActiveRoom();
   const updateRoom = useProjectStore((s) => s.updateRoom);
-  const setWallColor = useProjectStore((s) => s.setWallColor);
+  const setWallFinish = useProjectStore((s) => s.setWallFinish);
+  const updateFeature = useProjectStore((s) => s.updateFeature);
+  const select = useUIStore((s) => s.select);
+  const [openWall, setOpenWall] = React.useState<WallSide | null>(null);
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create or open a room to edit its finishes.</p>;
   const groups = Array.from(new Set(FLOOR_MATERIALS.map((m) => m.group)));
+  const windows = room.features.filter((f): f is WindowFeature | BayWindowFeature => f.type === "window" || f.type === "bayWindow");
   return (
     <div>
+      <SchemesSection roomId={room.id} />
       <Section title="Flooring">
         {groups.map((g) => (
           <div key={g} className="mb-3 last:mb-0">
@@ -75,39 +84,151 @@ export function MaterialsPanel() {
         ))}
       </Section>
       <Section title="Walls">
-        <ColorField label="All walls" value={room.wallColor} onChange={(c) => updateRoom(room.id, { wallColor: c })} />
-        <p className="mb-2 mt-4 text-[11.5px] text-muted">Individual walls</p>
+        <p className="mb-2.5 text-[11.5px] text-muted">Every wall, unless it has its own finish below.</p>
+        <WallFinishEditor finish={room.wallFinish} ceilingCm={room.ceilingHeightCm} onChange={(f) => setWallFinish(room.id, null, f)} />
+        <p className="mb-2 mt-5 text-[11.5px] text-muted">Individual walls</p>
         <div className="space-y-1.5">
-          {WALL_SIDES.map((w) => (
-            <WallColorRow key={w} wall={w} color={room.wallFinishes[w]?.color} fallback={room.wallColor} onChange={(c) => setWallColor(room.id, w, c)} />
-          ))}
+          {WALL_SIDES.map((w) => {
+            const own = room.wallFinishes[w];
+            const f = resolveWallFinish(room, w);
+            const open = openWall === w;
+            return (
+              <div key={w} className="rounded-lg border border-line bg-surface">
+                <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+                  <WallSwatch finish={f} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] capitalize text-ink">{w} wall</p>
+                    <p className="truncate text-[11px] text-muted">{own ? finishLabel(own) : "Same as the room"}</p>
+                  </div>
+                  {own ? (
+                    <>
+                      <Button size="sm" variant="ghost" onClick={() => setOpenWall(open ? null : w)} aria-expanded={open}>
+                        {open ? "Done" : "Edit"}
+                      </Button>
+                      <IconButton size="sm" label={`Use the room finish on the ${w} wall`} onClick={() => { setWallFinish(room.id, w, null); setOpenWall(null); }}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </IconButton>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="ghost" onClick={() => { setWallFinish(room.id, w, structuredClone(room.wallFinish)); setOpenWall(w); }}>
+                      Customise
+                    </Button>
+                  )}
+                </div>
+                {own && open && (
+                  <div className="border-t border-line p-2.5">
+                    <WallFinishEditor finish={own} ceilingCm={room.ceilingHeightCm} onChange={(nf) => setWallFinish(room.id, w, nf)} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </Section>
       <Section title="Ceiling & joinery">
         <div className="space-y-4">
           <ColorField label="Ceiling" value={room.ceilingColor} onChange={(c) => updateRoom(room.id, { ceilingColor: c })} />
           <ColorField label="Skirting, architraves & window boards" value={room.skirtingColor} onChange={(c) => updateRoom(room.id, { skirtingColor: c })} />
+          <div>
+            <FieldLabel>Skirting profile</FieldLabel>
+            <Segmented<SkirtingProfile>
+              ariaLabel="Skirting profile"
+              value={room.skirtingProfile}
+              onChange={(skirtingProfile) => updateRoom(room.id, { skirtingProfile })}
+              options={[
+                { value: "square", label: "Square" },
+                { value: "bullnose", label: "Bullnose" },
+                { value: "ogee", label: "Ogee" },
+              ]}
+            />
+          </div>
         </div>
+      </Section>
+      <Section title="Curtains & blinds" action={<Badge>{windows.length}</Badge>}>
+        {windows.length === 0 ? (
+          <p className="text-[12px] text-muted">Add a window to dress it with curtains or blinds.</p>
+        ) : (
+          <div className="space-y-3">
+            {windows.map((wf) => (
+              <div key={wf.id} className="rounded-lg border border-line p-2.5">
+                <button onClick={() => select({ kind: "feature", id: wf.id })} className="mb-2 text-[12px] font-medium text-ink hover:underline">
+                  {wf.label} <span className="font-normal capitalize text-muted">· {wf.wall} wall</span>
+                </button>
+                <WindowDressingEditor dressing={wf.dressing} onChange={(dressing) => updateFeature(room.id, wf.id, { dressing } as Partial<WindowFeature>)} />
+              </div>
+            ))}
+          </div>
+        )}
       </Section>
     </div>
   );
 }
 
-function WallColorRow({ wall, color, fallback, onChange }: { wall: WallSide; color?: string; fallback: string; onChange: (c: string | null) => void }) {
-  const value = color ?? fallback;
+function WallSwatch({ finish }: { finish: WallFinish }) {
+  const def = patternOf(finish);
+  if (!def) return <span className="h-7 w-7 shrink-0 rounded border border-black/10" style={{ background: finish.color }} />;
+  return <PatternThumb def={def} finish={finish} spanCm={60} className="h-7 w-7 shrink-0 rounded border border-black/10" />;
+}
+
+function SchemesSection({ roomId }: { roomId: string }) {
+  const schemes = useProjectStore((s) => s.schemes);
+  const saveScheme = useProjectStore((s) => s.saveScheme);
+  const applyScheme = useProjectStore((s) => s.applyScheme);
+  const renameScheme = useProjectStore((s) => s.renameScheme);
+  const deleteScheme = useProjectStore((s) => s.deleteScheme);
+  const [name, setName] = React.useState("");
+  const [confirm, setConfirm] = React.useState<string | null>(null);
+  const save = () => {
+    saveScheme(roomId, name || `Scheme ${schemes.length + 1}`);
+    setName("");
+  };
   return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5 py-1.5">
-      <label className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded border border-black/10" style={{ background: value }}>
-        <input type="color" value={value} aria-label={`${wall} wall colour`} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
-      </label>
-      <span className="flex-1 text-[12.5px] capitalize text-ink">{wall} wall</span>
-      {color ? (
-        <IconButton size="sm" label="Use the room colour" onClick={() => onChange(null)}>
-          <RotateCcw className="h-3.5 w-3.5" />
-        </IconButton>
-      ) : (
-        <span className="text-[11px] text-muted">Room colour</span>
+    <Section title="Saved schemes" action={<Badge>{schemes.length}</Badge>}>
+      <p className="mb-2 text-[11.5px] text-muted">Save this room&apos;s floor, walls, ceiling and joinery as a combination you can apply to any room. Furniture and dimensions are never changed.</p>
+      <div className="flex gap-2">
+        <TextInput aria-label="Scheme name" placeholder="Name, e.g. Warm neutrals" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
+        <Button size="sm" onClick={save}>
+          <Save className="h-3.5 w-3.5" /> Save
+        </Button>
+      </div>
+      {schemes.length > 0 && (
+        <ul className="mt-3 space-y-1.5" data-testid="scheme-list">
+          {schemes.map((sc) => (
+            <li key={sc.id} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
+              <SchemeSwatch scheme={sc} />
+              <input
+                aria-label="Scheme name"
+                defaultValue={sc.name}
+                onBlur={(e) => renameScheme(sc.id, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                className="min-w-0 flex-1 rounded bg-transparent px-1 text-[12.5px] text-ink outline-none focus:bg-panel"
+              />
+              <Button size="sm" variant="ghost" onClick={() => applyScheme(roomId, sc.id)}>
+                Apply
+              </Button>
+              {confirm === sc.id ? (
+                <Button size="sm" variant="danger" onClick={() => { deleteScheme(sc.id); setConfirm(null); }}>
+                  Delete
+                </Button>
+              ) : (
+                <IconButton size="sm" label={`Delete ${sc.name}`} onClick={() => setConfirm(sc.id)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </IconButton>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </Section>
+  );
+}
+
+function SchemeSwatch({ scheme }: { scheme: MaterialScheme }) {
+  const floor = FLOOR_MATERIALS.find((m) => m.id === scheme.floorMaterial);
+  return (
+    <span className="flex h-7 w-7 shrink-0 flex-col overflow-hidden rounded border border-black/10" title={`${finishLabel(scheme.wallFinish)}, ${floor?.name ?? ""}`}>
+      <span className="flex-[2]" style={{ background: scheme.wallFinish.color }} />
+      <span className="flex-1" style={{ background: floor?.swatch }} />
+    </span>
   );
 }

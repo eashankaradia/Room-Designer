@@ -47,7 +47,7 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   const d = emptyDraft(category);
   const params = { ...d.params };
   if (r.dimensions.seatHeightCm && (category === "sofa" || category === "armchair")) params.seatHeightCm = r.dimensions.seatHeightCm;
-  if (r.dimensions.diameterCm && (category === "coffeeTable" || category === "diningTable" || category === "rug" || category === "mirror" || category === "bedsideTable")) params.shape = "round";
+  if (r.dimensions.diameterCm && (category === "coffeeTable" || category === "diningTable" || category === "rug" || category === "mirror" || category === "bedsideTable" || category === "sideTable")) params.shape = "round";
   if (category === "sofa" && /chaise|corner/i.test(r.name ?? "")) params.chaise = /left/i.test(r.name ?? "") ? "left" : "right";
   return {
     ...d,
@@ -104,7 +104,7 @@ export function placementFromProduct(product: Product, room: Pick<Room, "lengthC
       widthCm: product.widthCm,
       depthCm: product.depthCm,
       heightCm: product.heightCm,
-      elevationCm: CATEGORY_META[product.category].wallMounted && product.category === "mirror" ? 100 : 0,
+      elevationCm: product.category === "mirrorCabinet" ? 120 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : 0,
       color: product.color,
       accentColor: product.accentColor,
       params: product.params,

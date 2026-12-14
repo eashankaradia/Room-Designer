@@ -12,6 +12,7 @@ export type SidebarSection =
   | "furniture"
   | "products"
   | "materials"
+  | "lighting"
   | "references"
   | "settings";
 

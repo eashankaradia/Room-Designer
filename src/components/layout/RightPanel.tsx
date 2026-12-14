@@ -27,6 +27,9 @@ import { floorOptions } from "../room/RoomForm";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { useAddFeature } from "./Workspace";
 import { wallColor } from "../viewport/materials";
+import { finishLabel } from "@/lib/materials/walls";
+import { WallFinishEditor } from "../room/WallFinishEditor";
+import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { analyseLayout, type SpatialIssue } from "@/lib/geometry/furniture";
@@ -113,6 +116,7 @@ function Warnings({ warnings }: { warnings: FeatureWarning[] }) {
 function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarning[] }) {
   const updateRoom = useProjectStore((s) => s.updateRoom);
   const select = useUIStore((s) => s.select);
+  const setSidebarSection = useUIStore((s) => s.setSidebarSection);
   const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
   const featureWarn = new Map<string, FeatureWarning["severity"]>();
   for (const w of warnings) if (featureWarn.get(w.featureId) !== "error") featureWarn.set(w.featureId, w.severity);
@@ -141,7 +145,14 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
       <Section title="Finishes">
         <div className="space-y-4">
           <Select<FloorMaterialId> label="Floor" value={room.floorMaterial} onChange={(v) => set({ floorMaterial: v })} options={floorOptions} />
-          <ColorField label="Wall colour" value={room.wallColor} onChange={(c) => set({ wallColor: c })} />
+          <ColorField label="Wall colour" value={room.wallFinish.color} onChange={(c) => set({ wallFinish: { ...room.wallFinish, color: c } })} />
+          <p className="text-[11.5px] text-muted">
+            {finishLabel(room.wallFinish)}. Wallpaper, panelling, plaster and per-wall finishes are under{" "}
+            <button className="font-medium text-ink underline-offset-2 hover:underline" onClick={() => setSidebarSection("materials")}>
+              Materials &amp; Finishes
+            </button>
+            .
+          </p>
         </div>
       </Section>
       <Section title="Architecture" action={<Badge>{room.features.length}</Badge>}>
@@ -294,7 +305,7 @@ function FeatureList({ features, warn }: { features: ArchitecturalFeature[]; war
 /* ----------------------------------- Wall ---------------------------------- */
 
 function WallInspector({ room, wall, warnings }: { room: Room; wall: WallSide; warnings: FeatureWarning[] }) {
-  const setWallColor = useProjectStore((s) => s.setWallColor);
+  const setWallFinish = useProjectStore((s) => s.setWallFinish);
   const hidden = useUIStore((s) => s.hiddenWalls.includes(wall));
   const toggleWall = useUIStore((s) => s.toggleWall);
   const select = useUIStore((s) => s.select);
@@ -323,11 +334,16 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallSide; w
         </p>
       </Section>
       <Section title="Finish">
-        <ColorField label="Paint colour" value={wallColor(room, wall)} onChange={(c) => setWallColor(room.id, wall, c)} />
+        <Switch
+          label="Own finish for this wall"
+          description={room.wallFinishes[wall] ? finishLabel(room.wallFinishes[wall]!) : `Using the room's ${finishLabel(room.wallFinish).toLowerCase()}`}
+          checked={!!room.wallFinishes[wall]}
+          onChange={(on) => setWallFinish(room.id, wall, on ? structuredClone(room.wallFinish) : null)}
+        />
         {room.wallFinishes[wall] && (
-          <Button size="sm" variant="ghost" className="mt-2" onClick={() => setWallColor(room.id, wall, null)}>
-            Use the room colour
-          </Button>
+          <div className="mt-3">
+            <WallFinishEditor finish={room.wallFinishes[wall]!} ceilingCm={room.ceilingHeightCm} onChange={(f) => setWallFinish(room.id, wall, f)} />
+          </div>
         )}
       </Section>
       <Section title="Features on this wall" action={<Badge>{features.length}</Badge>}>
@@ -419,17 +435,23 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
             onCommit={(right) => set({ offsetCm: Math.round((len - right - f.widthCm) * 100) / 100 })}
           />
           {f.type !== "door" && (
-            <NumberField label={elevationLabel} value={f.elevationCm} disabled={locked} min={0} max={H} onCommit={(elevationCm) => set({ elevationCm })} />
+            <NumberField label={elevationLabel} hint="from floor" value={f.elevationCm} disabled={locked} min={0} max={H} onCommit={(elevationCm) => set({ elevationCm })} />
           )}
-          <div className="flex flex-col justify-end text-[11.5px] text-muted">
-            <span>
-              Top at <b className="font-semibold tabular-nums text-ink">{f.elevationCm + f.heightCm} cm</b>
-            </span>
-            <span>
-              Wall is <span className="tabular-nums">{len} cm</span>
-            </span>
-          </div>
+          {f.type !== "door" && (
+            <NumberField
+              label="Below ceiling"
+              hint="gap above"
+              value={Math.round((H - f.elevationCm - f.heightCm) * 100) / 100}
+              disabled={locked}
+              min={-1000}
+              max={H}
+              onCommit={(gap) => set({ elevationCm: Math.round((H - gap - f.heightCm) * 100) / 100 })}
+            />
+          )}
         </div>
+        <p className="mt-2 text-[11.5px] text-muted">
+          Top at <b className="font-semibold tabular-nums text-ink">{f.elevationCm + f.heightCm} cm</b> · wall is <span className="tabular-nums">{len} cm</span> long and <span className="tabular-nums">{H} cm</span> high. Changing a gap moves the {meta.label.toLowerCase()}; its size stays the same.
+        </p>
         <div className="mt-3 flex gap-1.5">
           <Button size="sm" variant="ghost" disabled={locked} onClick={() => set({ offsetCm: Math.round(((len - f.widthCm) / 2) * 100) / 100 })}>
             Centre on wall
@@ -439,6 +461,12 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
       </Section>
 
       <TypeSpecific f={f} set={set} locked={locked} />
+
+      {(f.type === "window" || f.type === "bayWindow") && (
+        <Section title="Curtains & blinds">
+          <WindowDressingEditor dressing={f.dressing} onChange={(dressing) => set({ dressing } as Partial<ArchitecturalFeature>)} />
+        </Section>
+      )}
 
       <div className="flex gap-2 px-4 py-4">
         <Button

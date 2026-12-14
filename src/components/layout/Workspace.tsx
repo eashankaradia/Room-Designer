@@ -7,6 +7,12 @@ import {
   AppWindow,
   Box as BoxIcon,
   Camera,
+  Copy,
+  Lightbulb,
+  Lock,
+  Power,
+  Trash2,
+  Unlock,
   Eye,
   EyeOff,
   Footprints,
@@ -41,6 +47,8 @@ import { analyseLayout } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { placementFromProduct } from "@/lib/products/library";
 import { ProductThumb } from "../products/ProductImage";
+import { lightOf } from "@/lib/lighting";
+import type { FurniturePlacement } from "@/lib/types";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -403,10 +411,40 @@ function FurnitureTools() {
   const snapping = useUIStore((s) => s.settings.snapping);
   const updateSettings = useUIStore((s) => s.updateSettings);
   const item = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
-  if (!item || viewMode === "walk") return null;
+  const select = useUIStore((s) => s.select);
+  const { updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  if (!item) return null;
   return (
-    <Floating className="flex items-center gap-0.5">
-      {viewMode !== "plan" &&
+    <Floating className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center gap-0.5">
+      <span className="max-w-[9rem] truncate px-2 text-[12px] font-semibold text-ink" title={item.name}>
+        {item.name}
+      </span>
+      <QuickToggles item={item} />
+      <IconButton label={item.locked ? "Unlock" : "Lock in position"} active={!!item.locked} onClick={() => updateFurniture(room.id, item.id, { locked: !item.locked })}>
+        {item.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+      </IconButton>
+      <IconButton
+        label="Duplicate (Ctrl+D)"
+        onClick={() => {
+          const id = duplicateFurniture(room.id, item.id);
+          if (id) select({ kind: "furniture", id });
+        }}
+      >
+        <Copy className="h-4 w-4" />
+      </IconButton>
+      <IconButton
+        label={item.locked ? "Unlock to delete" : "Delete (Del)"}
+        disabled={item.locked}
+        onClick={() => {
+          deleteFurniture(room.id, item.id);
+          select(null);
+        }}
+        className="text-danger"
+      >
+        <Trash2 className="h-4 w-4" />
+      </IconButton>
+      <span className="mx-0.5 h-5 w-px bg-line" />
+      {viewMode !== "plan" && viewMode !== "walk" &&
         GIZMOS.map((g) => {
           const Icon = g.icon;
           const active = gizmo === g.id;
@@ -437,8 +475,28 @@ function FurnitureTools() {
           <span className="hidden sm:inline">Snap {snapping ? "on" : "off"}</span>
         </button>
       </Tooltip>
-      {item.locked && <span className="px-2 text-[11.5px] text-muted">Locked</span>}
     </Floating>
+  );
+}
+
+/** Switches that only make sense for some pieces: lights and TVs. */
+function QuickToggles({ item }: { item: FurniturePlacement }) {
+  const room = useActiveRoom()!;
+  const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  if (item.category === "tv") {
+    const on = !!item.params.tvOn;
+    return (
+      <IconButton label={on ? "Turn TV off" : "Turn TV on"} active={on} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvOn: !on } })}>
+        <Power className={cx("h-4 w-4", on && "text-accent")} />
+      </IconButton>
+    );
+  }
+  if (item.category !== "lighting") return null;
+  const light = lightOf(item);
+  return (
+    <IconButton label={light.on ? "Turn light off" : "Turn light on"} active={light.on} onClick={() => updateFurniture(room.id, item.id, { light: { ...light, on: !light.on } })}>
+      <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
+    </IconButton>
   );
 }
 

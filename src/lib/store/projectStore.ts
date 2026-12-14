@@ -4,7 +4,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { temporal } from "zundo";
 import { nanoid } from "nanoid";
-import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, Product, Project, ReferencePhoto, Room, WallSide } from "../types";
+import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
+import { defaultRoomLighting } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
 /**
@@ -20,6 +21,8 @@ export interface ProjectState {
   rooms: Room[];
   /** Product library, shared by every project and room. */
   products: Product[];
+  /** Saved finish combinations, usable in any room. */
+  schemes: MaterialScheme[];
   activeProjectId: string | null;
   activeRoomId: string | null;
 
@@ -34,7 +37,16 @@ export interface ProjectState {
   duplicateRoom: (id: string) => string | null;
   deleteRoom: (id: string) => void;
   setActiveRoom: (id: string | null) => void;
-  setWallColor: (roomId: string, wall: WallSide, color: string | null) => void;
+  /** Set the default finish (wall = null) or one wall's override (finish = null removes the override). */
+  setWallFinish: (roomId: string, wall: WallSide | null, finish: WallFinish | null) => void;
+  setLighting: (roomId: string, lighting: RoomLighting) => void;
+  addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
+  updateView: (roomId: string, id: string, patch: Partial<SavedView>) => void;
+  deleteView: (roomId: string, id: string) => void;
+  saveScheme: (roomId: string, name: string) => string | null;
+  applyScheme: (roomId: string, schemeId: string) => void;
+  renameScheme: (id: string, name: string) => void;
+  deleteScheme: (id: string) => void;
 
   addFeature: (roomId: string, feature: ArchitecturalFeature) => void;
   updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
@@ -68,6 +80,7 @@ export const useProjectStore = create<ProjectState>()(
         projects: [],
         rooms: [],
         products: [],
+        schemes: [],
         activeProjectId: null,
         activeRoomId: null,
 
@@ -136,15 +149,61 @@ export const useProjectStore = create<ProjectState>()(
             return { rooms, activeRoomId };
           }),
         setActiveRoom: (id) => set({ activeRoomId: id }),
-        setWallColor: (roomId, wall, color) =>
+        setWallFinish: (roomId, wall, finish) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => {
+              if (wall === null) return finish ? { ...r, wallFinish: finish } : r;
               const wallFinishes = { ...r.wallFinishes };
-              if (color) wallFinishes[wall] = { color };
+              if (finish) wallFinishes[wall] = finish;
               else delete wallFinishes[wall];
               return { ...r, wallFinishes };
             }),
           })),
+        setLighting: (roomId, lighting) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
+        addView: (roomId, view) => {
+          const id = nanoid();
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, views: [...r.views, { ...view, id, createdAt: stamp() }] })) }));
+          return id;
+        },
+        updateView: (roomId, id, patch) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, views: r.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) })) })),
+        deleteView: (roomId, id) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, views: r.views.filter((v) => v.id !== id) })) })),
+        saveScheme: (roomId, name) => {
+          const r = get().rooms.find((x) => x.id === roomId);
+          if (!r) return null;
+          const scheme: MaterialScheme = {
+            id: nanoid(),
+            name: name.trim() || "Untitled scheme",
+            floorMaterial: r.floorMaterial,
+            wallFinish: structuredClone(r.wallFinish),
+            wallFinishes: structuredClone(r.wallFinishes),
+            ceilingColor: r.ceilingColor,
+            skirtingColor: r.skirtingColor,
+            skirtingProfile: r.skirtingProfile,
+            createdAt: stamp(),
+          };
+          set((s) => ({ schemes: [scheme, ...s.schemes] }));
+          return scheme.id;
+        },
+        // Finishes only: dimensions, architecture and furniture are never touched.
+        applyScheme: (roomId, schemeId) => {
+          const sc = get().schemes.find((x) => x.id === schemeId);
+          if (!sc) return;
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({
+              ...r,
+              floorMaterial: sc.floorMaterial,
+              wallFinish: structuredClone(sc.wallFinish),
+              wallFinishes: structuredClone(sc.wallFinishes),
+              ceilingColor: sc.ceilingColor,
+              skirtingColor: sc.skirtingColor,
+              skirtingProfile: sc.skirtingProfile,
+            })),
+          }));
+        },
+        renameScheme: (id, name) => set((s) => ({ schemes: s.schemes.map((x) => (x.id === id ? { ...x, name: name.trim() || x.name } : x)) })),
+        deleteScheme: (id) => set((s) => ({ schemes: s.schemes.filter((x) => x.id !== id) })),
 
         addFeature: (roomId, feature) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })) })),
@@ -210,19 +269,24 @@ export const useProjectStore = create<ProjectState>()(
       {
         limit: 200,
         // Only document data participates in undo history.
-        partialize: (s) => ({ projects: s.projects, rooms: s.rooms, products: s.products }),
-        equality: (a, b) => a.rooms === b.rooms && a.projects === b.projects && a.products === b.products,
+        partialize: (s) => ({ projects: s.projects, rooms: s.rooms, products: s.products, schemes: s.schemes }),
+        equality: (a, b) => a.rooms === b.rooms && a.projects === b.projects && a.products === b.products && a.schemes === b.schemes,
       },
     ),
     {
       name: "room-designer:v1",
-      version: 3,
+      version: 4,
       migrate: (persisted, version) => {
-        const state = persisted as { rooms?: Room[]; products?: Product[] };
+        const state = persisted as { rooms?: Room[]; products?: Product[]; schemes?: MaterialScheme[] };
         // v2 adds furniture to rooms
         if (version < 2 && state.rooms) state.rooms = state.rooms.map((r) => ({ ...r, furniture: r.furniture ?? [] }));
         // v3 adds the product library
         if (version < 3) state.products = state.products ?? [];
+        // v4: wall finishes, skirting profile, lighting, saved views and material schemes
+        if (version < 4) {
+          state.schemes = state.schemes ?? [];
+          if (state.rooms) state.rooms = state.rooms.map(migrateRoomV4);
+        }
         return state as ProjectState;
       },
       storage: createJSONStorage(() => localStorage),
@@ -230,12 +294,29 @@ export const useProjectStore = create<ProjectState>()(
         projects: s.projects,
         rooms: s.rooms,
         products: s.products,
+        schemes: s.schemes,
         activeProjectId: s.activeProjectId,
         activeRoomId: s.activeRoomId,
       }),
     },
   ),
 );
+
+/** Phase 4 room shape from a Phase 1-3 room: paint colours become paint finishes. Exported for tests and imports. */
+export function migrateRoomV4(r: Room): Room {
+  const old = r as Room & { wallColor?: string; wallFinishes: Partial<Record<WallSide, { color: string }>> };
+  const wallFinishes: Room["wallFinishes"] = {};
+  for (const [side, f] of Object.entries(old.wallFinishes ?? {})) if (f) wallFinishes[side as WallSide] = { kind: "paint", sheen: "matt", ...f };
+  const { wallColor, ...rest } = old;
+  return {
+    ...rest,
+    wallFinish: old.wallFinish ?? { kind: "paint", color: wallColor ?? "#ece6dc", sheen: "matt" },
+    wallFinishes,
+    skirtingProfile: old.skirtingProfile ?? "square",
+    lighting: old.lighting ?? defaultRoomLighting(),
+    views: old.views ?? [],
+  };
+}
 
 export const useActiveRoom = () =>
   useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId) ?? null);

@@ -2,12 +2,17 @@
 
 import * as React from "react";
 import { AlertTriangle, ArrowDownToLine, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
-import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, cx } from "@/components/ui";
+import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
+import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS } from "@/lib/furniture/catalog";
-import { againstNearestWall, analyseLayout, round, wallClearances } from "@/lib/geometry/furniture";
-import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room } from "@/lib/types";
+import { againstNearestWall, analyseLayout, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
+import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
+import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
+import { tvSize } from "@/lib/furniture/catalog";
+import { KelvinSlider } from "../room/LightingPanel";
+import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId } from "@/lib/types";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
 
@@ -17,10 +22,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const { updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, f.id, patch);
-  const setParams = (patch: Partial<ProceduralParams>) => set({ params: { ...f.params, ...patch } });
+  const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => set({ params: { ...f.params, ...patch }, ...extra });
   const locked = !!f.locked;
   const issues = React.useMemo(() => analyseLayout(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
   const clear = wallClearances(f, room);
+  const below = surfaceBelow(f, room);
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
   return (
@@ -97,6 +103,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <Button size="sm" disabled={locked || f.elevationCm === 0} onClick={() => set({ elevationCm: 0 })}>
             <ArrowDownToLine className="h-3.5 w-3.5" /> To floor
           </Button>
+          {below.name && (
+            <Button size="sm" disabled={locked || Math.abs(f.elevationCm - below.heightCm) < 0.05} onClick={() => set({ elevationCm: round(below.heightCm) })} title={`Sit on top of ${below.name}, ${round(below.heightCm)} cm up`}>
+              <ArrowDownToLine className="h-3.5 w-3.5" /> Onto {below.name}
+            </Button>
+          )}
           <Button size="sm" disabled={locked} onClick={() => set({ xCm: room.lengthCm / 2, zCm: room.widthCm / 2 })}>
             <Crosshair className="h-3.5 w-3.5" /> Centre
           </Button>
@@ -109,10 +120,25 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         </dl>
       </Section>
 
-      <Section title="Colours">
+      {f.category === "lighting" && <LightSection f={f} set={set} />}
+
+      <Section title="Colours & finishes">
         <div className="space-y-4">
+          {f.modelKind !== "manufacturer" && (
+            <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
+              const def = surfaceFinish(id);
+              set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
+            }} />
+          )}
           <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} />
+          {f.modelKind !== "manufacturer" && (
+            <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
+              const def = surfaceFinish(id);
+              set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
+            }} />
+          )}
           <ColorField label={accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />
+          {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
 
@@ -143,6 +169,51 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   );
 }
 
+function FinishSelect({ label, value, onChange, disabled }: { label: string; value: SurfaceFinishId | undefined; onChange: (id: SurfaceFinishId) => void; disabled?: boolean }) {
+  return (
+    <Select<SurfaceFinishId>
+      label={label}
+      value={value ?? "plain"}
+      disabled={disabled}
+      onChange={onChange}
+      options={SURFACE_GROUPS.flatMap((g) => SURFACE_FINISHES.filter((d) => d.group === g).map((d) => ({ value: d.id, label: d.id === "plain" ? "Plain colour" : `${g} · ${d.name}` })))}
+    />
+  );
+}
+
+/** Bulb settings for a light fitting. */
+function LightSection({ f, set }: { f: FurniturePlacement; set: (p: Partial<FurniturePlacement>) => void }) {
+  const light = lightOf(f);
+  const kind = f.params.lamp ?? "floor";
+  const setLight = (patch: Partial<typeof light>) => set({ light: { ...light, ...patch } });
+  return (
+    <Section title="Light">
+      <div className="space-y-3.5">
+        <Switch label={light.on ? "On" : "Off"} description={`${LAMP_META[kind].label}${LAMP_META[kind].overhead ? " · follows the room's overhead switch" : ""}`} checked={light.on} onChange={(on) => setLight({ on })} />
+        <NumberField label="Brightness" unit="lm" hint="lumens" value={light.lumens} {...LIGHT_LIMITS.lumens} step={50} onCommit={(lumens) => setLight({ lumens })} />
+        <p className="-mt-2 text-[11px] text-muted">About {Math.round(light.lumens / 10.5)} W old-style bulb equivalent.</p>
+        <KelvinSlider label="Colour temperature" value={light.kelvin} onChange={(kelvin) => setLight({ kelvin })} />
+        {kind === "spot" && (
+          <>
+            <NumberField label="Beam angle" unit="°" value={light.beamDeg ?? 40} {...LIGHT_LIMITS.beamDeg} onCommit={(beamDeg) => setLight({ beamDeg })} />
+            <NumberField label="Tilt" unit="°" hint="towards the front" value={light.tiltDeg ?? 0} min={-60} max={60} onCommit={(tiltDeg) => setLight({ tiltDeg })} />
+          </>
+        )}
+        {kind === "strip" && (
+          <Row label="Shines">
+            <Segmented<string>
+              ariaLabel="Strip direction"
+              value={String(light.tiltDeg ?? 0)}
+              onChange={(v) => setLight({ tiltDeg: Number(v) })}
+              options={[{ value: "0", label: "Down" }, { value: "90", label: "Forward" }, { value: "180", label: "Up" }]}
+            />
+          </Row>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 export function mainLabel(c: FurnitureCategory) {
   if (c === "sofa" || c === "armchair" || c === "bed" || c === "curtains") return "Fabric";
   if (c === "rug") return "Field colour";
@@ -160,31 +231,130 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm">; setParams: (p: Partial<ProceduralParams>) => void; locked: boolean }) {
+export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm">; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
   if (f.category === "sofa" || f.category === "armchair") {
-    rows.push(
-      <Row key="arms" label="Arms">
-        <Segmented ariaLabel="Arms" value={p.arms ?? "both"} onChange={guard((arms) => setParams({ arms }))} options={[{ value: "both", label: "Both" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "none", label: "None" }]} />
-      </Row>,
-    );
+    const corner = f.category === "sofa" ? p.corner ?? "none" : "none";
+    const lay = sofaLayout({ ...f, widthCm: "widthCm" in f ? (f as FurniturePlacement).widthCm : 200 } as FurniturePlacement);
     if (f.category === "sofa") {
       rows.push(
-        <Row key="chaise" label="Chaise">
-          <Segmented ariaLabel="Chaise" value={p.chaise ?? "none"} onChange={guard((chaise) => setParams({ chaise, seatDepthCm: p.seatDepthCm ?? Math.min(95, f.depthCm) }))} options={[{ value: "none", label: "None" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+        <Row key="shape" label="Shape">
+          <Segmented
+            ariaLabel="Sofa shape"
+            value={corner !== "none" ? "corner" : (p.chaise ?? "none") !== "none" ? "chaise" : "straight"}
+            onChange={guard((v: string) =>
+              setParams(
+                v === "corner"
+                  ? { corner: p.corner && p.corner !== "none" ? p.corner : "right", chaise: "none", seatDepthCm: p.seatDepthCm ?? Math.min(100, f.depthCm) }
+                  : v === "chaise"
+                    ? { corner: "none", chaise: p.chaise && p.chaise !== "none" ? p.chaise : "right", seatDepthCm: p.seatDepthCm ?? Math.min(95, f.depthCm) }
+                    : { corner: "none", chaise: "none" },
+              ),
+            )}
+            options={[
+              { value: "straight", label: "Straight" },
+              { value: "chaise", label: "Chaise" },
+              { value: "corner", label: "Corner" },
+            ]}
+          />
         </Row>,
       );
-      if ((p.chaise ?? "none") !== "none") {
+      if (corner !== "none") {
         rows.push(
-          <NumberField key="sd" label="Seat depth" hint="excluding chaise" value={p.seatDepthCm ?? 95} min={30} max={f.depthCm} disabled={locked} onCommit={(seatDepthCm) => setParams({ seatDepthCm })} />,
+          <Row key="cornerSide" label="Turns">
+            <Segmented ariaLabel="Corner side" value={corner as "left" | "right"} onChange={guard((c: "left" | "right") => setParams({ corner: c }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+          </Row>,
+          <Row key="returnEnd" label="Corner end">
+            <Segmented ariaLabel="Corner end" value={p.returnEnd ?? "arm"} onChange={guard((returnEnd: "arm" | "open") => setParams({ returnEnd }))} options={[{ value: "arm", label: "Arm" }, { value: "open", label: "Open chaise" }]} />
+          </Row>,
+        );
+      } else if ((p.chaise ?? "none") !== "none") {
+        rows.push(
+          <Row key="chaise" label="Chaise">
+            <Segmented ariaLabel="Chaise side" value={p.chaise === "left" ? "left" : "right"} onChange={guard((chaise: "left" | "right") => setParams({ chaise }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+          </Row>,
+          <NumberField key="cw" label="Chaise width" value={p.chaiseWidthCm ?? 95} min={40} max={f.depthCm * 3} disabled={locked} onCommit={(chaiseWidthCm) => setParams({ chaiseWidthCm })} />,
         );
       }
+      if (corner !== "none" || (p.chaise ?? "none") !== "none") {
+        rows.push(
+          <NumberField key="sd" label="Sofa depth" hint="back to front of a run" value={p.seatDepthCm ?? 95} min={30} max={f.depthCm} disabled={locked} onCommit={(seatDepthCm) => setParams({ seatDepthCm })} />,
+        );
+      }
+      if (corner === "none" && (p.chaise ?? "none") === "none") {
+        rows.push(
+          <Row key="arms" label="Arms">
+            <Segmented ariaLabel="Arms" value={p.arms ?? "both"} onChange={guard((arms) => setParams({ arms }))} options={[{ value: "both", label: "Both" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "none", label: "None" }]} />
+          </Row>,
+        );
+      }
+      rows.push(<p key="lr" className="text-[11px] text-muted">Left and right are as you stand facing the sofa.</p>);
+    } else {
+      rows.push(
+        <Row key="arms" label="Arms">
+          <Segmented ariaLabel="Arms" value={p.arms ?? "both"} onChange={guard((arms) => setParams({ arms }))} options={[{ value: "both", label: "Both" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "none", label: "None" }]} />
+        </Row>,
+      );
     }
-    rows.push(<NumberField key="sh" label="Seat height" value={p.seatHeightCm ?? 45} min={10} max={f.heightCm} disabled={locked} onCommit={(seatHeightCm) => setParams({ seatHeightCm })} />);
+    rows.push(
+      <div key="sofaDims" className="grid grid-cols-2 gap-3">
+        <NumberField label="Seat height" value={p.seatHeightCm ?? 45} min={10} max={f.heightCm} disabled={locked} onCommit={(seatHeightCm) => setParams({ seatHeightCm })} />
+        <NumberField label="Seat depth" hint="cushion" value={p.cushionDepthCm ?? Math.round(lay.sectionDepth - lay.backThickness)} min={20} max={lay.sectionDepth - 8} disabled={locked} onCommit={(cushionDepthCm) => setParams({ cushionDepthCm })} />
+        <NumberField label="Arm width" value={p.armWidthCm ?? 20} min={0} max={60} disabled={locked} onCommit={(armWidthCm) => setParams({ armWidthCm })} />
+        <NumberField label="Arm height" value={Math.round(lay.armHeight)} min={10} max={f.heightCm} disabled={locked} onCommit={(armHeightCm) => setParams({ armHeightCm })} />
+        <NumberField label="Foot height" value={Math.round(lay.legHeight)} min={0} max={40} disabled={locked} onCommit={(legHeightCm) => setParams({ legHeightCm })} />
+      </div>,
+    );
+    const recl = new Set(p.recliners ?? []);
+    rows.push(
+      <div key="recliners">
+        <FieldLabel hint="tap a seat">Recliner seats</FieldLabel>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Recliner seats">
+          {lay.seats.map((st, i) => {
+            const on = recl.has(i);
+            const disabled = locked || st.kind === "chaise";
+            return (
+              <button
+                key={i}
+                aria-pressed={on}
+                disabled={disabled}
+                title={st.kind === "chaise" ? "Chaise ends don't recline" : undefined}
+                onClick={() => {
+                  const next = new Set(recl);
+                  if (on) next.delete(i);
+                  else next.add(i);
+                  setParams({ recliners: [...next].sort((a, b) => a - b) });
+                }}
+                className={cx(
+                  "h-7 rounded-md border px-2 text-[11.5px] font-medium",
+                  on ? "border-ink bg-ink text-canvas" : "border-line text-ink-soft hover:border-line-strong",
+                  disabled && "cursor-not-allowed opacity-40",
+                )}
+              >
+                {st.kind === "corner" ? "Corner" : st.kind === "chaise" ? "Chaise" : `Seat ${i + 1}`}
+              </button>
+            );
+          })}
+        </div>
+      </div>,
+    );
+    if (recl.size) {
+      rows.push(
+        <Switch key="reclined" label="Show recliners open" description="Footrests out; the extra floor they need is checked for clashes." checked={!!p.reclined} disabled={locked} onChange={(reclined: boolean) => setParams({ reclined })} />,
+        <NumberField key="od" label="Open depth" hint="back to footrest" value={p.openDepthCm ?? Math.round(lay.sectionDepth + 60)} min={lay.sectionDepth} max={300} disabled={locked} onCommit={(openDepthCm) => setParams({ openDepthCm })} />,
+      );
+    }
   }
-  if (f.category === "coffeeTable" || f.category === "diningTable" || f.category === "rug" || f.category === "mirror") {
+  if (f.category === "barStool") {
+    rows.push(<NumberField key="sh" label="Seat height" value={p.seatHeightCm ?? f.heightCm} min={30} max={f.heightCm} disabled={locked} onCommit={(seatHeightCm) => setParams({ seatHeightCm })} />);
+    rows.push(<p key="bs" className="text-[11px] text-muted">Set the height above the seat to add a low back.</p>);
+  }
+  if (f.category === "mirrorCabinet") {
+    rows.push(<NumberField key="doors" label="Mirrored doors" unit="" value={p.sections ?? 2} min={1} max={4} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(sections) => setParams({ sections })} />);
+  }
+  if (f.category === "coffeeTable" || f.category === "diningTable" || f.category === "sideTable" || f.category === "rug" || f.category === "mirror") {
     rows.push(
       <Row key="shape" label="Shape">
         <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }]} />
@@ -202,11 +372,82 @@ export function ShapeOptions({ f, setParams, locked }: { f: Pick<FurniturePlacem
   if (f.category === "lighting") {
     rows.push(
       <Row key="lamp" label="Type">
-        <Segmented ariaLabel="Lamp type" value={p.lamp ?? "floor"} onChange={guard((lamp) => setParams({ lamp }))} options={[{ value: "floor", label: "Floor" }, { value: "table", label: "Table" }, { value: "pendant", label: "Pendant" }]} />
+        <Select<NonNullable<ProceduralParams["lamp"]>> ariaLabel="Lamp type" value={p.lamp ?? "floor"} onChange={guard((lamp) => setParams({ lamp }))} options={(Object.keys(LAMP_META) as Array<NonNullable<ProceduralParams["lamp"]>>).map((k) => ({ value: k, label: LAMP_META[k].label }))} />
+      </Row>,
+    );
+    if (p.lamp !== "spot" && p.lamp !== "strip") {
+      rows.push(
+        <Row key="shade" label="Shade">
+          <Select<NonNullable<ProceduralParams["shade"]>>
+            ariaLabel="Lamp shade"
+            value={p.shade ?? "drum"}
+            onChange={guard((shade) => setParams({ shade }))}
+            options={[
+              { value: "drum", label: "Drum" },
+              { value: "cone", label: "Empire (cone)" },
+              { value: "dome", label: "Dome" },
+              { value: "globe", label: "Globe" },
+              { value: "none", label: "No shade (bare bulb)" },
+            ]}
+          />
+        </Row>,
+      );
+    }
+  }
+  if (f.category === "tv") {
+    const inches = p.screenInches ?? 55;
+    const mount = p.tvMount ?? "stand";
+    rows.push(
+      <Row key="tvsize" label="Screen">
+        <Select<string>
+          ariaLabel="Screen size"
+          value={String(inches)}
+          onChange={guard((v: string) => {
+            const n = Number(v);
+            setParams({ screenInches: n }, tvSize(n, mount));
+          })}
+          options={[32, 40, 43, 48, 50, 55, 65, 75, 77, 83, 85, 98].map((n) => ({ value: String(n), label: `${n}" (${Math.round(tvSize(n, mount).widthCm)} cm wide)` }))}
+        />
+      </Row>,
+      <Row key="tvmount" label="Mount">
+        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((tvMount: "wall" | "stand") => setParams({ tvMount }, tvSize(inches, tvMount)))} options={[{ value: "stand", label: "On a stand" }, { value: "wall", label: "On the wall" }]} />
+      </Row>,
+      <Switch key="tvon" label="Screen on" checked={!!p.tvOn} disabled={locked} onChange={(tvOn) => setParams({ tvOn })} />,
+      <p key="tvnote" className="text-[11px] text-muted">Size is worked out from the diagonal (16:9). Type the exact width and height above if you have the spec.</p>,
+    );
+  }
+  if (f.category === "mirror") {
+    rows.push(
+      <Row key="mount" label="Mount">
+        <Segmented
+          ariaLabel="Mirror mount"
+          value={p.mount ?? "wall"}
+          onChange={guard((mount: "wall" | "leaning") => setParams({ mount }, mount === "leaning" ? { elevationCm: 0, depthCm: Math.max(f.depthCm, Math.round(f.heightCm * 0.14)) } : { depthCm: 3 }))}
+          options={[{ value: "wall", label: "On the wall" }, { value: "leaning", label: "Leaning" }]}
+        />
+      </Row>,
+    );
+    if (p.mount === "leaning") rows.push(<p key="lean" className="text-[11px] text-muted">The depth sets how far the foot stands from the wall, and so the lean.</p>);
+  }
+  if (f.category === "rug") {
+    rows.push(
+      <Row key="rugPattern" label="Pattern">
+        <Select<NonNullable<ProceduralParams["rugPattern"]>>
+          ariaLabel="Rug pattern"
+          value={p.rugPattern ?? "border"}
+          onChange={guard((rugPattern) => setParams({ rugPattern }))}
+          options={[
+            { value: "plain", label: "Plain" },
+            { value: "border", label: "Bordered" },
+            { value: "stripes", label: "Striped" },
+            { value: "diamond", label: "Diamond" },
+            { value: "abstract", label: "Abstract" },
+          ]}
+        />
       </Row>,
     );
   }
-  if (["sofa", "armchair", "coffeeTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "wardrobe", "chestOfDrawers", "bed"].includes(f.category)) {
+  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "wardrobe", "chestOfDrawers", "bed"].includes(f.category)) {
     rows.push(
       <Row key="legs" label="Base">
         <Segmented ariaLabel="Base" value={p.legs ?? "block"} onChange={guard((legs) => setParams({ legs }))} options={[{ value: "tapered", label: "Tapered" }, { value: "block", label: "Block" }, { value: "metal", label: "Metal" }, { value: "plinth", label: "Plinth" }]} />

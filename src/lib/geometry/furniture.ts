@@ -1,6 +1,7 @@
 import type { ArchitecturalFeature, FurniturePlacement, Room, WallSide } from "../types";
 import { CATEGORY_META } from "../furniture/catalog";
 import { wallFrame, wallToPlan, wallLength } from "./room";
+import { sofaLayout } from "../furniture/sofa";
 
 /**
  * 2D (plan) geometry for furniture. Everything is in centimetres, in room plan
@@ -31,6 +32,48 @@ export function footprint(p: Pick<FurniturePlacement, "xCm" | "zCm" | "widthCm" 
     { x: -hw, z: hd },
   ];
   return local.map((v) => ({ x: p.xCm + v.x * c - v.z * s, z: p.zCm + v.x * s + v.z * c }));
+}
+
+/** Plan polygon for a rectangle given in a placement's local frame. */
+export function localRectToPlan(p: Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg">, r: { x0: number; x1: number; z0: number; z1: number }): Polygon {
+  const a = deg(p.rotationDeg);
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const local: Vec2[] = [
+    { x: r.x0, z: r.z0 },
+    { x: r.x1, z: r.z0 },
+    { x: r.x1, z: r.z1 },
+    { x: r.x0, z: r.z1 },
+  ];
+  return local.map((v) => ({ x: p.xCm + v.x * c - v.z * s, z: p.zCm + v.x * s + v.z * c }));
+}
+
+type ShapeInput = Pick<FurniturePlacement, "xCm" | "zCm" | "widthCm" | "depthCm" | "heightCm" | "rotationDeg" | "category" | "params">;
+
+/**
+ * The floor a piece really covers, as convex parts. Most pieces are one
+ * rectangle; chaise and corner sofas are an L (so the space inside the L is free
+ * floor), plus open recliner footrests when shown open.
+ */
+export function footprintParts(p: ShapeInput): Polygon[] {
+  if ((p.category === "sofa" || p.category === "armchair") && p.params) {
+    const lay = sofaLayout(p);
+    if (lay.parts.length > 1 || lay.openParts.length) return [...lay.parts, ...lay.openParts].map((r) => localRectToPlan(p, r));
+  }
+  return [footprint(p)];
+}
+
+export function partsOverlap(a: Polygon[], b: Polygon[]): boolean {
+  return a.some((pa) => b.some((pb) => polygonsOverlap(pa, pb)));
+}
+
+export function partsGap(a: Polygon[], b: Polygon[]) {
+  let best = { distance: Infinity, from: a[0][0], to: b[0][0] };
+  for (const pa of a) for (const pb of b) {
+    const g = polygonGap(pa, pb);
+    if (g.distance < best.distance) best = g;
+  }
+  return best;
 }
 
 export function bounds(poly: Polygon) {
@@ -249,11 +292,11 @@ function featureZone(room: Room, f: ArchitecturalFeature, n0: number, n1: number
 export function analyseLayout(room: Room): SpatialIssue[] {
   const issues: SpatialIssue[] = [];
   const items = room.furniture;
-  const polys = new Map(items.map((p) => [p.id, footprint(p)]));
+  const polys = new Map(items.map((p) => [p.id, footprintParts(p)]));
 
   for (const p of items) {
     const poly = polys.get(p.id)!;
-    const b = bounds(poly);
+    const b = bounds(poly.flat());
     const meta = CATEGORY_META[p.category];
 
     // larger than the room in either direction, whichever way it is turned
@@ -273,23 +316,23 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if (f.type === "door") {
         const leaf = f.leaves === 2 ? f.widthCm / 2 : f.widthCm;
         const zone = featureZone(room, f, 0, f.swing === "inward" ? leaf : WALKWAY_CM);
-        if (!meta.underlay && polygonsOverlap(poly, zone)) {
+        if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "warning", kind: "door", message: `${p.name} is in the way of ${f.label}${f.swing === "inward" ? " as it swings open" : ""}.` });
         }
       } else if (f.type === "window" || f.type === "bayWindow") {
         const zone = featureZone(room, f, 0, 35, 2);
-        if (p.category !== "curtains" && !meta.underlay && top > sill + 1 && polygonsOverlap(poly, zone)) {
+        if (p.category !== "curtains" && !meta.underlay && top > sill + 1 && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "warning", kind: "window", message: `${p.name} blocks part of ${f.label} (it is ${Math.round(top - sill)} cm above the sill).` });
         }
       } else if (f.type === "radiator") {
         const zone = featureZone(room, f, 0, f.depthCm + 4 + 10);
-        if (!meta.underlay && p.category !== "curtains" && top > f.elevationCm && polygonsOverlap(poly, zone)) {
+        if (!meta.underlay && p.category !== "curtains" && top > f.elevationCm && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "warning", kind: "radiator", message: `${p.name} is up against ${f.label}, which blocks heat and can damage the piece.` });
         }
       } else if (f.type === "cupboard" || f.type === "chimneyBreast" || f.type === "structural") {
         const zone = featureZone(room, f, 0, f.depthCm);
         const range = [f.elevationCm, f.elevationCm + f.heightCm] as const;
-        if (!meta.underlay && vOverlap(vRange(p), range) && polygonsOverlap(poly, zone)) {
+        if (!meta.underlay && vOverlap(vRange(p), range) && partsOverlap(poly, [zone])) {
           issues.push({ ids: [p.id], severity: "error", kind: "fixture", message: `${p.name} overlaps ${f.label}.` });
         }
       }
@@ -304,16 +347,18 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       const mb = CATEGORY_META[b.category];
       // rugs sit under everything; only rug-on-rug counts
       if ((ma.underlay || mb.underlay) && !(ma.underlay && mb.underlay)) continue;
+      // curtains hang against the wall; furniture in front of them is normal
+      if (a.category === "curtains" || b.category === "curtains") continue;
       const pa = polys.get(a.id)!;
       const pb = polys.get(b.id)!;
-      if (polygonsOverlap(pa, pb)) {
+      if (partsOverlap(pa, pb)) {
         // a lamp standing on a table is fine: one rests on top of the other
         if (!vOverlap(vRange(a), vRange(b))) continue;
         issues.push({ ids: [a.id, b.id], severity: "error", kind: "collision", message: `${a.name} and ${b.name} overlap.` });
         continue;
       }
       if (ma.needsCirculation && mb.needsCirculation) {
-        const gap = polygonGap(pa, pb).distance;
+        const gap = partsGap(pa, pb).distance;
         if (gap > 1 && gap < WALKWAY_CM) {
           issues.push({ ids: [a.id, b.id], severity: "info", kind: "walkway", message: `${Math.round(gap)} cm between ${a.name} and ${b.name}; about ${WALKWAY_CM} cm is comfortable for walking past.` });
         }
@@ -326,4 +371,20 @@ export function analyseLayout(room: Room): SpatialIssue[] {
 /** Plan positions of the four interior corners, used by the snapping UI. */
 export function interiorWalls(room: Pick<Room, "lengthCm" | "widthCm">) {
   return (["north", "east", "south", "west"] as WallSide[]).map((w) => ({ wall: w, length: wallLength(room, w) }));
+}
+
+/**
+ * Height of the highest surface under a piece (the top of a unit, table or
+ * cabinet whose footprint it overlaps), or 0 for the floor. Used by
+ * "Stand on the piece below" so a TV or lamp can sit on a unit.
+ */
+export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null } {
+  const mine = footprintParts(p);
+  let best = { heightCm: 0, name: null as string | null };
+  for (const o of room.furniture) {
+    if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains") continue;
+    const top = o.elevationCm + o.heightCm;
+    if (top > best.heightCm && partsOverlap(mine, footprintParts(o))) best = { heightCm: top, name: o.name };
+  }
+  return best;
 }

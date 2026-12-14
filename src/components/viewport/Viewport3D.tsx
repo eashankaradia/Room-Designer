@@ -9,6 +9,11 @@ import type { Room } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
+import { LightingContext } from "./lightingContext";
+import { effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
+import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+
+RectAreaLightUniformsLib.init();
 
 /** Live renderer handles, used for screenshots. */
 export const sceneHandles: { gl: THREE.WebGLRenderer | null; scene: THREE.Scene | null; camera: THREE.Camera | null } = {
@@ -27,6 +32,9 @@ export function captureScreenshot(): string | null {
 export default function Viewport3D({ room, paused = false }: { room: Room; paused?: boolean }) {
   const select = useUIStore((s) => s.select);
   const settings = useUIStore((s) => s.settings);
+  const shadowIds = useShadowIds(room, settings.quality);
+  const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
+  const outdoor = outdoorColours(room.lighting.daylight);
   return (
     <Canvas
       frameloop={paused ? "never" : "always"}
@@ -37,16 +45,18 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       className="!absolute inset-0"
       data-testid="viewport-canvas"
     >
-      <color attach="background" args={["#ece7df"]} />
+      <color attach="background" args={[outdoor.background]} />
       <Handles />
       <Cameras room={room} />
       <Lighting room={room} />
-      <RoomScene room={room} />
+      <LightingContext.Provider value={lighting}>
+        <RoomScene room={room} />
+      </LightingContext.Provider>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow>
         <circleGeometry args={[80, 64]} />
-        <meshStandardMaterial color="#e3ddd3" roughness={1} />
+        <meshStandardMaterial color={outdoor.ground} roughness={1} />
       </mesh>
-      {settings.showGrid && (
+      {settings.showGrid && outdoor.grid && (
         <Grid
           position={[0, -0.009, 0]}
           infiniteGrid
@@ -78,9 +88,10 @@ function Handles() {
 
 function Lighting({ room }: { room: Room }) {
   const quality = useUIStore((s) => s.settings.quality);
+  const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
-  const H = room.ceilingHeightCm / CM_PER_UNIT;
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
+  const { gl, scene } = useThree();
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;
@@ -91,25 +102,41 @@ function Lighting({ room }: { room: Room }) {
     cam.top = r;
     cam.bottom = -r;
     cam.near = 0.5;
-    cam.far = 60;
+    cam.far = 80;
     cam.updateProjectionMatrix();
-  }, [r]);
+  }, [r, L.daylight > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const day = Math.min(1, L.daylight);
+  React.useEffect(() => {
+    gl.toneMappingExposure = L.exposure;
+  }, [gl, L.exposure]);
+  React.useEffect(() => {
+    scene.environmentIntensity = 0.08 + 0.92 * day;
+  }, [scene, day]);
   const mapSize = quality === "high" ? 4096 : 2048;
+  // direction towards the sun: azimuth clockwise from plan north (-Z)
+  const az = THREE.MathUtils.degToRad(L.sunAzimuthDeg);
+  const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
+  const dist = span * 2 + 8;
+  const sunPos: [number, number, number] = [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist];
+  const sunIntensity = 2.2 * L.daylight * Math.sqrt(Math.max(0.05, Math.sin(el)));
+  const sky = new THREE.Color("#2a3346").lerp(new THREE.Color("#fff8ee"), day);
+  const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#e2d6c4"), day);
   return (
     <>
-      <hemisphereLight args={["#fff8ee", "#e2d6c4", 1.1]} />
-      <ambientLight intensity={0.25} />
-      <directionalLight
-        ref={lightRef}
-        position={[-span * 0.9, span * 1.6 + 6, span * 1.1 + 2]}
-        intensity={2.0}
-        color="#fff1dc"
-        castShadow
-        shadow-mapSize={[mapSize, mapSize]}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.02}
-      />
-      <pointLight position={[0, H - 0.3, 0]} intensity={9} distance={0} decay={2} color="#ffe6c4" />
+      <hemisphereLight args={[sky, ground, 0.03 + L.ambient * (0.45 + 0.95 * day)]} />
+      <ambientLight intensity={L.ambient * 0.3} color={sky} />
+      {sunIntensity > 0.001 && (
+        <directionalLight
+          ref={lightRef}
+          position={sunPos}
+          intensity={sunIntensity}
+          color={kelvinToHex(L.sunKelvin)}
+          castShadow
+          shadow-mapSize={[mapSize, mapSize]}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.02}
+        />
+      )}
       <Environment resolution={128} frames={1}>
         <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
         <Lightformer form="rect" intensity={0.8} color="#e8eef4" position={[8, 4, 6]} scale={[10, 4, 1]} />
@@ -117,6 +144,30 @@ function Lighting({ room }: { room: Room }) {
       </Environment>
     </>
   );
+}
+
+/** Background and ground follow the time of day. */
+export function outdoorColours(daylight: number) {
+  const day = Math.min(1, daylight);
+  return {
+    background: "#" + new THREE.Color("#161b26").lerp(new THREE.Color("#ece7df"), day).getHexString(),
+    ground: "#" + new THREE.Color("#25272c").lerp(new THREE.Color("#e3ddd3"), day).getHexString(),
+    grid: day > 0.4,
+  };
+}
+
+/** Which fittings may cast shadows: the four brightest point and spot lights, in high quality only. */
+function useShadowIds(room: Room, quality: "balanced" | "high") {
+  return React.useMemo(() => {
+    if (quality !== "high") return new Set<string>();
+    const ranked = room.furniture
+      .filter((f) => f.category === "lighting" && f.params.lamp !== "strip")
+      .map((f) => ({ id: f.id, power: effectiveLevel(f, room.lighting) * lightOf(f).lumens }))
+      .filter((x) => x.power > 0)
+      .sort((a, b) => b.power - a.power)
+      .slice(0, 4);
+    return new Set(ranked.map((x) => x.id));
+  }, [room.furniture, room.lighting, quality]);
 }
 
 /* --------------------------------- Cameras --------------------------------- */

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { createPortal, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
-import { analyseLayout, footprint, polygonGap, round, snapPosition, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { analyseLayout, footprintParts, partsGap, round, snapPosition, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -247,11 +247,11 @@ function Measurements({ room }: { room: Room }) {
     if (!p) return out;
     const c = wallClearances(p, room);
     for (const w of ["north", "south", "west", "east"] as const) out[w] = { a: c[w].from, b: c[w].to, d: c[w].distance };
-    const mine = footprint(p);
+    const mine = footprintParts(p);
     let best: { a: { x: number; z: number }; b: { x: number; z: number }; d: number } | undefined;
     for (const o of room.furniture) {
       if (o.id === p.id || CATEGORY_META[o.category].underlay || CATEGORY_META[p.category].underlay) continue;
-      const g = polygonGap(mine, footprint(o));
+      const g = partsGap(mine, footprintParts(o));
       if (g.distance > 0.5 && (!best || g.distance < best.d)) best = { a: g.from, b: g.to, d: g.distance };
     }
     if (best) out.nearest = best;

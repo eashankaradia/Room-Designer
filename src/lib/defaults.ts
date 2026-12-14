@@ -8,6 +8,7 @@ import type {
   WallSide,
 } from "./types";
 import { wallLength } from "./geometry/room";
+import { defaultRoomLighting } from "./lighting";
 
 export interface RoomInput {
   name: string;
@@ -79,10 +80,13 @@ export function createRoom(projectId: string, input: RoomInput): Room {
     wallThicknessCm: input.wallThicknessCm,
     skirtingHeightCm: input.skirtingHeightCm,
     floorMaterial: input.floorMaterial,
-    wallColor: input.wallColor,
+    wallFinish: { kind: "paint", color: input.wallColor, sheen: "matt" },
     wallFinishes: {},
     ceilingColor: "#f7f5f1",
     skirtingColor: "#f4f1ea",
+    skirtingProfile: "square",
+    lighting: defaultRoomLighting(),
+    views: [],
     features: [],
     furniture: [],
     photos: [],
@@ -171,3 +175,16 @@ export function createFeature(
 }
 
 export const DEFAULT_PROJECT_NAME = "My Home";
+
+/** Starting values for a window dressing of the given kind. */
+export function defaultDressing(kind: import("./types").WindowDressingKind, prev?: import("./types").WindowDressing): import("./types").WindowDressing {
+  const curtains = kind === "curtains" || kind === "sheers";
+  return {
+    kind,
+    color: prev?.color ?? (kind === "sheers" ? "#f4f1ea" : kind === "venetian" ? "#e9e4db" : "#cfc2ae"),
+    length: prev?.length ?? (curtains ? "floor" : "sill"),
+    closedPct: prev?.closedPct ?? (curtains ? 0 : 35),
+    extendCm: prev?.extendCm ?? 20,
+    hardwareColor: prev?.hardwareColor ?? "#2d2a27",
+  };
+}

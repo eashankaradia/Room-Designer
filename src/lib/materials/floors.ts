@@ -110,7 +110,7 @@ function plankFloor(base: [number, number, number], seed: number, plankWidthCm =
   };
 }
 
-function noiseFill(ctx: CanvasRenderingContext2D, size: number, seed: number, base: [number, number, number], spread: number, dot: number) {
+export function noiseFill(ctx: CanvasRenderingContext2D, size: number, seed: number, base: [number, number, number], spread: number, dot: number) {
   const rand = mulberry32(seed);
   const [h, s, l] = base;
   ctx.fillStyle = hsl(h, s, l);

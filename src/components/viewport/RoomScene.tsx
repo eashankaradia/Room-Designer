@@ -7,7 +7,7 @@ import { Html } from "@react-three/drei";
 import type { ArchitecturalFeature, Room, WallSide } from "@/lib/types";
 import { WALL_SIDES } from "@/lib/types";
 import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
-import { decomposeWall, floorRuns } from "@/lib/geometry/walls";
+import { decomposeWall, floorRuns, runsAtHeight, splitRects } from "@/lib/geometry/walls";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
@@ -68,8 +68,8 @@ function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
     return t;
   }, [room.floorMaterial, room.lengthCm, room.widthCm, def.tileCm, def.rotation]);
   const material = React.useMemo(
-    () => new THREE.MeshStandardMaterial({ map: texture, roughness: def.roughness, metalness: 0 }),
-    [texture, def.roughness],
+    () => new THREE.MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: def.group === "Carpet" ? 1.2 : 0.6, roughness: def.roughness, metalness: 0 }),
+    [texture, def.roughness, def.group],
   );
   React.useEffect(() => () => material.dispose(), [material]);
   return (
@@ -96,7 +96,7 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
     ref.current.visible = (showCeiling || viewMode === "walk") && camY < room.ceilingHeightCm && viewMode !== "top";
   });
   return (
-    <mesh ref={ref} rotation={[Math.PI / 2, 0, 0]} position={[room.lengthCm / 2, room.ceilingHeightCm, room.widthCm / 2]} material={mats.ceiling}>
+    <mesh ref={ref} rotation={[Math.PI / 2, 0, 0]} position={[room.lengthCm / 2, room.ceilingHeightCm, room.widthCm / 2]} material={mats.ceiling} castShadow>
       <planeGeometry args={[room.lengthCm + 2 * room.wallThicknessCm, room.widthCm + 2 * room.wallThicknessCm]} />
     </mesh>
   );
@@ -138,13 +138,22 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
     if (stubRef.current) stubRef.current.visible = hidden;
   });
 
-  const paint = mats.paint[side];
-  const solidMaterial = (r: Rect) => [
-    Math.abs(r.x1 - (frame.length + ext)) < 0.01 && ext > 0 ? mats.exterior : paint,
-    Math.abs(r.x0 + ext) < 0.01 && ext > 0 ? mats.exterior : paint,
-    r.y1 >= H - 0.01 ? mats.section : paint,
-    paint,
-    paint,
+  const wm = mats.walls[side];
+  const parts = React.useMemo(() => {
+    if (wm.split === null) return solids.map((r) => ({ r, m: wm.lower }));
+    const { below, above } = splitRects(solids, wm.split);
+    return [...below.map((r) => ({ r, m: wm.lower })), ...above.map((r) => ({ r, m: wm.upper ?? wm.lower }))];
+  }, [solids, wm]);
+  const railRuns = React.useMemo(
+    () => (wm.split === null ? [] : runsAtHeight(0, frame.length, openings, wm.split)),
+    [wm.split, frame.length, openingKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const solidMaterial = (r: Rect, face: THREE.Material) => [
+    Math.abs(r.x1 - (frame.length + ext)) < 0.01 && ext > 0 ? mats.exterior : face,
+    Math.abs(r.x0 + ext) < 0.01 && ext > 0 ? mats.exterior : face,
+    r.y1 >= H - 0.01 ? mats.section : face,
+    face,
+    face,
     mats.exterior,
   ];
   const onClick = clickHandler(() => select({ kind: "wall", wall: side }));
@@ -152,13 +161,18 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
   return (
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
       <group ref={fullRef}>
-        {solids.map((r, i) => (
-          <Box key={i} name={`wall-${side}`} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r)} onClick={onClick} />
+        {parts.map(({ r, m }, i) => (
+          <Box key={i} uvCm name={`wall-${side}`} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r, m)} onClick={onClick} />
         ))}
-        {room.skirtingHeightCm > 0 &&
-          runs.map(([a, b], i) => (
-            <Box key={`sk${i}`} x0={a} x1={b} y0={0} y1={room.skirtingHeightCm} z0={0} z1={1.8} material={mats.skirting} castShadow={false} />
+        {wm.rail &&
+          railRuns.map(([a, b], i) => (
+            <group key={`rail${i}`}>
+              <Box x0={a} x1={b} y0={wm.split! - 4} y1={wm.split! + 0.5} z0={0} z1={1.6} material={wm.rail!} castShadow={false} />
+              <Box x0={a} x1={b} y0={wm.split! - 1.2} y1={wm.split! + 1.2} z0={0} z1={2.6} material={wm.rail!} />
+            </group>
           ))}
+        {room.skirtingHeightCm > 0 &&
+          runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
         {features.map((f) => (
           <group key={f.id} onClick={clickHandler(() => select({ kind: "feature", id: f.id }))}>
             <FeatureMesh feature={f} room={room} mats={mats} />
@@ -167,11 +181,40 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
       </group>
       <group ref={stubRef} visible={false}>
         {stub.map((r, i) => (
-          <Box key={i} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[paint, paint, mats.section, paint, paint, mats.exterior]} onClick={onClick} />
+          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[wm.lower, wm.lower, mats.section, wm.lower, wm.lower, mats.exterior]} onClick={onClick} />
         ))}
       </group>
     </group>
   );
+}
+
+/** Skirting board along a wall run, in one of three profiles. */
+function Skirting({ x0, x1, height, profile, material }: { x0: number; x1: number; height: number; profile: Room["skirtingProfile"]; material: THREE.Material }) {
+  if (profile === "bullnose") {
+    const r = Math.min(0.9, height / 2);
+    return (
+      <group>
+        <Box x0={x0} x1={x1} y0={0} y1={height - r} z0={0} z1={1.8} material={material} castShadow={false} />
+        <mesh position={[(x0 + x1) / 2, height - r, 1.8 - r]} rotation={[0, 0, Math.PI / 2]} material={material}>
+          <cylinderGeometry args={[r, r, x1 - x0, 12]} />
+        </mesh>
+        <Box x0={x0} x1={x1} y0={height - r} y1={height} z0={0} z1={1.8 - r} material={material} castShadow={false} />
+      </group>
+    );
+  }
+  if (profile === "ogee") {
+    return (
+      <group>
+        <Box x0={x0} x1={x1} y0={0} y1={height * 0.72} z0={0} z1={2} material={material} castShadow={false} />
+        <Box x0={x0} x1={x1} y0={height * 0.72} y1={height * 0.86} z0={0} z1={1.5} material={material} castShadow={false} />
+        <Box x0={x0} x1={x1} y0={height * 0.86} y1={height} z0={0} z1={0.9} material={material} castShadow={false} />
+        <mesh position={[(x0 + x1) / 2, height * 0.72, 1.5]} rotation={[0, 0, Math.PI / 2]} material={material}>
+          <cylinderGeometry args={[0.5, 0.5, x1 - x0, 10]} />
+        </mesh>
+      </group>
+    );
+  }
+  return <Box x0={x0} x1={x1} y0={0} y1={height} z0={0} z1={1.8} material={material} castShadow={false} />;
 }
 
 /* -------------------------------- Selection -------------------------------- */

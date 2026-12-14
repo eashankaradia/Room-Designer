@@ -28,10 +28,13 @@ create table public.rooms (
   skirting_height_cm  numeric(8,2) not null check (skirting_height_cm between 0 and 50),
   -- default finishes; a design can override them
   floor_material      text not null,
-  wall_color          text not null,
+  wall_finish         jsonb not null,                       -- { "kind": "paint", "color": "#...", ... }
   ceiling_color       text not null,
   skirting_color      text not null,
-  wall_finishes       jsonb not null default '{}'::jsonb,  -- { "north": { "color": "#..." }, ... }
+  skirting_profile    text not null default 'square' check (skirting_profile in ('square','bullnose','ogee')),
+  wall_finishes       jsonb not null default '{}'::jsonb,  -- per-wall overrides of wall_finish
+  lighting            jsonb not null default '{}'::jsonb,  -- preset, daylight, sun, ambient, fixtures, exposure
+  views               jsonb not null default '[]'::jsonb,  -- saved camera views
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );

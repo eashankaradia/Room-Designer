@@ -5,6 +5,10 @@ import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
+import { sofaLayout } from "@/lib/furniture/sofa";
+import { surfaceMaterial } from "../surfaceMaterials";
+import { useSceneLighting } from "../lightingContext";
+import { CANDELA_TO_SCENE, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
 
 /**
  * Procedural, dimension-driven furniture models.
@@ -21,33 +25,45 @@ type Mats = {
   accent: THREE.MeshStandardMaterial;
   fabric: THREE.MeshStandardMaterial;
   soft: THREE.MeshStandardMaterial;
+  accentFabric: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
   metal: THREE.MeshStandardMaterial;
   white: THREE.MeshStandardMaterial;
   glow: THREE.MeshStandardMaterial;
+  bulb: THREE.MeshStandardMaterial;
   mirror: THREE.MeshStandardMaterial;
   soil: THREE.MeshStandardMaterial;
   leaf: THREE.MeshStandardMaterial;
 };
 
 function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
+  const mainId = p.finish?.main;
+  const accentId = p.finish?.accent;
   const mats = React.useMemo<Mats>(() => {
     const main = new THREE.Color(p.color);
+    const fabric = photo
+      ? new THREE.MeshStandardMaterial({ map: photo, roughness: 0.95 })
+      : surfaceMaterial(p.color, mainId, { roughness: 0.95 });
+    const softColor = "#" + main.clone().offsetHSL(0, -0.03, 0.05).getHexString();
+    const darker = "#" + main.clone().offsetHSL(0, 0, -0.08).getHexString();
+    const accentPlain = { roughness: 0.45, metalness: isDark(p.accentColor) ? 0.3 : 0.05 };
     return {
-      main: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.6 }),
-      accent: new THREE.MeshStandardMaterial({ color: p.accentColor, roughness: 0.45, metalness: isDark(p.accentColor) ? 0.3 : 0.05 }),
-      fabric: photo ? new THREE.MeshStandardMaterial({ map: photo, roughness: 0.95 }) : new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.95 }),
-      soft: new THREE.MeshStandardMaterial({ color: main.clone().offsetHSL(0, -0.03, 0.05), roughness: 0.95 }),
-      wood: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.55 }),
-      metal: new THREE.MeshStandardMaterial({ color: p.accentColor, roughness: 0.35, metalness: 0.8 }),
+      main: surfaceMaterial(p.color, mainId, { roughness: 0.6 }),
+      accent: surfaceMaterial(p.accentColor, accentId, accentPlain),
+      fabric,
+      soft: photo ? fabric : surfaceMaterial(softColor, mainId, { roughness: 0.95 }),
+      accentFabric: surfaceMaterial(darker, mainId, { roughness: 0.95 }),
+      wood: surfaceMaterial(p.color, mainId, { roughness: 0.55 }),
+      metal: surfaceMaterial(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }),
       white: new THREE.MeshStandardMaterial({ color: "#f3f0ea", roughness: 0.85 }),
-      glow: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.9, emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0.35, side: THREE.DoubleSide }),
+      glow: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.9, emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, side: THREE.DoubleSide }),
+      bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0 }),
       mirror: new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 }),
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor, photo]);
-  React.useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  }, [p.color, p.accentColor, photo, mainId, accentId]);
+  React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
   return mats;
 }
 
@@ -76,10 +92,10 @@ function B({ x0, x1, y0, y1, z0, z1, m, r = 0 }: { x0: number; x1: number; y0: n
   );
 }
 
-function Legs({ w, d, h, style, m, inset = 5, size = 4.5 }: { w: number; d: number; h: number; style: string | undefined; m: THREE.Material; inset?: number; size?: number }) {
+function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0] }: { w: number; d: number; h: number; style: string | undefined; m: THREE.Material; inset?: number; size?: number; offset?: [number, number] }) {
   if (h <= 0.5 || style === "none" || style === "plinth") return null;
-  const xs = [-w / 2 + inset, w / 2 - inset];
-  const zs = [-d / 2 + inset, d / 2 - inset];
+  const xs = [offset[0] - w / 2 + inset, offset[0] + w / 2 - inset];
+  const zs = [offset[1] - d / 2 + inset, offset[1] + d / 2 - inset];
   return (
     <group>
       {xs.flatMap((x) =>
@@ -103,69 +119,91 @@ function Legs({ w, d, h, style, m, inset = 5, size = 4.5 }: { w: number; d: numb
 
 /* ---------------------------------- Seating --------------------------------- */
 
-function Sofa({ p, m, single }: { p: FurniturePlacement; m: Mats; single?: boolean }) {
-  const w = p.widthCm;
-  const d = p.depthCm;
+function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const lay = sofaLayout(p);
   const h = p.heightCm;
-  const chaise = single ? "none" : p.params.chaise ?? "none";
-  const sd = chaise === "none" ? d : Math.min(d, p.params.seatDepthCm ?? 95);
-  const legH = p.params.legs === "none" || p.params.legs === "plinth" ? 0 : Math.min(14, h * 0.15);
-  const seatH = Math.min(p.params.seatHeightCm ?? 45, h - 10);
-  const arms = p.params.arms ?? "both";
-  const armW = Math.min(20, w * 0.12);
-  const armH = Math.min(h, seatH + 20);
-  const backT = Math.min(22, sd * 0.25);
-  const left = arms === "both" || arms === "left";
-  const right = arms === "both" || arms === "right";
-  const ix0 = -w / 2 + (left ? armW : 0);
-  const ix1 = w / 2 - (right ? armW : 0);
+  const { legHeight: legH, seatHeight: seatH, armHeight: armH, backThickness: bt } = lay;
   const cushionT = Math.min(14, (seatH - legH) * 0.45);
   const baseTop = seatH - cushionT;
-  const back = -d / 2;
-  const front = back + sd;
-  // chaise "right" as seen from the front of the sofa is the sofa's local -X end
-  const chaiseW = Math.min(w * 0.4, 95);
-  const cx0 = chaise === "right" ? ix0 : ix1 - chaiseW;
-  const cx1 = chaise === "right" ? ix0 + chaiseW : ix1;
-  const seatCount = Math.max(1, Math.min(4, Math.round((ix1 - ix0) / 75)));
-  const seatW = (ix1 - ix0) / seatCount;
-
+  const backTop = h - 2;
+  const open = !!p.params.reclined;
+  const openExtra = Math.max(0, (p.params.openDepthCm ?? lay.sectionDepth + 60) - lay.sectionDepth);
   return (
     <group>
-      <Legs w={w} d={sd} h={legH} style={p.params.legs} m={m.accent} inset={6} size={5} />
-      {chaise !== "none" && (
-        <Legs w={chaiseW} d={d - sd} h={legH} style={p.params.legs} m={m.accent} inset={6} size={5} />
-      )}
-      {/* base frame */}
-      <B x0={-w / 2} x1={w / 2} y0={legH} y1={baseTop} z0={back} z1={front} m={m.fabric} r={3} />
-      {/* back */}
-      <B x0={ix0} x1={ix1} y0={baseTop} y1={h - 2} z0={back} z1={back + backT * 0.6} m={m.fabric} r={4} />
-      {/* arms */}
-      {left && <B x0={-w / 2} x1={-w / 2 + armW} y0={legH} y1={armH} z0={back} z1={chaise === "right" ? d / 2 : front} m={m.fabric} r={5} />}
-      {right && <B x0={w / 2 - armW} x1={w / 2} y0={legH} y1={armH} z0={back} z1={chaise === "left" ? d / 2 : front} m={m.fabric} r={5} />}
-      {/* seat cushions */}
-      {Array.from({ length: seatCount }, (_, i) => {
-        const x0 = ix0 + i * seatW;
-        const inChaise = chaise !== "none" && x0 + seatW / 2 > cx0 && x0 + seatW / 2 < cx1;
-        if (inChaise) return null;
-        return <B key={i} x0={x0 + 0.5} x1={x0 + seatW - 0.5} y0={baseTop} y1={seatH} z0={back + backT * 0.6} z1={front} m={m.soft} r={4} />;
-      })}
-      {/* back cushions */}
-      {Array.from({ length: seatCount }, (_, i) => {
-        const x0 = ix0 + i * seatW;
+      {lay.bases.map((r, i) => (
+        <group key={`base${i}`}>
+          <Legs w={r.x1 - r.x0} d={r.z1 - r.z0} h={legH} style={p.params.legs} m={m.accent} inset={6} size={5} offset={[(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]} />
+          <B x0={r.x0} x1={r.x1} y0={legH} y1={baseTop} z0={r.z0} z1={r.z1} m={m.fabric} r={3} />
+        </group>
+      ))}
+      {lay.backs.map((r, i) => (
+        <B key={`back${i}`} x0={r.x0} x1={r.x1} y0={baseTop} y1={Math.max(armH, backTop - 12)} z0={r.z0} z1={r.z1} m={m.fabric} r={4} />
+      ))}
+      {lay.arms.map((r, i) => (
+        <B key={`arm${i}`} x0={r.x0} x1={r.x1} y0={legH} y1={armH} z0={r.z0} z1={r.z1} m={m.fabric} r={5} />
+      ))}
+      {lay.seats.map((st, i) => {
+        const r = st.rect;
+        const tilt = st.recliner && open ? 0.38 : 0.12;
+        // back cushion sits against the seat's back edge and leans away from it
+        const cushionH = Math.max(5, backTop - seatH - 2);
+        const ct = Math.min(bt * 0.8, 18);
+        let back: React.ReactNode = null;
+        {
+          if (st.facing === "front") {
+            back = (
+              <group position={[(r.x0 + r.x1) / 2, seatH, r.z0]} rotation={[-tilt, 0, 0]}>
+                <B x0={-(r.x1 - r.x0) / 2 + 1} x1={(r.x1 - r.x0) / 2 - 1} y0={0} y1={cushionH} z0={-ct * 0.6} z1={ct * 0.4} m={m.soft} r={5} />
+              </group>
+            );
+          } else if (st.facing === "towardLeft") {
+            back = (
+              <group position={[r.x1, seatH, (r.z0 + r.z1) / 2]} rotation={[0, 0, -tilt]}>
+                <B x0={-ct * 0.4} x1={ct * 0.6} y0={0} y1={cushionH} z0={-(r.z1 - r.z0) / 2 + 1} z1={(r.z1 - r.z0) / 2 - 1} m={m.soft} r={5} />
+              </group>
+            );
+          } else if (st.facing === "towardRight") {
+            back = (
+              <group position={[r.x0, seatH, (r.z0 + r.z1) / 2]} rotation={[0, 0, tilt]}>
+                <B x0={-ct * 0.6} x1={ct * 0.4} y0={0} y1={cushionH} z0={-(r.z1 - r.z0) / 2 + 1} z1={(r.z1 - r.z0) / 2 - 1} m={m.soft} r={5} />
+              </group>
+            );
+          }
+        }
+        // footrest: a panel under the seat front that swings out when the recliner is open
+        let foot: React.ReactNode = null;
+        if (st.recliner) {
+          const fy0 = legH + 6;
+          const fy1 = Math.max(fy0 + 6, baseTop - 2);
+          if (open && openExtra > 0) {
+            const fy = baseTop - 4;
+            foot =
+              st.facing === "front" ? (
+                <B x0={r.x0 + 3} x1={r.x1 - 3} y0={fy - 10} y1={fy} z0={r.z1} z1={r.z1 + openExtra} m={m.fabric} r={3} />
+              ) : st.facing === "towardLeft" ? (
+                <B x0={r.x0 - openExtra} x1={r.x0} y0={fy - 10} y1={fy} z0={r.z0 + 3} z1={r.z1 - 3} m={m.fabric} r={3} />
+              ) : (
+                <B x0={r.x1} x1={r.x1 + openExtra} y0={fy - 10} y1={fy} z0={r.z0 + 3} z1={r.z1 - 3} m={m.fabric} r={3} />
+              );
+          } else {
+            foot =
+              st.facing === "front" ? (
+                <B x0={r.x0 + 4} x1={r.x1 - 4} y0={fy0} y1={fy1} z0={r.z1 - 0.5} z1={r.z1 + 0.6} m={m.accentFabric} />
+              ) : st.facing === "towardLeft" ? (
+                <B x0={r.x0 - 0.6} x1={r.x0 + 0.5} y0={fy0} y1={fy1} z0={r.z0 + 4} z1={r.z1 - 4} m={m.accentFabric} />
+              ) : (
+                <B x0={r.x1 - 0.5} x1={r.x1 + 0.6} y0={fy0} y1={fy1} z0={r.z0 + 4} z1={r.z1 - 4} m={m.accentFabric} />
+              );
+          }
+        }
         return (
-          <group key={`b${i}`} position={[x0 + seatW / 2, seatH, back + backT * 0.6]} rotation={[-0.12, 0, 0]}>
-            <B x0={-seatW / 2 + 1} x1={seatW / 2 - 1} y0={0} y1={Math.max(5, h - seatH - 4)} z0={0} z1={backT * 0.75} m={m.soft} r={5} />
+          <group key={`seat${i}`}>
+            <B x0={r.x0 + 0.5} x1={r.x1 - 0.5} y0={baseTop} y1={seatH} z0={r.z0} z1={r.z1} m={m.soft} r={4} />
+            {back}
+            {foot}
           </group>
         );
       })}
-      {/* chaise */}
-      {chaise !== "none" && (
-        <>
-          <B x0={cx0} x1={cx1} y0={legH} y1={baseTop} z0={front - 5} z1={d / 2} m={m.fabric} r={3} />
-          <B x0={cx0 + 0.5} x1={cx1 - 0.5} y0={baseTop} y1={seatH} z0={back + backT * 0.6} z1={d / 2} m={m.soft} r={4} />
-        </>
-      )}
     </group>
   );
 }
@@ -329,27 +367,121 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /* ---------------------------------- Soft ----------------------------------- */
 
-function Rug({ p, m }: { p: FurniturePlacement; m: Mats }) {
+const rugCache = new Map<string, THREE.CanvasTexture>();
+/** A woven pattern for a rug, drawn across the whole rug (so a border is a border). */
+function rugTexture(pattern: NonNullable<FurniturePlacement["params"]["rugPattern"]>, field: string, accent: string, w: number, d: number, round: boolean) {
+  const key = [pattern, field, accent, Math.round(w), Math.round(d), round].join("|");
+  const hit = rugCache.get(key);
+  if (hit) return hit;
+  const ppc = Math.min(4, 1024 / Math.max(w, d));
+  const c = document.createElement("canvas");
+  c.width = Math.max(16, Math.round(w * ppc));
+  c.height = Math.max(16, Math.round(d * ppc));
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = field;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = accent;
+  ctx.fillStyle = accent;
+  const cm = (v: number) => v * ppc;
+  if (pattern === "border") {
+    ctx.lineWidth = cm(4);
+    const inset = cm(round ? 8 : 10);
+    if (round) {
+      ctx.beginPath();
+      ctx.ellipse(c.width / 2, c.height / 2, c.width / 2 - inset, c.height / 2 - inset, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else ctx.strokeRect(inset, inset, c.width - 2 * inset, c.height - 2 * inset);
+    ctx.lineWidth = cm(1);
+    const in2 = inset + cm(7);
+    if (!round) ctx.strokeRect(in2, in2, c.width - 2 * in2, c.height - 2 * in2);
+  } else if (pattern === "stripes") {
+    for (let x = cm(12); x < c.width; x += cm(28)) ctx.fillRect(x, 0, cm(6), c.height);
+  } else if (pattern === "diamond") {
+    ctx.lineWidth = cm(1.6);
+    const s = cm(30);
+    for (let x = -c.height; x < c.width + c.height; x += s) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + c.height, c.height);
+      ctx.moveTo(x, c.height);
+      ctx.lineTo(x + c.height, 0);
+      ctx.stroke();
+    }
+  } else if (pattern === "abstract") {
+    const rand = mulberry32(Math.round(w * 7 + d));
+    for (let i = 0; i < 9; i++) {
+      ctx.globalAlpha = 0.35 + rand() * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(rand() * c.width, rand() * c.height, cm(15 + rand() * 45), cm(8 + rand() * 25), rand() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // pile texture
+  const rand = mulberry32(5);
+  for (let i = 0; i < (c.width * c.height) / 18; i++) {
+    ctx.fillStyle = rand() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+    ctx.fillRect(rand() * c.width, rand() * c.height, 1.5, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  if (rugCache.size > 32) rugCache.clear();
+  rugCache.set(key, tex);
+  return tex;
+}
+
+function Rug({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo?: THREE.Texture | null }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = Math.max(0.5, p.heightCm);
-  if ((p.params.shape ?? "rect") !== "rect") {
+  const round = (p.params.shape ?? "rect") !== "rect";
+  const pattern = p.params.rugPattern ?? "border";
+  const top = React.useMemo(() => {
+    if (photo) return null;
+    const map = rugTexture(pattern, p.color, p.accentColor, w, d, round);
+    return new THREE.MeshStandardMaterial({ map, roughness: 1, bumpMap: map, bumpScale: 0.4 });
+  }, [photo, pattern, p.color, p.accentColor, w, d, round]);
+  React.useEffect(() => () => top?.dispose(), [top]);
+  if (photo) {
+    const border = Math.min(10, w * 0.05, d * 0.05);
+    if (round) {
+      return (
+        <group>
+          <mesh position={[0, h / 2, 0]} scale={[w / 2, 1, d / 2]} material={m.accent} receiveShadow>
+            <cylinderGeometry args={[1, 1, h, 64]} />
+          </mesh>
+          <mesh position={[0, h / 2 + 0.05, 0]} scale={[w / 2 - 8, 1, d / 2 - 8]} material={m.fabric} receiveShadow>
+            <cylinderGeometry args={[1, 1, h, 64]} />
+          </mesh>
+        </group>
+      );
+    }
     return (
       <group>
-        <mesh position={[0, h / 2, 0]} scale={[w / 2, 1, d / 2]} material={m.accent} receiveShadow>
+        <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
+        <B x0={-w / 2 + border} x1={w / 2 - border} y0={0} y1={h + 0.05} z0={-d / 2 + border} z1={d / 2 - border} m={m.fabric} />
+      </group>
+    );
+  }
+  if (round) {
+    return (
+      <group>
+        <mesh position={[0, h / 2, 0]} scale={[w / 2, 1, d / 2]} material={m.fabric} receiveShadow>
           <cylinderGeometry args={[1, 1, h, 64]} />
         </mesh>
-        <mesh position={[0, h / 2 + 0.05, 0]} scale={[w / 2 - 8, 1, d / 2 - 8]} material={m.fabric} receiveShadow>
-          <cylinderGeometry args={[1, 1, h, 64]} />
+        <mesh position={[0, h + 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[w / 2, d / 2, 1]} material={top!} receiveShadow>
+          <circleGeometry args={[1, 64]} />
         </mesh>
       </group>
     );
   }
-  const border = Math.min(10, w * 0.05, d * 0.05);
   return (
     <group>
-      <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
-      <B x0={-w / 2 + border} x1={w / 2 - border} y0={0} y1={h + 0.05} z0={-d / 2 + border} z1={d / 2 - border} m={m.fabric} />
+      <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.fabric} />
+      <mesh position={[0, h + 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} material={top!} receiveShadow>
+        <planeGeometry args={[w, d]} />
+      </mesh>
     </group>
   );
 }
@@ -382,27 +514,195 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /* --------------------------------- Lighting -------------------------------- */
 
+/** A lamp shade of the given style, open top and bottom, from y0 to y0 + h. */
+function Shade({ style, r, h, y0, m }: { style: NonNullable<FurniturePlacement["params"]["shade"]>; r: number; h: number; y0: number; m: THREE.Material }) {
+  if (style === "none") return null;
+  if (style === "globe") {
+    const gr = Math.min(r, h / 2);
+    return (
+      <mesh position={[0, y0 + h / 2, 0]} material={m}>
+        <sphereGeometry args={[gr, 32, 20]} />
+      </mesh>
+    );
+  }
+  if (style === "dome") {
+    return (
+      <mesh position={[0, y0, 0]} scale={[1, h / r, 1]} material={m}>
+        <sphereGeometry args={[r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      </mesh>
+    );
+  }
+  const top = style === "cone" ? r * 0.45 : r * 0.92;
+  return (
+    <mesh position={[0, y0 + h / 2, 0]} material={m}>
+      <cylinderGeometry args={[top, r, h, 40, 1, true]} />
+    </mesh>
+  );
+}
+
+/** The fitting's real light source, sized and coloured from its bulb settings. */
+function Bulb({ p, kind, at, width }: { p: FurniturePlacement; kind: "point" | "spot" | "area"; at: [number, number, number]; width?: number }) {
+  const { room, shadowIds } = useSceneLighting();
+  const light = lightOf(p);
+  const level = effectiveLevel(p, room);
+  const color = kelvinToHex(light.kelvin);
+  const targetRef = React.useRef<THREE.Object3D>(null);
+  const spotRef = React.useRef<THREE.SpotLight>(null);
+  React.useLayoutEffect(() => {
+    if (spotRef.current && targetRef.current) spotRef.current.target = targetRef.current;
+  });
+  if (level <= 0 || light.lumens <= 0) return null;
+  const shadows = shadowIds.has(p.id);
+  const tilt = ((light.tiltDeg ?? 0) * Math.PI) / 180;
+  if (kind === "spot") {
+    const beam = ((light.beamDeg ?? 40) * Math.PI) / 180;
+    // aim straight down, tilted towards the fitting's front
+    const target: [number, number, number] = [at[0], at[1] - 100 * Math.cos(tilt), at[2] + 100 * Math.sin(tilt)];
+    return (
+      <>
+        <object3D ref={targetRef} position={target} />
+        <spotLight
+          ref={spotRef}
+          position={at}
+          color={color}
+          intensity={level * spotCandela(light.lumens, light.beamDeg ?? 40) * CANDELA_TO_SCENE}
+          angle={beam / 2}
+          penumbra={0.45}
+          distance={0}
+          decay={2}
+          castShadow={shadows}
+          shadow-mapSize={[512, 512]}
+          shadow-bias={-0.0005}
+        />
+      </>
+    );
+  }
+  if (kind === "area") {
+    const wM = Math.max(0.05, (width ?? 100) / 100);
+    const hM = 0.02;
+    return (
+      <rectAreaLight
+        position={at}
+        rotation={[-Math.PI / 2 + tilt, 0, 0]}
+        width={wM}
+        height={hM}
+        color={color}
+        intensity={level * areaLuminance(light.lumens, wM * hM) * CANDELA_TO_SCENE}
+      />
+    );
+  }
+  return (
+    <pointLight
+      position={at}
+      color={color}
+      intensity={level * pointCandela(light.lumens) * CANDELA_TO_SCENE}
+      distance={0}
+      decay={2}
+      castShadow={shadows}
+      shadow-mapSize={[512, 512]}
+      shadow-bias={-0.001}
+      shadow-camera-near={0.05}
+    />
+  );
+}
+
+/** Makes the shade and bulb glow with the light's colour while it is on. */
+function useGlow(p: FurniturePlacement, m: Mats) {
+  const { room } = useSceneLighting();
+  const light = lightOf(p);
+  const level = effectiveLevel(p, room);
+  React.useEffect(() => {
+    m.glow.emissive.set(kelvinToHex(light.kelvin));
+    m.glow.emissiveIntensity = level > 0 && light.lumens > 0 ? 0.25 + 0.5 * Math.min(1.5, level * (light.lumens / 800)) : 0;
+    m.bulb.emissive.set(kelvinToHex(light.kelvin));
+    m.bulb.emissiveIntensity = level > 0 && light.lumens > 0 ? 2.5 * Math.min(1.5, level) : 0;
+  }, [m, light.kelvin, light.lumens, level]);
+}
+
 function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: number }) {
+  useGlow(p, m);
   const w = p.widthCm;
+  const d = p.depthCm;
   const h = p.heightCm;
   const kind = p.params.lamp ?? "floor";
-  const shadeR = w / 2;
-  if (kind === "pendant") {
-    const cord = Math.max(0, ceilingCm - (p.elevationCm + h));
+  const shade = p.params.shade ?? (kind === "spot" || kind === "strip" ? "none" : "drum");
+  const shadeR = Math.min(w, d) / 2;
+  const bulbAt = (y: number): [number, number, number] => [0, y, 0];
+
+  if (kind === "spot") {
+    const r = Math.min(w, d) / 2;
     return (
       <group>
-        <mesh position={[0, h + cord / 2, 0]} material={m.metal}>
-          <cylinderGeometry args={[0.3, 0.3, cord, 6]} />
+        <mesh position={[0, h - 0.4, 0]} material={m.accent}>
+          <cylinderGeometry args={[r, r, 0.8, 32]} />
         </mesh>
-        <mesh position={[0, h / 2, 0]} material={m.glow} castShadow>
-          <cylinderGeometry args={[shadeR * 0.35, shadeR, h, 32, 1, true]} />
+        <mesh position={[0, h - 1, 0]} material={m.metal}>
+          <cylinderGeometry args={[r * 0.75, r * 0.6, h - 1.5, 24, 1, true]} />
         </mesh>
-        <pointLight position={[0, h * 0.3, 0]} intensity={0.6} distance={0} decay={2} color="#ffd9a6" />
+        <mesh position={[0, 0.6, 0]} material={m.bulb}>
+          <cylinderGeometry args={[r * 0.55, r * 0.55, 0.4, 24]} />
+        </mesh>
+        <Bulb p={p} kind="spot" at={bulbAt(0.2)} />
+      </group>
+    );
+  }
+  if (kind === "strip") {
+    return (
+      <group>
+        <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
+        <B x0={-w / 2 + 0.5} x1={w / 2 - 0.5} y0={-0.05} y1={0.2} z0={-d / 4} z1={d / 4} m={m.bulb} />
+        <Bulb p={p} kind="area" at={[0, -0.1, 0]} width={w} />
+      </group>
+    );
+  }
+  if (kind === "pendant" || kind === "ceiling") {
+    const cord = kind === "pendant" ? Math.max(0, ceilingCm - (p.elevationCm + h)) : 0;
+    const canopyH = kind === "ceiling" ? Math.min(4, h * 0.2) : 0;
+    const shadeH = h - canopyH;
+    return (
+      <group>
+        {cord > 0 && (
+          <>
+            <mesh position={[0, h + cord / 2, 0]} material={m.metal}>
+              <cylinderGeometry args={[0.3, 0.3, cord, 6]} />
+            </mesh>
+            <mesh position={[0, h + cord - 1, 0]} material={m.metal}>
+              <cylinderGeometry args={[5, 5, 2, 20]} />
+            </mesh>
+          </>
+        )}
+        {kind === "ceiling" && (
+          <mesh position={[0, h - canopyH / 2, 0]} material={m.accent}>
+            <cylinderGeometry args={[Math.min(10, shadeR * 0.6), Math.min(10, shadeR * 0.6), canopyH, 24]} />
+          </mesh>
+        )}
+        <Shade style={shade} r={shadeR} h={shadeH} y0={0} m={m.glow} />
+        <mesh position={[0, shadeH * 0.45, 0]} material={m.bulb}>
+          <sphereGeometry args={[Math.min(3.5, shadeR * 0.3), 16, 12]} />
+        </mesh>
+        <Bulb p={p} kind="point" at={bulbAt(shadeH * 0.35)} />
+      </group>
+    );
+  }
+  if (kind === "wall") {
+    const shadeH = Math.min(h * 0.8, 22);
+    return (
+      <group>
+        <B x0={-4} x1={4} y0={h * 0.25} y1={h * 0.75} z0={-d / 2} z1={-d / 2 + 1.2} m={m.metal} />
+        <B x0={-0.8} x1={0.8} y0={h / 2 - 0.8} y1={h / 2 + 0.8} z0={-d / 2} z1={0} m={m.metal} />
+        <group position={[0, 0, 0]}>
+          <Shade style={shade} r={Math.min(shadeR, d / 2)} h={shadeH} y0={(h - shadeH) / 2} m={m.glow} />
+        </group>
+        <mesh position={[0, h / 2, 0]} material={m.bulb}>
+          <sphereGeometry args={[2.5, 12, 10]} />
+        </mesh>
+        <Bulb p={p} kind="point" at={bulbAt(h / 2)} />
       </group>
     );
   }
   if (kind === "table") {
     const baseH = h * 0.5;
+    const shadeH = h - baseH;
     return (
       <group>
         <mesh position={[0, baseH / 2, 0]} material={m.accent} castShadow>
@@ -411,14 +711,15 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, baseH + 2, 0]} material={m.metal}>
           <cylinderGeometry args={[0.6, 0.6, 4, 8]} />
         </mesh>
-        <mesh position={[0, baseH + (h - baseH) / 2, 0]} material={m.glow} castShadow>
-          <cylinderGeometry args={[shadeR * 0.7, shadeR, h - baseH, 32, 1, true]} />
+        <Shade style={shade} r={shadeR} h={shadeH} y0={baseH} m={m.glow} />
+        <mesh position={[0, baseH + shadeH * 0.3, 0]} material={m.bulb}>
+          <sphereGeometry args={[2.5, 12, 10]} />
         </mesh>
-        <pointLight position={[0, baseH + (h - baseH) / 2, 0]} intensity={0.25} distance={0} decay={2} color="#ffd9a6" />
+        <Bulb p={p} kind="point" at={bulbAt(baseH + shadeH * 0.4)} />
       </group>
     );
   }
-  // floor lamp (also used for wall lights)
+  // floor lamp
   const shadeH = Math.min(35, h * 0.22);
   return (
     <group>
@@ -428,10 +729,11 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       <mesh position={[0, (h - shadeH) / 2, 0]} material={m.metal} castShadow>
         <cylinderGeometry args={[0.9, 0.9, h - shadeH, 10]} />
       </mesh>
-      <mesh position={[0, h - shadeH / 2, 0]} material={m.glow} castShadow>
-        <cylinderGeometry args={[shadeR * 0.75, shadeR, shadeH, 32, 1, true]} />
+      <Shade style={shade} r={shadeR} h={shadeH} y0={h - shadeH} m={m.glow} />
+      <mesh position={[0, h - shadeH * 0.6, 0]} material={m.bulb}>
+        <sphereGeometry args={[2.5, 12, 10]} />
       </mesh>
-      <pointLight position={[0, h - shadeH / 2, 0]} intensity={0.4} distance={0} decay={2} color="#ffd9a6" />
+      <Bulb p={p} kind="point" at={bulbAt(h - shadeH / 2)} />
     </group>
   );
 }
@@ -440,9 +742,24 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
 
 function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
-  const d = Math.max(1, p.depthCm);
   const h = p.heightCm;
-  if (p.params.shape === "round" || p.params.shape === "oval") {
+  const leaning = p.params.mount === "leaning";
+  const t = leaning ? 3 : Math.max(1, p.depthCm);
+  // a leaning mirror stands on the floor with its top against the wall: the tilt follows from the depth
+  const tilt = leaning ? Math.asin(Math.min(0.5, Math.max(0, (p.depthCm - t) / h))) : 0;
+  const body = (
+    <MirrorBody w={w} h={h} d={t} round={p.params.shape === "round" || p.params.shape === "oval"} m={m} />
+  );
+  if (!leaning) return <group position={[0, 0, -p.depthCm / 2 + t / 2]}>{body}</group>;
+  return (
+    <group position={[0, 0, p.depthCm / 2 - t / 2]} rotation={[-tilt, 0, 0]}>
+      {body}
+    </group>
+  );
+}
+
+function MirrorBody({ w, h, d, round, m }: { w: number; h: number; d: number; round: boolean; m: Mats }) {
+  if (round) {
     return (
       <group position={[0, h / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <mesh scale={[w / 2, 1, h / 2]} material={m.main} castShadow>
@@ -459,6 +776,127 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
     <group>
       <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
       <B x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={d / 2} z1={d / 2 + 0.2} m={m.mirror} />
+    </group>
+  );
+}
+
+function MirrorCabinet({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const h = p.heightCm;
+  const doors = Math.max(1, Math.min(4, p.params.sections ?? 2));
+  const dw = (w - 1) / doors;
+  return (
+    <group>
+      <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2 - 2} m={m.main} r={0.6} />
+      {Array.from({ length: doors }, (_, i) => {
+        const x0 = -w / 2 + 0.5 + i * dw;
+        return (
+          <group key={i}>
+            <B x0={x0 + 0.2} x1={x0 + dw - 0.2} y0={0.5} y1={h - 0.5} z0={d / 2 - 2} z1={d / 2 - 0.3} m={m.main} />
+            <B x0={x0 + 0.6} x1={x0 + dw - 0.6} y0={0.9} y1={h - 0.9} z0={d / 2 - 0.3} z1={d / 2} m={m.mirror} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const w = p.widthCm;
+  const h = p.heightCm;
+  const seatH = Math.min(p.params.seatHeightCm ?? h, h);
+  const r = w / 2;
+  const seatT = 5;
+  const legR = r * 0.8;
+  const legLen = seatH - seatT;
+  const splay = Math.atan2(r * 0.15, legLen);
+  return (
+    <group>
+      <mesh position={[0, seatH - seatT / 2, 0]} material={m.main} castShadow receiveShadow>
+        <cylinderGeometry args={[r * 0.95, r * 0.85, seatT, 32]} />
+      </mesh>
+      {h > seatH + 5 && <B x0={-r * 0.8} x1={r * 0.8} y0={seatH} y1={h} z0={-r} z1={-r + 3} m={m.main} r={1.2} />}
+      {[45, 135, 225, 315].map((a) => {
+        const rad = (a * Math.PI) / 180;
+        return (
+          <mesh key={a} position={[Math.cos(rad) * legR * 0.82, legLen / 2, Math.sin(rad) * legR * 0.82]} rotation={[Math.sin(rad) * splay, 0, -Math.cos(rad) * splay]} material={m.metal} castShadow>
+            <cylinderGeometry args={[1, 1, legLen, 8]} />
+          </mesh>
+        );
+      })}
+      <mesh position={[0, Math.min(30, seatH * 0.4), 0]} rotation={[Math.PI / 2, 0, 0]} material={m.metal}>
+        <torusGeometry args={[legR * 0.86, 0.8, 8, 32]} />
+      </mesh>
+    </group>
+  );
+}
+
+let tvPicture: THREE.CanvasTexture | null = null;
+/** A neutral "something is playing" picture for a switched-on TV. */
+function tvPictureTexture() {
+  if (tvPicture || typeof document === "undefined") return tvPicture;
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 288;
+  const ctx = c.getContext("2d")!;
+  const sky = ctx.createLinearGradient(0, 0, 0, 288);
+  sky.addColorStop(0, "#5e8fc0");
+  sky.addColorStop(0.55, "#f0c9a0");
+  sky.addColorStop(0.56, "#4a6a4c");
+  sky.addColorStop(1, "#22331f");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 512, 288);
+  ctx.fillStyle = "rgba(255,240,210,0.9)";
+  ctx.beginPath();
+  ctx.arc(380, 140, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2d4430";
+  ctx.beginPath();
+  ctx.moveTo(0, 170);
+  ctx.quadraticCurveTo(140, 110, 280, 165);
+  ctx.quadraticCurveTo(400, 200, 512, 150);
+  ctx.lineTo(512, 288);
+  ctx.lineTo(0, 288);
+  ctx.fill();
+  tvPicture = new THREE.CanvasTexture(c);
+  tvPicture.colorSpace = THREE.SRGBColorSpace;
+  return tvPicture;
+}
+
+function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const h = p.heightCm;
+  const stand = (p.params.tvMount ?? "stand") === "stand";
+  const on = !!p.params.tvOn;
+  const panelT = Math.min(4, d);
+  const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
+  const bezel = 1;
+  const screen = React.useMemo(() => {
+    const pic = on ? tvPictureTexture() : null;
+    return on
+      ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: 1.1, roughness: 0.25 })
+      : new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.12, metalness: 0.4 });
+  }, [on]);
+  React.useEffect(() => () => screen.dispose(), [screen]);
+  const zBack = stand ? -panelT / 2 : d / 2 - panelT;
+  return (
+    <group>
+      {/* panel and screen */}
+      <B x0={-w / 2} x1={w / 2} y0={panelY0} y1={h} z0={zBack} z1={zBack + panelT} m={m.accent} r={0.6} />
+      <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen}>
+        <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
+      </mesh>
+      {on && <rectAreaLight position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={6} color="#cfe0ff" />}
+      {stand ? (
+        <>
+          <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />
+          <B x0={-2} x1={2} y0={1.2} y1={panelY0 + 4} z0={-2} z1={1} m={m.accent} />
+        </>
+      ) : (
+        <B x0={-w * 0.15} x1={w * 0.15} y0={h * 0.3} y1={h * 0.7} z0={-d / 2} z1={zBack} m={m.metal} />
+      )}
     </group>
   );
 }
@@ -543,12 +981,19 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "sofa":
       return <Sofa p={p} m={m} />;
     case "armchair":
-      return <Sofa p={p} m={m} single />;
+      return <Sofa p={p} m={m} />;
     case "diningChair":
       return <DiningChair p={p} m={m} />;
     case "coffeeTable":
     case "diningTable":
+    case "sideTable":
       return <Table p={p} m={m} />;
+    case "tv":
+      return <Television p={p} m={m} />;
+    case "barStool":
+      return <BarStool p={p} m={m} />;
+    case "mirrorCabinet":
+      return <MirrorCabinet p={p} m={m} />;
     case "tvUnit":
     case "sideboard":
     case "bedsideTable":
@@ -558,7 +1003,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "bed":
       return <Bed p={p} m={m} />;
     case "rug":
-      return <Rug p={p} m={m} />;
+      return <Rug p={p} m={m} photo={photo} />;
     case "curtains":
       return <Curtains p={p} m={m} />;
     case "lighting":

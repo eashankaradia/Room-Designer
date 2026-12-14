@@ -1,0 +1,79 @@
+"use client";
+
+import * as THREE from "three";
+import type { SurfaceFinishId } from "@/lib/types";
+import { surfaceFinish, type SurfaceFinishDef } from "@/lib/materials/surfaces";
+
+/**
+ * Furniture finish materials. Detail textures are applied with object-space
+ * triplanar mapping (`uTriScale` = 1 / tile size in cm), so grain and weave keep
+ * their real size on any part of any piece, and don't stretch on long boxes.
+ */
+
+const texCache = new Map<string, THREE.CanvasTexture>();
+
+export function surfaceTexture(def: SurfaceFinishDef): THREE.CanvasTexture | null {
+  if (!def.draw || typeof document === "undefined") return null;
+  const hit = texCache.get(def.id);
+  if (hit) return hit;
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  def.draw(canvas.getContext("2d")!, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  texCache.set(def.id, tex);
+  return tex;
+}
+
+/** Swap UV texturing for object-space triplanar texturing of `map`. */
+export function makeTriplanar(material: THREE.MeshStandardMaterial, tileCm: number) {
+  const scale = { value: 1 / tileCm };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTriScale = scale;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTriPos;\nvarying vec3 vTriNormal;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTriPos = position;\nvTriNormal = normal;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTriPos;\nvarying vec3 vTriNormal;\nuniform float uTriScale;")
+      .replace(
+        "#include <map_fragment>",
+        `#ifdef USE_MAP
+          vec3 triW = pow(abs(normalize(vTriNormal)), vec3(4.0));
+          triW /= (triW.x + triW.y + triW.z + 1e-5);
+          vec4 triX = texture2D(map, vTriPos.zy * uTriScale);
+          vec4 triY = texture2D(map, vTriPos.xz * uTriScale);
+          vec4 triZ = texture2D(map, vTriPos.xy * uTriScale);
+          diffuseColor *= triX * triW.x + triY * triW.y + triZ * triW.z;
+        #endif`,
+      );
+  };
+  material.customProgramCacheKey = () => "triplanar";
+  return material;
+}
+
+/** A material for a finish tinted by `color`. Plain finishes use `fallback` roughness/metalness. */
+export function surfaceMaterial(
+  color: string,
+  id: SurfaceFinishId | undefined,
+  fallback: { roughness: number; metalness?: number },
+): THREE.MeshStandardMaterial {
+  const def = surfaceFinish(id);
+  if (def.id === "plain") return new THREE.MeshStandardMaterial({ color, roughness: fallback.roughness, metalness: fallback.metalness ?? 0 });
+  const map = surfaceTexture(def);
+  const physical = def.sheen || def.clearcoat;
+  const params = { color, roughness: def.roughness, metalness: def.metalness, map };
+  const mat = physical
+    ? new THREE.MeshPhysicalMaterial({
+        ...params,
+        sheen: def.sheen ?? 0,
+        sheenRoughness: 0.5,
+        sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.35),
+        clearcoat: def.clearcoat ?? 0,
+        clearcoatRoughness: 0.25,
+      })
+    : new THREE.MeshStandardMaterial(params);
+  return map ? makeTriplanar(mat, def.tileCm) : mat;
+}
