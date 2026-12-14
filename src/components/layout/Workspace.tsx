@@ -34,6 +34,9 @@ import {
   SquareDashed,
   X,
   PenLine,
+  ScanEye,
+  DoorOpen,
+  Shuffle,
 } from "lucide-react";
 import { Badge, Button, IconButton, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
@@ -47,6 +50,9 @@ import { turnRound } from "@/lib/furniture/flip";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
+import { useOptionAdder } from "../furniture/OptionsSection";
+import { seatView, viewAspect, wallView } from "@/lib/views";
+import { seatsIn } from "@/lib/furniture/people";
 import { SetupSteps, ShapeToolbar } from "../plan/ShapeToolbar";
 import { KitchenDialog } from "../furniture/KitchenDialog";
 import { RoomForm } from "../room/RoomForm";
@@ -66,7 +72,7 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { placementFromProduct } from "@/lib/products/library";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
-import type { FurniturePlacement } from "@/lib/types";
+import type { FurniturePlacement, Room } from "@/lib/types";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -184,12 +190,9 @@ export function Workspace() {
               <ViewSwitcher />
               <FurnitureTools />
             </div>
-            <div className="flex max-w-full flex-col items-end gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-end">
-              <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2" data-testid="add-buttons">
-                <AddProductButton />
-                <AddFurnitureMenu />
-                <AddFeatureMenu />
-              </div>
+            <div className="flex max-w-full flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
+              <AddFurnitureMenu />
+              <AddFeatureMenu />
               <DisplayControls />
             </div>
           </div>
@@ -280,7 +283,7 @@ function DisplayControls() {
   };
 
   return (
-    <Floating className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-end gap-0.5">
+    <Floating className="flex min-w-0 flex-nowrap items-center justify-end gap-0.5">
       {orbiting && (
         <IconButton
           label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"}
@@ -304,6 +307,7 @@ function DisplayControls() {
         </IconButton>
       )}
       {is3D && <WallVisibilityMenu />}
+      <LookFromMenu />
       <IconButton label="Shape the walls" onClick={() => ui.setPlanTool("shape")}>
         <PenLine className="h-4 w-4" />
       </IconButton>
@@ -348,6 +352,51 @@ async function planToPng(): Promise<string | null> {
   return canvas.toDataURL("image/png");
 }
 
+/** Jump to an eye-level view: facing one wall from across the room, or sitting on a seat. */
+function LookFromMenu() {
+  const room = useActiveRoom()!;
+  const goToView = useUIStore((s) => s.goToView);
+  const seats = seatsIn(room);
+  const byPiece = new Map<string, typeof seats>();
+  for (const s of seats) byPiece.set(s.pieceId, [...(byPiece.get(s.pieceId) ?? []), s]);
+  const item = "flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink outline-none data-[highlighted]:bg-panel";
+  return (
+    <DropdownMenu.Root>
+      <Tooltip content="Look at a wall, or sit on a seat">
+        <DropdownMenu.Trigger asChild>
+          <button aria-label="Look from" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-ink-soft hover:bg-panel hover:text-ink">
+            <ScanEye className="h-4 w-4" />
+            <span className="hidden text-[12px] font-medium sm:inline">Look</span>
+          </button>
+        </DropdownMenu.Trigger>
+      </Tooltip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-60 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">Face a wall from across the room</DropdownMenu.Label>
+          {wallIds(room).map((id) => (
+            <DropdownMenu.Item key={id} className={item} onSelect={() => { const v = wallView(room, id, viewAspect()); if (v) { useUIStore.getState().setCutaway(true); goToView(v); } }}>
+              {wallName(room, id)}
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Label className="label-caps px-2 pb-1 pt-3">Sit and look</DropdownMenu.Label>
+          {byPiece.size === 0 && <p className="px-2 pb-2 text-[11.5px] text-muted">Add a sofa, chair, stool or bed to see the room from a seat.</p>}
+          {[...byPiece].map(([pieceId, list]) => {
+            const piece = room.furniture.find((f) => f.id === pieceId);
+            if (!piece) return null;
+            return list.map((seat, i) => (
+              <DropdownMenu.Item key={`${pieceId}-${i}`} className={item} onSelect={() => goToView(seatView(room, seat))}>
+                {piece.name}
+                {list.length > 1 ? `, seat ${i + 1}` : ""}
+              </DropdownMenu.Item>
+            ));
+          })}
+          <p className="px-2 pb-1.5 pt-2 text-[11px] text-muted">Drag to look around. Leave with any view button above.</p>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 function WallVisibilityMenu() {
   const room = useActiveRoom()!;
   const hiddenWalls = useUIStore((s) => s.hiddenWalls);
@@ -369,7 +418,7 @@ function WallVisibilityMenu() {
             ) : (
               <Eye className="h-4 w-4" />
             )}
-            <span className="text-[12px] font-medium">Walls</span>
+            <span className="hidden text-[12px] font-medium sm:inline">Walls</span>
           </button>
         </DropdownMenu.Trigger>
       </Tooltip>
@@ -509,8 +558,8 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
             <Plus className="h-3.5 w-3.5" /> More
           </Button>
         ) : (
-          <button className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
-            <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add architecture</span><span className="sm:hidden">Architecture</span>
+          <button aria-label="Add architecture" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
+            <DoorOpen className="h-4 w-4" /> <span className="hidden sm:inline">Architecture</span>
           </button>
         )}
       </DropdownMenu.Trigger>
@@ -556,27 +605,13 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
   );
 }
 
-function AddProductButton() {
-  const open = useUIStore((s) => s.setProductDialog);
-  return (
-    <Tooltip content="Import a product from a retailer's link">
-      <button
-        onClick={() => open({ mode: "new" })}
-        className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong"
-      >
-        <Link2 className="h-4 w-4" /> <span className="hidden sm:inline">Add product</span><span className="sm:hidden">Product</span>
-      </button>
-    </Tooltip>
-  );
-}
-
 function AddFurnitureMenu() {
   const add = useAddFurniture();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
-          <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add furniture</span><span className="sm:hidden">Furniture</span>
+        <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
+          <Plus className="h-4 w-4" /> Add
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -708,6 +743,64 @@ const GIZMOS: Array<{
   },
 ];
 
+/**
+ * Flick between the pieces tried in one spot, right on the toolbar. With one
+ * piece only, "Try another" adds a second straight from here.
+ */
+function OptionCycler({ room, item }: { room: Room; item: FurniturePlacement }) {
+  const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, item.id, patch);
+  const locked = !!item.locked;
+  const { candidates, add } = useOptionAdder(room, item, set, locked);
+  const opts = item.options ?? [];
+  const many = opts.length > 1;
+  const groups = [...new Set(candidates.map((c) => c.group))];
+  const menuItem = "flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink outline-none data-[highlighted]:bg-panel";
+  const tryMenu = (
+    <DropdownMenu.Root>
+      <Tooltip content="Try another piece in this exact spot">
+        <DropdownMenu.Trigger asChild>
+          <button aria-label="Try another option here" disabled={locked} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-40">
+            {many ? <Plus className="h-4 w-4" /> : <><Shuffle className="h-4 w-4" /><span>Try another</span></>}
+          </button>
+        </DropdownMenu.Trigger>
+      </Tooltip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={6} collisionPadding={8} className="z-50 max-h-[min(60vh,var(--radix-dropdown-menu-content-available-height))] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          <DropdownMenu.Item className={menuItem} onSelect={() => add("copy:")}>A copy of this one, to change</DropdownMenu.Item>
+          {groups.map((g) => (
+            <DropdownMenu.Group key={g}>
+              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{g}</DropdownMenu.Label>
+              {candidates.filter((c) => c.group === g).map((c) => (
+                <DropdownMenu.Item key={c.value} className={menuItem} onSelect={() => add(c.value)}>
+                  <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Group>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+  if (!many) return tryMenu;
+  const i = item.optionIndex ?? 0;
+  return (
+    <span className="flex items-center rounded-lg bg-panel/70" data-testid="option-cycler">
+      <IconButton label="Previous option" disabled={locked} onClick={() => set(showOption(item, "prev"))}>
+        <ChevronLeft className="h-4 w-4" />
+      </IconButton>
+      <span className="max-w-[7rem] truncate px-0.5 text-center text-[11.5px] leading-tight text-ink-soft" aria-label="Option shown" title={item.name}>
+        <span className="tabular-nums">{i + 1} of {opts.length}</span>
+        <span className="block truncate text-[10.5px] text-muted">{item.name}</span>
+      </span>
+      <IconButton label="Next option" disabled={locked} onClick={() => set(showOption(item, "next"))}>
+        <ChevronRight className="h-4 w-4" />
+      </IconButton>
+      {tryMenu}
+    </span>
+  );
+}
+
 /** Shown while a piece of furniture is selected. */
 function FurnitureTools() {
   const room = useActiveRoom()!;
@@ -734,34 +827,7 @@ function FurnitureTools() {
         {CATEGORY_META[item.category].label}
       </span>
       <QuickToggles item={item} />
-      {(item.options?.length ?? 0) > 1 && (
-        <span className="flex items-center rounded-lg bg-panel/70">
-          <IconButton
-            label="Previous option"
-            disabled={item.locked}
-            onClick={() =>
-              updateFurniture(room.id, item.id, showOption(item, "prev"))
-            }
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </IconButton>
-          <span
-            className="px-0.5 text-[11.5px] tabular-nums text-ink-soft"
-            aria-label="Option shown"
-          >
-            {(item.optionIndex ?? 0) + 1}/{item.options!.length}
-          </span>
-          <IconButton
-            label="Next option"
-            disabled={item.locked}
-            onClick={() =>
-              updateFurniture(room.id, item.id, showOption(item, "next"))
-            }
-          >
-            <ChevronRight className="h-4 w-4" />
-          </IconButton>
-        </span>
-      )}
+      <OptionCycler room={room} item={item} />
       <IconButton
         label={item.locked ? "Unlock" : "Lock in position"}
         active={!!item.locked}

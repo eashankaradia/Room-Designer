@@ -19,6 +19,8 @@ import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
 import type { FurnitureCategory, FurniturePlacement, KitchenBuiltIn, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
+import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
+import { seatsIn } from "@/lib/furniture/people";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
 
@@ -118,6 +120,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       {f.category === "person" && <PersonSection room={room} person={f} set={set} locked={locked} />}
 
       {f.category === "tv" && f.params.tvMount === "wall" && <TvWallSection room={room} tv={f} set={set} locked={locked} />}
+      {!(f.category === "tv" && f.params.tvMount === "wall") && <AlongWallSection room={room} p={f} set={set} locked={locked} />}
+      <SitHere room={room} p={f} />
 
       <Section title="Position">
         <div className="grid grid-cols-2 gap-3">
@@ -567,6 +571,53 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
 
 
 /** Where a wall-mounted TV sits: which wall, how far along, how high, with one-click centring. */
+/** A piece with its back on a wall: slide it along the wall by exact distances. */
+function AlongWallSection({ room, p, set, locked }: { room: Room; p: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
+  const at = pieceAlongWall(room, p);
+  if (!at) return null;
+  const to = (left: number) => set(slideAlongWall(room, p, at.wall, Math.max(0, Math.min(at.length - p.widthCm, left))));
+  return (
+    <Section title={`Along the ${wallName(room, at.wall).toLowerCase()}`}>
+      <div className="space-y-3" data-testid="along-wall">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="From the left corner" value={at.leftCm} disabled={locked} min={0} max={at.length} onCommit={to} />
+          <NumberField label="From the right corner" value={at.rightCm} disabled={locked} min={0} max={at.length} onCommit={(r) => to(at.length - r - p.widthCm)} />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" disabled={locked || at.leftCm <= 0} onClick={() => to(at.leftCm - 10)} aria-label="Slide 10 cm left">
+            ← 10 cm
+          </Button>
+          <Button size="sm" disabled={locked || at.rightCm <= 0} onClick={() => to(at.leftCm + 10)} aria-label="Slide 10 cm right">
+            10 cm →
+          </Button>
+          <Button size="sm" disabled={locked} onClick={() => to((at.length - p.widthCm) / 2)}>
+            Centre on the wall
+          </Button>
+        </div>
+        <p className="text-[11.5px] text-muted">Left and right as you face the wall. The back stays against it.</p>
+      </div>
+    </Section>
+  );
+}
+
+/** Seats: jump to the view of someone sitting there. */
+function SitHere({ room, p }: { room: Room; p: FurniturePlacement }) {
+  const goToView = useUIStore((s) => s.goToView);
+  const seats = seatsIn({ furniture: [p] });
+  if (!seats.length) return null;
+  return (
+    <Section title="See the room from here">
+      <div className="flex flex-wrap gap-1.5">
+        {seats.map((seat, i) => (
+          <Button key={i} size="sm" onClick={() => goToView(seatView(room, seat))}>
+            {seats.length > 1 ? `Sit in seat ${i + 1}` : "Sit here"}
+          </Button>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
   const wall = tvWall(tv, room);
   const along = alongWall(tv, wall, room);

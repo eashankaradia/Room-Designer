@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, Trash2, Unlock, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, ScanEye, Trash2, Unlock, X } from "lucide-react";
 import {
   Badge,
   Button,
@@ -25,6 +25,7 @@ import { floorAreaM2, volumeM3, wallLength } from "@/lib/geometry/room";
 import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
 import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type GlazingStyle, type Room, type WallId } from "@/lib/types";
 import { defaultWallNames, perimeterCm, wallIds, wallName } from "@/lib/geometry/shape";
+import { viewAspect, wallView } from "@/lib/views";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 import { floorOptions } from "../room/RoomForm";
@@ -340,6 +341,18 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
   return (
     <div>
       <PanelHeader eyebrow="Wall" title={wallName(room, wall)} onBack={() => select({ kind: "room" })}>
+        <IconButton
+          label="Look at this wall from across the room"
+          onClick={() => {
+            const v = wallView(room, wall, viewAspect());
+            if (v) {
+              useUIStore.getState().setCutaway(true);
+              useUIStore.getState().goToView(v);
+            }
+          }}
+        >
+          <ScanEye className="h-4 w-4" />
+        </IconButton>
         <IconButton label={hidden ? "Show wall in 3D" : "Hide wall in 3D"} onClick={() => toggleWall(wall)} active={hidden}>
           {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </IconButton>
