@@ -20,10 +20,10 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
       <IconButton label="Toggle sidebar" className="lg:hidden" onClick={onToggleLeft}>
         <PanelLeft className="h-4 w-4" />
       </IconButton>
-      <div className="flex items-center gap-2.5">
+      <button className="flex items-center gap-2.5 rounded-lg" onClick={() => useUIStore.getState().setPage("home")} aria-label="Home page">
         <Logo />
         <span className="hidden font-display text-[17px] font-medium tracking-tight text-ink sm:inline">Room Designer</span>
-      </div>
+      </button>
       <div className="mx-2 hidden h-5 w-px bg-line sm:block" />
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
         <span className="truncate text-muted">{project?.name ?? "No project"}</span>

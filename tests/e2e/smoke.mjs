@@ -341,9 +341,8 @@ const pick = async (name) => {
   await page.getByRole("button", { name }).first().click();
 };
 await pick(/^Three-seater sofa/);
-await page.getByRole("switch", { name: /^I already own this/ }).click();
-await page.waitForTimeout(200);
-check((await furn()).find((f) => f.category === "sofa").owned === true, "sofa marked as already owned");
+check((await furn()).every((f) => f.owned === true), "pieces added to the starter room count as owned");
+check(await page.getByRole("switch", { name: /^I already own this/ }).isDisabled(), "the owned switch is fixed on in the starter room");
 await pick(/^Rectangular coffee table/);
 await page.getByRole("combobox", { name: "Add an option" }).click();
 await page.getByRole("option", { name: /^Round coffee table/ }).click();
@@ -361,14 +360,41 @@ await nav2.getByRole("button", { name: "Room Designs" }).click();
 await page.getByRole("button", { name: "From starter" }).click();
 await page.waitForTimeout(300);
 let r5 = await roomNow();
-check(r5.designs.length === 2 && r5.furniture.length === 1 && r5.furniture[0].owned, "a design from the starter room keeps only what you own");
+check(r5.designs.length === 2 && r5.furniture.length === 2 && r5.furniture.every((f) => f.owned), "a design from the starter room starts with what you own");
 check(r5.lengthCm === 500 && r5.features.length === afterRedo, "designs share the room's dimensions and architecture");
+// a new piece in this design isn't owned until ticked; ticking it puts it in the starter too
+await nav2.getByRole("button", { name: "Furniture Library" }).click();
+await page.getByRole("combobox", { name: "Furniture type" }).click();
+await page.getByRole("option", { name: /^Armchairs/ }).click();
+check((await page.getByRole("button", { name: /^Add / }).count()) >= 1 && (await page.getByRole("button", { name: "Add Three-seater sofa" }).count()) === 0, "the furniture type dropdown filters the library");
+await page.getByRole("button", { name: "Add Armchair" }).first().click();
+await page.waitForTimeout(300);
+r5 = await roomNow();
+check(r5.furniture.length === 3 && !r5.furniture.find((f) => f.category === "armchair").owned, "a piece added to another design is new, not owned");
+await page.getByRole("switch", { name: /^I already own this/ }).click();
+await page.waitForTimeout(200);
+r5 = await roomNow();
+check(r5.designs.find((d) => d.isBase).furniture.some((f) => f.category === "armchair" && f.owned), "ticking owned in another design adds the piece to the starter room");
+await nav2.getByRole("button", { name: "Room Designs" }).click();
+await page.getByRole("button", { name: "Add a description" }).nth(1).click();
+await page.getByLabel("Design description").fill("Armchair by the window");
+await page.getByLabel("Design description").blur();
+r5 = await roomNow();
+check(r5.designs[1].description === "Armchair by the window", "a room design can have a description");
 await shot("21-new-design");
 await page.getByRole("button", { name: "Switch design" }).click();
 await page.getByRole("menuitem", { name: /Starter room/ }).click();
 await page.waitForTimeout(300);
 r5 = await roomNow();
-check(r5.furniture.length === 2, "switching back restores the starter room's furniture");
+check(r5.furniture.length === 3, "switching back shows the starter room, now with the armchair you own");
+
+// Home page
+await nav2.getByRole("button", { name: "Home", exact: true }).click();
+await page.getByTestId("home-page").waitFor();
+check((await page.getByTestId("home-room").count()) === 1, "the home page lists the room");
+await shot("24-home-page");
+await page.getByTestId("home-room").click();
+check((await page.getByTestId("home-page").count()) === 0, "opening a room from the home page goes to the editor");
 
 // Whole-house view
 await page.getByRole("button", { name: /^House/ }).first().click();

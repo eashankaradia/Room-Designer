@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Plus, Search } from "lucide-react";
-import { Badge, TextInput, cx } from "@/components/ui";
+import { Badge, Select, TextInput } from "@/components/ui";
 import { CATEGORY_META, CATEGORY_ORDER, PRESETS, type FurniturePreset } from "@/lib/furniture/catalog";
 import type { FurnitureCategory } from "@/lib/types";
 import { FurnitureIcon } from "./FurnitureIcon";
@@ -34,20 +34,16 @@ export function FurnitureLibraryPanel() {
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
         <TextInput aria-label="Search furniture" placeholder="Search furniture" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
       </div>
-      <div className="mb-3 flex flex-wrap gap-1">
-        {(["all", ...usedCategories] as const).map((c) => (
-          <button
-            key={c}
-            onClick={() => setCategory(c)}
-            aria-pressed={category === c}
-            className={cx(
-              "h-6 rounded-full border px-2 text-[11px] font-medium transition-colors",
-              category === c ? "border-ink bg-ink text-canvas" : "border-line text-ink-soft hover:border-line-strong",
-            )}
-          >
-            {c === "all" ? "All" : CATEGORY_META[c].plural}
-          </button>
-        ))}
+      <div className="mb-3">
+        <Select<FurnitureCategory | "all">
+          ariaLabel="Furniture type"
+          value={category}
+          onChange={setCategory}
+          options={[
+            { value: "all", label: `All types (${PRESETS.length})` },
+            ...usedCategories.map((c) => ({ value: c, label: `${CATEGORY_META[c].plural} (${PRESETS.filter((p) => p.category === c).length})` })),
+          ]}
+        />
       </div>
       <p className="mb-3 text-[11.5px] leading-relaxed text-muted">
         Generic pieces drawn from their dimensions. They are approximate models, not manufacturers&apos; 3D files. Every size can be changed after placing.
@@ -55,13 +51,24 @@ export function FurnitureLibraryPanel() {
       {filtered.length === 0 ? (
         <p className="py-6 text-center text-[12.5px] text-muted">Nothing matches “{query}”.</p>
       ) : (
-        <ul className="space-y-1">
-          {filtered.map((p) => (
-            <li key={p.id}>
-              <PresetRow preset={p} onAdd={() => add(p)} />
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-3">
+          {usedCategories
+            .filter((c) => filtered.some((p) => p.category === c))
+            .map((c) => (
+              <div key={c}>
+                {category === "all" && <h3 className="label-caps mb-1 px-1">{CATEGORY_META[c].plural}</h3>}
+                <ul className="space-y-1">
+                  {filtered
+                    .filter((p) => p.category === c)
+                    .map((p) => (
+                      <li key={p.id}>
+                        <PresetRow preset={p} onAdd={() => add(p)} />
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ))}
+        </div>
       )}
     </div>
   );

@@ -152,7 +152,7 @@ function UrlStep({ url, setUrl, error, onSubmit, onManual }: { url: string; setU
           <Link2 className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <TextInput id="product-url" autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.johnlewis.com/…" className="h-10 pl-8 text-[13.5px]" inputMode="url" autoComplete="off" />
         </div>
-        <Button type="submit" variant="primary" className="h-10">
+        <Button type="submit" variant="primary" className="min-h-10">
           Fetch details
         </Button>
       </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { RoomContextBar } from "./RoomContextBar";
+
 import * as React from "react";
 import { Lightbulb, LightbulbOff, Plus } from "lucide-react";
 import { Badge, Button, FieldLabel, IconButton, Section, Slider, Switch, cx } from "@/components/ui";
@@ -28,6 +30,7 @@ export function LightingPanel() {
 
   return (
     <div>
+      <RoomContextBar what="Lighting" />
       <Section title="Presets">
         <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Lighting preset">
           {PRESET_ORDER.map((id) => {

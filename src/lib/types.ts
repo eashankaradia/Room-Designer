@@ -470,6 +470,8 @@ export interface DesignContent {
 export interface RoomDesign extends DesignContent {
   id: string;
   name: string;
+  /** What this design is trying out, in your words. */
+  description?: string;
   /** The starter room: architecture plus what you already own. New designs start from it. */
   isBase?: boolean;
   createdAt: string;

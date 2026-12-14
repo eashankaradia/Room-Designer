@@ -1,5 +1,7 @@
 "use client";
 
+import { RoomContextBar } from "./RoomContextBar";
+
 import * as React from "react";
 import { RotateCcw, Save, Trash2 } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, Section, Segmented, TextInput, cx } from "@/components/ui";
@@ -70,6 +72,7 @@ export function MaterialsPanel() {
   const windows = room.features.filter((f): f is WindowFeature | BayWindowFeature => f.type === "window" || f.type === "bayWindow");
   return (
     <div>
+      <RoomContextBar what="Finishes" />
       <SchemesSection roomId={room.id} />
       <Section title="Flooring">
         {groups.map((g) => (

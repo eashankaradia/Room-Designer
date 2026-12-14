@@ -408,13 +408,13 @@ export function interiorWalls(room: Pick<Room, "lengthCm" | "widthCm">) {
  * cabinet whose footprint it overlaps), or 0 for the floor. Used by
  * "Stand on the piece below" so a TV or lamp can sit on a unit.
  */
-export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null } {
+export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);
-  let best = { heightCm: 0, name: null as string | null };
+  let best = { heightCm: 0, name: null as string | null, category: null as FurniturePlacement["category"] | null };
   for (const o of room.furniture) {
     if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || o.category === "person") continue;
     const top = o.elevationCm + o.heightCm;
-    if (top > best.heightCm && partsOverlap(mine, footprintParts(o))) best = { heightCm: top, name: o.name };
+    if (top > best.heightCm && partsOverlap(mine, footprintParts(o))) best = { heightCm: top, name: o.name, category: o.category };
   }
   return best;
 }

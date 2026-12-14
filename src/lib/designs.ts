@@ -105,6 +105,65 @@ export function addOwnedFromStarter(room: Room): Room {
   return extra.length ? { ...room, furniture: [...room.furniture, ...structuredClone(extra)] } : room;
 }
 
+/* ------------------------- Starter room = owned only ------------------------ */
+
+/** People are figures, not furniture, so they never count as bought or not. */
+const isItem = (f: FurniturePlacement) => f.category !== "person";
+
+export const onStarter = (room: Pick<Room, "designs" | "activeDesignId">) => baseDesign(room)?.id === room.activeDesignId;
+
+/** A piece added to the starter room is something you own. */
+export function asAdded(room: Pick<Room, "designs" | "activeDesignId">, item: FurniturePlacement): FurniturePlacement {
+  return onStarter(room) && isItem(item) ? { ...item, owned: true } : item;
+}
+
+/** Pieces in the starter room not marked as owned (rooms from before the rule, or a design made the starter). */
+export function unownedInStarter(room: Room): FurniturePlacement[] {
+  const furniture = onStarter(room) ? room.furniture : baseDesign(room)?.furniture ?? [];
+  return furniture.filter((f) => isItem(f) && !f.owned);
+}
+
+function editStarter(room: Room, fn: (furniture: FurniturePlacement[]) => FurniturePlacement[]): Room {
+  if (onStarter(room)) return { ...room, furniture: fn(room.furniture) };
+  return { ...room, designs: room.designs.map((d) => (d.isBase ? { ...d, furniture: fn(d.furniture), updatedAt: stamp() } : d)) };
+}
+
+/** Say you own everything in the starter room. */
+export function markStarterOwned(room: Room): Room {
+  return editStarter(room, (fs) => fs.map((f) => (isItem(f) && !f.owned ? { ...f, owned: true } : f)));
+}
+
+/**
+ * Keep the starter room to what you own: copy the whole starter, as it is,
+ * into a new design (so nothing is lost), then take the pieces you don't own
+ * out of the starter. Opens the new design.
+ */
+export function moveUnownedToNewDesign(room: Room, name: string): { room: Room; id: string } {
+  const base = baseDesign(room);
+  const synced = { ...room, designs: syncedDesigns(room) };
+  const t = stamp();
+  const design: RoomDesign = { id: nanoid(), name: name.trim() || `${base.name} ideas`, ...contentOf(synced.designs.find((d) => d.id === base.id)!), createdAt: t, updatedAt: t };
+  const designs = synced.designs.map((d) => (d.id === base.id ? { ...d, furniture: d.furniture.filter((f) => !isItem(f) || f.owned) } : d));
+  const next = { ...withContent(synced, design), designs: [...designs, design], activeDesignId: design.id };
+  return { room: next, id: design.id };
+}
+
+/**
+ * Mark a piece as owned or not. Owning a piece in another design also puts a
+ * copy in the starter room (same place), since the starter is what you own.
+ */
+export function setOwned(room: Room, id: string, owned: boolean): Room {
+  const piece = room.furniture.find((f) => f.id === id);
+  if (!piece) return room;
+  const next = { ...room, furniture: room.furniture.map((f) => (f.id === id ? { ...f, owned } : f)) };
+  if (!owned || onStarter(room)) return next;
+  return editStarter(next, (fs) => (fs.some((f) => f.id === id) ? fs.map((f) => (f.id === id ? { ...f, owned: true } : f)) : [...fs, { ...structuredClone(piece), owned: true, options: undefined, optionIndex: undefined }]));
+}
+
+export function describeDesign(room: Room, id: string, description: string): Room {
+  return { ...room, designs: room.designs.map((d) => (d.id === id ? { ...d, description: description.trim() || undefined } : d)) };
+}
+
 /* ----------------------------- Piece options ------------------------------ */
 
 export function optionOf(p: FurniturePlacement): PieceOption {
