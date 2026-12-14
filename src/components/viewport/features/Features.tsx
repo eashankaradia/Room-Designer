@@ -189,6 +189,8 @@ function Window({ feature: f, room, mats }: FeatureProps<WindowFeature>) {
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
   const y1 = y0 + f.heightCm;
+  if (f.style === "frenchDoors") return <FrenchDoors f={f} t={t} frameMat={frameMat} mats={mats} />;
+  if (f.style === "slidingDoors") return <SlidingDoors f={f} t={t} frameMat={frameMat} mats={mats} />;
   return (
     <group>
       <GlazedFrame x0={x0} x1={x1} y0={y0} y1={y1} zCentre={-t * 0.6} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={f.paneColumns} rows={f.paneRows} />
@@ -196,8 +198,118 @@ function Window({ feature: f, room, mats }: FeatureProps<WindowFeature>) {
       {f.sillDepthCm > 0 && y0 > 3 && (
         <Box x0={x0 - 4} x1={x1 + 4} y0={y0 - 2.5} y1={y0} z0={-t * 0.6 + 3.5} z1={f.sillDepthCm} material={mats.skirting} />
       )}
-      {/* external sill */}
-      <Box x0={x0 - 3} x1={x1 + 3} y0={y0 - 4} y1={y0 - 1} z0={-t - 5} z1={-t * 0.6 - 3.5} material={mats.stone} />
+      {/* external sill (not under glazing that runs to the floor) */}
+      {y0 > 3 && <Box x0={x0 - 3} x1={x1 + 3} y0={y0 - 4} y1={y0 - 1} z0={-t - 5} z1={-t * 0.6 - 3.5} material={mats.stone} />}
+    </group>
+  );
+}
+
+const DOOR_FRAME = 6;
+
+/** Outer frame and threshold of glazed doors. */
+function DoorFrame({ f, t, frameMat, mats }: { f: WindowFeature; t: number; frameMat: THREE.Material; mats: RoomMaterials }) {
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  const z0 = -t * 0.6 - 4;
+  const z1 = -t * 0.6 + 4;
+  const fw = DOOR_FRAME;
+  return (
+    <group>
+      <Box x0={x0} x1={x0 + fw} y0={y0} y1={y1} z0={z0} z1={z1} material={frameMat} />
+      <Box x0={x1 - fw} x1={x1} y0={y0} y1={y1} z0={z0} z1={z1} material={frameMat} />
+      <Box x0={x0} x1={x1} y0={y1 - fw} y1={y1} z0={z0} z1={z1} material={frameMat} />
+      {/* threshold */}
+      <Box x0={x0} x1={x1} y0={y0} y1={y0 + 1.5} z0={-t - 2} z1={0} material={mats.metal} />
+    </group>
+  );
+}
+
+/** French doors: one or two glazed leaves on hinges at the outer edges. */
+function FrenchDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; frameMat: THREE.Material; mats: RoomMaterials }) {
+  const fw = DOOR_FRAME;
+  const n = f.leaves === 1 ? 1 : 2;
+  const x0 = f.offsetCm + fw;
+  const x1 = f.offsetCm + f.widthCm - fw;
+  const leafW = (x1 - x0) / n;
+  const y0 = f.elevationCm + 1.5;
+  const leafH = f.heightCm - fw - 1.5;
+  const inward = f.swing === "inward";
+  const angle = THREE.MathUtils.degToRad(Math.min(100, Math.max(0, f.openAngleDeg ?? 0)));
+  const zc = -t * 0.6;
+  return (
+    <group>
+      <DoorFrame f={f} t={t} frameMat={frameMat} mats={mats} />
+      {Array.from({ length: n }, (_, i) => {
+        const left = i === 0;
+        const dir = left ? 1 : -1;
+        const pivotX = left ? x0 : x1;
+        const rot = (inward ? -1 : 1) * dir * angle;
+        return (
+          <group key={i} position={[pivotX, y0, zc]} rotation={[0, rot, 0]}>
+            <GlazedFrame
+              x0={left ? 0 : -leafW}
+              x1={left ? leafW : 0}
+              y0={0}
+              y1={leafH}
+              zCentre={0}
+              depth={5}
+              frameMat={frameMat}
+              glassMat={mats.glass}
+              columns={f.paneColumns}
+              rows={f.paneRows}
+            />
+            {/* handle on the closing edge, both faces */}
+            {[-1, 1].map((side) => (
+              <mesh key={side} material={mats.metal} position={[dir * (leafW - 5), 100 - y0, side * 4]} castShadow>
+                <boxGeometry args={[1.6, 14, 1.6]} />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** Sliding patio doors: panels in two tracks; the first slides behind the next as it opens. */
+function SlidingDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; frameMat: THREE.Material; mats: RoomMaterials }) {
+  const fw = DOOR_FRAME;
+  const n = Math.max(2, Math.min(4, Math.round(f.leaves ?? 2)));
+  const x0 = f.offsetCm + fw;
+  const x1 = f.offsetCm + f.widthCm - fw;
+  const lap = 4;
+  const panelW = (x1 - x0 + lap * (n - 1)) / n;
+  const y0 = f.elevationCm + 1.5;
+  const y1 = f.elevationCm + f.heightCm - fw;
+  const open = Math.min(100, Math.max(0, f.openAngleDeg ?? 0)) / 100;
+  const zc = -t * 0.6;
+  return (
+    <group>
+      <DoorFrame f={f} t={t} frameMat={frameMat} mats={mats} />
+      {Array.from({ length: n }, (_, i) => {
+        const px0 = x0 + i * (panelW - lap) + (i === 0 ? open * (panelW - lap) : 0);
+        return (
+          <GlazedFrame
+            key={i}
+            x0={px0}
+            x1={px0 + panelW}
+            y0={y0}
+            y1={y1}
+            zCentre={zc + (i % 2 === 0 ? 2.6 : -2.6)}
+            depth={4.5}
+            frameMat={frameMat}
+            glassMat={mats.glass}
+            columns={f.paneColumns}
+            rows={f.paneRows}
+          />
+        );
+      })}
+      {/* pull handle on the sliding panel */}
+      <mesh material={mats.metal} position={[x0 + open * (panelW - lap) + panelW - 6, 100, zc + 2.6 + 3.5]}>
+        <boxGeometry args={[2, 30, 2]} />
+      </mesh>
     </group>
   );
 }

@@ -44,6 +44,7 @@ await page.getByLabel("Room name").fill("Living room");
 await page.locator("#room-lengthCm").fill("500");
 await page.locator("#room-widthCm").fill("400");
 await page.getByRole("button", { name: "Create room" }).click();
+await page.getByRole("button", { name: "Skip to furniture" }).click();
 await page.locator("canvas").waitFor();
 
 // 1. structured-data product

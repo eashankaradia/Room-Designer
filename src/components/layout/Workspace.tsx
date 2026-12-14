@@ -33,18 +33,21 @@ import {
   Scan,
   SquareDashed,
   X,
+  PenLine,
 } from "lucide-react";
-import { Badge, IconButton, Slider, Tooltip, cx } from "@/components/ui";
+import { Badge, Button, IconButton, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
 import { HouseView } from "../house/HouseView";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
-import { createFeature, FEATURE_META } from "@/lib/defaults";
+import { createFeature, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
-import { WALL_SIDES, type FeatureType, type WallSide } from "@/lib/types";
+import { type FeatureType, type WallId } from "@/lib/types";
+import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
+import { SetupSteps, ShapeToolbar } from "../plan/ShapeToolbar";
 import { RoomForm } from "../room/RoomForm";
 import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
@@ -129,6 +132,8 @@ export function Workspace() {
   const showLightMap = useUIStore((s) => s.lightMap.show);
   const controlsHidden = useUIStore((s) => s.controlsHidden);
   const setControlsHidden = useUIStore((s) => s.setControlsHidden);
+  const shaping = useUIStore((s) => s.planTool !== "select" && s.viewMode === "plan");
+  const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
   if (!room) return <EmptyState />;
 
@@ -157,7 +162,17 @@ export function Workspace() {
           </Floating>
         </div>
       )}
-      {viewMode !== "house" && !controlsHidden && (
+      {shaping && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
+          <ShapeToolbar room={room} />
+        </div>
+      )}
+      {openingsStep && !shaping && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
+          <OpeningsBar />
+        </div>
+      )}
+      {viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
             <div className="flex flex-col items-start gap-2">
@@ -287,6 +302,9 @@ function DisplayControls() {
         </IconButton>
       )}
       {is3D && <WallVisibilityMenu />}
+      <IconButton label="Shape the walls" onClick={() => ui.setPlanTool("shape")}>
+        <PenLine className="h-4 w-4" />
+      </IconButton>
       <IconButton
         label="Save screenshot"
         onClick={screenshot}
@@ -329,6 +347,7 @@ async function planToPng(): Promise<string | null> {
 }
 
 function WallVisibilityMenu() {
+  const room = useActiveRoom()!;
   const hiddenWalls = useUIStore((s) => s.hiddenWalls);
   const toggleWall = useUIStore((s) => s.toggleWall);
   const showAll = useUIStore((s) => s.showAllWalls);
@@ -358,13 +377,13 @@ function WallVisibilityMenu() {
           sideOffset={6}
           className="z-50 w-48 rounded-xl border border-line bg-surface p-1 shadow-float"
         >
-          {WALL_SIDES.map((w) => (
+          {wallIds(room).map((w) => (
             <DropdownMenu.CheckboxItem
               key={w}
               checked={!hiddenWalls.includes(w)}
               onSelect={(e) => e.preventDefault()}
               onCheckedChange={() => toggleWall(w)}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] capitalize outline-none data-[highlighted]:bg-panel"
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel"
             >
               <span
                 className={cx(
@@ -378,7 +397,7 @@ function WallVisibilityMenu() {
                   <span className="text-[10px]">✓</span>
                 )}
               </span>
-              {w} wall
+              <span className="truncate">{wallName(room, w)}</span>
             </DropdownMenu.CheckboxItem>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
@@ -411,60 +430,120 @@ export function useAddFeature() {
   const addFeature = useProjectStore((s) => s.addFeature);
   const select = useUIStore((s) => s.select);
   const selection = useUIStore((s) => s.selection);
-  const targetWall: WallSide =
+  const firstWall = room ? wallIds(room)[0] : "north";
+  const targetWall: WallId =
     selection?.kind === "wall"
       ? selection.wall
       : selection?.kind === "feature"
-        ? (room?.features.find((f) => f.id === selection.id)?.wall ?? "north")
-        : "north";
+        ? (room?.features.find((f) => f.id === selection.id)?.wall ?? firstWall)
+        : firstWall;
   return {
     targetWall,
-    add: (type: FeatureType, wall: WallSide = targetWall) => {
+    targetName: room ? wallName(room, targetWall) : "",
+    add: (type: FeatureType, wall: WallId = targetWall) => {
       if (!room) return;
       const f = createFeature(type, wall, room);
+      addFeature(room.id, f);
+      select({ kind: "feature", id: f.id });
+    },
+    addGlazing: (style: keyof typeof GLAZING_META, wall: WallId = targetWall) => {
+      if (!room) return;
+      const f = createGlazing(style, wall, room);
       addFeature(room.id, f);
       select({ kind: "feature", id: f.id });
     },
   };
 }
 
-function AddFeatureMenu() {
-  const { add, targetWall } = useAddFeature();
+/** Setup step 2: put the doors, windows and other fixed things on the walls. */
+function OpeningsBar() {
+  const room = useActiveRoom()!;
+  const { add, addGlazing, targetName } = useAddFeature();
+  const setSetup = useUIStore((s) => s.setSetup);
+  const quick: Array<{ label: string; icon: FeatureType; onClick: () => void }> = [
+    { label: "Door", icon: "door", onClick: () => add("door") },
+    { label: "Window", icon: "window", onClick: () => add("window") },
+    { label: "French doors", icon: "door", onClick: () => addGlazing("frenchDoors") },
+    { label: "Sliding doors", icon: "door", onClick: () => addGlazing("slidingDoors") },
+    { label: "Glass wall", icon: "window", onClick: () => addGlazing("glassWall") },
+    { label: "Bay window", icon: "bayWindow", onClick: () => add("bayWindow") },
+    { label: "Radiator", icon: "radiator", onClick: () => add("radiator") },
+  ];
+  return (
+    <div className="pointer-events-auto mx-auto w-full max-w-xl rounded-xl border border-line bg-surface/95 p-2.5 shadow-soft backdrop-blur" data-testid="openings-bar">
+      <SetupSteps room={room} step={2} />
+      <p className="text-[12.5px] leading-snug text-ink-soft">
+        <span className="font-semibold text-ink">Doors and windows.</span> Tap a wall, then add what&rsquo;s on it. Set exact sizes and positions in the panel.
+      </p>
+      <p className="label-caps mt-2">Adds to the {targetName}</p>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {quick.map((q) => (
+          <Button key={q.label} size="sm" onClick={q.onClick} aria-label={`Add ${q.label.toLowerCase()}`}>
+            <FeatureIcon type={q.icon} className="h-3.5 w-3.5" /> {q.label}
+          </Button>
+        ))}
+        <AddFeatureMenu compact />
+      </div>
+      <div className="mt-2 flex items-center gap-1.5">
+        <Button size="sm" variant="ghost" onClick={() => setSetup(room.id, "walls")}>
+          Back to walls
+        </Button>
+        <span className="text-[12px] text-ink-faint">{room.features.length ? `${room.features.length} added` : ""}</span>
+        <Button size="sm" variant="primary" className="ml-auto" onClick={() => setSetup(room.id, null)}>
+          Next: furniture <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AddFeatureMenu({ compact }: { compact?: boolean }) {
+  const { add, addGlazing, targetName } = useAddFeature();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
-          <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add architecture</span><span className="sm:hidden">Architecture</span>
-        </button>
+        {compact ? (
+          <Button size="sm" variant="ghost">
+            <Plus className="h-3.5 w-3.5" /> More
+          </Button>
+        ) : (
+          <button className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
+            <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Add architecture</span><span className="sm:hidden">Architecture</span>
+          </button>
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
           sideOffset={6}
-          className="z-50 w-72 rounded-xl border border-line bg-surface p-1 shadow-float"
+          collisionPadding={8}
+          className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float"
         >
           <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">
-            Adds to the {targetWall} wall
+            Adds to the {targetName}
           </DropdownMenu.Label>
-          {FEATURE_ORDER.map((type) => (
-            <DropdownMenu.Item
-              key={type}
-              onSelect={() => add(type)}
-              className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
-            >
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
-                <FeatureIcon type={type} className="h-4 w-4" />
-              </span>
-              <span>
-                <span className="block text-[13px] font-medium text-ink">
-                  {FEATURE_META[type].label}
+          {FEATURE_ORDER.flatMap((type) => {
+            const item = (key: string, icon: FeatureType, label: string, description: string, onSelect: () => void) => (
+              <DropdownMenu.Item
+                key={key}
+                onSelect={onSelect}
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
+              >
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                  <FeatureIcon type={icon} className="h-4 w-4" />
                 </span>
-                <span className="block text-[11.5px] text-muted">
-                  {FEATURE_META[type].description}
+                <span>
+                  <span className="block text-[13px] font-medium text-ink">{label}</span>
+                  <span className="block text-[11.5px] text-muted">{description}</span>
                 </span>
-              </span>
-            </DropdownMenu.Item>
-          ))}
+              </DropdownMenu.Item>
+            );
+            const items = [item(type, type, FEATURE_META[type].label, FEATURE_META[type].description, () => add(type))];
+            if (type === "window")
+              for (const [style, meta] of Object.entries(GLAZING_META))
+                items.push(item(style, style === "glassWall" ? "window" : "door", meta.label, meta.description, () => addGlazing(style as keyof typeof GLAZING_META)));
+            return items;
+          })}
           <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">
             Select a wall first to add to a different wall. You can move it
             later.

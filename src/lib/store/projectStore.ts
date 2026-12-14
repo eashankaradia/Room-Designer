@@ -6,7 +6,9 @@ import { temporal } from "zundo";
 import * as D from "../designs";
 import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
-import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
+import * as SE from "../geometry/shapeEdit";
+import type { RoomShape } from "../types";
+import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
@@ -42,8 +44,17 @@ export interface ProjectState {
   deleteRoom: (id: string) => void;
   setActiveRoom: (id: string | null) => void;
   /** Set the default finish (wall = null) or one wall's override (finish = null removes the override). */
-  setWallFinish: (roomId: string, wall: WallSide | null, finish: WallFinish | null) => void;
+  setWallFinish: (roomId: string, wall: WallId | null, finish: WallFinish | null) => void;
   setLighting: (roomId: string, lighting: RoomLighting) => void;
+  /* drawn rooms */
+  setRoomShape: (roomId: string, shape: RoomShape | null) => void;
+  splitWall: (roomId: string, wall: WallId, atCm: number) => WallId | null;
+  removeCorner: (roomId: string, index: number) => void;
+  setWallLength: (roomId: string, wall: WallId, lengthCm: number) => void;
+  moveCorner: (roomId: string, index: number, to: { xCm: number; zCm: number }) => void;
+  setWallName: (roomId: string, wall: WallId, name: string) => void;
+  pushWall: (roomId: string, wall: WallId, deltaCm: number) => void;
+  redrawRoom: (roomId: string, corners: Array<{ xCm: number; zCm: number }>) => void;
   /** Switch a light (or every light, id null) on or off; switching on makes sure it shines. */
   switchLights: (roomId: string, id: string | null, on: boolean) => void;
   addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
@@ -159,6 +170,29 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: [...s.rooms, room], activeRoomId: room.id }));
           return room.id;
         },
+        setRoomShape: (roomId, shape) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => (shape ? SE.withShape(r, shape) : { ...r, shape: undefined })) })),
+        splitWall: (roomId, wall, atCm) => {
+          const room = get().rooms.find((r) => r.id === roomId);
+          if (!room) return null;
+          const { room: next, newId } = SE.splitWall(room, wall, atCm);
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => next) }));
+          return newId;
+        },
+        removeCorner: (roomId, index) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.removeCorner(r, index)) })),
+        setWallLength: (roomId, wall, lengthCm) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.setWallLength(r, wall, lengthCm)) })),
+        moveCorner: (roomId, index, to) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.moveCornerTo(r, index, to)) })),
+        pushWall: (roomId, wall, deltaCm) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.pushWall(r, wall, deltaCm)) })),
+        redrawRoom: (roomId, corners) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.redrawRoom(r, corners)) })),
+        setWallName: (roomId, wall, name) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => {
+              const wallNames = { ...(r.wallNames ?? {}) };
+              if (name.trim()) wallNames[wall] = name.trim();
+              else delete wallNames[wall];
+              return { ...r, wallNames };
+            }),
+          })),
         updateRoom: (id, patch) => set((s) => ({ rooms: mapRoom(s.rooms, id, (r) => ({ ...r, ...patch })) })),
         duplicateRoom: (id) => {
           const source = get().rooms.find((r) => r.id === id);
@@ -398,9 +432,9 @@ export const useProjectStore = create<ProjectState>()(
 
 /** Phase 4 room shape from a Phase 1-3 room: paint colours become paint finishes. Exported for tests and imports. */
 export function migrateRoomV4(r: Room): Room {
-  const old = r as Room & { wallColor?: string; wallFinishes: Partial<Record<WallSide, { color: string }>> };
+  const old = r as Room & { wallColor?: string; wallFinishes: Partial<Record<WallId, { color: string }>> };
   const wallFinishes: Room["wallFinishes"] = {};
-  for (const [side, f] of Object.entries(old.wallFinishes ?? {})) if (f) wallFinishes[side as WallSide] = { kind: "paint", sheen: "matt", ...f };
+  for (const [side, f] of Object.entries(old.wallFinishes ?? {})) if (f) wallFinishes[side as WallId] = { kind: "paint", sheen: "matt", ...f };
   const { wallColor, ...rest } = old;
   return {
     ...rest,

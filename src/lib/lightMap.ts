@@ -1,4 +1,5 @@
 import type { FurniturePlacement, Room, RoomLighting } from "./types";
+import { pointInRoom, surfaceM2, type ShapeRoom } from "./geometry/shape";
 import { TV_NITS, effectiveLevel, lightOf, pointCandela, spotCandela } from "./lighting";
 
 /**
@@ -120,11 +121,8 @@ export function directLux(e: Emitter, x: number, z: number, h: number): number {
 }
 
 /** Light bounced off walls and ceiling, spread evenly (lux). */
-export function bounceLux(room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm">, emitters: Emitter[], reflectance = ROOM_REFLECTANCE): number {
-  const L = room.lengthCm / 100;
-  const W = room.widthCm / 100;
-  const H = room.ceilingHeightCm / 100;
-  const surface = 2 * (L * W + L * H + W * H);
+export function bounceLux(room: ShapeRoom & Pick<Room, "ceilingHeightCm">, emitters: Emitter[], reflectance = ROOM_REFLECTANCE): number {
+  const surface = surfaceM2(room);
   const lumens = emitters.reduce((n, e) => n + e.lumens, 0);
   return (lumens * reflectance) / (surface * (1 - reflectance));
 }
@@ -134,7 +132,7 @@ export interface LightMap {
   cell: number;
   cols: number;
   rows: number;
-  /** Lux per cell, row-major from the north-west corner. */
+  /** Lux per cell, row-major from the north-west corner. NaN where the cell is outside a shaped room. */
   lux: Float32Array;
   bounce: number;
   average: number;
@@ -154,12 +152,18 @@ export function lightMap(room: Room, heightCm = 0, only?: string): LightMap {
   const bounce = bounceLux(room, emitters);
   const lux = new Float32Array(cols * rows);
   let sum = 0;
+  let n = 0;
   let min = Infinity;
   let max = 0;
   for (let r = 0; r < rows; r++) {
     const z = (r + 0.5) * cz;
     for (let c = 0; c < cols; c++) {
       const x = (c + 0.5) * cx;
+      if (room.shape && !pointInRoom(room, { x, z }, 0)) {
+        lux[r * cols + c] = NaN;
+        continue;
+      }
+      n++;
       let v = bounce;
       for (const e of emitters) v += directLux(e, x, z, heightCm);
       lux[r * cols + c] = v;
@@ -168,7 +172,7 @@ export function lightMap(room: Room, heightCm = 0, only?: string): LightMap {
       if (v > max) max = v;
     }
   }
-  return { cell: cx, cols, rows, lux, bounce, average: sum / lux.length, min: emitters.length ? min : 0, max, heightCm };
+  return { cell: cx, cols, rows, lux, bounce, average: n ? sum / n : 0, min: emitters.length ? min : 0, max, heightCm };
 }
 
 /** Lux at a point (cm), for readouts. */

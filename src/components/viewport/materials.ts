@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { Room, WallFinish, WallSide } from "@/lib/types";
-import { WALL_SIDES } from "@/lib/types";
+import type { Room, WallFinish, WallId } from "@/lib/types";
+import { wallIds } from "@/lib/geometry/shape";
 import { plasterTexture } from "@/lib/materials/floors";
 import { DEFAULT_UPPER_COLOR, SHEENS, panelSplit, patternKey, patternOf, resolveWallFinish, tileSize } from "@/lib/materials/walls";
 
@@ -18,7 +18,7 @@ export interface WallMaterials {
 }
 
 export interface RoomMaterials {
-  walls: Record<WallSide, WallMaterials>;
+  walls: Record<WallId, WallMaterials>;
   section: THREE.MeshStandardMaterial;
   exterior: THREE.MeshStandardMaterial;
   skirting: THREE.MeshStandardMaterial;
@@ -35,7 +35,7 @@ export interface RoomMaterials {
   slot: THREE.MeshStandardMaterial;
 }
 
-export function wallColor(room: Room, side: WallSide) {
+export function wallColor(room: Room, side: WallId) {
   return resolveWallFinish(room, side).color;
 }
 
@@ -112,9 +112,10 @@ export function wallMaterials(f: WallFinish, ceilingCm: number): WallMaterials {
 
 /** Shared materials for the room shell and fixtures. Recreated only when finishes change. */
 export function useRoomMaterials(room: Room): RoomMaterials {
-  const finishKey = JSON.stringify([room.wallFinish, room.wallFinishes, room.ceilingHeightCm]);
+  const ids = wallIds(room);
+  const finishKey = JSON.stringify([room.wallFinish, room.wallFinishes, room.ceilingHeightCm, ids]);
   const walls = React.useMemo(() => {
-    return Object.fromEntries(WALL_SIDES.map((s) => [s, wallMaterials(resolveWallFinish(room, s), room.ceilingHeightCm)])) as Record<WallSide, WallMaterials>;
+    return Object.fromEntries(ids.map((s) => [s, wallMaterials(resolveWallFinish(room, s), room.ceilingHeightCm)])) as Record<WallId, WallMaterials>;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishKey]);
   React.useEffect(

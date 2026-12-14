@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { createPortal, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
-import { analyseLayout, footprintParts, partsGap, round, snapPosition, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { analyseLayout, footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -260,7 +260,7 @@ function Guides() {
   );
 }
 
-const SLOTS = ["north", "south", "west", "east", "nearest"] as const;
+const SLOTS = ["w0", "w1", "w2", "w3", "nearest"] as const;
 
 /** Distances from the selected piece to each wall and to its nearest neighbour. */
 function Measurements({ room }: { room: Room }) {
@@ -270,8 +270,8 @@ function Measurements({ room }: { room: Room }) {
   const lines = React.useMemo(() => {
     const out: Partial<Record<(typeof SLOTS)[number], { a: { x: number; z: number }; b: { x: number; z: number }; d: number }>> = {};
     if (!p) return out;
-    const c = wallClearances(p, room);
-    for (const w of ["north", "south", "west", "east"] as const) out[w] = { a: c[w].from, b: c[w].to, d: c[w].distance };
+    // the four nearest walls level with the piece (all four in a plain rectangle)
+    nearestClearances(p, room, 4).forEach(([, c], i) => (out[SLOTS[i]] = { a: c.from, b: c.to, d: c.distance }));
     const mine = footprintParts(p);
     let best: { a: { x: number; z: number }; b: { x: number; z: number }; d: number } | undefined;
     for (const o of room.furniture) {

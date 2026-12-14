@@ -6,6 +6,18 @@
 
 export type WallSide = "north" | "east" | "south" | "west";
 export const WALL_SIDES: WallSide[] = ["north", "east", "south", "west"];
+/**
+ * A wall of a room. Rectangular rooms keep the ids "north", "east", "south" and
+ * "west"; walls of a drawn room get their own ids, kept when corners move.
+ */
+export type WallId = string;
+
+/** A room drawn as a floor outline: interior corners in plan coordinates, clockwise seen from above. */
+export interface RoomShape {
+  points: Array<{ xCm: number; zCm: number }>;
+  /** Id of the wall from points[i] to points[i + 1] (the last one closes the outline). */
+  wallIds: WallId[];
+}
 
 export type FloorMaterialId =
   | "natural-oak"
@@ -143,7 +155,7 @@ export interface MaterialScheme {
   name: string;
   floorMaterial: FloorMaterialId;
   wallFinish: WallFinish;
-  wallFinishes: Partial<Record<WallSide, WallFinish>>;
+  wallFinishes: Partial<Record<WallId, WallFinish>>;
   ceilingColor: string;
   skirtingColor: string;
   skirtingProfile: SkirtingProfile;
@@ -171,7 +183,7 @@ interface FeatureBase {
   id: string;
   type: FeatureType;
   label: string;
-  wall: WallSide;
+  wall: WallId;
   offsetCm: number;
   elevationCm: number;
   widthCm: number;
@@ -189,8 +201,19 @@ export interface DoorFeature extends FeatureBase {
   color: string;
 }
 
+/** What a glazed opening is: a window, glass doors, or a fixed glass wall. */
+export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWall";
+
 export interface WindowFeature extends FeatureBase {
   type: "window";
+  /** Missing means a plain window. */
+  style?: GlazingStyle;
+  /** French doors: one or a pair of glazed leaves. Sliding doors: number of panels (2-4). */
+  leaves?: number;
+  /** French doors: which way the leaves open. */
+  swing?: "inward" | "outward";
+  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. */
+  openAngleDeg?: number;
   /** Vertical glazing bars. */
   paneColumns: number;
   /** Horizontal glazing bars. */
@@ -502,7 +525,7 @@ export interface DesignContent {
   furniture: FurniturePlacement[];
   floorMaterial: FloorMaterialId;
   wallFinish: WallFinish;
-  wallFinishes: Partial<Record<WallSide, WallFinish>>;
+  wallFinishes: Partial<Record<WallId, WallFinish>>;
   ceilingColor: string;
   skirtingColor: string;
   skirtingProfile: SkirtingProfile;
@@ -533,6 +556,14 @@ export interface Room {
   id: string;
   projectId: string;
   name: string;
+  /**
+   * The floor outline, for rooms that aren't a plain rectangle. Without it the
+   * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are
+   * the outline's overall extent (its bounding box), kept in step by the store.
+   */
+  shape?: RoomShape;
+  /** Your own names for walls ("Garden wall"), by wall id. */
+  wallNames?: Record<WallId, string>;
   /** Interior length, west wall to east wall (X axis). */
   lengthCm: number;
   /** Interior width, north wall to south wall (Z axis). */
@@ -544,7 +575,7 @@ export interface Room {
   /** Default finish for every wall. */
   wallFinish: WallFinish;
   /** Per-wall overrides of the default finish. */
-  wallFinishes: Partial<Record<WallSide, WallFinish>>;
+  wallFinishes: Partial<Record<WallId, WallFinish>>;
   ceilingColor: string;
   skirtingColor: string;
   skirtingProfile: SkirtingProfile;
@@ -596,7 +627,7 @@ export interface InspirationPin {
 }
 
 export interface RoomCompass {
-  wall: WallSide;
+  wall: WallId;
   /** Bearing the wall faces, looking out of the room, degrees clockwise from north. */
   bearingDeg: number;
 }

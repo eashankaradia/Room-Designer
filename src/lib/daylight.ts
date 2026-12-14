@@ -1,4 +1,5 @@
-import type { ArchitecturalFeature, Room, RoomCompass, Season, WallSide, WindowDressing, WindowDressingKind } from "./types";
+import type { ArchitecturalFeature, Room, RoomCompass, Season, WallId, WindowDressing, WindowDressingKind } from "./types";
+import { surfaceM2, wallById, type ShapeRoom } from "./geometry/shape";
 
 /**
  * Daylight and orientation: which way the room faces, where the sun is, and
@@ -6,23 +7,30 @@ import type { ArchitecturalFeature, Room, RoomCompass, Season, WallSide, WindowD
  */
 
 /** Bearing each wall looks out towards when the plan's top is north. */
-const WALL_OUT: Record<WallSide, number> = { north: 0, east: 90, south: 180, west: 270 };
+const WALL_OUT: Record<string, number> = { north: 0, east: 90, south: 180, west: 270 };
 
 export const norm360 = (d: number) => ((d % 360) + 360) % 360;
 
+/** Which way a wall looks out of the room, clockwise from the plan's top (degrees). */
+export function wallOutDeg(wall: WallId, room?: ShapeRoom): number {
+  const w = room ? wallById(room, wall) : undefined;
+  if (w) return norm360(Math.round(((Math.atan2(-w.normal.x, w.normal.z) * 180) / Math.PI) * 10) / 10);
+  return WALL_OUT[wall] ?? 0;
+}
+
 /** The compass bearing of the plan's "up" (the north wall's outward direction). 0 when no compass is set. */
-export function planUpBearing(compass: RoomCompass | undefined): number {
-  return compass ? norm360(compass.bearingDeg - WALL_OUT[compass.wall]) : 0;
+export function planUpBearing(compass: RoomCompass | undefined, room?: ShapeRoom): number {
+  return compass ? norm360(compass.bearingDeg - wallOutDeg(compass.wall, room)) : 0;
 }
 
 /** The compass bearing a wall faces, looking out. */
-export function wallBearing(compass: RoomCompass | undefined, wall: WallSide): number {
-  return norm360(planUpBearing(compass) + WALL_OUT[wall]);
+export function wallBearing(compass: RoomCompass | undefined, wall: WallId, room?: ShapeRoom): number {
+  return norm360(planUpBearing(compass, room) + wallOutDeg(wall, room));
 }
 
 /** Sun azimuth relative to the plan (clockwise from the plan's top), from a true compass azimuth. */
-export function sunPlanAzimuth(sunCompassDeg: number, compass: RoomCompass | undefined): number {
-  return norm360(sunCompassDeg - planUpBearing(compass));
+export function sunPlanAzimuth(sunCompassDeg: number, compass: RoomCompass | undefined, room?: ShapeRoom): number {
+  return norm360(sunCompassDeg - planUpBearing(compass, room));
 }
 
 const POINTS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
@@ -83,11 +91,8 @@ export function glazing(room: Pick<Room, "features">) {
  * view of the sky (θ 65°), pale surfaces (R 0.5), under an overcast sky of
  * 10,000 lux scaled by the scene's daylight level.
  */
-export function daylightLux(room: Pick<Room, "features" | "lengthCm" | "widthCm" | "ceilingHeightCm">, daylight: number): { lux: number; dfPct: number } {
-  const L = room.lengthCm / 100;
-  const W = room.widthCm / 100;
-  const H = room.ceilingHeightCm / 100;
-  const A = 2 * (L * W + L * H + W * H);
+export function daylightLux(room: ShapeRoom & Pick<Room, "features" | "ceilingHeightCm">, daylight: number): { lux: number; dfPct: number } {
+  const A = surfaceM2(room);
   const { openM2 } = glazing(room);
   const df = (0.7 * openM2 * 65) / (A * (1 - 0.25));
   return { lux: (df / 100) * 10000 * Math.min(1.5, Math.max(0, daylight)), dfPct: df };

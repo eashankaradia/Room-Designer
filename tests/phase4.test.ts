@@ -140,7 +140,7 @@ describe("TV mounting", async () => {
     const { r, unit, tv } = withUnit();
     const { patch } = mountTvOnWall(tv, r);
     const placed = { ...tv, ...patch };
-    expect(tvWall(placed)).toBe("south");
+    expect(tvWall(placed, r)).toBe("south");
     expect(placed.xCm).toBe(200);
     expect(placed.zCm).toBeCloseTo(320 - placed.depthCm / 2);
     expect(placed.elevationCm).toBeGreaterThanOrEqual(unit.elevationCm + unit.heightCm + 15);
@@ -151,7 +151,7 @@ describe("TV mounting", async () => {
     const r = room();
     const tv = { ...placementFromPreset(preset("tv-65-wall"), r), xCm: 480, zCm: 160 };
     const placed = { ...tv, ...mountTvOnWall(tv, r).patch };
-    expect(tvWall(placed)).toBe("east");
+    expect(tvWall(placed, r)).toBe("east");
     expect(placed.elevationCm + placed.heightCm / 2).toBeCloseTo(105, 0);
   });
 

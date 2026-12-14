@@ -39,6 +39,12 @@ await page.locator("#room-lengthCm").fill("500");
 await page.locator("#room-widthCm").fill("320");
 await page.locator("#room-ceilingHeightCm").fill("240");
 await page.getByRole("button", { name: "Create room" }).click();
+// structure first: walls, then doors and windows, then furniture
+await page.getByTestId("setup-steps").waitFor();
+await page.getByTestId("shape-handles").waitFor();
+await page.getByRole("button", { name: "Next: doors and windows" }).click();
+await page.getByTestId("openings-bar").waitFor();
+await page.getByRole("button", { name: "Next: furniture" }).click();
 await page.locator("canvas").waitFor();
 await shot("02-room-dollhouse");
 

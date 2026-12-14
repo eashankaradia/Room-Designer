@@ -5,7 +5,7 @@ import type {
   Room,
   WallFinish,
   WallpaperPattern,
-  WallSide,
+  WallId,
 } from "../types";
 import { mulberry32 } from "./patterns";
 
@@ -19,7 +19,7 @@ import { mulberry32 } from "./patterns";
 
 export const DEFAULT_UPPER_COLOR = "#efebe4";
 
-export function resolveWallFinish(room: Pick<Room, "wallFinish" | "wallFinishes">, side: WallSide): WallFinish {
+export function resolveWallFinish(room: Pick<Room, "wallFinish" | "wallFinishes">, side: WallId): WallFinish {
   return room.wallFinishes[side] ?? room.wallFinish;
 }
 

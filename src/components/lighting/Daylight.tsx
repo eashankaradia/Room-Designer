@@ -5,10 +5,8 @@ import { Button, NumberField, Segmented, Select, Slider } from "@/components/ui"
 import { useProjectStore } from "@/lib/store/projectStore";
 import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
 import { editLighting } from "@/lib/lighting";
-import type { ArchitecturalFeature, Room, Season, WallSide, WindowDressing } from "@/lib/types";
-
-const WALL_LABEL: Record<WallSide, string> = { north: "Top wall (north on the plan)", east: "Right wall", south: "Bottom wall", west: "Left wall" };
-const SIDES: WallSide[] = ["north", "east", "south", "west"];
+import type { ArchitecturalFeature, Room, Season, WallId, WindowDressing } from "@/lib/types";
+import { wallName, wallsOf } from "@/lib/geometry/shape";
 
 type Glazed = Extract<ArchitecturalFeature, { type: "window" | "bayWindow" }>;
 export const glazedOf = (room: Room) => room.features.filter((f): f is Glazed => f.type === "window" || f.type === "bayWindow");
@@ -17,24 +15,25 @@ export const glazedOf = (room: Room) => room.features.filter((f): f is Glazed =>
 export function CompassSection({ room }: { room: Room }) {
   const updateRoom = useProjectStore((s) => s.updateRoom);
   const windows = glazedOf(room);
-  const mainWall = room.compass?.wall ?? [...windows].sort((a, b) => b.widthCm * b.heightCm - a.widthCm * a.heightCm)[0]?.wall ?? "north";
-  const bearing = room.compass?.bearingDeg ?? wallBearing(undefined, mainWall);
-  const set = (wall: WallSide, bearingDeg: number) => updateRoom(room.id, { compass: { wall, bearingDeg: Math.round(((bearingDeg % 360) + 360) % 360) } });
+  const mainWall = room.compass?.wall ?? [...windows].sort((a, b) => b.widthCm * b.heightCm - a.widthCm * a.heightCm)[0]?.wall ?? wallsOf(room)[0].id;
+  const bearing = room.compass?.bearingDeg ?? wallBearing(undefined, mainWall, room);
+  const walls = wallsOf(room);
+  const set = (wall: WallId, bearingDeg: number) => updateRoom(room.id, { compass: { wall, bearingDeg: Math.round(((bearingDeg % 360) + 360) % 360) } });
   const windowWalls = new Set(windows.map((w) => w.wall));
   return (
     <div className="space-y-2.5" data-testid="compass">
-      <Select<WallSide>
+      <Select<WallId>
         label="Wall to set"
         value={mainWall}
-        onChange={(w) => set(w, room.compass ? wallBearing(room.compass, w) : wallBearing(undefined, w))}
-        options={SIDES.map((w) => ({ value: w, label: `${WALL_LABEL[w]}${windowWalls.has(w) ? " · has a window" : ""}` }))}
+        onChange={(w) => set(w, wallBearing(room.compass, w, room))}
+        options={walls.map((w) => ({ value: w.id, label: `${wallName(room, w.id)}${windowWalls.has(w.id) ? " · has a window" : ""}` }))}
       />
       <NumberField label="It faces (compass bearing)" hint="0 = north, 90 = east" unit="°" value={bearing} min={0} max={359} onCommit={(v) => set(mainWall, v)} />
       <p className="text-[11.5px] text-ink-soft">
-        {SIDES.map((w) => `${w === "north" ? "Top" : w === "east" ? "Right" : w === "south" ? "Bottom" : "Left"} ${compassPoint(wallBearing(room.compass, w))}`).join(" · ")}
+        {walls.map((w) => `${wallName(room, w.id)} ${compassPoint(wallBearing(room.compass, w.id, room))}`).join(" · ")}
       </p>
       {!room.compass && <p className="text-[11px] text-muted">Not set yet, so the top of the plan is taken as north. Check the bearing with your phone&apos;s compass, standing at the window looking out.</p>}
-      {room.compass && <p className="text-[11px] text-muted">Plan top faces {Math.round(planUpBearing(room.compass))}° ({compassPoint(planUpBearing(room.compass))}). The sun now comes in from the right side.</p>}
+      {room.compass && <p className="text-[11px] text-muted">Plan top faces {Math.round(planUpBearing(room.compass, room))}° ({compassPoint(planUpBearing(room.compass, room))}). The sun now comes in from the right side.</p>}
     </div>
   );
 }
@@ -49,7 +48,7 @@ export function SunTimeSection({ room }: { room: Room }) {
     setLighting(room.id, editLighting(room.lighting, { ...sun, sunTime: { season, hour } }));
   };
   const sun = seasonalSun(current.season, current.hour);
-  const facing = room.compass ? glazedOf(room).map((w) => wallBearing(room.compass, w.wall)) : [];
+  const facing = room.compass ? glazedOf(room).map((w) => wallBearing(room.compass, w.wall, room)) : [];
   const sunIn = room.lighting.sunTime && sun.up && facing.some((b) => Math.abs(((sun.sunAzimuthDeg - b + 540) % 360) - 180) < 75);
   return (
     <div className="space-y-2.5" data-testid="sun-time">

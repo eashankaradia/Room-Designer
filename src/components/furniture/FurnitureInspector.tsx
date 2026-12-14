@@ -17,7 +17,8 @@ import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallSide } from "@/lib/types";
+import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import { wallIds, wallName } from "@/lib/geometry/shape";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
 
@@ -152,20 +153,36 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             <Crosshair className="h-3.5 w-3.5" /> Centre
           </Button>
         </div>
-        <div className="mt-3 flex items-center gap-1.5" role="group" aria-label="Put against a wall">
-          <span className="flex items-center gap-1 text-[12px] text-ink-soft">
-            <PanelBottomClose className="h-3.5 w-3.5" /> Against
-          </span>
-          {(["north", "east", "south", "west"] as WallSide[]).map((w) => (
-            <Button key={w} size="sm" disabled={locked} aria-label={`Against the ${w} wall`} title={`Back against the ${w} wall, facing into the room`} onClick={() => set(againstWall(f, room, w))}>
-              {w[0].toUpperCase() + w.slice(1)}
-            </Button>
-          ))}
-        </div>
-        <p className="mb-1.5 mt-4 text-[11.5px] text-muted">Space to each wall</p>
+        {wallIds(room).length <= 4 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Put against a wall">
+            <span className="flex items-center gap-1 text-[12px] text-ink-soft">
+              <PanelBottomClose className="h-3.5 w-3.5" /> Against
+            </span>
+            {wallIds(room).map((w) => {
+              const name = wallName(room, w);
+              return (
+                <Button key={w} size="sm" disabled={locked} aria-label={`Against the ${name.toLowerCase()}`} title={`Back against the ${name.toLowerCase()}, facing into the room`} onClick={() => set(againstWall(f, room, w))}>
+                  {name.replace(/ wall$/i, "")}
+                </Button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-3">
+            <Select<WallId>
+              ariaLabel="Put against a wall"
+              placeholder="Put it against a wall…"
+              value={"" as WallId}
+              disabled={locked}
+              onChange={(w) => set(againstWall(f, room, w))}
+              options={wallIds(room).map((w) => ({ value: w, label: `Against the ${wallName(room, w).toLowerCase()}` }))}
+            />
+          </div>
+        )}
+        <p className="mb-1.5 mt-4 text-[11.5px] text-muted">Space to the nearest walls</p>
         <dl className="grid grid-cols-4 gap-1 rounded-lg bg-panel px-2 py-2 text-center">
-          {(["north", "east", "south", "west"] as const).map((w) => (
-            <Stat key={w} label={w[0].toUpperCase() + w.slice(1)} value={`${Math.round(clear[w].distance)} cm`} />
+          {(room.shape ? Object.keys(clear).sort((a, b) => clear[a].distance - clear[b].distance).slice(0, 4) : wallIds(room)).map((w) => (
+            <Stat key={w} label={wallName(room, w).replace(/ wall/i, "")} value={`${Math.round(clear[w]?.distance ?? 0)} cm`} />
           ))}
         </dl>
       </Section>
@@ -508,14 +525,11 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
   return <div className="mt-4 space-y-3">{rows}</div>;
 }
 
-const WALL_NAMES: Record<WallSide, string> = { north: "North", east: "East", south: "South", west: "West" };
-/** The end of each wall that "along" is measured from, as named on the plan. */
-const WALL_START: Record<WallSide, string> = { north: "west", south: "west", east: "north", west: "north" };
 
 /** Where a wall-mounted TV sits: which wall, how far along, how high, with one-click centring. */
 function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
-  const wall = tvWall(tv);
-  const along = alongWall(tv, wall);
+  const wall = tvWall(tv, room);
+  const along = alongWall(tv, wall, room);
   const len = wallLengthOf(room, wall);
   const unit = nearestUnit(tv, room);
   const centre = tv.elevationCm + tv.heightCm / 2;
@@ -523,11 +537,12 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
   return (
     <Section title="On the wall">
       <div className="space-y-3">
-        <Segmented<WallSide>
+        <Select<WallId>
           ariaLabel="TV wall"
           value={wall}
-          onChange={(w) => !locked && set(moveTvAlongWall(tv, room, w))}
-          options={(["north", "east", "south", "west"] as WallSide[]).map((w) => ({ value: w, label: WALL_NAMES[w] }))}
+          disabled={locked}
+          onChange={(w) => set(moveTvAlongWall(tv, room, w))}
+          options={wallIds(room).map((w) => ({ value: w, label: wallName(room, w) }))}
         />
         <div className="flex flex-wrap gap-1.5">
           {unit && (
@@ -544,7 +559,8 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
         </div>
         <div className="grid grid-cols-2 gap-3">
           <NumberField
-            label={`Centre from ${WALL_START[wall]} end`}
+            label="Centre from left corner"
+            hint="facing the wall"
             value={Math.round(along)}
             disabled={locked}
             min={0}

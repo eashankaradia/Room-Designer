@@ -6,8 +6,8 @@ import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
-import type { ArchitecturalFeature, Room, WallSide } from "@/lib/types";
-import { WALL_SIDES } from "@/lib/types";
+import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
+import { cornerPostQuads, outerCorners, outline, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
 import { decomposeWall, floorRuns, runsAtHeight, splitRects } from "@/lib/geometry/walls";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
@@ -43,19 +43,11 @@ export function RoomScene({ room }: { room: Room }) {
       <Floor room={room} onSelect={() => select({ kind: "room" })} />
       <Ceiling room={room} mats={mats} />
       {/* structural slab under the floor and walls */}
-      <Box
-        x0={-room.wallThicknessCm}
-        x1={room.lengthCm + room.wallThicknessCm}
-        y0={-20}
-        y1={-0.2}
-        z0={-room.wallThicknessCm}
-        z1={room.widthCm + room.wallThicknessCm}
-        material={mats.exterior}
-        castShadow={false}
-      />
-      {WALL_SIDES.map((side) => (
-        <Wall key={side} room={room} side={side} mats={mats} />
+      <Slab room={room} mats={mats} />
+      {wallsOf(room).map((w) => (
+        <Wall key={w.id} room={room} side={w.id} mats={mats} />
       ))}
+      <CornerPosts room={room} mats={mats} />
       {!house && <FloorPlanUnderlay room={room} />}
       {!house && showLightMap && <LightMap3D room={room} />}
       <FurnitureLayer room={room} />
@@ -81,32 +73,33 @@ function cameraInRoom(camera: THREE.Camera, root: React.RefObject<THREE.Group | 
 
 /* ---------------------------------- Floor ---------------------------------- */
 
+/** A flat shape in the plan (x, z) as geometry lying on the floor (y = 0), facing up or down. */
+function planShapeGeometry(pts: Pt[], facingUp: boolean) {
+  const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, facingUp ? -p.z : p.z)));
+  const g = new THREE.ShapeGeometry(shape);
+  g.rotateX(facingUp ? -Math.PI / 2 : Math.PI / 2);
+  return g;
+}
+
 function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
   const def = floorMaterial(room.floorMaterial);
+  const key = JSON.stringify(outline(room));
+  const geometry = React.useMemo(() => planShapeGeometry(outline(room), true), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
   const texture = React.useMemo(() => {
     const t = floorTexture(room.floorMaterial).clone();
-    t.repeat.set(room.lengthCm / def.tileCm, room.widthCm / def.tileCm);
+    // the outline's UVs are in cm (x, -z)
+    t.repeat.set(1 / def.tileCm, 1 / def.tileCm);
     t.rotation = def.rotation ?? 0;
     t.needsUpdate = true;
     return t;
-  }, [room.floorMaterial, room.lengthCm, room.widthCm, def.tileCm, def.rotation]);
+  }, [room.floorMaterial, def.tileCm, def.rotation]);
   const material = React.useMemo(
     () => new THREE.MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: def.group === "Carpet" ? 1.2 : 0.6, roughness: def.roughness, metalness: 0 }),
     [texture, def.roughness, def.group],
   );
   React.useEffect(() => () => material.dispose(), [material]);
-  return (
-    <mesh
-      name="floor"
-      rotation={[-Math.PI / 2, 0, 0]}
-      position={[room.lengthCm / 2, 0, room.widthCm / 2]}
-      material={material}
-      receiveShadow
-      onClick={clickHandler(onSelect)}
-    >
-      <planeGeometry args={[room.lengthCm, room.widthCm]} />
-    </mesh>
-  );
+  return <mesh name="floor" geometry={geometry} material={material} receiveShadow onClick={clickHandler(onSelect)} />;
 }
 
 function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
@@ -114,25 +107,86 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const showCeiling = useUIStore((s) => s.showCeiling);
   const viewMode = useUIStore((s) => s.viewMode);
   const root = React.useContext(RoomRootContext);
+  const key = JSON.stringify([outline(room), room.wallThicknessCm]);
+  const geometry = React.useMemo(() => planShapeGeometry(outerCorners(room, room.wallThicknessCm), false), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
   useFrame(({ camera }) => {
     if (!ref.current) return;
     const camY = cameraInRoom(camera, root, room).y;
     ref.current.visible = (showCeiling || viewMode === "walk") && camY < room.ceilingHeightCm && viewMode !== "top";
   });
+  return <mesh ref={ref} geometry={geometry} position={[0, room.ceilingHeightCm, 0]} material={mats.ceiling} castShadow />;
+}
+
+/** The concrete slab under the floor and walls. */
+function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
+  const key = JSON.stringify([outline(room), room.wallThicknessCm]);
+  const geometry = React.useMemo(() => {
+    const pts = outerCorners(room, room.wallThicknessCm);
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: 19.8, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, -20, 0);
+    return g;
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={mats.exterior} receiveShadow />;
+}
+
+/** Is a wall hidden right now (by hand, or cut away because the camera is outside it)? */
+function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean) {
+  const ui = useUIStore.getState();
+  if (house) return false;
+  if (ui.hiddenWalls.includes(side)) return true;
+  const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house");
+  if (!auto) return false;
+  const w = wallsOf(room).find((x) => x.id === side);
+  if (!w) return false;
+  const c = cameraInRoom(camera, root, room);
+  return (c.x - w.a.x) * w.normal.x + (c.z - w.a.z) * w.normal.z < 0;
+}
+
+/**
+ * Fill the outside corner where two walls meet (each wall is built square to
+ * its own length), as a post the height of the room. Inside corners need none.
+ */
+function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
+  const t = room.wallThicknessCm;
+  const H = room.ceilingHeightCm;
+  const key = JSON.stringify([outline(room), t, H]);
+  const posts = React.useMemo(() => {
+    return cornerPostQuads(room, t).map(({ quad, walls }) => {
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: H, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);
+      return { g, walls };
+    });
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => posts.forEach((p) => p.g.dispose()), [posts]);
+  const refs = React.useRef<Array<THREE.Mesh | null>>([]);
+  const root = React.useContext(RoomRootContext);
+  const house = !!useHouseRoom();
+  useFrame(({ camera }) => {
+    posts.forEach((p, i) => {
+      const m = refs.current[i];
+      if (m) m.visible = !p.walls.some((id) => wallHidden(camera, root, room, id, house));
+    });
+  });
   return (
-    <mesh ref={ref} rotation={[Math.PI / 2, 0, 0]} position={[room.lengthCm / 2, room.ceilingHeightCm, room.widthCm / 2]} material={mats.ceiling} castShadow>
-      <planeGeometry args={[room.lengthCm + 2 * room.wallThicknessCm, room.widthCm + 2 * room.wallThicknessCm]} />
-    </mesh>
+    <group>
+      {posts.map((p, i) => (
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior]} castShadow receiveShadow />
+      ))}
+    </group>
   );
 }
 
 /* ---------------------------------- Walls ---------------------------------- */
 
-function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMaterials }) {
+function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMaterials }) {
   const frame = wallFrame(room, side);
   const t = room.wallThicknessCm;
   const H = room.ceilingHeightCm;
-  const ext = side === "north" || side === "south" ? t : 0;
+  // corners are filled by CornerPosts, so each wall runs exactly its own length
+  const ext = 0;
   const features = room.features.filter((f) => f.wall === side);
   const openings = features.map(openingRect).filter((r): r is Rect => r !== null);
   const openingKey = JSON.stringify(openings);
@@ -150,17 +204,7 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
 
   // Cut-away: hide the wall when the camera is on its outer side (dollhouse view).
   useFrame(({ camera }) => {
-    const ui = useUIStore.getState();
-    const manual = ui.hiddenWalls.includes(side);
-    const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house");
-    let hidden = house ? false : manual;
-    if (!hidden && auto) {
-      const c = cameraInRoom(camera, root, room);
-      const px = c.x;
-      const pz = c.z;
-      const d = (px - frame.originX) * frame.normalX + (pz - frame.originZ) * frame.normalZ;
-      hidden = d < 0;
-    }
+    const hidden = wallHidden(camera, root, room, side, !!house);
     if (fullRef.current) fullRef.current.visible = !hidden;
     if (stubRef.current) stubRef.current.visible = hidden;
   });
@@ -176,8 +220,8 @@ function Wall({ room, side, mats }: { room: Room; side: WallSide; mats: RoomMate
     [wm.split, frame.length, openingKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const solidMaterial = (r: Rect, face: THREE.Material) => [
-    Math.abs(r.x1 - (frame.length + ext)) < 0.01 && ext > 0 ? mats.exterior : face,
-    Math.abs(r.x0 + ext) < 0.01 && ext > 0 ? mats.exterior : face,
+    Math.abs(r.x1 - frame.length) < 0.01 ? mats.exterior : face,
+    Math.abs(r.x0) < 0.01 ? mats.exterior : face,
     r.y1 >= H - 0.01 ? mats.section : face,
     face,
     face,
@@ -308,6 +352,20 @@ function RoomDimensions({ room, hidden }: { room: Room; hidden: boolean }) {
   const L = room.lengthCm;
   const W = room.widthCm;
   const y = 2;
+  if (room.shape) {
+    const walls = wallsOf(room);
+    const corner = walls[0].a;
+    return (
+      <group>
+        {walls.map((w) => (
+          <Label key={w.id} hidden={hidden} position={[(w.a.x + w.b.x) / 2 + w.normal.x * 22, y, (w.a.z + w.b.z) / 2 + w.normal.z * 22]}>
+            {Math.round(w.length * 10) / 10} cm
+          </Label>
+        ))}
+        <Label hidden={hidden} position={[corner.x + 22 * (walls[0].dir.x + walls[0].normal.x), room.ceilingHeightCm / 2, corner.z + 22 * (walls[0].dir.z + walls[0].normal.z)]}>↕ {room.ceilingHeightCm} cm</Label>
+      </group>
+    );
+  }
   return (
     <group>
       <Label hidden={hidden} position={[L / 2, y, 22]}>{L} cm</Label>

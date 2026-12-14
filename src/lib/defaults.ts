@@ -4,9 +4,11 @@ import type {
   ArchitecturalFeature,
   FeatureType,
   FloorMaterialId,
+  GlazingStyle,
   Project,
   Room,
-  WallSide,
+  WallId,
+  WindowFeature,
 } from "./types";
 import { wallLength } from "./geometry/room";
 import { defaultRoomLighting } from "./lighting";
@@ -112,14 +114,43 @@ export const FEATURE_META: Record<FeatureType, { label: string; description: str
   socket: { label: "Socket / switch", description: "Electrical socket, switch or data point", cutsWall: false },
 };
 
+export const GLAZING_META: Record<Exclude<GlazingStyle, "window">, { label: string; description: string }> = {
+  frenchDoors: { label: "French doors", description: "Pair of glazed doors that open out" },
+  slidingDoors: { label: "Sliding glass doors", description: "Patio doors with sliding panels" },
+  glassWall: { label: "Glass wall", description: "Floor-to-ceiling glazing across the wall" },
+};
+
+/** Glazed doors or a glass wall: a window that runs to the floor. */
+export function createGlazing(
+  style: Exclude<GlazingStyle, "window">,
+  wall: WallId,
+  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features"> & Partial<Pick<Room, "shape">>,
+): WindowFeature {
+  const len = wallLength(room, wall);
+  const H = room.ceilingHeightCm;
+  const count = room.features.filter((f) => f.type === "window" && (f.style ?? "window") === style).length + 1;
+  const label = `${GLAZING_META[style].label} ${count}`;
+  const base = { id: nanoid(), type: "window" as const, label, wall, elevationCm: 0, sillDepthCm: 0, frameColor: "#f6f4ef", style };
+  if (style === "glassWall") {
+    // the whole wall, floor to ceiling: change the width to leave some wall
+    return { ...base, widthCm: Math.round(len), heightCm: H, offsetCm: 0, paneColumns: Math.max(1, Math.round(len / 110)), paneRows: 1 };
+  }
+  const w = Math.min(style === "frenchDoors" ? 150 : 240, len);
+  const h = Math.min(210, H - 5);
+  return {
+    ...base, widthCm: w, heightCm: h, offsetCm: Math.max(0, Math.round((len - w) / 2)),
+    paneColumns: 1, paneRows: 1, leaves: 2, swing: "outward", openAngleDeg: 0,
+  };
+}
+
 /**
  * Create a feature with sensible UK-typical default sizes, centred on the wall
  * (or placed where it fits). The user then edits real measurements.
  */
 export function createFeature(
   type: FeatureType,
-  wall: WallSide,
-  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features">,
+  wall: WallId,
+  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features"> & Partial<Pick<Room, "shape">>,
 ): ArchitecturalFeature {
   const len = wallLength(room, wall);
   const H = room.ceilingHeightCm;
