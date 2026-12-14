@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import { createPortal, useThree, type ThreeEvent } from "@react-three/fiber";
+import { createPortal, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { analyseLayout, footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
@@ -13,7 +13,9 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { Walker } from "./Person";
-import { useHouseRoom } from "../houseContext";
+import { RoomRootContext, useHouseRoom } from "../houseContext";
+import { wallHidden } from "../RoomScene";
+import { alongWall } from "@/lib/views";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
 export function useLiveRoom(room: Room): Room {
@@ -79,6 +81,18 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
   const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane } | null>(null);
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
   React.useEffect(() => setTarget(ref.current), []);
+
+  // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
+  const root = React.useContext(RoomRootContext);
+  const backWall = React.useMemo(() => (CATEGORY_META[p.category].wallMounted || p.elevationCm + p.heightCm >= 110 ? (alongWall(room, p)?.wall ?? null) : null), [room, p]);
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    if (!backWall) {
+      if (!ref.current.visible) ref.current.visible = true;
+      return;
+    }
+    ref.current.visible = selected || !wallHidden(camera, root, room, backWall, !!house);
+  });
 
   const editable = !house && !p.locked && viewMode !== "walk";
   const toPlan = (v: THREE.Vector3) => ({ x: v.x * CM_PER_UNIT + room.lengthCm / 2, z: v.z * CM_PER_UNIT + room.widthCm / 2 });

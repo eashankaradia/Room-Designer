@@ -404,6 +404,117 @@ export const PANELLING: PatternDef<PanellingStyle>[] = [
       }
     },
   },
+  {
+    id: "boardBatten",
+    name: "Board and batten",
+    tileWCm: 45,
+    tileHCm: 0,
+    roughness: 0.62,
+    bump: 1.3,
+    defaultPattern: "",
+    draw: (ctx, w, h, ppc, f) => {
+      ctx.fillStyle = f.color;
+      ctx.fillRect(0, 0, w, h);
+      const batten = 7 * ppc;
+      const rail = 9 * ppc;
+      // raised vertical batten at the tile edge, a top rail along the full width
+      const raised = (x: number, y: number, bw: number, bh: number) => {
+        ctx.fillStyle = shade(f.color, 0.05);
+        ctx.fillRect(x, y, bw, bh);
+        ctx.fillStyle = shade(f.color, 0.25);
+        ctx.fillRect(x, y, Math.max(1, 0.6 * ppc), bh);
+        ctx.fillStyle = shade(f.color, -0.28);
+        ctx.fillRect(x + bw - Math.max(1, 0.6 * ppc), y, Math.max(1, 0.6 * ppc), bh);
+      };
+      raised(0, 0, batten, h);
+      ctx.fillStyle = shade(f.color, 0.05);
+      ctx.fillRect(0, 0, w, rail);
+      ctx.fillStyle = shade(f.color, -0.3);
+      ctx.fillRect(0, rail, w, Math.max(1, 0.6 * ppc));
+      grain(ctx, w, h, 17, 0.02);
+    },
+  },
+  {
+    id: "fluted",
+    name: "Fluted (reeded)",
+    tileWCm: 3,
+    tileHCm: 100,
+    roughness: 0.55,
+    bump: 2,
+    defaultPattern: "",
+    draw: (ctx, w, h, ppc, f) => {
+      // a half-round reed: light on the left, shadow on the right
+      const g = ctx.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, shade(f.color, -0.3));
+      g.addColorStop(0.12, shade(f.color, 0.18));
+      g.addColorStop(0.45, shade(f.color, 0.08));
+      g.addColorStop(0.85, shade(f.color, -0.12));
+      g.addColorStop(1, shade(f.color, -0.35));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      grain(ctx, w, h, 18, 0.015);
+    },
+  },
+  {
+    id: "grid",
+    name: "Grid panelling",
+    tileWCm: 50,
+    tileHCm: 50,
+    roughness: 0.62,
+    bump: 1.2,
+    defaultPattern: "",
+    draw: (ctx, w, h, ppc, f) => {
+      ctx.fillStyle = f.color;
+      ctx.fillRect(0, 0, w, h);
+      const b = 4.5 * ppc;
+      const e = Math.max(1, 0.5 * ppc);
+      ctx.fillStyle = shade(f.color, 0.06);
+      ctx.fillRect(0, 0, w, b);
+      ctx.fillRect(0, 0, b, h);
+      ctx.fillStyle = shade(f.color, 0.26);
+      ctx.fillRect(0, 0, w, e);
+      ctx.fillRect(0, 0, e, h);
+      ctx.fillStyle = shade(f.color, -0.28);
+      ctx.fillRect(b, b, w - b, e);
+      ctx.fillRect(b, b, e, h - b);
+      grain(ctx, w, h, 19, 0.02);
+    },
+  },
+  {
+    id: "arched",
+    name: "Arched panels",
+    tileWCm: 60,
+    tileHCm: 0,
+    roughness: 0.65,
+    bump: 1.2,
+    defaultPattern: "",
+    draw: (ctx, w, h, ppc, f) => {
+      ctx.fillStyle = f.color;
+      ctx.fillRect(0, 0, w, h);
+      const inset = 9 * ppc;
+      const top = 12 * ppc;
+      const bottom = Math.min(24 * ppc, h * 0.2);
+      const pw = w - 2 * inset;
+      const r = pw / 2;
+      const path = (o: number) => {
+        ctx.beginPath();
+        ctx.moveTo(inset + o, h - bottom - o);
+        ctx.lineTo(inset + o, top + r);
+        ctx.arc(w / 2, top + r, r - o, Math.PI, 0);
+        ctx.lineTo(w - inset - o, h - bottom - o);
+        ctx.closePath();
+      };
+      ctx.lineWidth = 2.6 * ppc;
+      ctx.strokeStyle = shade(f.color, 0.2);
+      path(0);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1, 0.5 * ppc);
+      ctx.strokeStyle = shade(f.color, -0.28);
+      path(1.3 * ppc);
+      ctx.stroke();
+      grain(ctx, w, h, 20, 0.02);
+    },
+  },
 ];
 
 /* -------------------------------- decorative -------------------------------- */

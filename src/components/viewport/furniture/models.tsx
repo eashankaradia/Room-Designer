@@ -8,6 +8,9 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout } from "@/lib/furniture/sofa";
+import { stairLayout } from "@/lib/furniture/stairs";
+import { mediaWallLayout } from "@/lib/furniture/mediaWall";
+import { MirrorGlass } from "./MirrorGlass";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
 import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
@@ -763,13 +766,15 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
 function MirrorBody({ w, h, d, round, m }: { w: number; h: number; d: number; round: boolean; m: Mats }) {
   if (round) {
     return (
+      <group>
       <group position={[0, h / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <mesh scale={[w / 2, 1, h / 2]} material={m.main} castShadow>
           <cylinderGeometry args={[1, 1, d, 48]} />
         </mesh>
-        <mesh position={[0, -d / 2 - 0.05, 0]} scale={[w / 2 - 3, 1, h / 2 - 3]} material={m.mirror}>
-          <cylinderGeometry args={[1, 1, 0.2, 48]} />
-        </mesh>
+      </group>
+      <group position={[0, h / 2, d / 2 + 0.06]}>
+        <MirrorGlass w={w - 6} h={h - 6} round />
+      </group>
       </group>
     );
   }
@@ -777,7 +782,9 @@ function MirrorBody({ w, h, d, round, m }: { w: number; h: number; d: number; ro
   return (
     <group>
       <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
-      <B x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={d / 2} z1={d / 2 + 0.2} m={m.mirror} />
+      <group position={[0, h / 2, d / 2 + 0.06]}>
+        <MirrorGlass w={w - 2 * f} h={h - 2 * f} />
+      </group>
     </group>
   );
 }
@@ -796,7 +803,9 @@ function MirrorCabinet({ p, m }: { p: FurniturePlacement; m: Mats }) {
         return (
           <group key={i}>
             <B x0={x0 + 0.2} x1={x0 + dw - 0.2} y0={0.5} y1={h - 0.5} z0={d / 2 - 2} z1={d / 2 - 0.3} m={m.main} />
-            <B x0={x0 + 0.6} x1={x0 + dw - 0.6} y0={0.9} y1={h - 0.9} z0={d / 2 - 0.3} z1={d / 2} m={m.mirror} />
+            <group position={[x0 + dw / 2, h / 2, d / 2 - 0.25]}>
+              <MirrorGlass w={dw - 1.2} h={h - 1.8} />
+            </group>
           </group>
         );
       })}
@@ -1044,6 +1053,10 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "kitchenWall":
     case "kitchenTall":
       return <KitchenUnit p={p} m={m} />;
+    case "mediaWall":
+      return <MediaWall p={p} m={m} />;
+    case "staircase":
+      return <Staircase p={p} m={m} />;
     case "worktop":
       return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={0.3} />;
     default:
@@ -1591,4 +1604,134 @@ function Appliance({ p, m }: { p: FurniturePlacement; m: Mats }) {
         </group>
       );
   }
+}
+
+/* ------------------------------- Wall design -------------------------------- */
+
+/**
+ * A built-out media wall: a false wall with a TV recess, an optional electric
+ * fire below it, and open shelves or plain panels either side. Main colour is
+ * the plaster, accent the shelves and fire surround.
+ */
+function MediaWall({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const L = mediaWallLayout(p);
+  const d = p.depthCm;
+  const back = -d / 2;
+  const front = d / 2;
+  const holes = [L.tv, L.fire, ...L.shelves].filter(Boolean) as NonNullable<typeof L.tv>[];
+  const led = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#fff4dc", emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: p.params.led === false ? 0 : 1.6 }), [p.params.led]);
+  const flame = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#2a1408", emissive: new THREE.Color("#ff8a2a"), emissiveIntensity: 1.8, roughness: 0.8 }), []);
+  React.useEffect(() => () => { led.dispose(); flame.dispose(); }, [led, flame]);
+  // the front face as vertical strips around the openings, so each opening is a real recess
+  const xs = [...new Set([-p.widthCm / 2, p.widthCm / 2, ...holes.flatMap((h) => [h.x0, h.x1])])].sort((a, b) => a - b);
+  const front3D: React.ReactNode[] = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const x0 = xs[i];
+    const x1 = xs[i + 1];
+    const mid = (x0 + x1) / 2;
+    const cuts = holes.filter((h) => h.x0 <= mid && h.x1 >= mid).sort((a, b) => a.y0 - b.y0);
+    let y = 0;
+    for (const c of cuts) {
+      front3D.push(<B key={`${i}-${c.y0}`} x0={x0} x1={x1} y0={y} y1={c.y0} z0={back + c.depth} z1={front} m={m.main} />);
+      y = c.y1;
+    }
+    front3D.push(<B key={`${i}-top`} x0={x0} x1={x1} y0={y} y1={p.heightCm} z0={back + (cuts.length ? Math.min(...cuts.map((c) => c.depth)) : 0)} z1={front} m={m.main} />);
+  }
+  return (
+    <group>
+      {/* the back of every recess */}
+      <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={back} z1={back + Math.min(...holes.map((h) => h.depth), d)} m={m.main} />
+      {front3D}
+      {L.shelves.map((s, i) => (
+        <group key={i}>
+          {s.boards.map((y) => (
+            <B key={y} x0={s.x0 + 0.5} x1={s.x1 - 0.5} y0={y - 2.5} y1={y} z0={back + s.depth} z1={front - 1} m={m.accent} />
+          ))}
+          {p.params.led !== false && <B x0={s.x0 + 1} x1={s.x1 - 1} y0={s.y1 - 0.8} y1={s.y1} z0={front - 3} z1={front - 2} m={led} />}
+        </group>
+      ))}
+      {L.tv && p.params.led !== false && (
+        <>
+          <B x0={L.tv.x0 + 0.5} x1={L.tv.x1 - 0.5} y0={L.tv.y1 - 0.8} y1={L.tv.y1} z0={back + L.tv.depth} z1={back + L.tv.depth + 1} m={led} />
+        </>
+      )}
+      {L.fire && (
+        <group>
+          {/* fire: black glass, a glowing fuel bed and a thin surround */}
+          <B x0={L.fire.x0} x1={L.fire.x1} y0={L.fire.y0} y1={L.fire.y1} z0={back + L.fire.depth - 0.5} z1={back + L.fire.depth} m={m.accent} />
+          <B x0={L.fire.x0 + 4} x1={L.fire.x1 - 4} y0={L.fire.y0 + 3} y1={L.fire.y0 + 11} z0={back + L.fire.depth} z1={back + L.fire.depth + 6} m={flame} />
+          <B x0={L.fire.x0 - 1.5} x1={L.fire.x1 + 1.5} y0={L.fire.y0 - 1.5} y1={L.fire.y1 + 1.5} z0={front - 0.1} z1={front + 0.3} m={m.accent} />
+        </group>
+      )}
+    </group>
+  );
+}
+
+/** A staircase from treads, risers, strings and a banister with spindles. */
+function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const L = stairLayout(p);
+  const open = !!p.params.openRisers;
+  const nose = 2;
+  const t = 3.5; // tread thickness
+  const side = p.params.banister ?? "right";
+  const parts: React.ReactNode[] = [];
+  L.treads.forEach((tr, i) => {
+    parts.push(<B key={`t${i}`} x0={tr.x0} x1={tr.x1} y0={tr.top - t} y1={tr.top} z0={tr.z0} z1={tr.z1} m={m.wood} />);
+    if (!open) {
+      // closed risers fill the space under each tread down to the floor
+      parts.push(<B key={`r${i}`} x0={tr.x0 + 0.1} x1={tr.x1 - 0.1} y0={0} y1={tr.top - t} z0={tr.z0 + 0.1} z1={tr.z1 - 0.1} m={m.white} />);
+    }
+  });
+  if (open) {
+    // two stringers under each flight
+    L.flights.forEach((f, fi) => {
+      for (const [a, b] of [f.left, f.right]) {
+        const along = f.dir.x !== 0;
+        const len = along ? Math.abs(b.x - a.x) : Math.abs(b.z - a.z);
+        const rise = f.y1 - f.y0 + L.riseCm;
+        const ang = Math.atan2(rise, len);
+        const cx = (a.x + b.x) / 2;
+        const cz = (a.z + b.z) / 2;
+        const inX = along ? 0 : Math.sign(-a.x || 1) * 3;
+        const inZ = along ? Math.sign(-a.z || 1) * 3 : 0;
+        parts.push(
+          <mesh key={`s${fi}${a.x}${a.z}`} position={[cx + inX, (f.y0 + f.y1) / 2 - 8, cz + inZ]} rotation={along ? [0, 0, f.dir.x > 0 ? ang : -ang] : [f.dir.z < 0 ? ang : -ang, 0, 0]} material={m.accent} castShadow>
+            <boxGeometry args={along ? [Math.hypot(len, rise), 22, 4] : [4, 22, Math.hypot(len, rise)]} />
+          </mesh>,
+        );
+      }
+    });
+  }
+  // banisters: a handrail 90 cm above the pitch line, on spindles from each tread
+  L.flights.forEach((f, fi) => {
+    const sides = side === "both" ? [f.left, f.right] : side === "left" ? [f.left] : side === "right" ? [f.right] : [];
+    for (const edge of sides) {
+      const [a, b] = edge;
+      const toward = { x: f.treads[0] ? ((f.treads[0].x0 + f.treads[0].x1) / 2 - a.x) : 0, z: f.treads[0] ? ((f.treads[0].z0 + f.treads[0].z1) / 2 - a.z) : 0 };
+      const off = (v: number) => (Math.abs(v) < 1 ? 0 : Math.sign(v) * 3);
+      const ox = f.dir.x === 0 ? off(toward.x) : 0;
+      const oz = f.dir.z === 0 ? off(toward.z) : 0;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const y0 = f.y0 + 90;
+      const y1 = f.y1 + 90;
+      const mid = { x: (a.x + b.x) / 2 + ox, z: (a.z + b.z) / 2 + oz };
+      const ang = Math.atan2(y1 - y0, len);
+      parts.push(
+        <mesh key={`rail${fi}${a.x}${a.z}`} position={[mid.x, (y0 + y1) / 2, mid.z]} rotation={f.dir.x !== 0 ? [0, 0, f.dir.x > 0 ? ang : -ang] : [f.dir.z < 0 ? ang : -ang, 0, 0]} material={m.accent} castShadow>
+          <boxGeometry args={f.dir.x !== 0 ? [Math.hypot(len, y1 - y0), 5, 6] : [6, 5, Math.hypot(len, y1 - y0)]} />
+        </mesh>,
+      );
+      f.treads.forEach((tr, i) => {
+        const c = f.dir.x !== 0 ? { x: (tr.x0 + tr.x1) / 2, z: a.z + oz } : { x: a.x + ox, z: (tr.z0 + tr.z1) / 2 };
+        const frac = f.treads.length > 1 ? i / (f.treads.length - 1) : 0;
+        const top = y0 + (y1 - y0) * frac;
+        parts.push(<B key={`sp${fi}${i}${a.x}${a.z}`} x0={c.x - 1.6} x1={c.x + 1.6} y0={tr.top} y1={top} z0={c.z - 1.6} z1={c.z + 1.6} m={m.accent} />);
+      });
+      // newel posts at both ends
+      for (const [q, yb, yt] of [[a, f.y0 - L.riseCm, y0 + 8], [b, f.y1, y1 + 8]] as const) {
+        parts.push(<B key={`n${fi}${q.x}${q.z}`} x0={q.x + ox - 4.5} x1={q.x + ox + 4.5} y0={Math.max(0, yb)} y1={yt} z0={q.z + oz - 4.5} z1={q.z + oz + 4.5} m={m.accent} />);
+      }
+    }
+  });
+  return <group>{parts}</group>;
 }
