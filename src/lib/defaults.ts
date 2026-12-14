@@ -1,3 +1,4 @@
+import { migrateRoomV5 } from "./designs";
 import { nanoid } from "nanoid";
 import type {
   ArchitecturalFeature,
@@ -70,7 +71,7 @@ export function createProject(name: string): Project {
 
 export function createRoom(projectId: string, input: RoomInput): Room {
   const t = now();
-  return {
+  const room: Room = {
     id: nanoid(),
     projectId,
     name: input.name.trim(),
@@ -90,9 +91,13 @@ export function createRoom(projectId: string, input: RoomInput): Room {
     features: [],
     furniture: [],
     photos: [],
+    designs: [],
+    activeDesignId: "",
+    house: { xCm: 0, zCm: 0, rotationDeg: 0, level: 0 },
     createdAt: t,
     updatedAt: t,
   };
+  return migrateRoomV5(room);
 }
 
 export const FEATURE_META: Record<FeatureType, { label: string; description: string; cutsWall: boolean }> = {

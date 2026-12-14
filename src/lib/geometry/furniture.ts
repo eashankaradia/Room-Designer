@@ -349,6 +349,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if ((ma.underlay || mb.underlay) && !(ma.underlay && mb.underlay)) continue;
       // curtains hang against the wall; furniture in front of them is normal
       if (a.category === "curtains" || b.category === "curtains") continue;
+      // LED strips are stuck onto other pieces or the wall
+      if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;
       const pb = polys.get(b.id)!;
       if (partsOverlap(pa, pb)) {

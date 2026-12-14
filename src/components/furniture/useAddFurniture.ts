@@ -1,6 +1,7 @@
 "use client";
 
 import { placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
+import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 
@@ -10,7 +11,11 @@ export function useAddFurniture() {
     const { rooms, activeRoomId, addFurniture } = useProjectStore.getState();
     const room = rooms.find((r) => r.id === activeRoomId);
     if (!room) return;
-    const item = placementFromPreset(preset, room);
+    let item = placementFromPreset(preset, room);
+    // TVs go straight onto the wall above the TV unit, or onto the unit, when there is one
+    if (item.category === "tv" && (item.params.tvMount === "wall" || nearestUnit(item, room))) {
+      item = { ...item, ...(item.params.tvMount === "wall" ? mountTvOnWall(item, room) : standTv(item, room)).patch };
+    }
     addFurniture(room.id, item);
     const ui = useUIStore.getState();
     ui.setShowFurniture(true);

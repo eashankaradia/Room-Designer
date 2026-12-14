@@ -1,0 +1,157 @@
+import type { HousePlacement, Room } from "./types";
+
+/**
+ * The house plan: every room keeps its own plan coordinates (cm, NW interior
+ * corner at 0,0) and is placed in the house by `room.house`: the north-west
+ * corner of its turned interior, a quarter-turn rotation (clockwise from
+ * above) and a storey. Rooms never change size or shape here.
+ */
+
+type R = Pick<Room, "lengthCm" | "widthCm" | "wallThicknessCm" | "ceilingHeightCm"> & { house: HousePlacement };
+
+/** Interior size as laid out in the house (turned a quarter turn swaps length and width). */
+export function houseSize(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Pick<HousePlacement, "rotationDeg"> }) {
+  return r.house.rotationDeg % 180 ? { w: r.widthCm, d: r.lengthCm } : { w: r.lengthCm, d: r.widthCm };
+}
+
+/** Interior rectangle in house coordinates. */
+export function houseRect(r: Pick<Room, "lengthCm" | "widthCm"> & { house: HousePlacement }) {
+  const { w, d } = houseSize(r);
+  return { x0: r.house.xCm, z0: r.house.zCm, x1: r.house.xCm + w, z1: r.house.zCm + d };
+}
+
+/** Room plan point -> house point. */
+export function roomToHouse(r: Pick<Room, "lengthCm" | "widthCm"> & { house: HousePlacement }, x: number, z: number) {
+  const { xCm: hx, zCm: hz, rotationDeg } = r.house;
+  switch (rotationDeg) {
+    case 90:
+      return { x: hx + r.widthCm - z, z: hz + x };
+    case 180:
+      return { x: hx + r.lengthCm - x, z: hz + r.widthCm - z };
+    case 270:
+      return { x: hx + z, z: hz + r.lengthCm - x };
+    default:
+      return { x: hx + x, z: hz + z };
+  }
+}
+
+/** SVG transform that draws a room's own plan in house coordinates. */
+export function svgTransform(r: Pick<Room, "lengthCm" | "widthCm"> & { house: HousePlacement }) {
+  const o = roomToHouse(r, 0, 0);
+  return `translate(${o.x} ${o.z}) rotate(${r.house.rotationDeg})`;
+}
+
+/** Height of one storey: the tallest ceiling on the floor below plus a 30 cm floor build-up. */
+export function storeyHeights(rooms: R[]) {
+  const levels = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
+  const base = new Map<number, number>();
+  let y = 0;
+  const min = Math.min(0, ...levels);
+  const max = Math.max(0, ...levels);
+  for (let l = min; l <= max; l++) {
+    if (l === 0) y = 0;
+    base.set(l, y);
+    const tallest = Math.max(240, ...rooms.filter((r) => r.house.level === l).map((r) => r.ceilingHeightCm));
+    y += tallest + 30;
+  }
+  // levels below ground count down from 0
+  if (min < 0) {
+    let down = 0;
+    for (let l = -1; l >= min; l--) {
+      const tallest = Math.max(240, ...rooms.filter((r) => r.house.level === l).map((r) => r.ceilingHeightCm));
+      down -= tallest + 30;
+      base.set(l, down);
+    }
+  }
+  return base;
+}
+
+/** Bounds of a set of rooms including their walls. */
+export function houseBounds(rooms: R[]) {
+  if (!rooms.length) return { x0: 0, z0: 0, x1: 500, z1: 400 };
+  let x0 = Infinity,
+    z0 = Infinity,
+    x1 = -Infinity,
+    z1 = -Infinity;
+  for (const r of rooms) {
+    const b = houseRect(r);
+    const t = r.wallThicknessCm;
+    x0 = Math.min(x0, b.x0 - t);
+    z0 = Math.min(z0, b.z0 - t);
+    x1 = Math.max(x1, b.x1 + t);
+    z1 = Math.max(z1, b.z1 + t);
+  }
+  return { x0, z0, x1, z1 };
+}
+
+export interface HouseSnap {
+  xCm: number;
+  zCm: number;
+  /** Snapped edges, for drawing guides. */
+  guides: { x?: number; z?: number }[];
+}
+
+/**
+ * Snap a room being moved against the other rooms on its storey: walls shared
+ * (interior faces one wall thickness apart) or faces lined up. Only the moved
+ * room's position changes.
+ */
+export function snapRoom(moving: R, x: number, z: number, others: R[], tolerance = 25): HouseSnap {
+  const { w, d } = houseSize(moving);
+  const t = moving.wallThicknessCm;
+  const same = others.filter((o) => o.house.level === moving.house.level);
+  let bestX: { v: number; err: number; guide: number } | null = null;
+  let bestZ: { v: number; err: number; guide: number } | null = null;
+  for (const o of same) {
+    const b = houseRect(o);
+    const share = Math.max(t, o.wallThicknessCm);
+    // overlap along the other axis, so a shared wall is only offered next to the room
+    const nearZ = z < b.z1 + share + tolerance && z + d > b.z0 - share - tolerance;
+    const nearX = x < b.x1 + share + tolerance && x + w > b.x0 - share - tolerance;
+    const xs: [number, number][] = [];
+    if (nearZ) xs.push([b.x1 + share, b.x1 + share], [b.x0 - share - w, b.x0 - share]);
+    xs.push([b.x0, b.x0], [b.x1 - w, b.x1]);
+    for (const [v, guide] of xs) {
+      const err = Math.abs(v - x);
+      if (err <= tolerance && (!bestX || err < bestX.err)) bestX = { v, err, guide };
+    }
+    const zs: [number, number][] = [];
+    if (nearX) zs.push([b.z1 + share, b.z1 + share], [b.z0 - share - d, b.z0 - share]);
+    zs.push([b.z0, b.z0], [b.z1 - d, b.z1]);
+    for (const [v, guide] of zs) {
+      const err = Math.abs(v - z);
+      if (err <= tolerance && (!bestZ || err < bestZ.err)) bestZ = { v, err, guide };
+    }
+  }
+  const guides: HouseSnap["guides"] = [];
+  if (bestX) guides.push({ x: bestX.guide });
+  if (bestZ) guides.push({ z: bestZ.guide });
+  return { xCm: Math.round(bestX ? bestX.v : x), zCm: Math.round(bestZ ? bestZ.v : z), guides };
+}
+
+/** Turn a room a quarter turn clockwise in place, keeping its centre where it was. */
+export function turnRoom(r: R): HousePlacement {
+  const { w, d } = houseSize(r);
+  const cx = r.house.xCm + w / 2;
+  const cz = r.house.zCm + d / 2;
+  const rotationDeg = ((r.house.rotationDeg + 90) % 360) as HousePlacement["rotationDeg"];
+  return { ...r.house, rotationDeg, xCm: Math.round(cx - d / 2), zCm: Math.round(cz - w / 2) };
+}
+
+/** Rooms on one storey that overlap each other (interiors cross). */
+export function overlappingRooms<T extends R & { id: string; name: string }>(rooms: T[]) {
+  const out: [T, T][] = [];
+  for (let i = 0; i < rooms.length; i++)
+    for (let j = i + 1; j < rooms.length; j++) {
+      const a = rooms[i];
+      const b = rooms[j];
+      if (a.house.level !== b.house.level) continue;
+      const ra = houseRect(a);
+      const rb = houseRect(b);
+      if (ra.x0 < rb.x1 - 1 && rb.x0 < ra.x1 - 1 && ra.z0 < rb.z1 - 1 && rb.z0 < ra.z1 - 1) out.push([a, b]);
+    }
+  return out;
+}
+
+export const LEVEL_NAMES: Record<number, string> = { [-1]: "Basement", 0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor" };
+export const levelName = (l: number) => LEVEL_NAMES[l] ?? `Floor ${l}`;

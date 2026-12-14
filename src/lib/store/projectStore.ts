@@ -3,8 +3,10 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { temporal } from "zundo";
+import * as D from "../designs";
+import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
-import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
+import type { ArchitecturalFeature, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallSide } from "../types";
 import { defaultRoomLighting } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 
@@ -47,6 +49,16 @@ export interface ProjectState {
   applyScheme: (roomId: string, schemeId: string) => void;
   renameScheme: (id: string, name: string) => void;
   deleteScheme: (id: string) => void;
+
+  /** Designs: furniture, finishes and lighting vary; architecture is shared. */
+  addDesign: (roomId: string, name: string, from: DesignSource) => string | null;
+  switchDesign: (roomId: string, designId: string) => void;
+  renameDesign: (roomId: string, designId: string, name: string) => void;
+  deleteDesign: (roomId: string, designId: string) => void;
+  setStarterDesign: (roomId: string, designId: string) => void;
+  addOwnedFromStarter: (roomId: string) => void;
+  /** Move or turn a room in the house plan. */
+  setHousePlacement: (roomId: string, patch: Partial<HousePlacement>) => void;
 
   addFeature: (roomId: string, feature: ArchitecturalFeature) => void;
   updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
@@ -122,6 +134,10 @@ export const useProjectStore = create<ProjectState>()(
         addRoom: (input) => {
           const projectId = get().ensureProject();
           const room = createRoom(projectId, input);
+          // new rooms start to the east of the house's other rooms on the ground floor
+          const others = get().rooms.filter((r) => r.projectId === projectId && r.house.level === 0);
+          const east = others.reduce((m, r) => Math.max(m, r.house.xCm + (r.house.rotationDeg % 180 ? r.widthCm : r.lengthCm) + r.wallThicknessCm), -100);
+          room.house = { xCm: others.length ? east + 100 : 0, zCm: 0, rotationDeg: 0, level: 0 };
           set((s) => ({ rooms: [...s.rooms, room], activeRoomId: room.id }));
           return room.id;
         },
@@ -129,12 +145,17 @@ export const useProjectStore = create<ProjectState>()(
         duplicateRoom: (id) => {
           const source = get().rooms.find((r) => r.id === id);
           if (!source) return null;
+          const ids = new Map<string, string>();
+          const newId = (id: string) => ids.get(id) ?? (ids.set(id, nanoid()), ids.get(id)!);
+          const clone = structuredClone(source);
           const copy: Room = {
-            ...structuredClone(source),
+            ...clone,
             id: nanoid(),
             name: `${source.name} (copy)`,
-            features: source.features.map((f) => ({ ...f, id: nanoid() })),
-            furniture: source.furniture.map((f) => ({ ...f, id: nanoid() })),
+            features: clone.features.map((f) => ({ ...f, id: nanoid() })),
+            furniture: clone.furniture.map((f) => ({ ...f, id: newId(f.id) })),
+            designs: clone.designs.map((d) => ({ ...d, furniture: d.furniture.map((f) => ({ ...f, id: newId(f.id) })) })),
+            house: { ...clone.house, xCm: clone.house.xCm + 50, zCm: clone.house.zCm + 50 },
             createdAt: stamp(),
             updatedAt: stamp(),
           };
@@ -204,6 +225,20 @@ export const useProjectStore = create<ProjectState>()(
         },
         renameScheme: (id, name) => set((s) => ({ schemes: s.schemes.map((x) => (x.id === id ? { ...x, name: name.trim() || x.name } : x)) })),
         deleteScheme: (id) => set((s) => ({ schemes: s.schemes.filter((x) => x.id !== id) })),
+
+        addDesign: (roomId, name, from) => {
+          const r = get().rooms.find((x) => x.id === roomId);
+          if (!r) return null;
+          const res = D.addDesign(r, name, from);
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => res.room) }));
+          return res.id;
+        },
+        switchDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.switchDesign(r, designId)) })),
+        renameDesign: (roomId, designId, name) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.renameDesign(r, designId, name)) })),
+        deleteDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.deleteDesign(r, designId)) })),
+        setStarterDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setStarter(r, designId)) })),
+        addOwnedFromStarter: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addOwnedFromStarter(r)) })),
+        setHousePlacement: (roomId, patch) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, house: { ...r.house, ...patch } })) })),
 
         addFeature: (roomId, feature) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })) })),
@@ -275,7 +310,7 @@ export const useProjectStore = create<ProjectState>()(
     ),
     {
       name: "room-designer:v1",
-      version: 4,
+      version: 5,
       migrate: (persisted, version) => {
         const state = persisted as { rooms?: Room[]; products?: Product[]; schemes?: MaterialScheme[] };
         // v2 adds furniture to rooms
@@ -286,6 +321,14 @@ export const useProjectStore = create<ProjectState>()(
         if (version < 4) {
           state.schemes = state.schemes ?? [];
           if (state.rooms) state.rooms = state.rooms.map(migrateRoomV4);
+        }
+        // v5: room designs (starter room + alternatives) and a place in the house plan
+        if (version < 5 && state.rooms) {
+          const byProject = new Map<string, Room[]>();
+          for (const r of state.rooms) byProject.set(r.projectId, [...(byProject.get(r.projectId) ?? []), r]);
+          const places = new Map<string, HousePlacement>();
+          for (const rs of byProject.values()) for (const [id, p] of D.defaultHousePlacements(rs)) places.set(id, p);
+          state.rooms = state.rooms.map((r) => D.migrateRoomV5(r, places.get(r.id)));
         }
         return state as ProjectState;
       },

@@ -1,0 +1,304 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Plus, RotateCw } from "lucide-react";
+import { Badge, Button, IconButton, NumberField, Segmented } from "@/components/ui";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore } from "@/lib/store/uiStore";
+import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, snapRoom, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
+import { footprintParts } from "@/lib/geometry/furniture";
+import { wallFrame, wallToPlan } from "@/lib/geometry/room";
+import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { defaultRoomLighting } from "@/lib/lighting";
+import { activeDesign } from "@/lib/designs";
+import { CM_PER_UNIT } from "@/lib/units";
+import type { HousePlacement, Room } from "@/lib/types";
+import { RoomScene } from "../viewport/RoomScene";
+import { Lighting, outdoorColours } from "../viewport/Viewport3D";
+import { LightingContext } from "../viewport/lightingContext";
+import { HouseRoomContext } from "../viewport/houseContext";
+import { CreateRoomDialog } from "../room/RoomForm";
+
+/** The whole home: every room laid out on a plan, or all of them together in 3D. */
+export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
+  const projectId = useProjectStore((s) => s.activeProjectId);
+  const allRooms = useProjectStore((s) => s.rooms);
+  const rooms = React.useMemo(() => allRooms.filter((r) => r.projectId === projectId), [allRooms, projectId]);
+  const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
+  const [mode, setMode] = React.useState<"plan" | "3d">("plan");
+  const levels = React.useMemo(() => [...new Set([0, ...rooms.map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
+  const [level, setLevel] = React.useState(0);
+  const [creating, setCreating] = React.useState(false);
+  const activeRoomId = useProjectStore((s) => s.activeRoomId);
+  const setActiveRoom = useProjectStore((s) => s.setActiveRoom);
+  const setViewMode = useUIStore((s) => s.setViewMode);
+  const select = useUIStore((s) => s.select);
+  const open = (id: string) => {
+    setActiveRoom(id);
+    select({ kind: "room" });
+    setViewMode("dollhouse");
+  };
+  const overlaps = overlappingRooms(rooms);
+
+  return (
+    <div className="absolute inset-0 bg-[#f2eee7]">
+      {mode === "plan" ? (
+        <HousePlan rooms={rooms} level={level} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} />
+      ) : (
+        <House3D rooms={rooms} onOpen={open} />
+      )}
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
+        {switcher}
+        <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
+          <Segmented<"plan" | "3d"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }]} />
+        </div>
+        {mode === "plan" && (
+          <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
+            <Segmented<string>
+              ariaLabel="Storey"
+              value={String(level)}
+              onChange={(v) => setLevel(Number(v))}
+              options={[...new Set([...levels, Math.max(...levels) + 1])].map((l) => ({ value: String(l), label: l === Math.max(...levels) + 1 ? "+ Floor" : levelName(l) }))}
+            />
+          </div>
+        )}
+        <Button className="pointer-events-auto ml-auto" onClick={() => setCreating(true)}>
+          <Plus className="h-4 w-4" /> Add room
+        </Button>
+      </div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
+        <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur">
+          <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
+          {mode === "plan" ? " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it" : " · click a room to open it"}
+        </div>
+        {mode === "plan" && overlaps.length > 0 && (
+          <div className="pointer-events-auto rounded-xl border border-warn/40 bg-surface/95 px-3 py-2 text-[12px] text-ink-soft shadow-soft">
+            {overlaps.map(([a, b]) => `${a.name} overlaps ${b.name}`).join(" · ")}
+          </div>
+        )}
+      </div>
+      {mode === "plan" && <RoomCard rooms={rooms} level={level} onOpen={open} onLevel={setLevel} />}
+      <CreateRoomDialog open={creating} onOpenChange={setCreating} />
+    </div>
+  );
+}
+
+/* -------------------------------- House plan -------------------------------- */
+
+function HousePlan({ rooms, level, activeRoomId, onPick, onOpen }: { rooms: Room[]; level: number; activeRoomId: string | null; onPick: (id: string) => void; onOpen: (id: string) => void }) {
+  const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
+  const onLevel = rooms.filter((r) => r.house.level === level);
+  const below = rooms.filter((r) => r.house.level === level - 1);
+  const [drag, setDrag] = React.useState<{ id: string; dx: number; dz: number; x: number; z: number; guides: { x?: number; z?: number }[]; moved: boolean } | null>(null);
+  const svgRef = React.useRef<SVGSVGElement>(null);
+  const lastTap = React.useRef<{ id: string; t: number } | null>(null);
+
+  // frame the whole home (all storeys) so the view doesn't jump when switching floors
+  const b = houseBounds(rooms.length ? rooms : []);
+  const pad = Math.max(150, (b.x1 - b.x0) * 0.12);
+  const view = { x: b.x0 - pad, z: b.z0 - pad, w: b.x1 - b.x0 + 2 * pad, h: b.z1 - b.z0 + 2 * pad };
+
+  const toHouse = (e: React.PointerEvent) => {
+    const svg = svgRef.current!;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM()!.inverse());
+    return { x: p.x, z: p.y };
+  };
+
+  const placed = (r: Room): Room => (drag?.id === r.id ? { ...r, house: { ...r.house, xCm: drag.x, zCm: drag.z } } : r);
+
+  return (
+    <svg
+      ref={svgRef}
+      data-testid="house-plan"
+      viewBox={`${view.x} ${view.z} ${view.w} ${view.h}`}
+      className="h-full w-full touch-none select-none"
+      onPointerMove={(e) => {
+        if (!drag) return;
+        const p = toHouse(e);
+        const r = rooms.find((x) => x.id === drag.id)!;
+        const scale = svgRef.current?.getScreenCTM()?.a ?? 1;
+        const tolerance = Math.max(10, 14 / scale);
+        const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapRoom(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
+        setDrag({ ...drag, x: snap.xCm, z: snap.zCm, guides: snap.guides, moved: true });
+      }}
+      onPointerUp={() => {
+        if (drag?.moved) setHousePlacement(drag.id, { xCm: drag.x, zCm: drag.z });
+        setDrag(null);
+      }}
+      onPointerLeave={() => {
+        if (drag?.moved) setHousePlacement(drag.id, { xCm: drag.x, zCm: drag.z });
+        setDrag(null);
+      }}
+    >
+      <defs>
+        <pattern id="house-grid" width="100" height="100" patternUnits="userSpaceOnUse">
+          <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#e2dbcf" strokeWidth="2" />
+        </pattern>
+      </defs>
+      <rect x={view.x} y={view.z} width={view.w} height={view.h} fill="url(#house-grid)" />
+      {/* the floor below, faintly, to line stairs and walls up */}
+      {below.map((r) => {
+        const rr = houseRect(r);
+        return <rect key={`below-${r.id}`} x={rr.x0} y={rr.z0} width={rr.x1 - rr.x0} height={rr.z1 - rr.z0} fill="none" stroke="#bfb3a3" strokeWidth={3} strokeDasharray="12 8" />;
+      })}
+      {onLevel.map((r0) => {
+        const r = placed(r0);
+        const active = r.id === activeRoomId;
+        return (
+          <g
+            key={r.id}
+            data-room={r.name}
+            className="cursor-move"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture?.(e.pointerId);
+              const p = toHouse(e);
+              const now = performance.now();
+              if (lastTap.current?.id === r.id && now - lastTap.current.t < 400) {
+                lastTap.current = null;
+                onOpen(r.id);
+                return;
+              }
+              lastTap.current = { id: r.id, t: now };
+              onPick(r.id);
+              setDrag({ id: r.id, dx: r.house.xCm - p.x, dz: r.house.zCm - p.z, x: r.house.xCm, z: r.house.zCm, guides: [], moved: false });
+            }}
+          >
+            <RoomOnPlan room={r} active={active} />
+          </g>
+        );
+      })}
+      {drag?.guides.map((g, i) =>
+        g.x !== undefined ? (
+          <line key={i} x1={g.x} x2={g.x} y1={view.z} y2={view.z + view.h} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
+        ) : (
+          <line key={i} y1={g.z} y2={g.z} x1={view.x} x2={view.x + view.w} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
+        ),
+      )}
+    </svg>
+  );
+}
+
+/** One room drawn in its own plan coordinates, turned into place: walls, openings, furniture and a label. */
+function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
+  const t = room.wallThicknessCm;
+  const { w, d } = houseSize(room);
+  const rect = houseRect(room);
+  const items = [...room.furniture].sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
+  const design = activeDesign(room);
+  const label = Math.max(16, Math.min(34, Math.min(w, d) / 9));
+  return (
+    <>
+      <g transform={svgTransform(room)}>
+        <rect x={-t} y={-t} width={room.lengthCm + 2 * t} height={room.widthCm + 2 * t} fill={active ? "#3d342c" : "#5b524a"} />
+        <rect x={0} y={0} width={room.lengthCm} height={room.widthCm} fill={active ? "#f4ead9" : "#efe8dc"} />
+        {room.features
+          .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
+          .map((f) => {
+            const fr = wallFrame(room, f.wall);
+            const a = wallToPlan(fr, f.offsetCm, -t / 2);
+            const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -t / 2);
+            return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={t * 0.8} />;
+          })}
+        {items.map((f) =>
+          footprintParts(f).map((poly, i) => (
+            <polygon key={`${f.id}-${i}`} points={poly.map((p) => `${p.x},${p.z}`).join(" ")} fill={f.color} fillOpacity={CATEGORY_META[f.category].underlay ? 0.4 : 0.85} stroke="#6f6152" strokeWidth={1.5} />
+          )),
+        )}
+      </g>
+      {active && <rect x={rect.x0 - t - 6} y={rect.z0 - t - 6} width={w + 2 * t + 12} height={d + 2 * t + 12} fill="none" stroke="#b07a3e" strokeWidth={5} rx={6} />}
+      <g pointerEvents="none">
+        <text x={(rect.x0 + rect.x1) / 2} y={(rect.z0 + rect.z1) / 2 - label * 0.2} textAnchor="middle" fontSize={label} fontWeight={600} fill="#2a2724" stroke="#f4efe6" strokeWidth={label / 5} paintOrder="stroke">
+          {room.name}
+        </text>
+        <text x={(rect.x0 + rect.x1) / 2} y={(rect.z0 + rect.z1) / 2 + label * 0.95} textAnchor="middle" fontSize={label * 0.7} fill="#6b6259" stroke="#f4efe6" strokeWidth={label / 6} paintOrder="stroke">
+          {room.lengthCm} × {room.widthCm} cm{room.designs.length > 1 ? ` · ${design?.name}` : ""}
+        </text>
+      </g>
+    </>
+  );
+}
+
+/** Position, turn and storey of the selected room, with a way in. */
+function RoomCard({ rooms, level, onOpen, onLevel }: { rooms: Room[]; level: number; onOpen: (id: string) => void; onLevel: (l: number) => void }) {
+  const activeRoomId = useProjectStore((s) => s.activeRoomId);
+  const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
+  const r = rooms.find((x) => x.id === activeRoomId && x.house.level === level);
+  if (!r) return null;
+  const set = (patch: Partial<HousePlacement>) => setHousePlacement(r.id, patch);
+  return (
+    <div className="absolute bottom-16 left-3 w-[260px] rounded-xl border border-line bg-surface/95 p-3 shadow-soft backdrop-blur">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="truncate text-[13.5px] font-semibold text-ink">{r.name}</span>
+        <Badge>{levelName(r.house.level)}</Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="From west" hint="cm" value={r.house.xCm} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
+        <NumberField label="From north" hint="cm" value={r.house.zCm} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        <Button size="sm" onClick={() => set(turnRoom(r))}>
+          <RotateCw className="h-3.5 w-3.5" /> Turn 90°
+        </Button>
+        <IconButton size="sm" label="Move up a floor" onClick={() => { set({ level: r.house.level + 1 }); onLevel(r.house.level + 1); }}>
+          <ArrowUpToLine className="h-3.5 w-3.5" />
+        </IconButton>
+        <IconButton size="sm" label="Move down a floor" onClick={() => { set({ level: r.house.level - 1 }); onLevel(r.house.level - 1); }}>
+          <ArrowDownToLine className="h-3.5 w-3.5" />
+        </IconButton>
+        <Button size="sm" variant="primary" className="ml-auto" onClick={() => onOpen(r.id)}>
+          <DoorOpen className="h-3.5 w-3.5" /> Open
+        </Button>
+      </div>
+      <p className="mt-2 text-[11px] text-muted">Turning or moving a room only changes where it sits in the house, never its size.</p>
+    </div>
+  );
+}
+
+/* --------------------------------- House 3D --------------------------------- */
+
+function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
+  const daylight = React.useMemo(() => defaultRoomLighting(), []);
+  const outdoor = outdoorColours(daylight.daylight);
+  const b = houseBounds(rooms);
+  const storeys = storeyHeights(rooms);
+  const cx = (b.x0 + b.x1) / 2 / CM_PER_UNIT;
+  const cz = (b.z0 + b.z1) / 2 / CM_PER_UNIT;
+  const span = Math.max(b.x1 - b.x0, b.z1 - b.z0) / CM_PER_UNIT;
+  // a stand-in "room" the size of the house so the sun's shadow box covers every room
+  const sunRoom = React.useMemo(() => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight }) as Room, [b.x1, b.x0, b.z1, b.z0, daylight]);
+  const shadows = useUIStore((s) => s.settings.shadows);
+  return (
+    <Canvas data-testid="house-canvas" shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
+      <color attach="background" args={[outdoor.background]} />
+      <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
+      <group position={[cx, 0, cz]}>
+        <Lighting room={sunRoom} />
+      </group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.215, cz]} receiveShadow>
+        <circleGeometry args={[span * 1.5 + 20, 64]} />
+        <meshStandardMaterial color={outdoor.ground} roughness={1} />
+      </mesh>
+      {rooms.map((r) => {
+        const rect = houseRect(r);
+        const y = (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
+        return (
+          <group key={r.id} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id) }}>
+              <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
+                <RoomScene room={r} />
+              </LightingContext.Provider>
+            </HouseRoomContext.Provider>
+          </group>
+        );
+      })}
+    </Canvas>
+  );
+}
+

@@ -1,0 +1,290 @@
+"use client";
+
+import * as React from "react";
+import { Copy, GitCompare, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
+import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { useUIStore } from "@/lib/store/uiStore";
+import { baseDesign, designContent } from "@/lib/designs";
+import { footprintParts } from "@/lib/geometry/furniture";
+import { CATEGORY_META } from "@/lib/furniture/catalog";
+import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
+
+/** Pieces, how many are new, and what the new ones cost (where the product's price is known). */
+export function designSummary(c: DesignContent, products: Product[]) {
+  const pieces = c.furniture.filter((f) => f.category !== "lighting" || f.params.lamp === "floor" || f.params.lamp === "table");
+  const fresh = c.furniture.filter((f) => !f.owned);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  let total = 0;
+  let currency: string | null = null;
+  let priced = 0;
+  for (const f of fresh) {
+    const price = f.productId ? byId.get(f.productId)?.price : undefined;
+    if (!price) continue;
+    if (currency && price.currency !== currency) continue;
+    currency = price.currency;
+    total += price.amount;
+    priced++;
+  }
+  return { pieces: pieces.length, owned: c.furniture.length - fresh.length, fresh: fresh.length, total, currency, priced };
+}
+
+export const money = (amount: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+  } catch {
+    return `${currency} ${Math.round(amount)}`;
+  }
+};
+
+/** A small measured plan of one design: the room and every piece's real footprint. */
+export function DesignThumb({ room, content, className }: { room: Room; content: DesignContent; className?: string }) {
+  const t = room.wallThicknessCm;
+  const items = [...content.furniture].sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
+  return (
+    <svg viewBox={`${-t} ${-t} ${room.lengthCm + 2 * t} ${room.widthCm + 2 * t}`} className={cx("block w-full", className)} role="img" aria-label="Plan of this design">
+      <rect x={-t} y={-t} width={room.lengthCm + 2 * t} height={room.widthCm + 2 * t} fill="#5b524a" />
+      <rect x={0} y={0} width={room.lengthCm} height={room.widthCm} fill="#efe8dc" />
+      {items.map((f) =>
+        footprintParts(f).map((poly, i) => (
+          <polygon
+            key={`${f.id}-${i}`}
+            points={poly.map((p) => `${p.x},${p.z}`).join(" ")}
+            fill={f.color}
+            fillOpacity={CATEGORY_META[f.category].underlay ? 0.45 : 0.9}
+            stroke={f.owned ? "#2f2a25" : "#8c7a68"}
+            strokeWidth={f.owned ? 3 : 1.5}
+            strokeDasharray={f.owned ? undefined : "6 4"}
+          />
+        )),
+      )}
+    </svg>
+  );
+}
+
+export function DesignsPanel() {
+  const room = useActiveRoom();
+  const products = useProjectStore((s) => s.products);
+  const { addDesign, switchDesign, renameDesign, deleteDesign, setStarterDesign, addOwnedFromStarter } = useProjectStore.getState();
+  const select = useUIStore((s) => s.select);
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState<RoomDesign | null>(null);
+  const [comparing, setComparing] = React.useState(false);
+  if (!room) return <p className="p-4 text-[12.5px] text-muted">Create a room first.</p>;
+
+  const starter = baseDesign(room);
+  const onStarter = starter?.id === room.activeDesignId;
+  const have = new Set(room.furniture.map((f) => f.id));
+  const missingOwned = onStarter ? 0 : (starter?.furniture ?? []).filter((f) => f.owned && !have.has(f.id)).length;
+  const switchTo = (id: string) => {
+    select(null);
+    switchDesign(room.id, id);
+  };
+
+  return (
+    <div className="p-4">
+      <div className="mb-1 flex items-center justify-between">
+        <h2 className="label-caps">Designs of {room.name}</h2>
+        <Badge>{room.designs.length}</Badge>
+      </div>
+      <p className="mb-3 text-[12px] leading-relaxed text-muted">
+        Every design shares the room&apos;s walls, doors and windows. The <strong className="font-medium text-ink-soft">starter room</strong> holds what you already own; new designs start from it.
+      </p>
+
+      <div className="mb-4 grid grid-cols-2 gap-1.5">
+        <Button size="sm" onClick={() => { select(null); addDesign(room.id, "", "starter"); }}>
+          <Plus className="h-3.5 w-3.5" /> From starter
+        </Button>
+        <Button size="sm" onClick={() => { select(null); addDesign(room.id, `${room.designs.find((d) => d.id === room.activeDesignId)?.name ?? "Design"} copy`, "current"); }}>
+          <Copy className="h-3.5 w-3.5" /> Copy this one
+        </Button>
+      </div>
+
+      {!(starter?.id === room.activeDesignId ? room.furniture : starter?.furniture ?? []).some((f) => f.owned) && (
+        <p className="mb-3 rounded-lg bg-panel/70 px-3 py-2 text-[11.5px] text-ink-soft">
+          Nothing in the starter room is marked as owned yet, so <em>From starter</em> gives an empty room with the starter&apos;s finishes.
+        </p>
+      )}
+      <ul className="space-y-2">
+        {room.designs.map((d) => {
+          const active = d.id === room.activeDesignId;
+          const content = designContent(room, d.id)!;
+          const sum = designSummary(content, products);
+          return (
+            <li key={d.id}>
+              <div className={cx("group rounded-xl border p-2 transition-colors", active ? "border-accent bg-accent-soft/40 ring-2 ring-accent/15" : "border-line hover:border-line-strong")}>
+                <div className="flex gap-2.5">
+                  <button className="w-[88px] shrink-0 overflow-hidden rounded-md" onClick={() => switchTo(d.id)} aria-label={`Open ${d.name}`}>
+                    <DesignThumb room={room} content={content} />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    {editing === d.id ? (
+                      <TextInput
+                        autoFocus
+                        defaultValue={d.name}
+                        aria-label="Design name"
+                        onBlur={(e) => {
+                          renameDesign(room.id, d.id, e.target.value);
+                          setEditing(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          if (e.key === "Escape") setEditing(null);
+                        }}
+                      />
+                    ) : (
+                      <button className="block w-full text-left" onClick={() => switchTo(d.id)}>
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
+                          {d.isBase && <Badge tone="accent">Starter</Badge>}
+                        </span>
+                        <span className="block text-[11.5px] text-muted">
+                          {sum.pieces} {sum.pieces === 1 ? "piece" : "pieces"}
+                          {sum.owned > 0 && ` · ${sum.owned} owned`}
+                          {!d.isBase && sum.fresh > 0 && ` · ${sum.fresh} new`}
+                        </span>
+                        {!d.isBase && sum.currency && (
+                          <span className="block text-[11.5px] text-ink-soft">
+                            New pieces {money(sum.total, sum.currency)}
+                            {sum.priced < sum.fresh && <span className="text-muted"> ({sum.priced} of {sum.fresh} priced)</span>}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                    <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      <IconButton size="sm" label="Rename design" onClick={() => setEditing(d.id)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </IconButton>
+                      {!d.isBase && (
+                        <IconButton size="sm" label="Make this the starter room" onClick={() => setStarterDesign(room.id, d.id)}>
+                          <Star className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                      {!d.isBase && (
+                        <IconButton size="sm" label="Delete design" onClick={() => setConfirmDelete(d)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {missingOwned > 0 && (
+        <div className="mt-3 rounded-xl border border-line bg-panel/60 p-3">
+          <p className="text-[12px] text-ink-soft">
+            {missingOwned} {missingOwned === 1 ? "piece you own is" : "pieces you own are"} in the starter room but not in this design.
+          </p>
+          <Button size="sm" className="mt-2" onClick={() => addOwnedFromStarter(room.id)}>
+            <PackageCheck className="h-3.5 w-3.5" /> Bring them in
+          </Button>
+        </div>
+      )}
+
+      <div className="mt-4 space-y-2">
+        <Button className="w-full" disabled={room.designs.length < 2} onClick={() => setComparing(true)}>
+          <GitCompare className="h-4 w-4" /> Compare designs
+        </Button>
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          Mark furniture you already have with <em>I already own this</em> in its settings, on the starter room. To try several TV units or coffee tables in one spot, use <em>Options to compare</em> on the piece.
+        </p>
+      </div>
+
+      <Dialog open={!!confirmDelete} onOpenChange={(v) => !v && setConfirmDelete(null)} title="Delete design?" width="max-w-sm">
+        <p className="text-[13px] text-ink-soft">This deletes &ldquo;{confirmDelete?.name}&rdquo; and its furniture layout. The room&apos;s architecture and other designs aren&apos;t affected. You can undo straight after with Ctrl+Z.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (confirmDelete) deleteDesign(room.id, confirmDelete.id);
+              setConfirmDelete(null);
+            }}
+          >
+            Delete design
+          </Button>
+        </div>
+      </Dialog>
+      <CompareDesignsDialog open={comparing} onOpenChange={setComparing} room={room} />
+    </div>
+  );
+}
+
+/** Two or three designs side by side: plan, what's in each, and what the new pieces cost. */
+export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boolean; onOpenChange: (v: boolean) => void; room: Room }) {
+  const products = useProjectStore((s) => s.products);
+  const switchDesign = useProjectStore((s) => s.switchDesign);
+  const [picked, setPicked] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    if (open) setPicked(room.designs.slice(0, 3).map((d) => d.id));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-3)));
+  const shown = room.designs.filter((d) => picked.includes(d.id));
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={`Compare designs of ${room.name}`} description="Solid outlines are pieces you own; dashed ones are new." width="max-w-5xl">
+      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Designs to compare">
+        {room.designs.map((d) => (
+          <button
+            key={d.id}
+            aria-pressed={picked.includes(d.id)}
+            onClick={() => toggle(d.id)}
+            className={cx("rounded-full border px-3 py-1 text-[12px]", picked.includes(d.id) ? "border-accent bg-accent-soft/60 text-ink" : "border-line text-ink-soft hover:border-line-strong")}
+          >
+            {d.name}
+          </button>
+        ))}
+      </div>
+      <div className={cx("grid gap-3", shown.length >= 3 ? "md:grid-cols-3" : shown.length === 2 ? "md:grid-cols-2" : "")}>
+        {shown.map((d) => {
+          const c = designContent(room, d.id)!;
+          const sum = designSummary(c, products);
+          const names = c.furniture.filter((f) => f.category !== "lighting").map((f) => f.name);
+          return (
+            <div key={d.id} className="rounded-xl border border-line p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="truncate text-[13.5px] font-medium text-ink">{d.name}</span>
+                {d.isBase && <Badge tone="accent">Starter</Badge>}
+              </div>
+              <DesignThumb room={room} content={c} className="rounded-md" />
+              <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[12px]">
+                <dt className="text-muted">Pieces</dt>
+                <dd className="text-right tabular-nums">{sum.pieces}</dd>
+                <dt className="text-muted">Already owned</dt>
+                <dd className="text-right tabular-nums">{sum.owned}</dd>
+                <dt className="text-muted">New</dt>
+                <dd className="text-right tabular-nums">{sum.fresh}</dd>
+                {sum.currency && (
+                  <>
+                    <dt className="text-muted">New pieces cost</dt>
+                    <dd className="text-right tabular-nums">
+                      {money(sum.total, sum.currency)}
+                      {sum.priced < sum.fresh && <Tooltip content={`${sum.fresh - sum.priced} new pieces have no price`}><span className="text-muted"> *</span></Tooltip>}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              <p className="mt-2 line-clamp-3 text-[11.5px] text-muted">{names.join(" · ") || "No furniture yet"}</p>
+              <Button
+                size="sm"
+                className="mt-2 w-full"
+                disabled={d.id === room.activeDesignId}
+                onClick={() => {
+                  switchDesign(room.id, d.id);
+                  onOpenChange(false);
+                }}
+              >
+                {d.id === room.activeDesignId ? "On screen" : "Open this design"}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+      {shown.length === 0 && <p className="text-[12.5px] text-muted">Pick up to three designs above.</p>}
+    </Dialog>
+  );
+}
