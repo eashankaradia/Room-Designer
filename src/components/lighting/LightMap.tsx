@@ -32,6 +32,7 @@ export function useLightMapCanvas(map: LightMap): HTMLCanvasElement | null {
     if (!ctx) return null;
     const img = ctx.createImageData(map.cols, map.rows);
     for (let i = 0; i < map.lux.length; i++) {
+      if (Number.isNaN(map.lux[i])) continue; // outside a shaped room: leave clear
       const [r, g, b] = luxColor(map.lux[i]);
       img.data.set([r, g, b, 255], i * 4);
     }
@@ -53,7 +54,8 @@ export function LightMapPlan({ room, px }: { room: Room; px: (n: number) => numb
     for (let x = step / 2; x < room.lengthCm; x += step) {
       const c = Math.min(map.cols - 1, Math.floor((x / room.lengthCm) * map.cols));
       const r = Math.min(map.rows - 1, Math.floor((z / room.widthCm) * map.rows));
-      labels.push({ x, z, v: map.lux[r * map.cols + c] });
+      const v = map.lux[r * map.cols + c];
+      if (!Number.isNaN(v)) labels.push({ x, z, v });
     }
   return (
     <g pointerEvents="none" data-testid="light-map-plan">

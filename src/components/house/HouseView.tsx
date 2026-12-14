@@ -1,6 +1,7 @@
 "use client";
 
 import { planUpBearing } from "@/lib/daylight";
+import { areaCm2, outerCorners, outline } from "@/lib/geometry/shape";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
@@ -197,8 +198,8 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
   return (
     <>
       <g transform={svgTransform(room)}>
-        <rect x={-t} y={-t} width={room.lengthCm + 2 * t} height={room.widthCm + 2 * t} fill={active ? "#3d342c" : "#5b524a"} />
-        <rect x={0} y={0} width={room.lengthCm} height={room.widthCm} fill={active ? "#f4ead9" : "#efe8dc"} />
+        <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />
+        <polygon points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#f4ead9" : "#efe8dc"} />
         {room.features
           .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
           .map((f) => {
@@ -219,7 +220,7 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
           {room.name}
         </text>
         <text x={(rect.x0 + rect.x1) / 2} y={(rect.z0 + rect.z1) / 2 + label * 0.95} textAnchor="middle" fontSize={label * 0.7} fill="#6b6259" stroke="#f4efe6" strokeWidth={label / 6} paintOrder="stroke">
-          {room.lengthCm} × {room.widthCm} cm{room.designs.length > 1 ? ` · ${design?.name}` : ""}
+          {room.shape ? `${Math.round(areaCm2(room) / 1000) / 10} m²` : `${room.lengthCm} × ${room.widthCm} cm`}{room.designs.length > 1 ? ` · ${design?.name}` : ""}
         </text>
       </g>
     </>
@@ -275,7 +276,7 @@ function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => voi
   // a stand-in "room" the size of the house so the sun's shadow box covers every room
   // The house plan's north comes from any room with a compass set, allowing for how that room is turned in the house.
   const oriented = rooms.find((r) => r.compass);
-  const houseUp = oriented ? planUpBearing(oriented.compass) - oriented.house.rotationDeg : null;
+  const houseUp = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : null;
   const sunRoom = React.useMemo(
     () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp],

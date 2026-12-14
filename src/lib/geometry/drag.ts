@@ -1,4 +1,6 @@
-import type { FurniturePlacement, Room, WallSide } from "../types";
+import type { FurniturePlacement, Room } from "../types";
+import { distToSegment, wallsOf, type ShapeRoom } from "./shape";
+import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { nearestSeat } from "../furniture/people";
 import { bounds, footprint, footprintParts, partsOverlap, round, snapPosition, type SnapResult, type Vec2 } from "./furniture";
@@ -42,16 +44,10 @@ export function isTopPiece(p: Pick<FurniturePlacement, "category" | "params">) {
   return false;
 }
 
-const WALL_ROT: Record<WallSide, number> = { north: 0, east: 90, south: 180, west: 270 };
-
-function nearestWall(x: number, z: number, room: Pick<Room, "lengthCm" | "widthCm">): WallSide {
-  const d: Record<WallSide, number> = { north: z, south: room.widthCm - z, west: x, east: room.lengthCm - x };
-  return (Object.keys(d) as WallSide[]).reduce((a, b) => (d[a] <= d[b] ? a : b));
-}
 
 export function dragPlacement(
   p: FurniturePlacement,
-  room: Pick<Room, "lengthCm" | "widthCm" | "furniture" | "ceilingHeightCm">,
+  room: Pick<Room, "lengthCm" | "widthCm" | "furniture" | "ceilingHeightCm"> & Partial<Pick<Room, "shape">>,
   x: number,
   z: number,
   opts: { pxToCm: number; free?: boolean },
@@ -115,14 +111,14 @@ function pieceUnder(p: FurniturePlacement, others: FurniturePlacement[]) {
 }
 
 /** Slide a wall piece along the nearest wall, back flush, facing into the room. */
-function slideOnWall(p: FurniturePlacement, room: Pick<Room, "lengthCm" | "widthCm">, others: FurniturePlacement[], x: number, z: number, tol: number): DragResult {
-  const wall = nearestWall(x, z, room);
-  const along = wall === "north" || wall === "south";
-  const len = along ? room.lengthCm : room.widthCm;
+function slideOnWall(p: FurniturePlacement, room: ShapeRoom, others: FurniturePlacement[], x: number, z: number, tol: number): DragResult {
+  const w = nearestWallTo(room, x, z);
+  const len = w.length;
   const half = p.widthCm / 2;
-  let a = along ? x : z;
+  let a = (x - w.a.x) * w.dir.x + (z - w.a.z) * w.dir.z;
   a = p.widthCm >= len ? len / 2 : Math.min(len - half, Math.max(half, a));
   const guides: SnapResult["guides"] = [];
+  const at = (u: number) => ({ x: w.a.x + w.dir.x * u, z: w.a.z + w.dir.z * u });
   // line up with things on or near this wall: centres and edges of pieces in front of it, the wall's centre and ends
   const cands: { v: number; at: number }[] = [
     { v: len / 2, at: len / 2 },
@@ -131,12 +127,13 @@ function slideOnWall(p: FurniturePlacement, room: Pick<Room, "lengthCm" | "width
   ];
   for (const o of others) {
     if (o.category === "curtains") continue;
-    const b = bounds(footprintParts(o).flat());
-    const dist = wall === "north" ? b.minZ : wall === "south" ? room.widthCm - b.maxZ : wall === "west" ? b.minX : room.lengthCm - b.maxX;
+    const pts = footprintParts(o).flat();
+    const dist = Math.min(...pts.map((q) => distToSegment(q, w.a, w.b)));
     if (dist > 80) continue;
-    const c = along ? (b.minX + b.maxX) / 2 : (b.minZ + b.maxZ) / 2;
-    const lo = along ? b.minX : b.minZ;
-    const hi = along ? b.maxX : b.maxZ;
+    const us = pts.map((q) => (q.x - w.a.x) * w.dir.x + (q.z - w.a.z) * w.dir.z);
+    const lo = Math.min(...us);
+    const hi = Math.max(...us);
+    const c = (lo + hi) / 2;
     cands.push({ v: c, at: c }, { v: lo + half, at: lo }, { v: hi - half, at: hi });
   }
   let best: { v: number; at: number; d: number } | null = null;
@@ -146,11 +143,12 @@ function slideOnWall(p: FurniturePlacement, room: Pick<Room, "lengthCm" | "width
   }
   if (best) {
     a = best.v;
-    const line: [Vec2, Vec2] = along ? [{ x: best.at, z: 0 }, { x: best.at, z: room.widthCm }] : [{ x: 0, z: best.at }, { x: room.lengthCm, z: best.at }];
-    guides.push({ a: line[0], b: line[1] });
+    // a guide straight out from the wall into the room
+    const reach = Math.min(300, Math.max(...wallsOf(room).map((o) => o.length)));
+    const base = at(best.at);
+    guides.push({ a: base, b: { x: base.x + w.normal.x * reach, z: base.z + w.normal.z * reach } });
   }
   const d = p.depthCm / 2;
-  const pos =
-    wall === "north" ? { xCm: a, zCm: d } : wall === "south" ? { xCm: a, zCm: room.widthCm - d } : wall === "west" ? { xCm: d, zCm: a } : { xCm: room.lengthCm - d, zCm: a };
-  return { xCm: round(pos.xCm), zCm: round(pos.zCm), guides, rotationDeg: WALL_ROT[wall], elevationCm: p.elevationCm };
+  const pos = at(a);
+  return { xCm: round(pos.x + w.normal.x * d), zCm: round(pos.z + w.normal.z * d), guides, rotationDeg: facingRotation(w), elevationCm: p.elevationCm };
 }

@@ -23,7 +23,10 @@ import { FEATURE_META, defaultRadiatorCover } from "@/lib/defaults";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { floorAreaM2, volumeM3, wallLength } from "@/lib/geometry/room";
 import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
-import { WALL_SIDES, type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type Room, type WallSide } from "@/lib/types";
+import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type Room, type WallId } from "@/lib/types";
+import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
 import { floorOptions } from "../room/RoomForm";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { useAddFeature } from "./Workspace";
@@ -163,13 +166,13 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           </p>
         ) : (
           <div className="space-y-3">
-            {WALL_SIDES.map((w) => {
+            {wallIds(room).map((w) => {
               const list = room.features.filter((f) => f.wall === w).sort((a, b) => a.offsetCm - b.offsetCm);
               if (!list.length) return null;
               return (
                 <div key={w}>
-                  <button onClick={() => select({ kind: "wall", wall: w })} className="mb-1 text-[11.5px] font-medium capitalize text-muted hover:text-ink">
-                    {w} wall
+                  <button onClick={() => select({ kind: "wall", wall: w })} className="mb-1 text-[11.5px] font-medium text-muted hover:text-ink">
+                    {wallName(room, w)}
                   </button>
                   <FeatureList features={list} warn={featureWarn} />
                 </div>
@@ -181,11 +184,11 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
       <FurnitureSummary room={room} />
       <Section title="Walls">
         <div className="grid grid-cols-2 gap-1.5">
-          {WALL_SIDES.map((w) => (
-            <button key={w} onClick={() => select({ kind: "wall", wall: w })} className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left hover:border-line-strong">
-              <span className="h-3.5 w-3.5 rounded-sm border border-black/10" style={{ background: wallColor(room, w) }} />
-              <span className="flex-1 text-[12.5px] capitalize">{w}</span>
-              <span className="text-[11px] tabular-nums text-muted">{wallLength(room, w)}</span>
+          {wallIds(room).map((w) => (
+            <button key={w} onClick={() => select({ kind: "wall", wall: w })} className="flex min-w-0 items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left hover:border-line-strong">
+              <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/10" style={{ background: wallColor(room, w) }} />
+              <span className="min-w-0 flex-1 truncate text-[12.5px]">{wallName(room, w)}</span>
+              <span className="text-[11px] tabular-nums text-muted">{round1(wallLength(room, w))}</span>
             </button>
           ))}
         </div>
@@ -263,16 +266,20 @@ export function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function NameInput({ id, value, onCommit, disabled }: { id?: string; value: string; onCommit: (v: string) => void; disabled?: boolean }) {
+export function NameInput({ id, value, onCommit, disabled, placeholder, ariaLabel }: { id?: string; value: string; onCommit: (v: string) => void; disabled?: boolean; placeholder?: string; ariaLabel?: string }) {
   const [draft, setDraft] = React.useState(value);
   React.useEffect(() => setDraft(value), [value]);
+  // with a placeholder an empty name is allowed (it falls back to the placeholder)
+  const allowEmpty = placeholder !== undefined;
   return (
     <TextInput
       id={id}
       value={draft}
       disabled={disabled}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => (draft.trim() ? draft.trim() !== value && onCommit(draft.trim()) : setDraft(value))}
+      onBlur={() => (draft.trim() || allowEmpty ? draft.trim() !== value && onCommit(draft.trim()) : setDraft(value))}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
     />
   );
@@ -305,7 +312,8 @@ function FeatureList({ features, warn }: { features: ArchitecturalFeature[]; war
 
 /* ----------------------------------- Wall ---------------------------------- */
 
-function WallInspector({ room, wall, warnings }: { room: Room; wall: WallSide; warnings: FeatureWarning[] }) {
+function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; warnings: FeatureWarning[] }) {
+  const store = useProjectStore.getState();
   const setWallFinish = useProjectStore((s) => s.setWallFinish);
   const hidden = useUIStore((s) => s.hiddenWalls.includes(wall));
   const toggleWall = useUIStore((s) => s.toggleWall);
@@ -319,20 +327,51 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallSide; w
 
   return (
     <div>
-      <PanelHeader eyebrow="Wall" title={<span className="capitalize">{wall} wall</span>} onBack={() => select({ kind: "room" })}>
+      <PanelHeader eyebrow="Wall" title={wallName(room, wall)} onBack={() => select({ kind: "room" })}>
         <IconButton label={hidden ? "Show wall in 3D" : "Hide wall in 3D"} onClick={() => toggleWall(wall)} active={hidden}>
           {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </IconButton>
       </PanelHeader>
+      <Section title="Name">
+        <NameInput key={wall} value={room.wallNames?.[wall] ?? ""} placeholder={defaultWallNames(room)[wall]} onCommit={(name) => store.setWallName(room.id, wall, name)} ariaLabel="Wall name" />
+        <p className="mt-1.5 text-[11px] text-muted">Leave empty to name it by the way it faces.</p>
+      </Section>
       <Section title="Measurements">
-        <dl className="grid grid-cols-3 gap-2 rounded-lg bg-panel px-3 py-2.5 text-center">
-          <Stat label="Length" value={`${len} cm`} />
-          <Stat label="Height" value={`${room.ceilingHeightCm} cm`} />
-          <Stat label="Thickness" value={`${room.wallThicknessCm} cm`} />
-        </dl>
+        {room.shape ? (
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label="Length" value={round1(len)} min={10} max={5000} onCommit={(v) => store.setWallLength(room.id, wall, v)} />
+            <div className="text-[11.5px] text-muted">
+              Height {room.ceilingHeightCm} cm
+              <br />
+              Thickness {room.wallThicknessCm} cm
+            </div>
+          </div>
+        ) : (
+          <dl className="grid grid-cols-3 gap-2 rounded-lg bg-panel px-3 py-2.5 text-center">
+            <Stat label="Length" value={`${len} cm`} />
+            <Stat label="Height" value={`${room.ceilingHeightCm} cm`} />
+            <Stat label="Thickness" value={`${room.wallThicknessCm} cm`} />
+          </dl>
+        )}
         <p className="mt-2 text-[11.5px] text-muted">
-          Wall length follows the room&apos;s {wall === "north" || wall === "south" ? "length" : "width"}. Feature positions are measured from this wall&apos;s left corner as you face it from inside the room.
+          {room.shape
+            ? "Changing the length moves the corner at this wall's right-hand end (as you face it from inside), and the walls after it move with it. "
+            : `Wall length follows the room's ${wall === "north" || wall === "south" ? "length" : "width"}. `}
+          Feature positions are measured from this wall&apos;s left corner as you face it from inside the room.
         </p>
+      </Section>
+      <Section title="Shape">
+        <p className="mb-2 text-[11.5px] text-muted">Add a corner to make this wall two walls, then drag the new corner in the plan to step the wall in or out.</p>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" onClick={() => { const id = store.splitWall(room.id, wall, len / 2); if (id) select({ kind: "wall", wall: id }); }}>
+            Add a corner half way
+          </Button>
+          {wallIds(room).length > 3 && room.shape && (
+            <Button size="sm" onClick={() => { store.removeCorner(room.id, wallIds(room).indexOf(wall)); select({ kind: "room" }); }} title="Join this wall onto the wall before it">
+              Remove its left corner
+            </Button>
+          )}
+        </div>
       </Section>
       <Section title="Finish">
         <Switch
@@ -392,12 +431,12 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
             <FieldLabel>Name</FieldLabel>
             <NameInput value={f.label} disabled={locked} onCommit={(label) => set({ label })} />
           </div>
-          <Select<WallSide>
+          <Select<WallId>
             label="Wall"
             value={f.wall}
             disabled={locked}
             onChange={(wall) => set({ wall })}
-            options={WALL_SIDES.map((w) => ({ value: w, label: `${w[0].toUpperCase()}${w.slice(1)} wall · ${wallLength(room, w)} cm` }))}
+            options={wallIds(room).map((w) => ({ value: w, label: `${wallName(room, w)} · ${round1(wallLength(room, w))} cm` }))}
           />
         </div>
       </Section>

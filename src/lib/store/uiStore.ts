@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { ProceduralParams, SavedView, WallSide } from "../types";
+import type { ProceduralParams, SavedView, WallId } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
 export type Projection = "perspective" | "orthographic";
@@ -20,7 +20,7 @@ export type SidebarSection =
 
 export type Selection =
   | { kind: "room" }
-  | { kind: "wall"; wall: WallSide }
+  | { kind: "wall"; wall: WallId }
   | { kind: "feature"; id: string }
   | { kind: "furniture"; id: string }
   | null;
@@ -42,7 +42,7 @@ interface UIState {
   projection: Projection;
   /** Automatically hide walls between the camera and the room (dollhouse cut-away). */
   cutaway: boolean;
-  hiddenWalls: WallSide[];
+  hiddenWalls: WallId[];
   showFurniture: boolean;
   /** Dummy people: shown, and walking ones walk. */
   showPeople: boolean;
@@ -77,7 +77,7 @@ interface UIState {
   setViewMode: (m: ViewMode) => void;
   setProjection: (p: Projection) => void;
   setCutaway: (v: boolean) => void;
-  toggleWall: (w: WallSide) => void;
+  toggleWall: (w: WallId) => void;
   setShowFurniture: (v: boolean) => void;
   setShowPeople: (v: boolean) => void;
   setControlsHidden: (v: boolean) => void;

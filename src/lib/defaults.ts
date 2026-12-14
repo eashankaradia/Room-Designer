@@ -6,7 +6,7 @@ import type {
   FloorMaterialId,
   Project,
   Room,
-  WallSide,
+  WallId,
 } from "./types";
 import { wallLength } from "./geometry/room";
 import { defaultRoomLighting } from "./lighting";
@@ -118,8 +118,8 @@ export const FEATURE_META: Record<FeatureType, { label: string; description: str
  */
 export function createFeature(
   type: FeatureType,
-  wall: WallSide,
-  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features">,
+  wall: WallId,
+  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features"> & Partial<Pick<Room, "shape">>,
 ): ArchitecturalFeature {
   const len = wallLength(room, wall);
   const H = room.ceilingHeightCm;

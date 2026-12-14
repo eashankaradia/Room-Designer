@@ -1,4 +1,5 @@
-import type { ArchitecturalFeature, Room, WallSide } from "../types";
+import type { ArchitecturalFeature, Room, WallId } from "../types";
+import { areaCm2, wallById, wallsOf, type ShapeRoom } from "./shape";
 
 /**
  * Room coordinate system (centimetres, plan view, looking down):
@@ -21,7 +22,7 @@ import type { ArchitecturalFeature, Room, WallSide } from "../types";
  *  - n: into the room (inward normal)
  */
 export interface WallFrame {
-  side: WallSide;
+  side: WallId;
   /** Interior left corner in room plan coords (cm). */
   originX: number;
   originZ: number;
@@ -37,23 +38,28 @@ export interface WallFrame {
   rotationY: number;
 }
 
-export function wallLength(room: Pick<Room, "lengthCm" | "widthCm">, side: WallSide): number {
-  return side === "north" || side === "south" ? room.lengthCm : room.widthCm;
+export function wallLength(room: ShapeRoom, side: WallId): number {
+  return wallById(room, side)?.length ?? 0;
 }
 
-export function wallFrame(room: Pick<Room, "lengthCm" | "widthCm">, side: WallSide): WallFrame {
-  const L = room.lengthCm;
-  const W = room.widthCm;
-  switch (side) {
-    case "north":
-      return { side, originX: 0, originZ: 0, dirX: 1, dirZ: 0, normalX: 0, normalZ: 1, length: L, rotationY: 0 };
-    case "east":
-      return { side, originX: L, originZ: 0, dirX: 0, dirZ: 1, normalX: -1, normalZ: 0, length: W, rotationY: -Math.PI / 2 };
-    case "south":
-      return { side, originX: L, originZ: W, dirX: -1, dirZ: 0, normalX: 0, normalZ: -1, length: L, rotationY: Math.PI };
-    case "west":
-      return { side, originX: 0, originZ: W, dirX: 0, dirZ: -1, normalX: 1, normalZ: 0, length: W, rotationY: Math.PI / 2 };
-  }
+export function wallFrame(room: ShapeRoom, side: WallId): WallFrame {
+  const w = wallById(room, side) ?? wallsOf(room)[0];
+  return {
+    side: w.id,
+    originX: w.a.x,
+    originZ: w.a.z,
+    dirX: w.dir.x,
+    dirZ: w.dir.z,
+    normalX: w.normal.x,
+    normalZ: w.normal.z,
+    length: w.length,
+    rotationY: -Math.atan2(w.dir.z, w.dir.x),
+  };
+}
+
+/** Every wall's frame, in order round the room. */
+export function wallFrames(room: ShapeRoom): WallFrame[] {
+  return wallsOf(room).map((w) => wallFrame(room, w.id));
 }
 
 /** Convert a wall-local point (u along wall, n into room) to room plan coordinates (cm). */
@@ -112,10 +118,10 @@ export function rectsOverlap(a: Rect, b: Rect, epsilon = 0.01): boolean {
   return a.x0 < b.x1 - epsilon && b.x0 < a.x1 - epsilon && a.y0 < b.y1 - epsilon && b.y0 < a.y1 - epsilon;
 }
 
-export function floorAreaM2(room: Pick<Room, "lengthCm" | "widthCm">): number {
-  return (room.lengthCm * room.widthCm) / 10000;
+export function floorAreaM2(room: ShapeRoom): number {
+  return areaCm2(room) / 10000;
 }
 
-export function volumeM3(room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm">): number {
-  return (room.lengthCm * room.widthCm * room.ceilingHeightCm) / 1_000_000;
+export function volumeM3(room: ShapeRoom & Pick<Room, "ceilingHeightCm">): number {
+  return (areaCm2(room) * room.ceilingHeightCm) / 1_000_000;
 }

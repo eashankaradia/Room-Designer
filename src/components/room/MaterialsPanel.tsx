@@ -9,7 +9,8 @@ import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { FLOOR_MATERIALS, type FloorMaterialDef } from "@/lib/materials/floors";
 import { finishLabel, patternOf, resolveWallFinish } from "@/lib/materials/walls";
-import { WALL_SIDES, type BayWindowFeature, type MaterialScheme, type SkirtingProfile, type WallFinish, type WallSide, type WindowFeature } from "@/lib/types";
+import { type BayWindowFeature, type MaterialScheme, type SkirtingProfile, type WallFinish, type WallId, type WindowFeature } from "@/lib/types";
+import { wallIds, wallName } from "@/lib/geometry/shape";
 import { PatternThumb, WallFinishEditor } from "./WallFinishEditor";
 import { WindowDressingEditor } from "./WindowDressingEditor";
 
@@ -66,7 +67,7 @@ export function MaterialsPanel() {
   const setWallFinish = useProjectStore((s) => s.setWallFinish);
   const updateFeature = useProjectStore((s) => s.updateFeature);
   const select = useUIStore((s) => s.select);
-  const [openWall, setOpenWall] = React.useState<WallSide | null>(null);
+  const [openWall, setOpenWall] = React.useState<WallId | null>(null);
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create or open a room to edit its finishes.</p>;
   const groups = Array.from(new Set(FLOOR_MATERIALS.map((m) => m.group)));
   const windows = room.features.filter((f): f is WindowFeature | BayWindowFeature => f.type === "window" || f.type === "bayWindow");
@@ -91,7 +92,7 @@ export function MaterialsPanel() {
         <WallFinishEditor finish={room.wallFinish} ceilingCm={room.ceilingHeightCm} onChange={(f) => setWallFinish(room.id, null, f)} />
         <p className="mb-2 mt-5 text-[11.5px] text-muted">Individual walls</p>
         <div className="space-y-1.5">
-          {WALL_SIDES.map((w) => {
+          {wallIds(room).map((w) => {
             const own = room.wallFinishes[w];
             const f = resolveWallFinish(room, w);
             const open = openWall === w;
@@ -100,7 +101,7 @@ export function MaterialsPanel() {
                 <div className="flex items-center gap-2.5 px-2.5 py-1.5">
                   <WallSwatch finish={f} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12.5px] capitalize text-ink">{w} wall</p>
+                    <p className="truncate text-[12.5px] text-ink">{wallName(room, w)}</p>
                     <p className="truncate text-[11px] text-muted">{own ? finishLabel(own) : "Same as the room"}</p>
                   </div>
                   {own ? (
@@ -108,7 +109,7 @@ export function MaterialsPanel() {
                       <Button size="sm" variant="ghost" onClick={() => setOpenWall(open ? null : w)} aria-expanded={open}>
                         {open ? "Done" : "Edit"}
                       </Button>
-                      <IconButton size="sm" label={`Use the room finish on the ${w} wall`} onClick={() => { setWallFinish(room.id, w, null); setOpenWall(null); }}>
+                      <IconButton size="sm" label={`Use the room finish on the ${wallName(room, w).toLowerCase()}`} onClick={() => { setWallFinish(room.id, w, null); setOpenWall(null); }}>
                         <RotateCcw className="h-3.5 w-3.5" />
                       </IconButton>
                     </>

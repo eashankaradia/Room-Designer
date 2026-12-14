@@ -4,8 +4,8 @@ import { LightMapPlan } from "../lighting/LightMap";
 import { planUpBearing } from "@/lib/daylight";
 
 import * as React from "react";
-import type { ArchitecturalFeature, Room, WallSide } from "@/lib/types";
-import { WALL_SIDES } from "@/lib/types";
+import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
+import { cornerPostQuads, outline, wallName, wallsOf } from "@/lib/geometry/shape";
 import { featureDepth, openingRect, wallFrame, wallToPlan, type Rect, type WallFrame } from "@/lib/geometry/room";
 import { floorRuns } from "@/lib/geometry/walls";
 import { floorMaterial } from "@/lib/materials/floors";
@@ -157,7 +157,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     if (!target) return select(null);
     const [kind, value] = target.split(":");
     if (kind === "room") select({ kind: "room" });
-    else if (kind === "wall") select({ kind: "wall", wall: value as WallSide });
+    else if (kind === "wall") select({ kind: "wall", wall: value });
     else if (kind === "feature") select({ kind: "feature", id: value });
     else if (kind === "furniture") select({ kind: "furniture", id: value });
   };
@@ -171,10 +171,10 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     .sort((a, b) => (a.id === selectedPiece?.id ? 1 : b.id === selectedPiece?.id ? -1 : a.elevationCm - b.elevationCm));
 
   const selectedFeature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
-  const selectedWall: WallSide | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
+  const selectedWall: WallId | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
   const floorDef = floorMaterial(room.floorMaterial);
   /** How far beyond the interior face a wall's construction reaches (walls, bays, deep recesses). */
-  const outward = (side: WallSide) =>
+  const outward = (side: WallId) =>
     Math.max(
       t,
       ...room.features
@@ -214,11 +214,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       <FloorPlanImage room={room} />
 
       {/* floor */}
-      <rect
-        x={0}
-        y={0}
-        width={room.lengthCm}
-        height={room.widthCm}
+      <polygon
+        points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")}
         fill={floorDef.swatch}
         fillOpacity={room.floorPlan ? 0.25 : 0.32}
         data-select="room"
@@ -226,7 +223,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       />
 
       {showLightMap && <LightMapPlan room={room} px={px} />}
-      <CompassRose x={room.lengthCm + t + px(40)} y={-t - px(40)} r={px(20)} upBearing={planUpBearing(room.compass)} set={!!room.compass} px={px} />
+      <CompassRose x={room.lengthCm + t + px(40)} y={-t - px(40)} r={px(20)} upBearing={planUpBearing(room.compass, room)} set={!!room.compass} px={px} />
 
       {/* rugs lie under everything else */}
       {rugs.map((f) => (
@@ -241,9 +238,12 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       ))}
 
       {/* walls with gaps at openings */}
-      {WALL_SIDES.map((side) => {
+      {cornerPostQuads(room, t).map(({ quad: q }, i) => (
+        <polygon key={`post${i}`} points={q.map((p) => `${p.x},${p.z}`).join(" ")} fill="url(#wall-hatch)" stroke="#2a2724" strokeWidth={px(1)} pointerEvents="none" />
+      ))}
+      {wallsOf(room).map(({ id: side }) => {
         const frame = wallFrame(room, side);
-        const ext = side === "north" || side === "south" ? t : 0;
+        const ext = 0;
         const openings = room.features.filter((f) => f.wall === side).map(openingRect).filter((r): r is Rect => !!r);
         const runs = floorRuns(-ext, frame.length + ext, openings, Infinity);
         return (
@@ -271,10 +271,13 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       <PlanGuides px={px} />
 
       {/* wall labels, outside each wall and beyond any bay or recess */}
-      {WALL_SIDES.map((side) => {
+      {wallsOf(room).map(({ id: side }) => {
         const frame = wallFrame(room, side);
         const p = wallToPlan(frame, frame.length / 2, -outward(side) - px(16));
-        const rotate = side === "east" ? 90 : side === "west" ? -90 : 0;
+        // along the wall, kept the right way up
+        let rotate = (Math.atan2(frame.dirZ, frame.dirX) * 180) / Math.PI;
+        if (rotate > 90.5) rotate -= 180;
+        if (rotate < -89.5) rotate += 180;
         return (
           <text
             key={side}
@@ -288,14 +291,22 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
             style={{ textTransform: "uppercase" }}
             pointerEvents="none"
           >
-            {side} wall
+            {wallName(room, side)}
           </text>
         );
       })}
 
       {/* overall interior dimensions */}
-      <Dimension a={{ x: 0, z: 0 }} b={{ x: room.lengthCm, z: 0 }} offset={-outward("north") - px(44)} px={px} label={`${room.lengthCm} cm`} strong />
-      <Dimension a={{ x: room.lengthCm, z: 0 }} b={{ x: room.lengthCm, z: room.widthCm }} offset={-outward("east") - px(44)} px={px} label={`${room.widthCm} cm`} strong />
+      {room.shape ? (
+        wallsOf(room).map((w) => (
+          <Dimension key={`dim${w.id}`} a={w.a} b={w.b} offset={-outward(w.id) - px(44)} px={px} label={`${round(w.length)} cm`} strong />
+        ))
+      ) : (
+        <>
+          <Dimension a={{ x: 0, z: 0 }} b={{ x: room.lengthCm, z: 0 }} offset={-outward("north") - px(44)} px={px} label={`${room.lengthCm} cm`} strong />
+          <Dimension a={{ x: room.lengthCm, z: 0 }} b={{ x: room.lengthCm, z: room.widthCm }} offset={-outward("east") - px(44)} px={px} label={`${room.widthCm} cm`} strong />
+        </>
+      )}
 
       {/* chain dimensions along the selected wall */}
       {selectedWall && <WallChain room={room} side={selectedWall} px={px} highlight={selectedFeature?.id} />}
@@ -440,7 +451,7 @@ function Dimension({ a, b, offset, px, label, strong }: { a: { x: number; z: num
   );
 }
 
-function WallChain({ room, side, px, highlight }: { room: Room; side: WallSide; px: (n: number) => number; highlight?: string }) {
+function WallChain({ room, side, px, highlight }: { room: Room; side: WallId; px: (n: number) => number; highlight?: string }) {
   const frame = wallFrame(room, side);
   const features = room.features
     .filter((f) => f.wall === side && (!highlight || f.id === highlight))

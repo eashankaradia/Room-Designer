@@ -181,7 +181,7 @@ export function Lighting({ room }: { room: Room }) {
   }, [scene, day]);
   const mapSize = quality === "high" ? 4096 : 2048;
   // direction towards the sun: azimuth clockwise from plan north (-Z)
-  const az = THREE.MathUtils.degToRad(sunPlanAzimuth(L.sunAzimuthDeg, room.compass));
+  const az = THREE.MathUtils.degToRad(sunPlanAzimuth(L.sunAzimuthDeg, room.compass, room));
   const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
   const dist = span * 2 + 8;
   const sunPos: [number, number, number] = [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist];

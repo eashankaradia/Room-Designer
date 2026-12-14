@@ -43,7 +43,8 @@ import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, FEATURE_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
-import { WALL_SIDES, type FeatureType, type WallSide } from "@/lib/types";
+import { type FeatureType, type WallId } from "@/lib/types";
+import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { RoomForm } from "../room/RoomForm";
 import { useImageUrl } from "../reference/ReferencesPanel";
@@ -329,6 +330,7 @@ async function planToPng(): Promise<string | null> {
 }
 
 function WallVisibilityMenu() {
+  const room = useActiveRoom()!;
   const hiddenWalls = useUIStore((s) => s.hiddenWalls);
   const toggleWall = useUIStore((s) => s.toggleWall);
   const showAll = useUIStore((s) => s.showAllWalls);
@@ -358,13 +360,13 @@ function WallVisibilityMenu() {
           sideOffset={6}
           className="z-50 w-48 rounded-xl border border-line bg-surface p-1 shadow-float"
         >
-          {WALL_SIDES.map((w) => (
+          {wallIds(room).map((w) => (
             <DropdownMenu.CheckboxItem
               key={w}
               checked={!hiddenWalls.includes(w)}
               onSelect={(e) => e.preventDefault()}
               onCheckedChange={() => toggleWall(w)}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] capitalize outline-none data-[highlighted]:bg-panel"
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel"
             >
               <span
                 className={cx(
@@ -378,7 +380,7 @@ function WallVisibilityMenu() {
                   <span className="text-[10px]">✓</span>
                 )}
               </span>
-              {w} wall
+              <span className="truncate">{wallName(room, w)}</span>
             </DropdownMenu.CheckboxItem>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
@@ -411,15 +413,17 @@ export function useAddFeature() {
   const addFeature = useProjectStore((s) => s.addFeature);
   const select = useUIStore((s) => s.select);
   const selection = useUIStore((s) => s.selection);
-  const targetWall: WallSide =
+  const firstWall = room ? wallIds(room)[0] : "north";
+  const targetWall: WallId =
     selection?.kind === "wall"
       ? selection.wall
       : selection?.kind === "feature"
-        ? (room?.features.find((f) => f.id === selection.id)?.wall ?? "north")
-        : "north";
+        ? (room?.features.find((f) => f.id === selection.id)?.wall ?? firstWall)
+        : firstWall;
   return {
     targetWall,
-    add: (type: FeatureType, wall: WallSide = targetWall) => {
+    targetName: room ? wallName(room, targetWall) : "",
+    add: (type: FeatureType, wall: WallId = targetWall) => {
       if (!room) return;
       const f = createFeature(type, wall, room);
       addFeature(room.id, f);
@@ -429,7 +433,7 @@ export function useAddFeature() {
 }
 
 function AddFeatureMenu() {
-  const { add, targetWall } = useAddFeature();
+  const { add, targetName } = useAddFeature();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -444,7 +448,7 @@ function AddFeatureMenu() {
           className="z-50 w-72 rounded-xl border border-line bg-surface p-1 shadow-float"
         >
           <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">
-            Adds to the {targetWall} wall
+            Adds to the {targetName}
           </DropdownMenu.Label>
           {FEATURE_ORDER.map((type) => (
             <DropdownMenu.Item
