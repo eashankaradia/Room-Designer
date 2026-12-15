@@ -3,6 +3,7 @@
 // Usage: node tests/e2e/products.mjs [appUrl] [fixturesUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import { openMoreTools, toView } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3100";
 const fx = process.argv[3] ?? "http://127.0.0.1:3200";
@@ -144,7 +145,7 @@ await page.reload();
 await page.locator("canvas").waitFor();
 s = await state();
 check(s.products.length === 4 && s.rooms[0].furniture.length === 4, "library and placements survive a reload");
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
 await shot("07-after-reload");
 
 // 8b. the library as a full page: filter, group and see a product's details

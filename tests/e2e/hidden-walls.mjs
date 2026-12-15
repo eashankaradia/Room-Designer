@@ -3,6 +3,7 @@
 // Usage: node tests/e2e/hidden-walls.mjs [baseUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import { openMoreTools, toView } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "test-results";
@@ -35,7 +36,8 @@ await page.getByLabel("From left corner").press("Enter");
 await page.keyboard.press("Escape");
 await page.keyboard.press("Escape");
 
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
+await openMoreTools(page);
 const cut = page.getByRole("button", { name: "Cut-away walls: on" });
 if (await cut.count()) await cut.click();
 await page.waitForTimeout(2500);

@@ -27,11 +27,10 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
       </button>
       <div className="mx-2 hidden h-5 w-px bg-line sm:block" />
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
-        <span className="truncate text-muted">{project?.name ?? "No project"}</span>
+        {/* just the room and the design on screen */}
         {room && (
           <>
-            <span className="text-line-strong">/</span>
-            <span className="truncate font-medium text-ink">{room.name}</span>
+            <span className="truncate font-medium text-ink" title={project?.name}>{room.name}</span>
             <span className="text-line-strong">/</span>
             <DesignSwitcher />
           </>

@@ -2,6 +2,7 @@
 // Usage: node tests/e2e/smoke.mjs [baseUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import { openMoreTools, toView } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "test-results";
@@ -100,13 +101,13 @@ check(room.features.length === 7, "seven features saved");
 check(room.lengthCm === 500 && room.widthCm === 320, "room dimensions unchanged after adding features");
 
 await page.keyboard.press("Escape");
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
 await shot("03-dollhouse-with-features");
 
-await page.getByRole("button", { name: /^3D/ }).click();
+await toView(page, "orbit");
 await shot("04-orbit");
 
-await page.getByRole("button", { name: /^Top/ }).click();
+await toView(page, "top");
 await shot("05-top");
 
 await page.getByRole("button", { name: /^Plan/ }).click();
@@ -133,7 +134,7 @@ await page.mouse.up();
 await shot("09-walk-towards-bay");
 
 // orthographic toggle
-await page.getByRole("button", { name: /^3D/ }).click();
+await toView(page, "orbit");
 check((await page.getByRole("main").getByRole("button", { name: "Perspective" }).count()) === 0, "view options are off the view (in Settings)");
 await page.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: "Settings" }).click();
 await page.getByTestId("view-settings").getByRole("radio", { name: "Orthographic" }).click();
@@ -169,7 +170,7 @@ const addFurniture = async (name) => {
   await page.waitForTimeout(300);
 };
 await page.keyboard.press("Escape");
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
 await addFurniture("Three-seater sofa");
 let items = await furn();
 check(items.length === 1 && items[0].widthCm === 210 && items[0].depthCm === 95 && items[0].heightCm === 85, "sofa placed at 210 x 95 x 85 cm");
@@ -277,7 +278,7 @@ const r2 = await page.evaluate(() => JSON.parse(localStorage.getItem("room-desig
 check(r2.lengthCm === 500 && r2.widthCm === 320 && r2.features.length === 7, "room and architecture unchanged by furniture work");
 
 // 3D: drag the selected table across the floor in the top view, then undo in one step
-await page.getByRole("button", { name: /^Top/ }).click();
+await toView(page, "top");
 await page.getByRole("button", { name: /^Move/ }).click().catch(() => {});
 await page.waitForTimeout(1200);
 {
@@ -298,12 +299,12 @@ await page.waitForTimeout(1200);
   const undone = (await furn()).find((f) => f.id === tableId);
   check(undone.xCm === before.xCm && undone.zCm === before.zCm, "one undo reverses the 3D drag");
 }
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
 await page.getByRole("button", { name: /^Move/ }).click();
 await shot("19-move-gizmo");
 
 // reload keeps the room
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
 await page.reload();
 await page.locator("canvas").waitFor();
 const reloaded = await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0]);
@@ -321,7 +322,7 @@ const papered = await roomNow();
 check(papered.floorMaterial.includes("herringbone"), "herringbone floor applied");
 check(papered.wallFinish.kind === "wallpaper", "walls switched to wallpaper");
 check(papered.lengthCm === 500 && papered.widthCm === 320, "finishes never change the room's dimensions");
-await page.getByRole("button", { name: /Dollhouse/ }).click();
+await toView(page, "dollhouse");
 await shot("12-herringbone-wallpaper");
 
 // Lighting presets

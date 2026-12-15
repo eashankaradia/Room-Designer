@@ -62,6 +62,10 @@ interface UIState {
   whose: "everyone" | "mine";
   /** Hide the buttons over the view, so only the room shows. */
   controlsHidden: boolean;
+  /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
+  hintDismissed: boolean;
+  /** The extra view tools behind the toolbar's arrow are showing. */
+  moreTools: boolean;
   /** The light map: lux from the room's lights on the floor (0) or at table height. */
   /** minimised: the legend is folded to a small chip so the room shows; switching the map on opens it again. */
   lightMap: { show: boolean; heightCm: 0 | 75; minimised?: boolean };
@@ -115,6 +119,8 @@ interface UIState {
   setShowPeople: (v: boolean) => void;
   setWhose: (v: "everyone" | "mine") => void;
   setControlsHidden: (v: boolean) => void;
+  setHintDismissed: (v: boolean) => void;
+  setMoreTools: (v: boolean) => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
@@ -152,6 +158,8 @@ export const useUIStore = create<UIState>()(
       showPeople: true,
       whose: "everyone",
       controlsHidden: false,
+      hintDismissed: false,
+      moreTools: false,
       lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
       planTool: "select",
@@ -216,7 +224,10 @@ export const useUIStore = create<UIState>()(
       setShowFurniture: (showFurniture) => set({ showFurniture }),
       setShowPeople: (showPeople) => set({ showPeople }),
       setWhose: (whose) => set({ whose }),
-      setControlsHidden: (controlsHidden) => set({ controlsHidden }),
+      // showing the buttons again brings the help line back, ready to be closed again
+      setControlsHidden: (controlsHidden) => set((s) => ({ controlsHidden, hintDismissed: controlsHidden ? s.hintDismissed : false })),
+      setHintDismissed: (hintDismissed) => set({ hintDismissed }),
+      setMoreTools: (moreTools) => set({ moreTools }),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
@@ -286,6 +297,7 @@ export const useUIStore = create<UIState>()(
         showFurniture: s.showFurniture,
         showPeople: s.showPeople,
         whose: s.whose,
+        hintDismissed: s.hintDismissed,
         lightMap: s.lightMap,
         sidebarSection: s.sidebarSection,
         page: s.page,
