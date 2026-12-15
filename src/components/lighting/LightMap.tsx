@@ -266,7 +266,7 @@ export function LightSwitches({ room }: { room: Room }) {
           )}
           <div className="mt-2 border-t border-line pt-2">
             <p className="mb-1 text-[12px] font-semibold text-ink">Curtains and blinds</p>
-            <CurtainControls room={room} />
+            <CurtainControls room={room} quick />
           </div>
           <div className="mt-2 border-t border-line pt-2">
             <Switch label="Light map" description="Colour the room by how much light lands where" checked={lm.show} onChange={(show) => setLightMap({ show })} />

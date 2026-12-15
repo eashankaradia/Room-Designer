@@ -1,6 +1,7 @@
 // A mirror still reflects a wall that is hidden (by hand or cut away), with what hangs on it.
 // Usage: node tests/e2e/mirror-hidden-wall.mjs [baseUrl] [shotsDir]
 import { chromium } from "playwright-core";
+import { openMoreTools, toView } from "./helpers.mjs";
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.argv[3] ?? "/tmp/shots";
 const check = (c, m) => {
@@ -53,6 +54,7 @@ await page.waitForTimeout(3000);
 await page.screenshot({ path: `${shots}/mirror-walk.png` });
 const before = await warmPixels(page);
 check(before > 150, `the mirror shows the art on the wall behind you (${before} warm pixels)`);
+await openMoreTools(page);
 await page.getByRole("button", { name: "Wall visibility" }).click();
 await page.getByRole("menuitemcheckbox", { name: /South/ }).click();
 await page.keyboard.press("Escape");

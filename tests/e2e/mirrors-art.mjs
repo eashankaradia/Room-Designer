@@ -1,6 +1,7 @@
 // Mirrors that see cut-away walls, the loading badge, wall art (designs and your own photo) and the TV's holding screen.
 // Usage: node tests/e2e/mirrors-art.mjs [baseUrl] [shotsDir]
 import { chromium } from "playwright-core";
+import { openMoreTools, toView } from "./helpers.mjs";
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
@@ -37,7 +38,7 @@ const add = async (name) => {
   await page.waitForTimeout(400);
 };
 await page.keyboard.press("Escape");
-await page.getByRole("button", { name: /Dollhouse/ }).first().click();
+await toView(page, "dollhouse");
 
 // big mirror on the north wall
 await add("Wall mirror");
@@ -82,7 +83,7 @@ await page.waitForTimeout(3000);
 await page.screenshot({ path: `${shots}/2-walk.png` });
 
 // pixels: in the dollhouse view the south wall is cut away; the mirror should still show the art (warm colours / the photo)
-await page.getByRole("button", { name: /Dollhouse/ }).first().click();
+await toView(page, "dollhouse");
 await page.waitForTimeout(2500);
 await page.mouse.move(700, 450);
 for (let i = 0; i < 4; i++) {
