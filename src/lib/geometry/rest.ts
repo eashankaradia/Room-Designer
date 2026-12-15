@@ -1,0 +1,192 @@
+import type { FurniturePlacement } from "../types";
+import { CATEGORY_META } from "../furniture/catalog";
+import { isSurface, restingTop } from "../furniture/placeOn";
+import { stairLayout } from "../furniture/stairs";
+import { footprint, footprintParts, partsOverlap, type Polygon } from "./furniture";
+import { isWallPiece } from "./drag";
+
+/**
+ * Keeping pieces resting on something. Unless floating is switched on in
+ * Settings, a piece that is moved comes to rest on whatever is under it: the
+ * floor, the top of another piece (a sideboard, a sofa seat, a bed) or a stair
+ * tread. Wall pieces, ceiling lights, hanging plants and curtains hang where
+ * they are and are left alone.
+ *
+ * Climbing: small things that sit on others (a lamp, a TV, a vase) climb onto
+ * the piece under their centre when dragged over it. Everything else only
+ * steps down: it stays on what it is standing on while it is still over it, and
+ * drops to the next thing below (in the end the floor) when moved off.
+ */
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Does this piece have to stand on something? */
+export function needsSupport(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
+  if (isWallPiece(p)) return false;
+  if (p.category === "curtains" || p.category === "person") return false;
+  if (p.category === "lighting") return p.params.lamp === "table" || p.params.lamp === "floor";
+  if (p.category === "appliance" && p.params.appliance === "extractor") return false;
+  if (p.params.hanging) return false;
+  return true;
+}
+
+interface Support {
+  /** Height of the top, from the floor. */
+  top: number;
+  id: string;
+  /** Under the piece's centre, and low enough to climb onto (not a wardrobe). */
+  underCentre: boolean;
+  climbable: boolean;
+}
+
+const rot = (x: number, z: number, deg: number) => {
+  const r = (deg * Math.PI) / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  return { x: x * c - z * s, z: x * s + z * c };
+};
+
+/** A stair tread (local rectangle) as a polygon in the room. */
+function treadPolygon(st: FurniturePlacement, t: { x0: number; x1: number; z0: number; z1: number }): Polygon {
+  return [
+    [t.x0, t.z0],
+    [t.x1, t.z0],
+    [t.x1, t.z1],
+    [t.x0, t.z1],
+  ].map(([x, z]) => {
+    const w = rot(x, z, st.rotationDeg);
+    return { x: st.xCm + w.x, z: st.zCm + w.z };
+  });
+}
+
+/** Everything `p` could be resting on where it is now. */
+export function supportsUnder(p: FurniturePlacement, others: FurniturePlacement[]): Support[] {
+  // shrink a little so a piece standing beside another, edge to edge, is not "on" it
+  const mine = footprintParts({ ...p, widthCm: Math.max(1, p.widthCm - 2), depthCm: Math.max(1, p.depthCm - 2) });
+  const dot = [footprint({ xCm: p.xCm, zCm: p.zCm, widthCm: 2, depthCm: 2, rotationDeg: 0 })];
+  const out: Support[] = [];
+  for (const o of others) {
+    if (o.id === p.id || CATEGORY_META[o.category].underlay) continue;
+    if (o.category === "staircase") {
+      for (const t of stairLayout(o).treads) {
+        const poly = [treadPolygon(o, t)];
+        if (!partsOverlap(mine, poly)) continue;
+        out.push({ top: r1(o.elevationCm + t.top), id: o.id, underCentre: partsOverlap(dot, poly), climbable: true });
+      }
+      continue;
+    }
+    if (!isSurface(o) || isWallPiece(o)) continue;
+    const parts = footprintParts(o);
+    if (!partsOverlap(mine, parts)) continue;
+    out.push({ top: r1(o.elevationCm + restingTop(o)), id: o.id, underCentre: partsOverlap(dot, parts), climbable: o.heightCm <= 150 });
+  }
+  return out;
+}
+
+/**
+ * The height `p` comes to rest at, where it is now. With `climb`, it climbs
+ * onto the highest low piece under its centre; otherwise it stays at or drops
+ * below its current height. 0 is the floor.
+ */
+export function restHeight(p: FurniturePlacement, others: FurniturePlacement[], opts: { climb?: boolean } = {}): number {
+  if (!needsSupport(p)) return p.elevationCm;
+  let best = 0;
+  for (const s of supportsUnder(p, others)) {
+    const ok = s.top <= p.elevationCm + 1.5 || (opts.climb && s.underCentre && s.climbable);
+    // something can't rest on a piece that is standing on it
+    if (ok && s.top > best && !restsOn(others.find((o) => o.id === s.id), p, others)) best = s.top;
+  }
+  return r1(best);
+}
+
+/** Is `a` standing on `b` (directly or on something that is)? */
+function restsOn(a: FurniturePlacement | undefined, b: FurniturePlacement, all: FurniturePlacement[], depth = 0): boolean {
+  if (!a || depth > 6 || a.elevationCm < 1) return false;
+  return directRiders(b, all).some((r) => r.id === a.id || restsOn(a, r, all, depth + 1));
+}
+
+/** Pieces standing right on top of `t` (their base is at its top). */
+function directRiders(t: FurniturePlacement, all: FurniturePlacement[]): FurniturePlacement[] {
+  if (!(isSurface(t) || t.category === "staircase") || isWallPiece(t)) return [];
+  const parts = footprintParts(t);
+  const top = t.elevationCm + restingTop(t);
+  return all.filter((r) => {
+    if (r.id === t.id || !needsSupport(r) || r.elevationCm < 1) return false;
+    const dot = [footprint({ xCm: r.xCm, zCm: r.zCm, widthCm: 2, depthCm: 2, rotationDeg: 0 })];
+    if (t.category === "staircase") {
+      return stairLayout(t).treads.some((tr) => Math.abs(t.elevationCm + tr.top - r.elevationCm) < 1.5 && partsOverlap(dot, [treadPolygon(t, tr)]));
+    }
+    return Math.abs(top - r.elevationCm) < 1.5 && partsOverlap(dot, parts);
+  });
+}
+
+/** Things standing on `t` that go with it when it moves: on it alone, not also held up by something else at that height (a worktop over several units stays). */
+function carried(t: FurniturePlacement, all: FurniturePlacement[]): FurniturePlacement[] {
+  if (t.category === "staircase") return [];
+  return directRiders(t, all).filter((r) => !supportsUnder(r, all.filter((o) => o.id !== t.id)).some((s) => Math.abs(s.top - r.elevationCm) < 1.5));
+}
+
+const MOVE_KEYS = ["xCm", "zCm", "rotationDeg", "elevationCm", "widthCm", "depthCm", "heightCm", "params", "category"] as const;
+
+/**
+ * Apply `patch` to piece `id` and keep everything resting on something: the
+ * piece settles onto what is under it, things standing on it go with it (moved,
+ * turned and raised or lowered with it), and anything it was holding up that it
+ * no longer is drops onto what is under that.
+ */
+export function moveResting(furniture: FurniturePlacement[], id: string, patch: Partial<FurniturePlacement>): FurniturePlacement[] {
+  const old = furniture.find((f) => f.id === id);
+  if (!old) return furniture;
+  if (!MOVE_KEYS.some((k) => k in patch)) return furniture.map((f) => (f.id === id ? { ...f, ...patch } : f));
+  const next: FurniturePlacement = { ...old, ...patch };
+  const others = furniture.filter((f) => f.id !== id);
+
+  // what stood on it before the change (and what stood on those, and so on)
+  const ride = new Map<string, FurniturePlacement>();
+  const queue = [old];
+  while (queue.length) {
+    const t = queue.shift()!;
+    for (const r of carried(t, furniture)) {
+      if (ride.has(r.id) || r.id === id) continue;
+      ride.set(r.id, r);
+      queue.push(r);
+    }
+  }
+  const loose = directRiders(old, furniture).filter((r) => !ride.has(r.id));
+
+  // the piece itself settles, unless only its looks changed
+  const moved = ["xCm", "zCm", "rotationDeg", "elevationCm", "widthCm", "depthCm"].some((k) => k in patch);
+  if (moved && needsSupport(next)) next.elevationCm = restHeight(next, others.filter((o) => !ride.has(o.id)));
+
+  const dTop = next.elevationCm + (isSurface(next) ? restingTop(next) : next.heightCm) - (old.elevationCm + (isSurface(old) ? restingTop(old) : old.heightCm));
+  const dRot = next.rotationDeg - old.rotationDeg;
+  let out = furniture.map((f) => {
+    if (f.id === id) return next;
+    if (!ride.has(f.id)) return f;
+    const local = rot(f.xCm - old.xCm, f.zCm - old.zCm, -old.rotationDeg);
+    const w = rot(local.x, local.z, next.rotationDeg);
+    return { ...f, xCm: r1(next.xCm + w.x), zCm: r1(next.zCm + w.z), rotationDeg: r1((((f.rotationDeg + dRot) % 360) + 360) % 360), elevationCm: r1(Math.max(0, f.elevationCm + dTop)) };
+  });
+  // carried things that no longer fit on it (it got smaller) and things it held up with others settle where they are
+  for (const r of [...loose, ...ride.values()]) {
+    const cur = out.find((f) => f.id === r.id)!;
+    const h = restHeight(cur, out.filter((o) => o.id !== r.id));
+    if (h !== cur.elevationCm) out = out.map((f) => (f.id === r.id ? { ...f, elevationCm: h } : f));
+  }
+  return out;
+}
+
+/** Take a piece away; anything standing on it drops onto what is under it. */
+export function removeResting(furniture: FurniturePlacement[], id: string): FurniturePlacement[] {
+  const old = furniture.find((f) => f.id === id);
+  let out = furniture.filter((f) => f.id !== id);
+  if (!old) return out;
+  // drop the things right on top first, then anything on them follows
+  const queue = directRiders(old, furniture);
+  for (let i = 0; i < queue.length && i < 200; i++) {
+    const r = out.find((f) => f.id === queue[i].id);
+    if (!r) continue;
+    out = moveResting(out, r.id, { elevationCm: r.elevationCm });
+  }
+  return out;
+}
