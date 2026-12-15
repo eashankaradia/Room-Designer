@@ -16,6 +16,9 @@ import { Walker } from "./Person";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
 import { alongWall } from "@/lib/views";
+import { wallById, type Wall } from "@/lib/geometry/shape";
+import { flatDrag, gapsOf, onWallForFlat, wallContext } from "@/lib/geometry/wallNeighbours";
+import { isWallPiece } from "@/lib/geometry/drag";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
 export function useLiveRoom(room: Room): Room {
@@ -56,16 +59,22 @@ export function FurnitureLayer({ room }: { room: Room }) {
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
   const house = useHouseRoom();
   const showPeople = useUIStore((s) => s.showPeople);
+  const flatId = useUIStore((s) => s.wallFlat?.wall ?? null);
+  // looking at a wall flat: only what's on that wall, so nothing in the room stands in the way
+  const flatWall = React.useMemo(() => (flatId && !house ? (wallById(room, flatId) ?? null) : null), [flatId, house, room]);
   if (!show) return null;
   return (
     <group>
       {live.furniture
         .filter((p) => showPeople || p.category !== "person")
+        .filter((p) => !flatWall || onWallForFlat(room, flatWall, p))
         .map((p) => (
           <Piece key={p.id} p={p} room={room} severity={house ? undefined : severity.get(p.id)} />
         ))}
       {!house && <Guides />}
-      {!house && <Measurements room={live} />}
+      {/* drei <Html> labels must stay mounted (unmounting them mid-render breaks the page): they hide instead */}
+      {!house && <Measurements room={live} hidden={!!flatWall} />}
+      {!house && <FlatGaps room={live} wall={flatWall} />}
     </group>
   );
 }
@@ -78,7 +87,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
   const viewMode = useUIStore((s) => s.viewMode);
   const gizmo = useUIStore((s) => s.gizmo);
   const { controls, scene, size } = useThree();
-  const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane } | null>(null);
+  const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
   React.useEffect(() => setTarget(ref.current), []);
 
@@ -95,6 +104,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
   });
 
   const editable = !house && !p.locked && viewMode !== "walk";
+  const flatMode = useUIStore((s) => !!s.wallFlat);
   const toPlan = (v: THREE.Vector3) => ({ x: v.x * CM_PER_UNIT + room.lengthCm / 2, z: v.z * CM_PER_UNIT + room.widthCm / 2 });
 
   const snap = (x: number, z: number, free: boolean) => {
@@ -114,6 +124,23 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0 || !selected || !editable) return;
     e.stopPropagation();
+    const ui0 = useUIStore.getState();
+    const fw = ui0.wallFlat ? wallById(room, ui0.wallFlat.wall) : undefined;
+    if (fw && wallContext(room, p)?.wall.id === fw.id) {
+      // flat against the wall: drag along it (and up and down for hung pieces) in the wall's own plane
+      const n = new THREE.Vector3(fw.normal.x, 0, fw.normal.z);
+      const onFace = new THREE.Vector3((fw.a.x - room.lengthCm / 2) / CM_PER_UNIT, 0, (fw.a.z - room.widthCm / 2) / CM_PER_UNIT);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, onFace);
+      const hit = new THREE.Vector3();
+      if (!e.ray.intersectPlane(plane, hit)) return;
+      const h = toPlan(hit);
+      const u = (h.x - fw.a.x) * fw.dir.x + (h.z - fw.a.z) * fw.dir.z;
+      const pu = (p.xCm - fw.a.x) * fw.dir.x + (p.zCm - fw.a.z) * fw.dir.z;
+      drag.current = { dx: 0, dz: 0, moved: false, plane, flat: { wall: fw, du: pu - u, dy: p.elevationCm - hit.y * CM_PER_UNIT } };
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      if (controls) (controls as unknown as { enabled: boolean }).enabled = false;
+      return;
+    }
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.elevationCm / CM_PER_UNIT);
     const hit = new THREE.Vector3();
     if (!e.ray.intersectPlane(plane, hit)) return;
@@ -131,6 +158,15 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
     const h = toPlan(hit);
     const ui = useUIStore.getState();
     const live = useProjectStore.getState().rooms.find((r) => r.id === room.id) ?? room;
+    if (d.flat) {
+      const { wall: fw, du, dy } = d.flat;
+      const u = (h.x - fw.a.x) * fw.dir.x + (h.z - fw.a.z) * fw.dir.z + du;
+      const hangs = isWallPiece(p) || p.elevationCm > 0;
+      const f = flatDrag(live, fw, p, u, hit.y * CM_PER_UNIT + dy, { hangs, tolCm: Math.max(2, 10 * cmPerPixel(e.camera, hit, size.height)), free: e.altKey || !ui.settings.snapping });
+      d.moved = true;
+      ui.setPreview({ id: p.id, xCm: f.xCm, zCm: f.zCm, elevationCm: f.elevationCm, rotationDeg: p.rotationDeg });
+      return;
+    }
     const s = dragPlacement(p, live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping });
     d.moved = true;
     ui.setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: s.elevationCm, rotationDeg: s.rotationDeg, params: s.params });
@@ -215,7 +251,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
         {outline && <BoxOutline w={p.widthCm} d={p.depthCm} h={p.heightCm} color={outline} />}
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}
-      {selected && editable && target && createPortal(
+      {selected && editable && !flatMode && target && createPortal(
         <TransformControls
           object={target}
           mode={gizmo === "move" ? "translate" : gizmo === "rotate" ? "rotate" : "scale"}
@@ -274,10 +310,72 @@ function Guides() {
   );
 }
 
+/** A straight line between two points in room centimetres. */
+function Line3({ a, b, color }: { a: [number, number, number]; b: [number, number, number]; color: string }) {
+  const geometry = React.useMemo(() => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]), [a, b]);
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    // @ts-expect-error: R3F's <line> is THREE.Line, not the SVG element
+    <line geometry={geometry} renderOrder={11} raycast={() => null}>
+      <lineBasicMaterial color={color} depthTest={false} transparent />
+    </line>
+  );
+}
+
+/**
+ * Flat wall view: the gaps from the selected piece to whatever is beside it on
+ * the wall (or the corners), and under it, measured on the wall and updated
+ * live while dragging.
+ */
+const FLAT_SLOTS = ["left", "right", "below"] as const;
+
+function FlatGaps({ room, wall }: { room: Room; wall: Wall | null }) {
+  const selection = useUIStore((s) => s.selection);
+  const p = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  const dims = React.useMemo(() => {
+    if (!p || !wall) return [];
+    const ctx = wallContext(room, p);
+    if (!ctx || ctx.wall.id !== wall.id) return [];
+    const g = gapsOf(ctx);
+    const n = p.depthCm + 2;
+    const at = (u: number, y: number): [number, number, number] => [wall.a.x + wall.dir.x * u + wall.normal.x * n, y, wall.a.z + wall.dir.z * u + wall.normal.z * n];
+    const { x0, x1, y0, y1 } = ctx.self;
+    const ym = Math.min(y1 - 4, Math.max(y0 + 4, (y0 + y1) / 2));
+    const out: { a: [number, number, number]; b: [number, number, number]; d: number; key: string }[] = [];
+    if (g.left > 0.5) out.push({ key: "left", a: at(x0 - g.left, ym), b: at(x0, ym), d: g.left });
+    if (g.right > 0.5) out.push({ key: "right", a: at(x1, ym), b: at(x1 + g.right, ym), d: g.right });
+    if (y0 > 0.5) {
+      // down to the top of whatever is below it, or the floor
+      const um = (x0 + x1) / 2;
+      let floor = 0;
+      for (const t of ctx.things) if (t.x0 < x1 - 1 && t.x1 > x0 + 1 && t.y1 <= y0 + 0.5 && t.y1 > floor) floor = t.y1;
+      if (y0 - floor > 0.5) out.push({ key: "below", a: at(um, floor), b: at(um, y0), d: y0 - floor });
+    }
+    return out;
+  }, [p, room, wall]);
+  return (
+    <group>
+      {FLAT_SLOTS.map((k) => {
+        const l = dims.find((x) => x.key === k);
+        return (
+          <group key={k}>
+            {l && <Line3 a={l.a} b={l.b} color="#4f7a8c" />}
+            <Html position={l ? [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2, (l.a[2] + l.b[2]) / 2] : [0, 0, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: "none", display: l ? undefined : "none" }}>
+              <div data-testid={`flat-gap-${k}`} className="whitespace-nowrap rounded-full border border-[#c9dbe2] bg-[#f2f8fa] px-1.5 py-px text-[10.5px] font-semibold tabular-nums text-[#3f6878] shadow-soft">
+                {l ? `${Math.round(l.d)} cm` : ""}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 const SLOTS = ["w0", "w1", "w2", "w3", "nearest"] as const;
 
 /** Distances from the selected piece to each wall and to its nearest neighbour. */
-function Measurements({ room }: { room: Room }) {
+function Measurements({ room, hidden }: { room: Room; hidden?: boolean }) {
   const selection = useUIStore((s) => s.selection);
   const viewMode = useUIStore((s) => s.viewMode);
   const p = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
@@ -296,7 +394,7 @@ function Measurements({ room }: { room: Room }) {
     if (best) out.nearest = best;
     return out;
   }, [p, room]);
-  const visible = !!p && viewMode !== "walk" && viewMode !== "plan";
+  const visible = !!p && !hidden && viewMode !== "walk" && viewMode !== "plan";
   return (
     <group>
       {SLOTS.map((k) => {

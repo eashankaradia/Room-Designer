@@ -19,6 +19,7 @@ import { RoomRootContext, useHouseRoom } from "./houseContext";
 import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
+import { openWallFlat } from "./openWallFlat";
 
 /**
  * The room is modelled in centimetres inside a group scaled by 1/100, so the
@@ -227,7 +228,12 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
     face,
     mats.exterior,
   ];
-  const onClick = clickHandler(() => select({ kind: "wall", wall: side }));
+  // a click on a wall turns it flat in front of you, to arrange what's on it
+  const onClick = clickHandler(() => {
+    select({ kind: "wall", wall: side });
+    const ui = useUIStore.getState();
+    if (!house && ui.viewMode !== "walk" && ui.wallFlat?.wall !== side) void openWallFlat(room, side);
+  });
 
   return (
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>

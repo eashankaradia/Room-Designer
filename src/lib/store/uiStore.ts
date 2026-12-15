@@ -88,6 +88,8 @@ interface UIState {
   frameRequest: number;
   /** A saved view to move the camera to on the next framing. */
   pendingView: SavedView | null;
+  /** Looking straight at one wall, flat (orthographic), to arrange the things on it; `back` is the view to return to. */
+  wallFlat: { wall: WallId; back: SavedView | null } | null;
   /** High-quality still render: `scale` multiplies the on-screen resolution. */
   render: { status: "idle" | "rendering" | "done"; scale: number; url?: string; width?: number; height?: number };
 
@@ -125,6 +127,10 @@ interface UIState {
   startRender: (scale: number) => void;
   finishRender: (url: string, width: number, height: number) => void;
   closeRender: () => void;
+  /** Look at a wall flat, straight on (`view` from flatWallView); `back` is where to return to (kept if already flat). */
+  openWallView: (wall: WallId, view: SavedView, back: SavedView | null) => void;
+  /** Leave the flat wall view, back to where the camera was. */
+  closeWallView: () => void;
 }
 
 export const useUIStore = create<UIState>()(
@@ -167,10 +173,11 @@ export const useUIStore = create<UIState>()(
       },
       frameRequest: 0,
       pendingView: null,
+      wallFlat: null,
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
+        set((s) => ({ viewMode, wallFlat: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setSetup: (roomId, step, draw) =>
@@ -223,6 +230,7 @@ export const useUIStore = create<UIState>()(
       requestFrame: () => set((s) => ({ frameRequest: s.frameRequest + 1 })),
       goToView: (v) =>
         set((s) => ({
+          wallFlat: null,
           pendingView: v,
           viewMode: v.mode,
           projection: v.projection,
@@ -230,6 +238,25 @@ export const useUIStore = create<UIState>()(
           frameRequest: s.frameRequest + 1,
         })),
       clearPendingView: () => set({ pendingView: null }),
+      openWallView: (wall, view, back) =>
+        set((s) => {
+          return {
+            wallFlat: { wall, back: s.wallFlat ? s.wallFlat.back : back },
+            selection: s.selection?.kind === "furniture" ? s.selection : { kind: "wall", wall },
+            pendingView: view,
+            viewMode: "orbit",
+            projection: "orthographic",
+            frameRequest: s.frameRequest + 1,
+          };
+        }),
+      closeWallView: () =>
+        set((s) => {
+          if (!s.wallFlat) return s;
+          const back = s.wallFlat.back;
+          return back
+            ? { wallFlat: null, pendingView: back, viewMode: back.mode, projection: back.projection, frameRequest: s.frameRequest + 1 }
+            : { wallFlat: null, viewMode: "dollhouse", projection: "perspective", frameRequest: s.frameRequest + 1 };
+        }),
       startRender: (scale) => set({ render: { status: "rendering", scale } }),
       finishRender: (url, width, height) => set((s) => ({ render: { ...s.render, status: "done", url, width, height } })),
       closeRender: () => set((s) => ({ render: { status: "idle", scale: s.render.scale } })),
