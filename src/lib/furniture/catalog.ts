@@ -41,6 +41,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   lighting: { label: "Lighting", plural: "Lighting" },
   mirror: { label: "Mirror", plural: "Mirrors", wallMounted: true },
   mirrorCabinet: { label: "Mirror cabinet", plural: "Mirror cabinets", wallMounted: true },
+  wallArt: { label: "Wall art", plural: "Wall art", wallMounted: true },
   curtains: { label: "Curtains", plural: "Curtains", wallMounted: true },
   plant: { label: "Plant", plural: "Plants" },
   decoration: { label: "Decoration", plural: "Decorations" },
@@ -140,6 +141,10 @@ export const PRESETS: FurniturePreset[] = [
   { id: "tv-55-stand", name: "55\" TV on stand", category: "tv", ...tvSize(55, "stand"), color: "#111111", accentColor: "#2b2826", params: { screenInches: 55, tvMount: "stand", tvOn: false } },
   { id: "tv-65-wall", name: "65\" TV, wall-mounted", category: "tv", ...tvSize(65, "wall"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvOn: false } },
   { id: "mirror", name: "Wall mirror", category: "mirror", widthCm: 70, depthCm: 3, heightCm: 110, elevationCm: 100, color: "#c9b48d", accentColor: "#c9b48d", params: { shape: "rect" } },
+  { id: "art-print", name: "Framed print (50 × 70)", category: "wallArt", widthCm: 52, depthCm: 3, heightCm: 72, elevationCm: 120, color: "#1f1d1b", accentColor: "#f7f5f0", params: { artDesign: "abstract", artFrame: "thin", artMount: true } },
+  { id: "art-landscape", name: "Landscape print (70 × 50)", category: "wallArt", widthCm: 72, depthCm: 3, heightCm: 52, elevationCm: 130, color: "#c9a77c", accentColor: "#f7f5f0", params: { artDesign: "landscape", artFrame: "thin", artMount: false } },
+  { id: "art-canvas", name: "Large canvas (120 × 80)", category: "wallArt", widthCm: 120, depthCm: 4, heightCm: 80, elevationCm: 115, color: "#f2efe9", accentColor: "#f7f5f0", params: { artDesign: "coastal", artFrame: "canvas" } },
+  { id: "art-photo", name: "Your photo, framed (40 × 50)", category: "wallArt", widthCm: 42, depthCm: 4, heightCm: 52, elevationCm: 135, color: "#ffffff", accentColor: "#f7f5f0", params: { artDesign: "botanical", artFrame: "box", artMount: true } },
   { id: "curtains", name: "Pair of curtains", category: "curtains", widthCm: 180, depthCm: 12, heightCm: 220, elevationCm: 2, color: "#d9cfbf", accentColor: BLACK, params: {} },
   { id: "plant", name: "Floor plant", category: "plant", widthCm: 55, depthCm: 55, heightCm: 130, color: "#5f7a52", accentColor: "#c9bba5", params: {} },
   ...plantPresets(),
@@ -284,3 +289,9 @@ export function typeName(category: FurnitureCategory): string {
   const l = CATEGORY_META[category].label;
   return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l;
 }
+
+/** Categories that are part of the building, so they're added from the Architecture menu, not the furniture lists. */
+export const ARCHITECTURE_CATEGORIES: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["staircase"]);
+/** The generic pieces offered as furniture (architecture pieces are in the Architecture menu). */
+export const FURNITURE_PRESETS = PRESETS.filter((p) => !ARCHITECTURE_CATEGORIES.has(p.category));
+export const ARCHITECTURE_PRESETS = PRESETS.filter((p) => ARCHITECTURE_CATEGORIES.has(p.category));

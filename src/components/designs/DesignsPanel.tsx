@@ -9,6 +9,8 @@ import { baseDesign, designContent, unownedInStarter } from "@/lib/designs";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
+import { designOwner } from "@/lib/cloud/household";
+import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 
 /** Pieces, how many are new, and what the new ones cost (where the product's price is known). */
 export function designSummary(c: DesignContent, products: Product[]) {
@@ -71,6 +73,7 @@ export function DesignsPanel() {
   const [describing, setDescribing] = React.useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState<RoomDesign | null>(null);
   const [comparing, setComparing] = React.useState(false);
+  const household = useHousehold();
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create a room first.</p>;
 
   const starter = baseDesign(room);
@@ -79,6 +82,10 @@ export function DesignsPanel() {
   const unowned = unownedInStarter(room);
   const ownedItems = (onStarter ? room.furniture : starter?.furniture ?? []).filter((f) => f.owned);
   const missingOwned = onStarter ? 0 : (starter?.furniture ?? []).filter((f) => f.owned && !have.has(f.id)).length;
+  const roomOwner = household.ownerOf(room.id);
+  // The starter room and the design you're in always show; the filter hides other people's ideas.
+  const listed = room.designs.filter((d) => d.isBase || d.id === room.activeDesignId || household.show(designOwner(d, roomOwner)));
+  const hidden = room.designs.length - listed.length;
   const switchTo = (id: string) => {
     select(null);
     switchDesign(room.id, id);
@@ -134,8 +141,9 @@ export function DesignsPanel() {
           </div>
         </div>
       )}
+      <WhoseToggle className="mb-2" />
       <ul className="space-y-2">
-        {room.designs.map((d) => {
+        {listed.map((d) => {
           const active = d.id === room.activeDesignId;
           const content = designContent(room, d.id)!;
           const sum = designSummary(content, products);
@@ -166,6 +174,7 @@ export function DesignsPanel() {
                         <span className="flex items-center gap-1.5">
                           <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
                           {d.isBase && <Badge tone="accent">Starter</Badge>}
+                          {!d.isBase && <OwnerTag owner={designOwner(d, roomOwner)} />}
                         </span>
                         <span className="block text-[11.5px] text-muted">
                           {sum.pieces} {sum.pieces === 1 ? "piece" : "pieces"}
@@ -181,7 +190,7 @@ export function DesignsPanel() {
                         )}
                       </button>
                     )}
-                    <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       <IconButton size="sm" label="Rename design" onClick={() => setEditing(d.id)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </IconButton>
@@ -224,6 +233,7 @@ export function DesignsPanel() {
           );
         })}
       </ul>
+      {hidden > 0 && <p className="mt-2 text-[11.5px] text-muted">{hidden} {hidden === 1 ? "design" : "designs"} by others hidden. Switch to Everyone&apos;s to see them.</p>}
 
       {missingOwned > 0 && (
         <div className="mt-3 rounded-xl border border-line bg-panel/60 p-3">

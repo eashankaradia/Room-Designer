@@ -35,6 +35,13 @@ export interface Settings {
   showDimensions: boolean;
   quality: "balanced" | "high";
   snapping: boolean;
+  /**
+   * Realistic lighting: no fill light, so the room is only as bright as the
+   * daylight through its glass and the lights that are on make it.
+   */
+  realisticLighting: boolean;
+  /** Realistic lighting: a sunny day or a grey one. */
+  sky: "sunny" | "overcast";
 }
 
 export type PlanTool = "select" | "shape" | "draw";
@@ -51,6 +58,8 @@ interface UIState {
   showFurniture: boolean;
   /** Dummy people: shown, and walking ones walk. */
   showPeople: boolean;
+  /** In a household: show everyone's homes, designs and products, or only your own. */
+  whose: "everyone" | "mine";
   /** Hide the buttons over the view, so only the room shows. */
   controlsHidden: boolean;
   /** The light map: lux from the room's lights on the floor (0) or at table height. */
@@ -86,6 +95,8 @@ interface UIState {
   frameRequest: number;
   /** A saved view to move the camera to on the next framing. */
   pendingView: SavedView | null;
+  /** Looking straight at one wall, flat (orthographic), to arrange the things on it; `back` is the view to return to. */
+  wallFlat: { wall: WallId; back: SavedView | null } | null;
   /** High-quality still render: `scale` multiplies the on-screen resolution. */
   render: { status: "idle" | "rendering" | "done"; scale: number; url?: string; width?: number; height?: number };
 
@@ -101,6 +112,7 @@ interface UIState {
   toggleWall: (w: WallId) => void;
   setShowFurniture: (v: boolean) => void;
   setShowPeople: (v: boolean) => void;
+  setWhose: (v: "everyone" | "mine") => void;
   setControlsHidden: (v: boolean) => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
   setGizmo: (g: GizmoMode) => void;
@@ -122,6 +134,10 @@ interface UIState {
   startRender: (scale: number) => void;
   finishRender: (url: string, width: number, height: number) => void;
   closeRender: () => void;
+  /** Look at a wall flat, straight on (`view` from flatWallView); `back` is where to return to (kept if already flat). */
+  openWallView: (wall: WallId, view: SavedView, back: SavedView | null) => void;
+  /** Leave the flat wall view, back to where the camera was. */
+  closeWallView: () => void;
 }
 
 export const useUIStore = create<UIState>()(
@@ -133,6 +149,7 @@ export const useUIStore = create<UIState>()(
       hiddenWalls: [],
       showFurniture: true,
       showPeople: true,
+      whose: "everyone",
       controlsHidden: false,
       lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
@@ -160,13 +177,16 @@ export const useUIStore = create<UIState>()(
         showDimensions: true,
         quality: "balanced",
         snapping: true,
+        realisticLighting: false,
+        sky: "sunny",
       },
       frameRequest: 0,
       pendingView: null,
+      wallFlat: null,
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
+        set((s) => ({ viewMode, wallFlat: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setSetup: (roomId, step, draw) =>
@@ -194,6 +214,7 @@ export const useUIStore = create<UIState>()(
       showAllWalls: () => set({ hiddenWalls: [] }),
       setShowFurniture: (showFurniture) => set({ showFurniture }),
       setShowPeople: (showPeople) => set({ showPeople }),
+      setWhose: (whose) => set({ whose }),
       setControlsHidden: (controlsHidden) => set({ controlsHidden }),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...p } })),
       setGizmo: (gizmo) => set({ gizmo }),
@@ -218,6 +239,7 @@ export const useUIStore = create<UIState>()(
       requestFrame: () => set((s) => ({ frameRequest: s.frameRequest + 1 })),
       goToView: (v) =>
         set((s) => ({
+          wallFlat: null,
           pendingView: v,
           viewMode: v.mode,
           projection: v.projection,
@@ -225,6 +247,25 @@ export const useUIStore = create<UIState>()(
           frameRequest: s.frameRequest + 1,
         })),
       clearPendingView: () => set({ pendingView: null }),
+      openWallView: (wall, view, back) =>
+        set((s) => {
+          return {
+            wallFlat: { wall, back: s.wallFlat ? s.wallFlat.back : back },
+            selection: s.selection?.kind === "furniture" ? s.selection : { kind: "wall", wall },
+            pendingView: view,
+            viewMode: "orbit",
+            projection: "orthographic",
+            frameRequest: s.frameRequest + 1,
+          };
+        }),
+      closeWallView: () =>
+        set((s) => {
+          if (!s.wallFlat) return s;
+          const back = s.wallFlat.back;
+          return back
+            ? { wallFlat: null, pendingView: back, viewMode: back.mode, projection: back.projection, frameRequest: s.frameRequest + 1 }
+            : { wallFlat: null, viewMode: "dollhouse", projection: "perspective", frameRequest: s.frameRequest + 1 };
+        }),
       startRender: (scale) => set({ render: { status: "rendering", scale } }),
       finishRender: (url, width, height) => set((s) => ({ render: { ...s.render, status: "done", url, width, height } })),
       closeRender: () => set((s) => ({ render: { status: "idle", scale: s.render.scale } })),
@@ -243,6 +284,7 @@ export const useUIStore = create<UIState>()(
         settings: s.settings,
         showFurniture: s.showFurniture,
         showPeople: s.showPeople,
+        whose: s.whose,
         lightMap: s.lightMap,
         sidebarSection: s.sidebarSection,
         page: s.page,

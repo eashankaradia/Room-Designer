@@ -8,13 +8,18 @@ import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { Room } from "@/lib/types";
+import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
 import { LightingContext } from "./lightingContext";
-import { effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
+import { CANDELA_TO_SCENE, effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
+import { GLASS_T, daylightBounce, daylightSetup } from "@/lib/realisticLight";
+import { bounceLux, emittersOf } from "@/lib/lightMap";
+import { SHADOW_ONLY_LAYER } from "./RealisticDaylight";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+import { useViewProgress } from "./progress";
+import { ProgressBadge } from "./ProgressBadge";
 
 RectAreaLightUniformsLib.init();
 
@@ -60,6 +65,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
   const outdoor = outdoorColours(room.lighting.daylight);
   return (
+    <>
     <Canvas
       frameloop={paused ? "never" : "always"}
       shadows={settings.shadows || rendering ? "soft" : false}
@@ -68,18 +74,21 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       onPointerMissed={(e) => e.button === 0 && select(null)}
       className="!absolute inset-0"
       data-testid="viewport-canvas"
+      onCreated={() => useViewProgress.getState().setStage("canvas")}
     >
       <color attach="background" args={[outdoor.background]} />
       <Handles />
+      <FirstFrames />
       {rendering && <RenderJob scale={render.scale} />}
       <Cameras room={room} />
-      <Lighting room={room} />
+      <Lighting room={room} realistic={settings.realisticLighting} />
       <LightingContext.Provider value={lighting}>
         <RoomScene room={room} />
       </LightingContext.Provider>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow={!settings.realisticLighting}>
         <circleGeometry args={[80, 64]} />
-        <meshStandardMaterial color={outdoor.ground} roughness={1} />
+        {/* realistic lighting exposes for indoors, so the sunlit ground outside would glare white */}
+        {settings.realisticLighting ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
       </mesh>
       {settings.showGrid && outdoor.grid && (
         <Grid
@@ -96,7 +105,20 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
         />
       )}
     </Canvas>
+    {!paused && <ProgressBadge />}
+    </>
   );
+}
+
+/** Tells the loading badge once the scene has drawn (the first frames compile every shader, which is the slow part). */
+function FirstFrames() {
+  const n = React.useRef(0);
+  useFrame(() => {
+    n.current += 1;
+    if (n.current === 2) useViewProgress.getState().setStage("ready");
+  });
+  React.useEffect(() => () => useViewProgress.getState().setStage("script"), []);
+  return null;
 }
 
 function Handles() {
@@ -124,6 +146,10 @@ function RenderJob({ scale }: { scale: number }) {
   const frames = React.useRef(0);
   const done = React.useRef(false);
   React.useEffect(() => {
+    useViewProgress.getState().setRenderFrames([0, 4]);
+    return () => useViewProgress.getState().setRenderFrames(null);
+  }, []);
+  React.useEffect(() => {
     const before = gl.getPixelRatio();
     const size = gl.domElement.getBoundingClientRect();
     const maxSide = gl.capabilities.maxTextureSize || 4096;
@@ -135,6 +161,7 @@ function RenderJob({ scale }: { scale: number }) {
     // N8AO is not temporal, so a few frames are enough for the resize, shadow
     // maps and texture uploads to settle. Slow GPUs pay per frame at 2-3x size.
     frames.current += 1;
+    if (frames.current < 4) useViewProgress.getState().setRenderFrames([frames.current, 4]);
     if (frames.current === 4 && !done.current) {
       done.current = true;
       finishRender(gl.domElement.toDataURL("image/png"), gl.domElement.width, gl.domElement.height);
@@ -150,7 +177,92 @@ function RenderJob({ scale }: { scale: number }) {
 
 /* --------------------------------- Lighting -------------------------------- */
 
-export function Lighting({ room }: { room: Room }) {
+/**
+ * Realistic lighting is exposed for a fixed eye, whatever the room: about
+ * 300 lux on pale walls looks well lit, 50 lux dim, under 20 lux dark, and a
+ * sunny 1000 lux or more bright.
+ */
+export const REALISTIC_EXPOSURE = 0.22;
+
+export function Lighting({ room, realistic = false }: { room: Room; realistic?: boolean }) {
+  if (realistic) return <RealisticLighting room={room} />;
+  return <ViewLighting room={room} />;
+}
+
+/**
+ * Realistic lighting: no fill light and no studio reflections. The room gets
+ * the sky through its glass (panels over each pane, in RealisticDaylight), the
+ * sun where it shines through the glass (its shadows come from a wall and
+ * ceiling shell that stays put when walls are cut away), the lights that are
+ * on, and an even share of all that bounced off the walls and ceiling.
+ * Everything is in the same units as the light fittings, so a dark room looks
+ * dark.
+ */
+function RealisticLighting({ room }: { room: Room }) {
+  const quality = useUIStore((s) => s.settings.quality);
+  const sky = useUIStore((s) => s.settings.sky);
+  const L = room.lighting;
+  const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
+  const lightRef = React.useRef<THREE.DirectionalLight>(null);
+  const { gl, scene } = useThree();
+  const setup = daylightSetup(room, L, sky);
+  // a glimmer from street lights and the night sky, so a dark room is dark but not a black hole
+  const bounce = Math.max(1.5, daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)));
+  const ambient = bounce * CANDELA_TO_SCENE;
+  const sunIntensity = setup.sunLux * GLASS_T * CANDELA_TO_SCENE;
+  const r = span / 2 + 2;
+  React.useEffect(() => {
+    const l = lightRef.current;
+    if (!l) return;
+    const cam = l.shadow.camera;
+    cam.left = -r;
+    cam.right = r;
+    cam.top = r;
+    cam.bottom = -r;
+    cam.near = 0.5;
+    cam.far = 80;
+    cam.layers.enable(SHADOW_ONLY_LAYER);
+    cam.updateProjectionMatrix();
+    l.shadow.needsUpdate = true;
+  }, [r, sunIntensity > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    gl.toneMappingExposure = REALISTIC_EXPOSURE;
+    return () => {
+      gl.toneMappingExposure = room.lighting.exposure;
+    };
+  }, [gl]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    // reflections only as bright as the room itself
+    scene.environmentIntensity = Math.min(0.5, ambient / 12);
+  }, [scene, ambient]);
+  const mapSize = quality === "high" ? 4096 : 2048;
+  const dist = span * 2 + 8;
+  const [sx, sy, sz] = setup.sunDir;
+  return (
+    <>
+      <ambientLight intensity={ambient} color="#fff6ec" />
+      {sunIntensity > 0.001 && (
+        <directionalLight
+          ref={lightRef}
+          position={[sx * dist, sy * dist, sz * dist]}
+          intensity={sunIntensity}
+          color={kelvinToHex(L.sunKelvin)}
+          castShadow
+          shadow-mapSize={[mapSize, mapSize]}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.02}
+        />
+      )}
+      <Environment resolution={128} frames={1}>
+        <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
+        <Lightformer form="rect" intensity={0.8} color="#e8eef4" position={[8, 4, 6]} scale={[10, 4, 1]} />
+        <Lightformer form="circle" intensity={2} color="#ffffff" position={[0, 12, 0]} scale={[8, 8, 1]} rotation-x={Math.PI / 2} />
+      </Environment>
+    </>
+  );
+}
+
+function ViewLighting({ room }: { room: Room }) {
   const quality = useUIStore((s) => s.settings.quality);
   const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
@@ -242,6 +354,7 @@ function useShadowIds(room: Room, quality: "balanced" | "high") {
 function Cameras({ room }: { room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const projection = useUIStore((s) => s.projection);
+  const flat = useUIStore((s) => !!s.wallFlat);
   const ortho = viewMode === "top" || (projection === "orthographic" && viewMode !== "walk");
   return (
     <>
@@ -257,7 +370,7 @@ function Cameras({ room }: { room: Room }) {
           makeDefault
           enableDamping
           dampingFactor={0.12}
-          enableRotate={viewMode !== "top"}
+          enableRotate={viewMode !== "top" && !flat}
           screenSpacePanning
           maxPolarAngle={viewMode === "orbit" ? Math.PI * 0.495 : Math.PI / 2}
           minDistance={0.3}
@@ -274,6 +387,7 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
   const { camera, controls, size } = useThree();
   const viewMode = useUIStore((s) => s.viewMode);
   const frameRequest = useUIStore((s) => s.frameRequest);
+  const applied = React.useRef<{ request: number; view: SavedView } | null>(null);
   const L = room.lengthCm / CM_PER_UNIT;
   const W = room.widthCm / CM_PER_UNIT;
   const H = room.ceilingHeightCm / CM_PER_UNIT;
@@ -282,8 +396,11 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
   React.useEffect(() => {
     if (viewMode === "walk" || viewMode === "plan") return;
     const orbit = controls as unknown as OrbitControlsImpl | null;
-    const pending = useUIStore.getState().pendingView;
+    // a view applied for this request is applied again when only the camera or its controls were swapped
+    const pending = useUIStore.getState().pendingView ?? (applied.current?.request === frameRequest ? applied.current.view : null);
     if (pending && pending.mode === viewMode) {
+      // the new camera (perspective <-> orthographic) mounts a frame later: wait for it
+      if ((pending.projection === "orthographic") !== camera instanceof THREE.OrthographicCamera && viewMode !== "top") return;
       camera.position.set(...pending.position);
       camera.up.set(0, 1, 0);
       camera.lookAt(new THREE.Vector3(...pending.target));
@@ -295,6 +412,7 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
         orbit.target.set(...pending.target);
         orbit.update();
       }
+      applied.current = { request: frameRequest, view: pending };
       useUIStore.getState().clearPendingView();
       return;
     }

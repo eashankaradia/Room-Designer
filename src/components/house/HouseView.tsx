@@ -11,7 +11,7 @@ import { Badge, Button, IconButton, NumberField, Segmented } from "@/components/
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, snapRoom, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
-import { footprintParts } from "@/lib/geometry/furniture";
+import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { defaultRoomLighting } from "@/lib/lighting";
@@ -192,7 +192,7 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
   const t = room.wallThicknessCm;
   const { w, d } = houseSize(room);
   const rect = houseRect(room);
-  const items = [...room.furniture].sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
+  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
   const design = activeDesign(room);
   const label = Math.max(16, Math.min(34, Math.min(w, d) / 9));
   return (

@@ -189,6 +189,12 @@ interface FeatureBase {
   widthCm: number;
   heightCm: number;
   locked?: boolean;
+  /**
+   * Doors between two rooms: the same door seen from each side. Both rooms hold
+   * a copy with the same sharedId (the id of the door it was first drawn as);
+   * lib/sharedDoors.ts keeps the copies in step.
+   */
+  sharedId?: string;
 }
 
 export interface DoorFeature extends FeatureBase {
@@ -199,7 +205,11 @@ export interface DoorFeature extends FeatureBase {
   /** 0 = closed, 90 = fully open. */
   openAngleDeg: number;
   color: string;
+  /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
+  glazing?: DoorGlazing;
 }
+
+export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
 
 /** What a glazed opening is: a window, glass doors, or a fixed glass wall. */
 export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWall";
@@ -340,6 +350,7 @@ export type FurnitureCategory =
   | "lighting"
   | "mirror"
   | "mirrorCabinet"
+  | "wallArt"
   | "curtains"
   | "plant"
   | "decoration"
@@ -438,6 +449,8 @@ export interface ProceduralParams {
   stairWidthCm?: number;
   /** Staircases: open risers (gaps between treads). */
   openRisers?: boolean;
+  /** Staircases: a cupboard in the space under the first flight. */
+  understairs?: "open" | "cupboard";
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
@@ -446,6 +459,13 @@ export interface ProceduralParams {
   withMirror?: boolean;
   /** Benches and footstools: an upholstered top. */
   upholstered?: boolean;
+  /** Wall art: one of the ready-made designs, or your own photo (an image key in the image store, which wins when set). */
+  artDesign?: ArtDesign;
+  artImageKey?: string;
+  /** Wall art: a thin frame, a deep box frame, or an unframed canvas (wrapped edges). */
+  artFrame?: "thin" | "box" | "canvas";
+  /** Wall art: a white card mount (passe-partout) around the picture. */
+  artMount?: boolean;
   /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
   modelYawDeg?: 0 | 90 | 180 | 270;
   /** Plants: which plant (left out, the original generic floor plant). */
@@ -479,6 +499,8 @@ export type PlantSpecies =
   | "cactus";
 export type PlantSize = "small" | "medium" | "tall";
 export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl" | "tray";
+/** Ready-made wall art pictures. */
+export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
 export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor";
 
@@ -602,6 +624,8 @@ export interface RoomDesign extends DesignContent {
   isBase?: boolean;
   /** Realistic AI pictures of this design, newest first. */
   mockups?: Mockup[];
+  /** Account that made it, when signed in (households show whose design is whose). */
+  createdBy?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -672,6 +696,8 @@ export interface Room {
   activeDesignId: string;
   /** Which way the room faces: the compass bearing one wall looks out towards (0 = north, 90 = east). */
   compass?: RoomCompass;
+  /** Layout suggestions you've dismissed (by issueKey); listed at the bottom of the room's details. */
+  dismissedChecks?: string[];
   house: HousePlacement;
   createdAt: string;
   updatedAt: string;

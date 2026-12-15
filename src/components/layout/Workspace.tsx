@@ -24,6 +24,7 @@ import {
   Home,
   Layers2,
   Link2,
+  Search,
   Magnet,
   Move,
   Plus,
@@ -50,6 +51,7 @@ import { turnRound } from "@/lib/furniture/flip";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
+import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { MockupButton } from "../mockup/MockupDialog";
 import { seatView, viewAspect, wallView } from "@/lib/views";
@@ -66,21 +68,27 @@ import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
-  PRESETS,
+  FURNITURE_PRESETS,
+  ARCHITECTURE_PRESETS,
   typeName,
 } from "@/lib/furniture/catalog";
-import { analyseLayout } from "@/lib/geometry/furniture";
+import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
-import { placementFromProduct } from "@/lib/products/library";
 import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
+import { productMatches } from "@/lib/products/library";
+import { placeProduct } from "../products/ProductLibraryPanel";
+import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { LoadingSign } from "../viewport/LoadingSign";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
   loading: () => (
-    <div className="absolute inset-0 animate-pulse bg-[#ece7df]" />
+    <div className="absolute inset-0 bg-[#ece7df]">
+      <LoadingSign pct={10} label="Loading 3D" />
+    </div>
   ),
 });
 
@@ -191,6 +199,7 @@ export function Workspace() {
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
             <div className="flex flex-col items-start gap-2">
               <ViewSwitcher />
+              <FlatWallBar room={room} />
               <FurnitureTools />
             </div>
             <div className="flex max-w-full flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
@@ -208,6 +217,43 @@ export function Workspace() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Looking at a wall flat: which wall, step to the next one, and back to the 3D view. */
+function FlatWallBar({ room }: { room: NonNullable<ReturnType<typeof useActiveRoom>> }) {
+  const flat = useUIStore((s) => s.wallFlat);
+  const close = useUIStore((s) => s.closeWallView);
+  React.useEffect(() => {
+    if (!flat) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flat, close]);
+  if (!flat) return null;
+  const ids = wallIds(room);
+  const i = Math.max(0, ids.indexOf(flat.wall));
+  const go = (d: number) => void openWallFlat(room, ids[(i + d + ids.length) % ids.length]);
+  return (
+    <div data-testid="flat-wall-bar" className="contents">
+    <Floating className="flex max-w-[calc(100vw-24px)] items-center gap-1">
+      <IconButton label="Wall to the left" onClick={() => go(-1)}>
+        <ChevronLeft className="h-4 w-4" />
+      </IconButton>
+      <div className="min-w-0 px-1 text-center">
+        <div className="truncate text-[12.5px] font-semibold text-ink">{wallName(room, flat.wall)}, flat</div>
+        <div className="hidden truncate text-[11px] text-muted sm:block">Drag things along the wall. Gaps show as you go.</div>
+      </div>
+      <IconButton label="Wall to the right" onClick={() => go(1)}>
+        <ChevronRight className="h-4 w-4" />
+      </IconButton>
+      <Button size="sm" variant="primary" onClick={close}>
+        Done
+      </Button>
+    </Floating>
     </div>
   );
 }
@@ -340,9 +386,17 @@ export function LockAllButton({ room, withLabel }: { room: Room; withLabel?: boo
       </Button>
     );
   return (
-    <IconButton label={label} active={all} onClick={() => setAll(room.id, !all)}>
-      {all ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-    </IconButton>
+    <Tooltip content={all ? "Everything is locked: tap to unlock" : "Lock every item so nothing moves by accident"}>
+      <button
+        aria-label={label}
+        aria-pressed={all}
+        onClick={() => setAll(room.id, !all)}
+        className={cx("inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium", all ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
+      >
+        {all ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+        <span>{all ? "Locked" : "Lock"}</span>
+      </button>
+    </Tooltip>
   );
 }
 
@@ -574,6 +628,7 @@ function OpeningsBar() {
 
 function AddFeatureMenu({ compact }: { compact?: boolean }) {
   const { add, addGlazing, targetName } = useAddFeature();
+  const addPiece = useAddFurniture();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -619,6 +674,18 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
                 items.push(item(style, style === "glassWall" ? "window" : "door", meta.label, meta.description, () => addGlazing(style as keyof typeof GLAZING_META)));
             return items;
           })}
+          <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Staircases</DropdownMenu.Label>
+          {ARCHITECTURE_PRESETS.map((p) => (
+            <DropdownMenu.Item key={p.id} onSelect={() => addPiece(p)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                <FurnitureIcon category={p.category} params={p.params} className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-medium text-ink">{p.name}</span>
+                <span className="block text-[11.5px] text-muted">In every design of this room. Move it anywhere.</span>
+              </span>
+            </DropdownMenu.Item>
+          ))}
           <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">
             Select a wall first to add to a different wall. You can move it
             later.
@@ -631,8 +698,19 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
 
 function AddFurnitureMenu() {
   const add = useAddFurniture();
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const q = query.trim().toLowerCase();
+  const presets = q ? FURNITURE_PRESETS.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural}`.toLowerCase().includes(w))) : FURNITURE_PRESETS;
+  const itemClass = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) setQuery("");
+      }}
+    >
       <DropdownMenu.Trigger asChild>
         <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
           <Plus className="h-4 w-4" /> Add
@@ -644,62 +722,68 @@ function AddFurnitureMenu() {
           sideOffset={6}
           className="z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float"
         >
-          <DropdownMenu.Item
-            onSelect={() =>
-              useUIStore.getState().setProductDialog({ mode: "new" })
-            }
-            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-              <Link2 className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-[12.5px] font-medium text-ink">
-              Import a product from a link…
-            </span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => useUIStore.getState().setKitchenDialog(true)}
-            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
-              <FurnitureIcon category="kitchenBase" className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-[12.5px] font-medium text-ink">Fit a kitchen…</span>
-          </DropdownMenu.Item>
-          <RecentProducts />
-          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">
-            Generic pieces are approximate models. Edit any size after placing.
-          </p>
-          {CATEGORY_ORDER.filter((c) =>
-            PRESETS.some((p) => p.category === c),
-          ).map((c) => c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : (
+          <div className="sticky top-0 z-10 -mx-1 -mt-1 bg-surface px-1 pb-1 pt-1">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <input
+                aria-label="Search products and furniture"
+                placeholder="Search your products and furniture"
+                value={query}
+                autoFocus={typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches}
+                onChange={(e) => setQuery(e.target.value)}
+                // keep typing in the box: the menu would otherwise jump to items by letter
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape" && e.key !== "ArrowDown" && e.key !== "Tab") e.stopPropagation();
+                }}
+                className="h-8 w-full rounded-lg border border-line bg-panel/50 pl-8 pr-2 text-[12.5px] text-ink outline-none placeholder:text-muted focus:border-accent"
+              />
+            </div>
+          </div>
+          {!q && (
+            <>
+              <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                  <Link2 className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-[12.5px] font-medium text-ink">Import a product from a link…</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => useUIStore.getState().setKitchenDialog(true)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                  <FurnitureIcon category="kitchenBase" className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-[12.5px] font-medium text-ink">Fit a kitchen…</span>
+              </DropdownMenu.Item>
+            </>
+          )}
+          <YourProducts query={query} />
+          {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
+          {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
+          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c)).map((c) => !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
-              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
-                {CATEGORY_META[c].plural}
-              </DropdownMenu.Label>
-              {PRESETS.filter((p) => p.category === c).map((p) => (
-                <DropdownMenu.Item
-                  key={p.id}
-                  onSelect={() => add(p)}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
-                >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
-                    <FurnitureIcon
-                      category={p.category}
-                      params={p.params}
-                      className="h-3.5 w-3.5"
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
-                    {p.name}
-                  </span>
-                  <span className="text-[11px] tabular-nums text-muted">
-                    {p.widthCm}×{p.depthCm}
-                  </span>
-                </DropdownMenu.Item>
-              ))}
+              {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
+              {presets
+                .filter((p) => p.category === c)
+                .map((p) => (
+                  <DropdownMenu.Item key={p.id} onSelect={() => add(p)} className={itemClass}>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                      <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                    <span className="text-[11px] tabular-nums text-muted">
+                      {p.widthCm}×{p.depthCm}
+                    </span>
+                  </DropdownMenu.Item>
+                ))}
             </DropdownMenu.Group>
           ))}
+          {q && (
+            <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className="mt-1 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                <Link2 className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-[12.5px] font-medium text-ink">Not here? Import a product from a link…</span>
+            </DropdownMenu.Item>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -707,8 +791,8 @@ function AddFurnitureMenu() {
 }
 
 /** Plants are many: one row in the Add menu opens them, grouped by plant. */
-function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof PRESETS)[number]) => void }) {
-  const plants = PRESETS.filter((p) => p.category === "plant");
+function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
+  const plants = FURNITURE_PRESETS.filter((p) => p.category === "plant");
   const groups = [...new Set(plants.map((p) => p.params.plantSpecies ?? "generic"))];
   const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (
@@ -743,37 +827,36 @@ function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof PRESETS)[number]) => void 
   );
 }
 
-function RecentProducts() {
+/** Your products in the Add menu: the newest six, or every match while searching. */
+function YourProducts({ query }: { query: string }) {
   const products = useProjectStore((s) => s.products);
   const room = useActiveRoom();
+  const household = useHousehold();
   if (!products.length || !room) return null;
+  const searching = !!query.trim();
+  const mine = products.filter((p) => household.show(household.ownerOf(p.id)));
+  const shown = searching ? mine.filter((p) => productMatches(p, query)) : mine.slice(0, 6);
+  if (!shown.length) return searching ? <p className="px-2 pb-1 pt-2 text-[11.5px] text-muted">None of your products match.</p> : null;
   return (
     <DropdownMenu.Group>
-      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
-        Your products
-      </DropdownMenu.Label>
-      {products.slice(0, 6).map((p) => (
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Your products</DropdownMenu.Label>
+      {shown.map((p) => (
         <DropdownMenu.Item
           key={p.id}
-          onSelect={() => {
-            const item = placementFromProduct(p, room);
-            useProjectStore.getState().addFurniture(room.id, item);
-            const ui = useUIStore.getState();
-            ui.setShowFurniture(true);
-            ui.setGizmo("move");
-            ui.select({ kind: "furniture", id: item.id });
-          }}
+          onSelect={() => placeProduct(p, room)}
           className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
         >
           <ProductThumb product={p} className="h-6 w-6 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
-            {p.name}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[12.5px] text-ink">{p.name}</span>
+            {searching && p.retailer && <span className="block truncate text-[10.5px] text-muted">{p.retailer}</span>}
           </span>
           <span className="text-[11px] tabular-nums text-muted">
             {p.widthCm}×{p.depthCm}
           </span>
         </DropdownMenu.Item>
       ))}
+      {!searching && mine.length > shown.length && <p className="px-2 pt-0.5 text-[11px] text-muted">Search to find the other {mine.length - shown.length}.</p>}
     </DropdownMenu.Group>
   );
 }
@@ -1021,13 +1104,14 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
 function BottomBar() {
   const room = useActiveRoom()!;
   const viewMode = useUIStore((s) => s.viewMode);
+  const flatWall = useUIStore((s) => !!s.wallFlat);
   const select = useUIStore((s) => s.select);
   const warnings = React.useMemo(() => validateFeatures(room), [room]);
   const errorCount = new Set(
     warnings.filter((w) => w.severity === "error").map((w) => w.featureId),
   ).size;
   const layout = React.useMemo(
-    () => analyseLayout(room).filter((i) => i.severity !== "info"),
+    () => activeIssues(room).filter((i) => i.severity !== "info"),
     [room],
   );
   const warnCount =
@@ -1041,6 +1125,11 @@ function BottomBar() {
             <b className="font-semibold text-ink">Drag</b> to look ·{" "}
             <b className="font-semibold text-ink">W A S D</b> or arrows to walk
             · <b className="font-semibold text-ink">Shift</b> to hurry
+          </span>
+        ) : flatWall ? (
+          <span>
+            <span className="hidden md:inline">Click a piece on the wall, then drag it along the wall · Alt-drag to skip snapping · Esc when done</span>
+            <span className="md:hidden">Tap a piece on the wall, then drag it along the wall</span>
           </span>
         ) : viewMode === "plan" ? (
           <span>

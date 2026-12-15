@@ -16,7 +16,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { wallColor } from "../viewport/materials";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
-import { analyseLayout } from "@/lib/geometry/furniture";
+import { activeIssues, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece } from "./PlanFurniture";
@@ -35,7 +35,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const [hover, setHover] = React.useState<{ xCm: number; zCm: number } | null>(null);
   const room = React.useMemo(() => (shapePreview ? { ...liveRoom, shape: shapePreview } : liveRoom), [liveRoom, shapePreview]);
   const showFurniture = useUIStore((s) => s.showFurniture);
-  const issues = React.useMemo(() => analyseLayout(room), [room]);
+  const issues = React.useMemo(() => activeIssues(room), [room]);
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
   const svgRef = React.useRef<SVGSVGElement>(null);
   const select = useUIStore((s) => s.select);
@@ -287,7 +287,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
   const labelFits = (f: Room["furniture"][number]) => f.category !== "worktop" && f.category !== "kitchenWall" && Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
   const showPeople = useUIStore((s) => s.showPeople);
-  const visible = showFurniture ? room.furniture.filter((f) => showPeople || f.category !== "person") : [];
+  const visible = showFurniture ? room.furniture.filter((f) => (showPeople || f.category !== "person") && (!sitsOnAPiece(f) || f.id === selectedPiece?.id)) : [];
   const rugs = visible.filter((f) => CATEGORY_META[f.category].underlay);
   const pieces = visible
     .filter((f) => !CATEGORY_META[f.category].underlay)
