@@ -12,7 +12,7 @@ const win = (wall: string, closedPct = 0, kind: "curtains" | "roller" | "none" =
     dressing: { kind, color: "#ddd", length: "floor", closedPct, extendCm: 15, hardwareColor: "#222" },
   }) as WindowFeature;
 const door = (glazing: DoorFeature["glazing"], leaves: 1 | 2 = 1): DoorFeature =>
-  ({ id: "d", type: "door", label: "Door", wall: "east", offsetCm: 60, elevationCm: 0, widthCm: 80 * leaves, heightCm: 200, leaves, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#fff", glazing }) as DoorFeature;
+  ({ id: "d", type: "door", label: "Door", wall: "east", offsetCm: 60, elevationCm: 0, widthCm: 80 * leaves, heightCm: 200, leaves, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#fff", glazing, leadsOutside: true }) as DoorFeature;
 // midday sun in the south, plan top = north
 const noon = (r: Room): Room => ({ ...r, lighting: { ...r.lighting, daylight: 1, sunAzimuthDeg: 180, sunElevationDeg: 40 } });
 
@@ -25,6 +25,14 @@ describe("realistic daylight", () => {
     expect(glass).toHaveLength(2); // one pane per leaf
     expect(glass[0].rect.y0).toBeGreaterThan(90); // top half only
     expect(glass[0].rect.x1).toBeLessThan(glass[1].rect.x0);
+  });
+
+  it("glass in a door into the rest of the house lets no daylight in", () => {
+    const inside = { ...door("full"), leadsOutside: false };
+    const shared = { ...door("full"), sharedId: "x" };
+    expect(apertures({ features: [inside] })).toHaveLength(0);
+    expect(apertures({ features: [shared] })).toHaveLength(0);
+    expect(apertures({ features: [{ ...door("full"), leadsOutside: undefined }] })).toHaveLength(0);
   });
 
   it("a room with no glass gets no daylight at all", () => {

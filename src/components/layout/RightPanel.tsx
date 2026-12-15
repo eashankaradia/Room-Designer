@@ -697,6 +697,15 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
                 ]}
               />
             </div>
+            {!f.sharedId && (
+              <Switch
+                label="Leads outside"
+                description={f.leadsOutside ? "A front or back door: daylight comes in through its glass" : "Off: it opens into the rest of the house"}
+                checked={!!f.leadsOutside}
+                disabled={locked}
+                onChange={(leadsOutside) => s({ leadsOutside })}
+              />
+            )}
             <Slider label="Shown open" value={f.openAngleDeg} min={0} max={110} step={5} format={(v) => `${v}°`} onChange={(v) => !locked && s({ openAngleDeg: v })} />
             <ColorField label="Door colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
           </div>
