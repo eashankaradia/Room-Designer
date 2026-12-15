@@ -60,7 +60,7 @@ const png = makePng(320, 200);
 await page.getByTestId("art-photo-input").setInputFiles({ name: "holiday.png", mimeType: "image/png", buffer: png });
 await page.waitForFunction(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture.some((f) => f.params.artImageKey));
 check(true, "choosing a photo puts it in the frame");
-await page.getByRole("button", { name: "Box" }).click();
+await page.getByRole("radio", { name: "Box", exact: true }).click();
 
 // a framed print on the west wall and a TV, switched on, on the north wall under the mirror
 await add("Framed print (50 × 70)");

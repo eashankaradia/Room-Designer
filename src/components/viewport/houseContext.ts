@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type * as THREE from "three";
+import type { Room } from "@/lib/types";
 
 /**
  * Set when a room is drawn as part of the whole-house view: the room is
@@ -15,3 +16,6 @@ export const useHouseRoom = () => React.useContext(HouseRoomContext);
 
 /** The room's root group, used to put the camera into room coordinates for the wall cut-away. */
 export const RoomRootContext = React.createContext<React.RefObject<THREE.Group | null> | null>(null);
+
+/** The room being drawn, for pieces that need to know about the whole room (a mirror's glow). */
+export const SceneRoomContext = React.createContext<Room | null>(null);
