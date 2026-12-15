@@ -7,7 +7,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Minus, X } from "lucide-react";
 
 export const cx = clsx;
 
@@ -557,6 +557,40 @@ export function Section({ title, children, action, className }: { title?: string
       )}
       {children}
     </section>
+  );
+}
+
+/* ----------------------------- Floating panels ----------------------------- */
+
+/** Folds a floating panel down to a small chip, so the room behind it can be seen. */
+export function MinimiseButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <IconButton size="sm" label={label} onClick={onClick} data-testid="minimise-panel">
+      <Minus className="h-3.5 w-3.5" />
+    </IconButton>
+  );
+}
+
+/** What a minimised floating panel leaves behind: a small chip that opens it again, and an optional close. */
+export function MinimisedChip({ title, onExpand, onClose, closeLabel = "Close", icon, testId }: { title: string; onExpand: () => void; onClose?: () => void; closeLabel?: string; icon?: React.ReactNode; testId?: string }) {
+  return (
+    <div className="pointer-events-auto inline-flex max-w-[calc(100vw-1.5rem)] items-center gap-0.5 rounded-full border border-line bg-surface/95 p-0.5 shadow-soft backdrop-blur" data-testid={testId}>
+      <button
+        onClick={onExpand}
+        aria-label={`Show ${title.toLowerCase()}`}
+        data-testid="expand-panel"
+        className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 text-[12px] font-medium text-ink hover:bg-panel focus-visible:outline-2 focus-visible:outline-accent [&>svg]:shrink-0"
+      >
+        {icon}
+        <span className="truncate">{title}</span>
+        <ChevronUp className="h-3.5 w-3.5 text-muted" />
+      </button>
+      {onClose && (
+        <IconButton size="sm" label={closeLabel} onClick={onClose} className="rounded-full">
+          <X className="h-3.5 w-3.5" />
+        </IconButton>
+      )}
+    </div>
   );
 }
 

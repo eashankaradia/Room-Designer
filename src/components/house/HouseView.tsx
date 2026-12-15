@@ -6,8 +6,8 @@ import * as React from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Plus, RotateCw } from "lucide-react";
-import { Badge, Button, IconButton, NumberField, Segmented } from "@/components/ui";
+import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Plus, RotateCw, SquareDashed } from "lucide-react";
+import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, snapRoom, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
@@ -231,14 +231,24 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
 function RoomCard({ rooms, level, onOpen, onLevel }: { rooms: Room[]; level: number; onOpen: (id: string) => void; onLevel: (l: number) => void }) {
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
+  const [minimised, setMinimised] = React.useState(false);
   const r = rooms.find((x) => x.id === activeRoomId && x.house.level === level);
   if (!r) return null;
   const set = (patch: Partial<HousePlacement>) => setHousePlacement(r.id, patch);
+  if (minimised)
+    return (
+      <div className="absolute bottom-16 left-3">
+        <MinimisedChip title={r.name} icon={<SquareDashed className="h-3.5 w-3.5 text-muted" />} onExpand={() => setMinimised(false)} testId="house-room-card-minimised" />
+      </div>
+    );
   return (
-    <div className="absolute bottom-16 left-3 w-[260px] rounded-xl border border-line bg-surface/95 p-3 shadow-soft backdrop-blur">
+    <div className="absolute bottom-16 left-3 w-[260px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-surface/95 p-3 shadow-soft backdrop-blur" data-testid="house-room-card">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="truncate text-[13.5px] font-semibold text-ink">{r.name}</span>
-        <Badge>{levelName(r.house.level)}</Badge>
+        <div className="flex shrink-0 items-center gap-1">
+          <Badge>{levelName(r.house.level)}</Badge>
+          <MinimiseButton label="Minimise" onClick={() => setMinimised(true)} />
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <NumberField label="From west" hint="cm" value={r.house.xCm} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
