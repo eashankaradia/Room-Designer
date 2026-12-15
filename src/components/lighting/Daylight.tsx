@@ -1,7 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Button, NumberField, Segmented, Select, Slider, cx } from "@/components/ui";
+import { Button, NumberField, Segmented, Select, Slider, Switch, cx } from "@/components/ui";
+import { Lightbulb, LightbulbOff } from "lucide-react";
+import { useUIStore } from "@/lib/store/uiStore";
+import { daylightField } from "@/lib/realisticLight";
+import { bandOf } from "@/lib/lightMap";
+import { pointInRoom } from "@/lib/geometry/shape";
+import { lightOf } from "@/lib/lighting";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
 import { editLighting } from "@/lib/lighting";
@@ -163,6 +169,80 @@ export function CurtainControls({ room }: { room: Room }) {
             </React.Fragment>
           ))}
           <p className="text-[10.5px] text-muted">Shadows from the sun follow the fabric. Letting in {Math.round(windows.reduce((n, w) => n + windowOpenness(w), 0) / windows.length * 100)}% through the dressed windows.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** How bright the daylight alone makes most of the room at table height, and its darkest spot, lux. */
+export function daylightOnly(room: Room, sky: "sunny" | "overcast") {
+  const field = daylightField(room, sky);
+  const step = Math.max(20, Math.max(room.lengthCm, room.widthCm) / 24);
+  const all: number[] = [];
+  for (let z = step / 2; z < room.widthCm; z += step)
+    for (let x = step / 2; x < room.lengthCm; x += step) {
+      if (room.shape && !pointInRoom(room, { x, z }, 0)) continue;
+      all.push(field.at(x, z, 75));
+    }
+  all.sort((a, b) => a - b);
+  // the middle value, so a few blazing sun patches don't make the whole room sound bright
+  return { typical: all.length ? all[Math.floor(all.length / 2)] : 0, darkest: all.length ? all[0] : 0 };
+}
+
+/**
+ * Realistic lighting on or off. On, the room is only as bright as its
+ * daylight and the lights that are on, so you can see how dark it would be.
+ */
+export function RealisticLightingSection({ room }: { room: Room }) {
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
+  const sky = useUIStore((s) => s.settings.sky);
+  const updateSettings = useUIStore((s) => s.updateSettings);
+  const setLightMap = useUIStore((s) => s.setLightMap);
+  const switchLights = useProjectStore((s) => s.switchLights);
+  const lights = room.furniture.filter((f) => f.category === "lighting");
+  const onCount = lights.filter((f) => lightOf(f).on).length;
+  const day = React.useMemo(() => (realistic ? daylightOnly(room, sky) : null), [realistic, room, sky]);
+  return (
+    <div className="space-y-2" data-testid="realistic-lighting">
+      <Switch
+        label="Realistic lighting"
+        description={realistic ? "Only daylight through the glass and the lights that are on" : "Off: the whole room is lit so you can see everything"}
+        checked={realistic}
+        onChange={(realisticLighting) => updateSettings({ realisticLighting })}
+      />
+      {realistic && (
+        <>
+          <Segmented<"sunny" | "overcast">
+            ariaLabel="Weather"
+            value={sky}
+            onChange={(v) => updateSettings({ sky: v })}
+            options={[
+              { value: "sunny", label: "Sunny" },
+              { value: "overcast", label: "Cloudy" },
+            ]}
+          />
+          {lights.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button size="sm" onClick={() => switchLights(room.id, null, false)} className={cx(onCount === 0 && "border-ink")}>
+                <LightbulbOff className="h-3.5 w-3.5" /> Lights off
+              </Button>
+              <Button size="sm" onClick={() => switchLights(room.id, null, true)} className={cx(onCount > 0 && "border-ink")}>
+                <Lightbulb className="h-3.5 w-3.5" /> Lights on
+              </Button>
+            </div>
+          )}
+          {day && (
+            <p className="text-[11.5px] text-ink-soft" data-testid="daylight-verdict">
+              {room.lighting.daylight <= 0
+                ? "It's dark outside at this time, so only your lights light the room."
+                : `With the lights off, most of the room gets about ${Math.round(day.typical)} lux at table height (${bandOf(day.typical).label.toLowerCase()}) and the darkest spot ${Math.round(day.darkest)} lux (${bandOf(day.darkest).label.toLowerCase()}).`}{" "}
+              <button type="button" className="underline underline-offset-2" onClick={() => setLightMap({ show: true, heightCm: 75 })}>
+                Show where
+              </button>
+            </p>
+          )}
+          {!room.compass && <p className="text-[11px] text-muted">Set which way the room faces under Lighting so the sun comes in through the right windows.</p>}
         </>
       )}
     </div>

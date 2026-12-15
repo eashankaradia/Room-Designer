@@ -13,6 +13,7 @@ import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
+import { ArtPicker } from "./ArtPicker";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
@@ -21,6 +22,9 @@ import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
 import type { FurnitureCategory, FurniturePlacement, KitchenBuiltIn, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
+import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
+import { isWallPiece } from "@/lib/geometry/drag";
+import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
@@ -122,6 +126,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       {f.category === "tv" && f.params.tvMount === "wall" && <TvWallSection room={room} tv={f} set={set} locked={locked} />}
       {!(f.category === "tv" && f.params.tvMount === "wall") && <AlongWallSection room={room} p={f} set={set} locked={locked} />}
+      <WallNeighboursSection room={room} p={f} set={set} locked={locked} />
       <SitHere room={room} p={f} />
 
       <Section title="Position">
@@ -290,12 +295,13 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "sofa" || c === "armchair" || c === "bed" || c === "curtains") return "Fabric";
   if (c === "rug") return "Field colour";
   if (c === "plant") return "Foliage";
-  if (c === "mirror") return "Frame";
+  if (c === "mirror" || c === "wallArt") return "Frame";
   if (c === "lighting") return "Shade";
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory) {
   if (c === "rug") return "Border";
+  if (c === "wallArt") return "Mount";
   if (c === "bed") return "Bedding";
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
@@ -587,6 +593,21 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
     );
     if (p.mount === "leaning") rows.push(<p key="lean" className="text-[11px] text-muted">The depth sets how far the foot stands from the wall, and so the lean.</p>);
   }
+  if (f.category === "wallArt") {
+    const style = p.artFrame ?? "thin";
+    rows.push(
+      <ArtPicker key="art" params={p} setParams={(patch) => !locked && setParams(patch)} locked={locked} />,
+      <Row key="artFrame" label="Frame">
+        <Segmented
+          ariaLabel="Frame"
+          value={style}
+          onChange={guard((artFrame: "thin" | "box" | "canvas") => setParams({ artFrame }, { depthCm: artFrame === "box" ? 4 : artFrame === "canvas" ? 4 : 3 }))}
+          options={[{ value: "thin", label: "Thin" }, { value: "box", label: "Box" }, { value: "canvas", label: "Canvas" }]}
+        />
+      </Row>,
+    );
+    if (style !== "canvas") rows.push(<Switch key="artMount" label="White mount" description="A card border around the picture" checked={!!p.artMount} disabled={locked} onChange={(artMount) => setParams({ artMount })} />);
+  }
   if (f.category === "rug") {
     rows.push(
       <Row key="rugPattern" label="Pattern">
@@ -642,6 +663,72 @@ function AlongWallSection({ room, p, set, locked }: { room: Room; p: FurniturePl
           </Button>
         </div>
         <p className="text-[11.5px] text-muted">Left and right as you face the wall. The back stays against it.</p>
+      </div>
+    </Section>
+  );
+}
+
+/** A piece on a wall: exact gaps to the door, window or piece beside it, and lining up with anything else on that wall. */
+function WallNeighboursSection({ room, p, set, locked }: { room: Room; p: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
+  const [withKey, setWithKey] = React.useState("");
+  const flatWall = useUIStore((s) => s.wallFlat?.wall ?? null);
+  const ctx = wallContext(room, p);
+  if (!ctx || !ctx.things.length) return null;
+  const gaps = gapsOf(ctx);
+  const mid = (ctx.self.x0 + ctx.self.x1) / 2;
+  const nearest = [...ctx.things].sort((a, b) => Math.abs((a.x0 + a.x1) / 2 - mid) - Math.abs((b.x0 + b.x1) / 2 - mid))[0];
+  const t = ctx.things.find((x) => x.key === withKey) ?? nearest;
+  const rel = relationTo(ctx, t);
+  const hangs = isWallPiece(p) || p.elevationCm > 0;
+  const g = (v: number) => (v < 0 ? "Can't be less than 0" : null);
+  return (
+    <Section title="Next to things on this wall">
+      <div className="space-y-3" data-testid="wall-neighbours">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label={`Gap to ${ctx.left ? ctx.left.name : "the corner"}`} hint="on the left" value={gaps.left} disabled={locked} min={0} max={ctx.wall.length} validate={g} onCommit={(v) => set(gapLeft(ctx, p, v))} />
+          <NumberField label={`Gap to ${ctx.right ? ctx.right.name : "the corner"}`} hint="on the right" value={gaps.right} disabled={locked} min={0} max={ctx.wall.length} validate={g} onCommit={(v) => set(gapRight(ctx, p, v))} />
+        </div>
+        {(ctx.left || ctx.right) && (
+          <Button size="sm" disabled={locked} onClick={() => set(centreBetween(ctx, p))}>
+            Centre in the space between
+          </Button>
+        )}
+        <div>
+          <FieldLabel>Line up with</FieldLabel>
+          <Select ariaLabel="Line up with" value={t.key} onChange={setWithKey} options={ctx.things.map((x) => ({ value: x.key, label: x.name }))} />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" disabled={locked} onClick={() => set(alignAcross(ctx, p, t, "centre"))}>Centre on it</Button>
+          <Button size="sm" disabled={locked} onClick={() => set(alignAcross(ctx, p, t, "left"))}>Left edges</Button>
+          <Button size="sm" disabled={locked} onClick={() => set(alignAcross(ctx, p, t, "right"))}>Right edges</Button>
+        </div>
+        {hangs && (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" disabled={locked} onClick={() => set({ elevationCm: alignUp(p, t, "top", room.ceilingHeightCm) })}>Tops level</Button>
+              <Button size="sm" disabled={locked} onClick={() => set({ elevationCm: alignUp(p, t, "middle", room.ceilingHeightCm) })}>Middles level</Button>
+              <Button size="sm" disabled={locked} onClick={() => set({ elevationCm: alignUp(p, t, "bottom", room.ceilingHeightCm) })}>Bottoms level</Button>
+            </div>
+            <NumberField
+              label="Gap above it"
+              hint="bottom of this to its top"
+              value={Math.max(0, Math.round(ctx.self.y0 - t.y1))}
+              disabled={locked}
+              min={0}
+              max={room.ceilingHeightCm}
+              validate={g}
+              onCommit={(v) => set({ elevationCm: gapAbove(p, t, v, room.ceilingHeightCm) })}
+            />
+          </>
+        )}
+        <p className="text-[11.5px] text-muted" data-testid="wall-relation">
+          {rel.across}. {hangs ? `${rel.up}.` : ""}
+        </p>
+        {flatWall !== ctx.wall.id && (
+          <Button size="sm" variant="secondary" onClick={() => void openWallFlat(room, ctx.wall.id)}>
+            See this wall flat
+          </Button>
+        )}
       </div>
     </Section>
   );

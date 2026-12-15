@@ -51,6 +51,7 @@ import { turnRound } from "@/lib/furniture/flip";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
+import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { MockupButton } from "../mockup/MockupDialog";
 import { seatView, viewAspect, wallView } from "@/lib/views";
@@ -78,11 +79,14 @@ import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { LoadingSign } from "../viewport/LoadingSign";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
   loading: () => (
-    <div className="absolute inset-0 animate-pulse bg-[#ece7df]" />
+    <div className="absolute inset-0 bg-[#ece7df]">
+      <LoadingSign pct={10} label="Loading 3D" />
+    </div>
   ),
 });
 
@@ -193,6 +197,7 @@ export function Workspace() {
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
             <div className="flex flex-col items-start gap-2">
               <ViewSwitcher />
+              <FlatWallBar room={room} />
               <FurnitureTools />
             </div>
             <div className="flex max-w-full flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
@@ -210,6 +215,43 @@ export function Workspace() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Looking at a wall flat: which wall, step to the next one, and back to the 3D view. */
+function FlatWallBar({ room }: { room: NonNullable<ReturnType<typeof useActiveRoom>> }) {
+  const flat = useUIStore((s) => s.wallFlat);
+  const close = useUIStore((s) => s.closeWallView);
+  React.useEffect(() => {
+    if (!flat) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flat, close]);
+  if (!flat) return null;
+  const ids = wallIds(room);
+  const i = Math.max(0, ids.indexOf(flat.wall));
+  const go = (d: number) => void openWallFlat(room, ids[(i + d + ids.length) % ids.length]);
+  return (
+    <div data-testid="flat-wall-bar" className="contents">
+    <Floating className="flex max-w-[calc(100vw-24px)] items-center gap-1">
+      <IconButton label="Wall to the left" onClick={() => go(-1)}>
+        <ChevronLeft className="h-4 w-4" />
+      </IconButton>
+      <div className="min-w-0 px-1 text-center">
+        <div className="truncate text-[12.5px] font-semibold text-ink">{wallName(room, flat.wall)}, flat</div>
+        <div className="hidden truncate text-[11px] text-muted sm:block">Drag things along the wall. Gaps show as you go.</div>
+      </div>
+      <IconButton label="Wall to the right" onClick={() => go(1)}>
+        <ChevronRight className="h-4 w-4" />
+      </IconButton>
+      <Button size="sm" variant="primary" onClick={close}>
+        Done
+      </Button>
+    </Floating>
     </div>
   );
 }
@@ -994,6 +1036,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
 function BottomBar() {
   const room = useActiveRoom()!;
   const viewMode = useUIStore((s) => s.viewMode);
+  const flatWall = useUIStore((s) => !!s.wallFlat);
   const select = useUIStore((s) => s.select);
   const warnings = React.useMemo(() => validateFeatures(room), [room]);
   const errorCount = new Set(
@@ -1014,6 +1057,11 @@ function BottomBar() {
             <b className="font-semibold text-ink">Drag</b> to look ·{" "}
             <b className="font-semibold text-ink">W A S D</b> or arrows to walk
             · <b className="font-semibold text-ink">Shift</b> to hurry
+          </span>
+        ) : flatWall ? (
+          <span>
+            <span className="hidden md:inline">Click a piece on the wall, then drag it along the wall · Alt-drag to skip snapping · Esc when done</span>
+            <span className="md:hidden">Tap a piece on the wall, then drag it along the wall</span>
           </span>
         ) : viewMode === "plan" ? (
           <span>

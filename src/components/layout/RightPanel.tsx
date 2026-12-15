@@ -1,5 +1,6 @@
 "use client";
 
+import { openWallFlat } from "../viewport/openWallFlat";
 import * as React from "react";
 import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, ScanEye, Trash2, Unlock, X } from "lucide-react";
 import {
@@ -419,6 +420,11 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
           {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </IconButton>
       </PanelHeader>
+      <div className="px-4 pt-3">
+        <Button size="sm" variant="secondary" className="w-full" onClick={() => void openWallFlat(room, wall)}>
+          See this wall flat and arrange it
+        </Button>
+      </div>
       <Section title="Name">
         <NameInput key={wall} value={room.wallNames?.[wall] ?? ""} placeholder={defaultWallNames(room)[wall]} onCommit={(name) => store.setWallName(room.id, wall, name)} ariaLabel="Wall name" />
         <p className="mt-1.5 text-[11px] text-muted">Leave empty to name it by the way it faces.</p>
