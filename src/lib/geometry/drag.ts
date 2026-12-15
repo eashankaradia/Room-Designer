@@ -3,6 +3,7 @@ import { distToSegment, wallsOf, type ShapeRoom } from "./shape";
 import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { nearestSeat } from "../furniture/people";
+import { needsSupport, restHeight } from "./rest";
 import { footprint, footprintParts, isAccessory, partsOverlap, round, snapPosition, surfaceHeight, type SnapResult } from "./furniture";
 
 /**
@@ -44,13 +45,22 @@ export function isTopPiece(p: Pick<FurniturePlacement, "category" | "params" | "
 }
 
 
-export function dragPlacement(
-  p: FurniturePlacement,
-  room: Pick<Room, "lengthCm" | "widthCm" | "furniture" | "ceilingHeightCm"> & Partial<Pick<Room, "shape">>,
-  x: number,
-  z: number,
-  opts: { pxToCm: number; free?: boolean },
-): DragResult {
+type DragRoom = Pick<Room, "lengthCm" | "widthCm" | "furniture" | "ceilingHeightCm"> & Partial<Pick<Room, "shape">>;
+
+/**
+ * `floating` (Settings > Let things float) leaves the height as it was; without
+ * it the piece comes to rest on whatever is under it where it is dropped (see
+ * rest.ts): small things climb onto what they are dragged over, everything
+ * else stays on what it stands on or drops down to the floor.
+ */
+export function dragPlacement(p: FurniturePlacement, room: DragRoom, x: number, z: number, opts: { pxToCm: number; free?: boolean; floating?: boolean }): DragResult {
+  const r = dragFree(p, room, x, z, opts);
+  if (opts.floating !== false || !needsSupport(p) || p.category === "person") return r;
+  const others = room.furniture.filter((o) => o.id !== p.id);
+  return { ...r, elevationCm: restHeight({ ...p, xCm: r.xCm, zCm: r.zCm, rotationDeg: r.rotationDeg, elevationCm: r.elevationCm }, others, { climb: isTopPiece(p) }) };
+}
+
+function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, opts: { pxToCm: number; free?: boolean }): DragResult {
   const others = room.furniture.filter((o) => o.id !== p.id);
   if (opts.free) return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: p.elevationCm };
   const wallTol = Math.max(12, WALL_PX * opts.pxToCm);
