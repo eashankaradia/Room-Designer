@@ -189,6 +189,12 @@ interface FeatureBase {
   widthCm: number;
   heightCm: number;
   locked?: boolean;
+  /**
+   * Doors between two rooms: the same door seen from each side. Both rooms hold
+   * a copy with the same sharedId (the id of the door it was first drawn as);
+   * lib/sharedDoors.ts keeps the copies in step.
+   */
+  sharedId?: string;
 }
 
 export interface DoorFeature extends FeatureBase {
