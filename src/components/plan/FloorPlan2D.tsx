@@ -204,7 +204,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const x = c.x + pd.dx;
       const z = c.z + pd.dz;
       const ui = useUIStore.getState();
-      const snapped = dragPlacement(item, docRoom, x, z, { pxToCm: px(1), free: !ui.settings.snapping || e.altKey });
+      const snapped = dragPlacement(item, docRoom, x, z, { pxToCm: px(1), free: !ui.settings.snapping || e.altKey, floating: ui.settings.floating });
       ui.setPreview({ id: item.id, xCm: snapped.xCm, zCm: snapped.zCm, elevationCm: snapped.elevationCm, rotationDeg: snapped.rotationDeg, params: snapped.params });
       ui.setGuides(snapped.guides);
       return;

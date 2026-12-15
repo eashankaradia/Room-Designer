@@ -67,6 +67,12 @@ export function SettingsPanel() {
       </Section>
       <Section title="Furniture">
         <Switch label="Snapping" description="Snap pieces to walls, the room centre and each other while dragging. Hold Alt to skip." checked={settings.snapping} onChange={(v) => update({ snapping: v })} />
+        <Switch
+          label="Let things float"
+          description="Leave pieces in mid-air where you put them. When off, a moved piece always rests on the floor, on furniture or on the stairs, and things on top go with it."
+          checked={settings.floating}
+          onChange={(v) => update({ floating: v })}
+        />
       </Section>
       <Section title="Display">
         <Switch label="Shadows" checked={settings.shadows} onChange={(v) => update({ shadows: v })} />

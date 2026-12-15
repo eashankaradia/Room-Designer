@@ -29,6 +29,13 @@ export function isSurface(o: FurniturePlacement): boolean {
   return true;
 }
 
+/** Height of the top things rest on, above the piece's own base: a sofa's seat, a bed's mattress, a table's top. */
+export function restingTop(t: FurniturePlacement): number {
+  if (t.category === "sofa" || t.category === "armchair") return sofaLayout(t).seatHeight;
+  if (t.category === "bed") return Math.min(32, t.heightCm * 0.3) + 22 + 4;
+  return surfaceHeight(t);
+}
+
 interface Spot {
   /** Local position on the target (target frame, front +Z), turn relative to the target, height of the surface. */
   x: number;

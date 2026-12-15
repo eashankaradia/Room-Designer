@@ -11,7 +11,8 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
-import { dragPlacement } from "@/lib/geometry/drag";
+import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
+import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "./Person";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
@@ -19,7 +20,6 @@ import { forgetCutaway, markCutaway } from "../cutaway";
 import { alongWall } from "@/lib/views";
 import { wallById, type Wall } from "@/lib/geometry/shape";
 import { flatDrag, gapsOf, onWallForFlat, wallContext } from "@/lib/geometry/wallNeighbours";
-import { isWallPiece } from "@/lib/geometry/drag";
 import { useDesignLock } from "../../household/Whose";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
@@ -87,6 +87,7 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const designLocked = useDesignLock(room).locked;
   const gizmo = useUIStore((s) => s.gizmo);
+  const floating = useUIStore((s) => s.settings.floating);
   const { controls, scene, size } = useThree();
   const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
@@ -169,13 +170,15 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
     if (d.flat) {
       const { wall: fw, du, dy } = d.flat;
       const u = (h.x - fw.a.x) * fw.dir.x + (h.z - fw.a.z) * fw.dir.z + du;
-      const hangs = isWallPiece(p) || p.elevationCm > 0;
-      const f = flatDrag(live, fw, p, u, hit.y * CM_PER_UNIT + dy, { hangs, tolCm: Math.max(2, 10 * cmPerPixel(e.camera, hit, size.height)), free: e.altKey || !ui.settings.snapping });
+      const hangs = isWallPiece(p) || !needsSupport(p) || (ui.settings.floating && p.elevationCm > 0);
+      const f0 = flatDrag(live, fw, p, u, hit.y * CM_PER_UNIT + dy, { hangs, tolCm: Math.max(2, 10 * cmPerPixel(e.camera, hit, size.height)), free: e.altKey || !ui.settings.snapping });
+      // without floating, a standing piece settles on what is under it where it is slid to
+      const f = hangs || ui.settings.floating ? f0 : { ...f0, elevationCm: restHeight({ ...p, xCm: f0.xCm, zCm: f0.zCm }, live.furniture.filter((o) => o.id !== p.id)) };
       d.moved = true;
       ui.setPreview({ id: p.id, xCm: f.xCm, zCm: f.zCm, elevationCm: f.elevationCm, rotationDeg: p.rotationDeg });
       return;
     }
-    const s = dragPlacement(p, live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping });
+    const s = dragPlacement(p, live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping, floating: ui.settings.floating });
     d.moved = true;
     ui.setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: s.elevationCm, rotationDeg: s.rotationDeg, params: s.params });
     ui.setGuides(s.guides);
@@ -202,7 +205,13 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
       const s = snap(x, z, false);
       g.position.x = s.xCm;
       g.position.z = s.zCm;
-      g.position.y = Math.max(0, round(g.position.y));
+      const ui = useUIStore.getState();
+      if (ui.settings.floating || !needsSupport(p)) g.position.y = Math.max(0, round(g.position.y));
+      else {
+        // the up arrow is hidden: it rests on whatever is under it here
+        const live = useProjectStore.getState().rooms.find((r) => r.id === room.id) ?? room;
+        g.position.y = restHeight({ ...p, xCm: s.xCm, zCm: s.zCm }, live.furniture.filter((o) => o.id !== p.id), { climb: isTopPiece(p) });
+      }
       useUIStore.getState().setGuides(s.guides);
       useUIStore.getState().setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: g.position.y, rotationDeg: p.rotationDeg });
     } else if (gizmo === "rotate") {
@@ -263,6 +272,7 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
           object={target}
           mode={gizmo === "move" ? "translate" : gizmo === "rotate" ? "rotate" : "scale"}
           showX={gizmo !== "rotate"}
+          showY={!(gizmo === "move" && !floating && needsSupport(p))}
           showZ={gizmo !== "rotate"}
           rotationSnap={useUIStore.getState().settings.snapping ? THREE.MathUtils.degToRad(15) : null}
           size={1.1}

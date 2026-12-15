@@ -26,6 +26,7 @@ import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
 import { isWallPiece } from "@/lib/geometry/drag";
+import { needsSupport } from "@/lib/geometry/rest";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
@@ -44,6 +45,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const issues = React.useMemo(() => activeIssues(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
   const clear = wallClearances(f, room);
   const below = surfaceBelow(f, room);
+  // unless things may float, its height comes from what it stands on
+  const rests = !useUIStore((s) => s.settings.floating) && needsSupport(f);
   // colours of the other pieces, to match one quickly
   const roomColours = React.useMemo(() => [...new Set(room.furniture.filter((o) => o.id !== f.id && o.category !== "person").flatMap((o) => [o.color.toLowerCase(), o.accentColor.toLowerCase()]))], [room.furniture, f.id]);
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
@@ -145,7 +148,15 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="X (from west wall)" hint="centre" value={f.xCm} disabled={locked} min={-2000} max={7000} onCommit={(xCm) => set({ xCm })} />
           <NumberField label="Z (from north wall)" hint="centre" value={f.zCm} disabled={locked} min={-2000} max={7000} onCommit={(zCm) => set({ zCm })} />
-          <NumberField label="Height off floor" value={f.elevationCm} disabled={locked} min={0} max={room.ceilingHeightCm} onCommit={(elevationCm) => set({ elevationCm })} />
+          <NumberField
+            label="Height off floor"
+            hint={rests ? "rests on what's under it" : undefined}
+            value={f.elevationCm}
+            disabled={locked || rests}
+            min={0}
+            max={room.ceilingHeightCm}
+            onCommit={(elevationCm) => set({ elevationCm })}
+          />
           <NumberField label="Rotation" unit="°" value={f.rotationDeg} disabled={locked} min={-360} max={360} onCommit={(r) => set({ rotationDeg: norm(r) })} />
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -731,6 +742,7 @@ function AlongWallSection({ room, p, set, locked }: { room: Room; p: FurniturePl
 function WallNeighboursSection({ room, p, set, locked }: { room: Room; p: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
   const [withKey, setWithKey] = React.useState("");
   const flatWall = useUIStore((s) => s.wallFlat?.wall ?? null);
+  const floating = useUIStore((s) => s.settings.floating);
   const ctx = wallContext(room, p, flatWall ?? undefined);
   if (!ctx || !ctx.things.length) return null;
   const gaps = gapsOf(ctx);
@@ -738,7 +750,7 @@ function WallNeighboursSection({ room, p, set, locked }: { room: Room; p: Furnit
   const nearest = [...ctx.things].sort((a, b) => Math.abs((a.x0 + a.x1) / 2 - mid) - Math.abs((b.x0 + b.x1) / 2 - mid))[0];
   const t = ctx.things.find((x) => x.key === withKey) ?? nearest;
   const rel = relationTo(ctx, t);
-  const hangs = isWallPiece(p) || p.elevationCm > 0;
+  const hangs = isWallPiece(p) || !needsSupport(p) || (floating && p.elevationCm > 0);
   const g = (v: number) => (v < 0 ? "Can't be less than 0" : null);
   return (
     <Section title="Next to things on this wall">

@@ -13,6 +13,11 @@ import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
+import { useUIStore } from "./uiStore";
+import { moveResting, removeResting } from "../geometry/rest";
+
+/** Settings > Furniture > Let things float: off means moved pieces always come to rest on something. */
+const floating = () => useUIStore.getState().settings.floating;
 
 /**
  * Persistent design data (projects, rooms, architecture).
@@ -410,7 +415,7 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({
               ...r,
-              furniture: r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+              furniture: floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch),
             })),
           })),
         setAllFurnitureLocked: (roomId, locked) =>
@@ -427,7 +432,7 @@ export const useProjectStore = create<ProjectState>()(
           return copy.id;
         },
         deleteFurniture: (roomId, id) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.filter((f) => f.id !== id) })) })),
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: floating() ? r.furniture.filter((f) => f.id !== id) : removeResting(r.furniture, id) })) })),
 
         addProduct: (product) => set((s) => ({ products: [product, ...s.products] })),
         updateProduct: (id, patch) =>
