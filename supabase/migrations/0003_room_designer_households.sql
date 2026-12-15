@@ -71,25 +71,21 @@ create policy rd_household_invites_select on public.rd_household_invites for sel
 -- Households are changed only through the functions below.
 
 -- Shared data: everyone in a household can see, add, change and delete it.
+-- (alter, not drop and create, so the policies are never missing.)
 do $$
 declare t text;
 begin
   foreach t in array array['rd_homes','rd_rooms','rd_products','rd_schemes','rd_inspiration'] loop
-    execute format('drop policy %I_select on public.%I', t, t);
-    execute format('drop policy %I_insert on public.%I', t, t);
-    execute format('drop policy %I_update on public.%I', t, t);
-    execute format('drop policy %I_delete on public.%I', t, t);
-    execute format('create policy %I_select on public.%I for select to authenticated using (owner_id in (select public.rd_visible_owners()))', t, t);
-    execute format('create policy %I_insert on public.%I for insert to authenticated with check (owner_id in (select public.rd_visible_owners()))', t, t);
-    execute format('create policy %I_update on public.%I for update to authenticated using (owner_id in (select public.rd_visible_owners())) with check (owner_id in (select public.rd_visible_owners()))', t, t);
-    execute format('create policy %I_delete on public.%I for delete to authenticated using (owner_id in (select public.rd_visible_owners()))', t, t);
+    execute format('alter policy %I_select on public.%I using (owner_id in (select public.rd_visible_owners()))', t, t);
+    execute format('alter policy %I_insert on public.%I with check (owner_id in (select public.rd_visible_owners()))', t, t);
+    execute format('alter policy %I_update on public.%I using (owner_id in (select public.rd_visible_owners())) with check (owner_id in (select public.rd_visible_owners()))', t, t);
+    execute format('alter policy %I_delete on public.%I using (owner_id in (select public.rd_visible_owners()))', t, t);
   end loop;
 end $$;
 
 -- Photos and 3D files: everyone reads the household's folders; each person
 -- still writes only into their own folder.
-drop policy rd_images_select on storage.objects;
-create policy rd_images_select on storage.objects for select to authenticated
+alter policy rd_images_select on storage.objects
   using (bucket_id = 'rd-images' and (storage.foldername(name))[1] in (select o::text from public.rd_visible_owners() o));
 
 -- Managing the household.
