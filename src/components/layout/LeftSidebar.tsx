@@ -31,6 +31,7 @@ import { InspirationPanel } from "../inspiration/InspirationPanel";
 import { SettingsPanel } from "../room/SettingsPanel";
 import { FurnitureLibraryPanel } from "../furniture/FurnitureLibraryPanel";
 import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
+import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 
 type NavItem =
   | { id: SidebarSection; label: string; icon: React.ElementType }
@@ -157,17 +158,19 @@ function ProjectsPanel() {
   const [name, setName] = React.useState("");
   const [editing, setEditing] = React.useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
+  const household = useHousehold();
 
   return (
     <div className="p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="label-caps">My homes</h2>
+        <h2 className="label-caps">{household.shared ? "Homes" : "My homes"}</h2>
         <Button size="sm" onClick={() => setCreating(true)}>
           <Plus className="h-3.5 w-3.5" /> New
         </Button>
       </div>
+      <WhoseToggle className="mb-2" />
       <ul className="space-y-1.5">
-        {projects.map((p) => {
+        {projects.filter((p) => p.id === activeProjectId || household.show(household.ownerOf(p.id))).map((p) => {
           const count = rooms.filter((r) => r.projectId === p.id).length;
           const active = p.id === activeProjectId;
           return (
@@ -195,7 +198,10 @@ function ProjectsPanel() {
                       setSection("rooms");
                     }}
                   >
-                    <span className="block truncate text-[13px] font-medium text-ink">{p.name}</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-medium text-ink">{p.name}</span>
+                      <OwnerTag owner={household.ownerOf(p.id)} />
+                    </span>
                     <span className="text-[11.5px] text-muted">
                       {count} {count === 1 ? "room" : "rooms"}
                     </span>

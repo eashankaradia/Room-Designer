@@ -24,6 +24,7 @@ import {
   Home,
   Layers2,
   Link2,
+  Search,
   Magnet,
   Move,
   Plus,
@@ -70,7 +71,9 @@ import {
 } from "@/lib/furniture/catalog";
 import { analyseLayout } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
-import { placementFromProduct } from "@/lib/products/library";
+import { productMatches } from "@/lib/products/library";
+import { placeProduct } from "../products/ProductLibraryPanel";
+import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
@@ -609,8 +612,19 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
 
 function AddFurnitureMenu() {
   const add = useAddFurniture();
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const q = query.trim().toLowerCase();
+  const presets = q ? PRESETS.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural}`.toLowerCase().includes(w))) : PRESETS;
+  const itemClass = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) setQuery("");
+      }}
+    >
       <DropdownMenu.Trigger asChild>
         <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
           <Plus className="h-4 w-4" /> Add
@@ -622,99 +636,104 @@ function AddFurnitureMenu() {
           sideOffset={6}
           className="z-50 max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float"
         >
-          <DropdownMenu.Item
-            onSelect={() =>
-              useUIStore.getState().setProductDialog({ mode: "new" })
-            }
-            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-              <Link2 className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-[12.5px] font-medium text-ink">
-              Import a product from a link…
-            </span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => useUIStore.getState().setKitchenDialog(true)}
-            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
-              <FurnitureIcon category="kitchenBase" className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-[12.5px] font-medium text-ink">Fit a kitchen…</span>
-          </DropdownMenu.Item>
-          <RecentProducts />
-          <p className="px-2 pb-1 pt-2 text-[11px] text-muted">
-            Generic pieces are approximate models. Edit any size after placing.
-          </p>
-          {CATEGORY_ORDER.filter((c) =>
-            PRESETS.some((p) => p.category === c),
-          ).map((c) => (
+          <div className="sticky top-0 z-10 -mx-1 -mt-1 bg-surface px-1 pb-1 pt-1">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <input
+                aria-label="Search products and furniture"
+                placeholder="Search your products and furniture"
+                value={query}
+                autoFocus={typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches}
+                onChange={(e) => setQuery(e.target.value)}
+                // keep typing in the box: the menu would otherwise jump to items by letter
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape" && e.key !== "ArrowDown" && e.key !== "Tab") e.stopPropagation();
+                }}
+                className="h-8 w-full rounded-lg border border-line bg-panel/50 pl-8 pr-2 text-[12.5px] text-ink outline-none placeholder:text-muted focus:border-accent"
+              />
+            </div>
+          </div>
+          {!q && (
+            <>
+              <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                  <Link2 className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-[12.5px] font-medium text-ink">Import a product from a link…</span>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => useUIStore.getState().setKitchenDialog(true)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                  <FurnitureIcon category="kitchenBase" className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-[12.5px] font-medium text-ink">Fit a kitchen…</span>
+              </DropdownMenu.Item>
+            </>
+          )}
+          <YourProducts query={query} />
+          {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
+          {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
+          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c)).map((c) => (
             <DropdownMenu.Group key={c}>
-              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
-                {CATEGORY_META[c].plural}
-              </DropdownMenu.Label>
-              {PRESETS.filter((p) => p.category === c).map((p) => (
-                <DropdownMenu.Item
-                  key={p.id}
-                  onSelect={() => add(p)}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
-                >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
-                    <FurnitureIcon
-                      category={p.category}
-                      params={p.params}
-                      className="h-3.5 w-3.5"
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
-                    {p.name}
-                  </span>
-                  <span className="text-[11px] tabular-nums text-muted">
-                    {p.widthCm}×{p.depthCm}
-                  </span>
-                </DropdownMenu.Item>
-              ))}
+              {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
+              {presets
+                .filter((p) => p.category === c)
+                .map((p) => (
+                  <DropdownMenu.Item key={p.id} onSelect={() => add(p)} className={itemClass}>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                      <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                    <span className="text-[11px] tabular-nums text-muted">
+                      {p.widthCm}×{p.depthCm}
+                    </span>
+                  </DropdownMenu.Item>
+                ))}
             </DropdownMenu.Group>
           ))}
+          {q && (
+            <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className="mt-1 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                <Link2 className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-[12.5px] font-medium text-ink">Not here? Import a product from a link…</span>
+            </DropdownMenu.Item>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
 }
 
-function RecentProducts() {
+/** Your products in the Add menu: the newest six, or every match while searching. */
+function YourProducts({ query }: { query: string }) {
   const products = useProjectStore((s) => s.products);
   const room = useActiveRoom();
+  const household = useHousehold();
   if (!products.length || !room) return null;
+  const searching = !!query.trim();
+  const mine = products.filter((p) => household.show(household.ownerOf(p.id)));
+  const shown = searching ? mine.filter((p) => productMatches(p, query)) : mine.slice(0, 6);
+  if (!shown.length) return searching ? <p className="px-2 pb-1 pt-2 text-[11.5px] text-muted">None of your products match.</p> : null;
   return (
     <DropdownMenu.Group>
-      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">
-        Your products
-      </DropdownMenu.Label>
-      {products.slice(0, 6).map((p) => (
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Your products</DropdownMenu.Label>
+      {shown.map((p) => (
         <DropdownMenu.Item
           key={p.id}
-          onSelect={() => {
-            const item = placementFromProduct(p, room);
-            useProjectStore.getState().addFurniture(room.id, item);
-            const ui = useUIStore.getState();
-            ui.setShowFurniture(true);
-            ui.setGizmo("move");
-            ui.select({ kind: "furniture", id: item.id });
-          }}
+          onSelect={() => placeProduct(p, room)}
           className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel"
         >
           <ProductThumb product={p} className="h-6 w-6 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
-            {p.name}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[12.5px] text-ink">{p.name}</span>
+            {searching && p.retailer && <span className="block truncate text-[10.5px] text-muted">{p.retailer}</span>}
           </span>
           <span className="text-[11px] tabular-nums text-muted">
             {p.widthCm}×{p.depthCm}
           </span>
         </DropdownMenu.Item>
       ))}
+      {!searching && mine.length > shown.length && <p className="px-2 pt-0.5 text-[11px] text-muted">Search to find the other {mine.length - shown.length}.</p>}
     </DropdownMenu.Group>
   );
 }

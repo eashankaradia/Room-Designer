@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import type { DesignContent, FurniturePlacement, HousePlacement, Mockup, PieceOption, Room, RoomDesign } from "./types";
+import { currentUserId } from "./cloud/me";
 
 /**
  * Room designs and piece options. Pure functions over a Room, so the store,
@@ -59,6 +60,12 @@ export function switchDesign(room: Room, id: string): Room {
   return { ...withContent(room, target), designs: syncedDesigns(room), activeDesignId: id };
 }
 
+/** Who is making a design, when signed in, so a household can tell each person's designs apart. */
+function madeBy(): { createdBy?: string } {
+  const id = currentUserId();
+  return id ? { createdBy: id } : {};
+}
+
 export type DesignSource = "starter" | "current";
 
 /**
@@ -71,7 +78,7 @@ export function addDesign(room: Room, name: string, from: DesignSource): { room:
   const source = from === "current" ? contentOf(room) : contentOf(designs.find((d) => d.isBase) ?? designs[0]);
   if (from === "starter") source.furniture = source.furniture.filter((f) => f.owned);
   const t = stamp();
-  const design: RoomDesign = { id: nanoid(), name: name.trim() || `Design ${designs.length + 1}`, ...source, createdAt: t, updatedAt: t };
+  const design: RoomDesign = { id: nanoid(), name: name.trim() || `Design ${designs.length + 1}`, ...source, ...madeBy(), createdAt: t, updatedAt: t };
   return { room: { ...withContent(room, design), designs: [...designs, design], activeDesignId: design.id }, id: design.id };
 }
 
@@ -142,7 +149,7 @@ export function moveUnownedToNewDesign(room: Room, name: string): { room: Room; 
   const base = baseDesign(room);
   const synced = { ...room, designs: syncedDesigns(room) };
   const t = stamp();
-  const design: RoomDesign = { id: nanoid(), name: name.trim() || `${base.name} ideas`, ...contentOf(synced.designs.find((d) => d.id === base.id)!), createdAt: t, updatedAt: t };
+  const design: RoomDesign = { id: nanoid(), name: name.trim() || `${base.name} ideas`, ...contentOf(synced.designs.find((d) => d.id === base.id)!), ...madeBy(), createdAt: t, updatedAt: t };
   const designs = synced.designs.map((d) => (d.id === base.id ? { ...d, furniture: d.furniture.filter((f) => !isItem(f) || f.owned) } : d));
   const next = { ...withContent(synced, design), designs: [...designs, design], activeDesignId: design.id };
   return { room: next, id: design.id };
