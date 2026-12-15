@@ -53,6 +53,7 @@ import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
+import { SlideAlongWall } from "../furniture/SlideAlongWall";
 import { MockupButton } from "../mockup/MockupDialog";
 import { seatView, viewAspect, wallView } from "@/lib/views";
 import { seatsIn } from "@/lib/furniture/people";
@@ -905,6 +906,7 @@ function FurnitureTools() {
       </span>
       <QuickToggles item={item} />
       <OptionCycler room={room} item={item} />
+      <SlideAlongWall room={room} item={item} />
       <IconButton
         label={item.locked ? "Unlock" : "Lock in position"}
         active={!!item.locked}
