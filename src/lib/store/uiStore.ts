@@ -35,6 +35,13 @@ export interface Settings {
   showDimensions: boolean;
   quality: "balanced" | "high";
   snapping: boolean;
+  /**
+   * Realistic lighting: no fill light, so the room is only as bright as the
+   * daylight through its glass and the lights that are on make it.
+   */
+  realisticLighting: boolean;
+  /** Realistic lighting: a sunny day or a grey one. */
+  sky: "sunny" | "overcast";
 }
 
 export type PlanTool = "select" | "shape" | "draw";
@@ -170,6 +177,8 @@ export const useUIStore = create<UIState>()(
         showDimensions: true,
         quality: "balanced",
         snapping: true,
+        realisticLighting: false,
+        sky: "sunny",
       },
       frameRequest: 0,
       pendingView: null,
