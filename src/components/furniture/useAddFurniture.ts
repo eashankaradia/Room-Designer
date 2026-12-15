@@ -1,6 +1,7 @@
 "use client";
 
 import { ARCHITECTURE_CATEGORIES, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
+import { isSurface, placeOn, sitsOnThings } from "@/lib/furniture/placeOn";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -16,6 +17,10 @@ export function useAddFurniture() {
     if (item.category === "tv" && (item.params.tvMount === "wall" || nearestUnit(item, room))) {
       item = { ...item, ...(item.params.tvMount === "wall" ? mountTvOnWall(item, room) : standTv(item, room)).patch };
     }
+    // small things (a record player, a lamp, books) added while a cabinet, table or shelf is selected go straight on top of it
+    const sel = useUIStore.getState().selection;
+    const target = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
+    if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
     // staircases run floor to ceiling
     if (item.category === "staircase") item = { ...item, heightCm: room.ceilingHeightCm };
     if (ARCHITECTURE_CATEGORIES.has(item.category)) addArchitecturePiece(room.id, item);

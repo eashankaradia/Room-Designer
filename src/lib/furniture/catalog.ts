@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room } from "../types";
 import { defaultLight } from "../lighting";
 import { plantPresets } from "./plants";
+import { decorPresets } from "./decor";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
 
 export interface CategoryMeta {
@@ -44,7 +45,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   wallArt: { label: "Wall art", plural: "Wall art", wallMounted: true },
   curtains: { label: "Curtains", plural: "Curtains", wallMounted: true },
   plant: { label: "Plant", plural: "Plants" },
-  decoration: { label: "Decoration", plural: "Decorations" },
+  decoration: { label: "Home item", plural: "Home items" },
   person: { label: "Person", plural: "People" },
   desk: { label: "Desk", plural: "Desks", needsCirculation: true },
   officeChair: { label: "Office chair", plural: "Office chairs" },
@@ -148,7 +149,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "curtains", name: "Pair of curtains", category: "curtains", widthCm: 180, depthCm: 12, heightCm: 220, elevationCm: 2, color: "#d9cfbf", accentColor: BLACK, params: {} },
   { id: "plant", name: "Floor plant", category: "plant", widthCm: 55, depthCm: 55, heightCm: 130, color: "#5f7a52", accentColor: "#c9bba5", params: {} },
   ...plantPresets(),
-  { id: "vase", name: "Vase", category: "decoration", widthCm: 20, depthCm: 20, heightCm: 35, elevationCm: 0, color: "#b49a7d", accentColor: "#b49a7d", params: {} },
+  ...decorPresets(),
   { id: "box", name: "Generic box", category: "other", widthCm: 60, depthCm: 60, heightCm: 60, color: "#cbbfae", accentColor: BLACK, params: {} },
   { id: "desk", name: "Desk", category: "desk", widthCm: 120, depthCm: 60, heightCm: 75, color: OAK, accentColor: BLACK, params: { legs: "metal", pedestal: "none" } },
   { id: "desk-drawers", name: "Desk with drawers", category: "desk", widthCm: 140, depthCm: 70, heightCm: 75, color: WHITE, accentColor: OAK, params: { legs: "block", pedestal: "right" } },

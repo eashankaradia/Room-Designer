@@ -83,6 +83,7 @@ import {
 import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
+import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "@/lib/furniture/decor";
 import { productMatches } from "@/lib/products/library";
 import { placeProduct } from "../products/ProductLibraryPanel";
 import { useHousehold } from "../household/Whose";
@@ -826,7 +827,7 @@ function AddFurnitureMenu() {
           <YourProducts query={query} />
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
-          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c)).map((c) => !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : (
+          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c)).map((c) => !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
               {presets
@@ -858,6 +859,50 @@ function AddFurnitureMenu() {
   );
 }
 
+/** Submenus open beside the Add menu; on a phone there is no room, so they slide over it instead. */
+const subOffset = () => (typeof window !== "undefined" && window.innerWidth < 640 ? -200 : 4);
+
+/** Home items (record player, books, vases...): one row in the Add menu opens them, grouped. */
+function DecorSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
+  const items = FURNITURE_PRESETS.filter((p) => p.category === "decoration");
+  const groupOf = (p: (typeof items)[number]) => (p.params.decor ? DECOR_BY_KIND[p.params.decor]?.group : undefined) ?? "decor";
+  const groups = (Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => items.some((p) => groupOf(p) === g));
+  const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Home items</DropdownMenu.Label>
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger className={row} data-testid="add-home-items">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+            <FurnitureIcon category="decoration" params={{ decor: "recordPlayer" }} className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">Choose a home item</span>
+          <span className="text-[11px] tabular-nums text-muted">{items.length}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-muted" />
+        </DropdownMenu.SubTrigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.SubContent sideOffset={subOffset()} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+            {groups.map((g) => (
+              <DropdownMenu.Group key={g}>
+                <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{DECOR_GROUPS[g]}</DropdownMenu.Label>
+                {items.filter((p) => groupOf(p) === g).map((p) => (
+                  <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                      <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                    <span className="text-[11px] tabular-nums text-muted">{p.widthCm}×{p.depthCm}</span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Group>
+            ))}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Sub>
+    </DropdownMenu.Group>
+  );
+}
+
 /** Plants are many: one row in the Add menu opens them, grouped by plant. */
 function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
   const plants = FURNITURE_PRESETS.filter((p) => p.category === "plant");
@@ -876,7 +921,7 @@ function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]
           <ChevronRight className="h-3.5 w-3.5 text-muted" />
         </DropdownMenu.SubTrigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.SubContent sideOffset={4} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          <DropdownMenu.SubContent sideOffset={subOffset()} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
             {groups.map((g) => (
               <DropdownMenu.Group key={g}>
                 <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{g === "generic" ? "Simple" : PLANT_SPECIES[g].label}</DropdownMenu.Label>

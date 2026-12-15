@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, Product, Room } from "../types";
 import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalog";
 import type { ExtractionResult } from "./extract";
+import { guessDecor } from "../furniture/decor";
 import { nearestPlantSize, plantPatch, plantSpeciesFromName } from "../furniture/plants";
 
 export const proxiedImage = (url: string) => `/api/proxy/image?url=${encodeURIComponent(url)}`;
@@ -62,6 +63,9 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   // a named plant ("Faux Fiddle Leaf Fig") gets that plant's model, at the size nearest its height
   const species = category === "plant" ? plantSpeciesFromName(r.name) : null;
   if (species) Object.assign(params, plantPatch(species, nearestPlantSize(species, r.dimensions.heightCm ?? 100)).params);
+  // a named home item ("Pro-Ject turntable") gets that item's model
+  const decor = category === "decoration" ? guessDecor(r.name ?? "") : undefined;
+  if (decor) params.decor = decor;
   return {
     ...d,
     ...(species ? { color: plantPatch(species, "medium").color } : {}),

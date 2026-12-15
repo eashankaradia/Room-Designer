@@ -60,6 +60,7 @@ const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
   [/\b(bin|pedal bin|waste ?paper basket|rubbish bin|recycling bin|dustbin)s?\b/i, "bin"],
   [/\b(door ?mat|coir mat|entrance mat)s?\b/i, "doormat"],
   [/\b(cushion|scatter cushion|throw pillow)s?\b/i, "cushion"],
+  [/\b(record player|turntable|vinyl records?|bookshelf speaker|smart speaker|bluetooth speaker|dab radio|bookends?|photo frame|picture frame|storage basket|throw blanket)s?\b/i, "decoration"],
   [/\b(tv (unit|stand|cabinet|bench)|media (unit|console)|entertainment unit)\b/i, "tvUnit"],
   [/\b(mirror(ed)? (bathroom )?cabinet|bathroom cabinet with mirror|medicine cabinet)s?\b/i, "mirrorCabinet"],
   [/\b(smart tv|oled|qled|television|\d{2}["”]? ?(inch|in)? (4k|uhd|hd) tv|\btv\b)/i, "tv"],

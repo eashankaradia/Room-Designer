@@ -13,6 +13,7 @@ import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
+import { DecorModel } from "./DecorModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
@@ -931,22 +932,6 @@ function Plant({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-function Vase({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
-  const h = p.heightCm;
-  const points = React.useMemo(() => {
-    const r = w / 2;
-    return [
-      [0, 0], [r * 0.6, 0], [r * 0.9, h * 0.12], [r, h * 0.4], [r * 0.7, h * 0.75], [r * 0.38, h * 0.9], [r * 0.45, h], [r * 0.4, h],
-    ].map(([x, y]) => new THREE.Vector2(x, y));
-  }, [w, h]);
-  return (
-    <mesh material={m.main} castShadow receiveShadow>
-      <latheGeometry args={[points, 32]} />
-    </mesh>
-  );
-}
-
 /** A framed print or picture: the product photo on the front face. */
 function Print({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo: THREE.Texture }) {
   const w = p.widthCm;
@@ -1012,7 +997,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "plant":
       return p.params.plantSpecies ? <PlantModel p={p} pot={m.accent} soil={m.soil} /> : <Plant p={p} m={m} />;
     case "decoration":
-      return <Vase p={p} m={m} />;
+      return <DecorModel p={p} m={m} />;
     case "desk":
     case "dressingTable":
       return <Desk p={p} m={m} />;
