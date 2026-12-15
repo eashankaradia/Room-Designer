@@ -207,6 +207,8 @@ export interface DoorFeature extends FeatureBase {
   color: string;
   /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
   glazing?: DoorGlazing;
+  /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
+  leadsOutside?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";

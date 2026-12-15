@@ -6,8 +6,8 @@ import { dressingOpenness, sunPlanAzimuth } from "./daylight";
 /**
  * Realistic daylight: only what comes in through the glass.
  *
- * Every pane of glass (windows, bay windows, glass doors and the glass in a
- * door leaf) is an "aperture". Light reaches a point in the room three ways:
+ * Every pane of glass to the outside (windows, bay windows, glass doors, and
+ * the glass in a front or back door) is an "aperture". Light reaches a point in the room three ways:
  *  - sky: each aperture is a patch of bright sky seen through the glass, so
  *    points near and in front of a window get the most (summed over small
  *    patches of the glass with the cosine law, as a lit panel would);
@@ -68,7 +68,8 @@ export function apertures(room: Pick<Room, "features">): Aperture[] {
       out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
     } else if (f.type === "bayWindow") {
       out.push({ featureId: f.id, kind: "bay", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
-    } else if (f.type === "door" && f.glazing && f.glazing !== "none") {
+    } else if (f.type === "door" && f.leadsOutside && !f.sharedId && f.glazing && f.glazing !== "none") {
+      // only a front or back door lets daylight in; a door into the rest of the house doesn't
       // leaves as the 3D model builds them: inside the lining, split evenly
       const lining = 3;
       const g = DOOR_GLASS[f.glazing];

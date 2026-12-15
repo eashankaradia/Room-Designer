@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { Room } from "@/lib/types";
+import type { DoorFeature, Room } from "@/lib/types";
 import { cornerPostQuads, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import { wallFrame, type Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
@@ -40,6 +40,7 @@ export function RealisticDaylight({ room }: { room: Room }) {
   return (
     <group name="realistic-daylight">
       <ShadowShell room={room} aps={aps} />
+      <NextRooms room={room} />
       {luminance > 0 && aps.map((a, i) => <SkyPanel key={`${a.featureId}-${i}`} room={room} a={a} luminance={luminance} />)}
     </group>
   );
@@ -100,5 +101,34 @@ function ShadowShell({ room, aps }: { room: Room; aps: Aperture[] }) {
         </group>
       ))}
     </group>
+  );
+}
+
+/** What's seen through a doorway or the glass of a door into the rest of the house: a dim hall or room. */
+const nextRoomMaterial = new THREE.MeshStandardMaterial({ color: "#6f675e", roughness: 1 });
+
+/**
+ * Behind every door that leads into the house, a dim surface faces the room, so
+ * its glass (or the gap when it's open) shows the next room rather than the
+ * bright sky. It faces into the room only, so from outside it can't be seen.
+ */
+function NextRooms({ room }: { room: Room }) {
+  const t = room.wallThicknessCm;
+  const doors = room.features.filter((f): f is DoorFeature => f.type === "door" && !(f.leadsOutside && !f.sharedId));
+  return (
+    <>
+      {doors.map((d) => {
+        const f = wallFrame(room, d.wall);
+        // clear of a leaf that swings outwards
+        const out = d.swing === "outward" ? (d.widthCm / d.leaves) * Math.sin((Math.min(90, d.openAngleDeg) * Math.PI) / 180) : 0;
+        return (
+          <group key={d.id} position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
+            <mesh position={[d.offsetCm + d.widthCm / 2, d.elevationCm + d.heightCm / 2, -t - 2 - out]} material={nextRoomMaterial} raycast={() => null}>
+              <planeGeometry args={[d.widthCm + 20, d.heightCm + 10]} />
+            </mesh>
+          </group>
+        );
+      })}
+    </>
   );
 }
