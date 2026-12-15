@@ -30,6 +30,7 @@ import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
+import { useDesignLock } from "../household/Whose";
 
 const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
 
@@ -38,7 +39,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const select = useUIStore((s) => s.select);
   const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, f.id, patch);
   const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => set({ params: { ...f.params, ...patch }, ...extra });
-  const locked = !!f.locked;
+  const designLock = useDesignLock(room);
+  const locked = !!f.locked || designLock.locked;
   const issues = React.useMemo(() => activeIssues(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
   const clear = wallClearances(f, room);
   const below = surfaceBelow(f, room);
@@ -49,9 +51,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
-        <IconButton label={locked ? "Unlock" : "Lock in position"} active={locked} onClick={() => set({ locked: !locked })}>
-          {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-        </IconButton>
+        {!designLock.locked && (
+          <IconButton label={locked ? "Unlock" : "Lock in position"} active={locked} onClick={() => set({ locked: !locked })}>
+            {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+          </IconButton>
+        )}
       </PanelHeader>
 
       <PlacementSource f={f} onChange={set} locked={locked} />
@@ -73,7 +77,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <p className="text-[11px] text-muted">These are suggestions only. Nothing is moved for you.</p>
         </div>
       )}
-      {locked && <p className="mx-4 mt-3 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">Locked. Unlock to move, resize or delete.</p>}
+      {designLock.locked ? (
+        <p className="mx-4 mt-3 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">{designLock.by} locked this design. Make your own copy to change it.</p>
+      ) : (
+        locked && <p className="mx-4 mt-3 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">Locked. Unlock to move, resize or delete.</p>
+      )}
 
       <Section title="General">
         <div className="space-y-3">

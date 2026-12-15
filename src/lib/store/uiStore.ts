@@ -66,6 +66,10 @@ interface UIState {
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
   moreTools: boolean;
+  /** The profile window (your account and household), opened from the picture at the top right. */
+  profileOpen: boolean;
+  /** Bumped when a change is refused because the design is locked by someone else, to make the notice shake. */
+  lockNudge: number;
   /** The light map: lux from the room's lights on the floor (0) or at table height. */
   /** minimised: the legend is folded to a small chip so the room shows; switching the map on opens it again. */
   lightMap: { show: boolean; heightCm: 0 | 75; minimised?: boolean };
@@ -121,6 +125,8 @@ interface UIState {
   setControlsHidden: (v: boolean) => void;
   setHintDismissed: (v: boolean) => void;
   setMoreTools: (v: boolean) => void;
+  setProfileOpen: (v: boolean) => void;
+  nudgeLock: () => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
@@ -160,6 +166,8 @@ export const useUIStore = create<UIState>()(
       controlsHidden: false,
       hintDismissed: false,
       moreTools: false,
+      profileOpen: false,
+      lockNudge: 0,
       lightMap: { show: false, heightCm: 0 },
       gizmo: "move",
       planTool: "select",
@@ -228,6 +236,8 @@ export const useUIStore = create<UIState>()(
       setControlsHidden: (controlsHidden) => set((s) => ({ controlsHidden, hintDismissed: controlsHidden ? s.hintDismissed : false })),
       setHintDismissed: (hintDismissed) => set({ hintDismissed }),
       setMoreTools: (moreTools) => set({ moreTools }),
+      setProfileOpen: (profileOpen) => set({ profileOpen }),
+      nudgeLock: () => set((s) => ({ lockNudge: s.lockNudge + 1 })),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),

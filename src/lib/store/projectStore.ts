@@ -12,6 +12,7 @@ import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, Furnitur
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
+import { currentUserId } from "../cloud/me";
 
 /**
  * Persistent design data (projects, rooms, architecture).
@@ -74,6 +75,8 @@ export interface ProjectState {
   setStarterDesign: (roomId: string, designId: string) => void;
   addOwnedFromStarter: (roomId: string) => void;
   describeDesign: (roomId: string, designId: string, description: string) => void;
+  /** Lock a design so only you can change it (needs an account), or unlock your own. */
+  setDesignLock: (roomId: string, designId: string, locked: boolean) => void;
   addMockup: (roomId: string, designId: string, mockup: Mockup) => void;
   removeMockup: (roomId: string, designId: string, mockupId: string) => void;
   markStarterOwned: (roomId: string) => void;
@@ -129,10 +132,35 @@ const shareDoors = (rooms: Room[], roomId: string, opts: ReconcileOptions = {}) 
 /** A room moved, turned or reshaped: shared doors keep their place in the room next door. */
 const moved = (rooms: Room[], roomId: string) => shareDoors(rooms, roomId, { movedRoomId: roomId });
 
+/** Told when a change was refused because it would alter someone else's locked design. */
+let onLockRefused: (() => void) | null = null;
+export const whenLockRefused = (fn: (() => void) | null) => {
+  onLockRefused = fn;
+};
+
+type Setter = (partial: Partial<ProjectState> | ((s: ProjectState) => Partial<ProjectState>)) => void;
+
+/**
+ * Every edit made through the store's actions goes through here: a change
+ * that would alter a design someone else locked is refused. Cloud sync writes
+ * with setState directly, so the locker's own changes still arrive.
+ */
+const lockGuard = (set: Setter, get: () => ProjectState): Setter => (partial) => {
+  const prev = get();
+  const patch = typeof partial === "function" ? partial(prev) : partial;
+  if (!patch.rooms || patch.rooms === prev.rooms) return set(patch);
+  const kept = D.keepLockedRooms(prev.rooms, patch.rooms, currentUserId());
+  if (kept.refused) onLockRefused?.();
+  if (kept.roomKept) return;
+  set({ ...patch, rooms: kept.rooms });
+};
+
 export const useProjectStore = create<ProjectState>()(
   persist(
     temporal(
-      (set, get) => ({
+      (rawSet, get) => {
+        const set = lockGuard(rawSet as Setter, get);
+        return {
         projects: [],
         rooms: [],
         products: [],
@@ -425,7 +453,9 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => (r.floorPlan ? { ...r, floorPlan: { ...r.floorPlan, ...patch } } : r)),
           })),
-      }),
+        setDesignLock: (roomId, designId, locked) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setDesignLock(r, designId, locked)) })),
+        };
+      },
       {
         limit: 200,
         // Only document data participates in undo history.
@@ -499,5 +529,19 @@ export const useActiveRoom = () =>
  * Live edits (dragging, gizmo transforms) update the 3D objects directly and are
  * committed once at the end, so each drag is a single undo step.
  */
-export const undo = () => useProjectStore.temporal.getState().undo();
-export const redo = () => useProjectStore.temporal.getState().redo();
+export const undo = () => historyStep("undo");
+export const redo = () => historyStep("redo");
+
+/** Undo and redo can't take back someone else's lock or change their locked design either. */
+function historyStep(which: "undo" | "redo") {
+  const before = useProjectStore.getState().rooms;
+  const t = useProjectStore.temporal.getState();
+  t[which]();
+  const after = useProjectStore.getState().rooms;
+  const kept = D.keepLockedRooms(before, after, currentUserId());
+  if (!kept.refused) return;
+  onLockRefused?.();
+  t.pause();
+  useProjectStore.setState({ rooms: kept.roomKept ? before : kept.rooms });
+  t.resume();
+}

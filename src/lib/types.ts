@@ -626,6 +626,11 @@ export interface RoomDesign extends DesignContent {
   mockups?: Mockup[];
   /** Account that made it, when signed in (households show whose design is whose). */
   createdBy?: string;
+  /**
+   * Account that locked it. Only that person can change or delete a locked
+   * design; everyone else in the household can look and make their own copy.
+   */
+  lockedBy?: string;
   createdAt: string;
   updatedAt: string;
 }

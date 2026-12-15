@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
+import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
@@ -155,6 +156,7 @@ export function Workspace() {
   const setKitchenOpen = useUIStore((s) => s.setKitchenDialog);
   const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
+  const designLocked = useDesignLock(room).locked;
   if (!room) return <EmptyState />;
 
   const away = viewMode === "plan" || viewMode === "house" || onHome;
@@ -201,15 +203,16 @@ export function Workspace() {
             <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2" data-testid="toolbar-row">
               <ViewSwitcher />
               <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
-                <AddFurnitureMenu />
+                {!designLocked && <AddFurnitureMenu />}
                 <AddFeatureMenu />
                 <DisplayControls />
               </div>
             </div>
             <MoreTools />
             <div className="flex flex-col items-start gap-2">
+              <LockedDesignBar room={room} />
               <FlatWallBar room={room} />
-              <FurnitureTools />
+              {!designLocked && <FurnitureTools />}
               <WindowTools room={room} />
             </div>
           </div>
@@ -222,6 +225,42 @@ export function Workspace() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * The design on screen is locked by someone else in the household: say so,
+ * and offer a copy of your own to change. Shakes when a change was refused.
+ */
+function LockedDesignBar({ room }: { room: Room }) {
+  const { locked, by, signedIn } = useDesignLock(room);
+  const nudge = useUIStore((s) => s.lockNudge);
+  const select = useUIStore((s) => s.select);
+  const addDesign = useProjectStore((s) => s.addDesign);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (nudge) ref.current?.animate?.([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], { duration: 300 });
+  }, [nudge]);
+  if (!locked) return null;
+  const name = room.designs.find((d) => d.id === room.activeDesignId)?.name ?? "Design";
+  return (
+    <div ref={ref} className="pointer-events-auto">
+      <Floating className="flex max-w-[calc(100vw-1.5rem)] items-center gap-2 py-1.5 pl-3 pr-1.5 text-[12.5px] text-ink-soft" data-testid="locked-design">
+        <Lock className="h-3.5 w-3.5 shrink-0 text-accent" />
+        <span className="min-w-0">{signedIn ? <><b className="font-semibold text-ink">{by}</b> locked this design</> : "Locked. Sign in to change it"}</span>
+        <Button
+          size="sm"
+          variant="primary"
+          data-testid="copy-locked"
+          onClick={() => {
+            select(null);
+            addDesign(room.id, `${name} copy`, "current");
+          }}
+        >
+          <Copy className="h-3.5 w-3.5" /> Make my copy
+        </Button>
+      </Floating>
     </div>
   );
 }
@@ -405,7 +444,8 @@ function MoreTools() {
 /** One switch that locks every item in the room, so nothing moves by accident. */
 export function LockAllButton({ room, withLabel }: { room: Room; withLabel?: boolean }) {
   const setAll = useProjectStore((s) => s.setAllFurnitureLocked);
-  if (room.furniture.length === 0) return null;
+  const designLocked = useDesignLock(room).locked;
+  if (room.furniture.length === 0 || designLocked) return null;
   const all = room.furniture.every((f) => f.locked);
   const label = all ? "Unlock all items" : "Lock all items";
   if (withLabel)

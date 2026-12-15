@@ -20,6 +20,7 @@ import { activeIssues, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece } from "./PlanFurniture";
+import { activeLockedForMe } from "@/lib/designs";
 
 /**
  * Measured 2D floor plan. SVG user units are centimetres, so everything drawn
@@ -151,7 +152,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const item = docRoom.furniture.find((f) => f.id === id);
       if (item) {
         select({ kind: "furniture", id });
-        if (!item.locked) {
+        if (!item.locked && !activeLockedForMe(docRoom)) {
           const c = toCm(e.clientX, e.clientY);
           pieceDrag.current = { id, dx: item.xCm - c.x, dz: item.zCm - c.z, moved: false };
           drag.current = { x: e.clientX, y: e.clientY, moved: false };

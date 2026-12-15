@@ -132,11 +132,17 @@ async function createRoom(page, name) {
 }
 
 const nav = (page) => page.getByRole("complementary", { name: "Navigation" });
-async function openSettings(page) {
-  await nav(page).getByRole("button", { name: "Settings" }).click();
+// account and household live behind the profile picture on the top bar
+async function openProfile(page) {
+  await page.getByTestId("profile-button").click();
+  await page.getByTestId("profile").waitFor();
+}
+async function closeProfile(page) {
+  await page.keyboard.press("Escape");
+  await page.getByTestId("profile").waitFor({ state: "detached" });
 }
 async function signIn(page, email) {
-  await openSettings(page);
+  await openProfile(page);
   await page.locator("#cloud-email").fill(email);
   await page.locator("#cloud-password").fill("password1");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -172,6 +178,7 @@ await hh.getByRole("button", { name: "Invite" }).click();
 await hh.getByText("neelam@x.com").waitFor();
 check(invites.length === 1 && invites[0].email === "neelam@x.com", "Eashan's invite is stored with the email lowercased");
 await eashan.screenshot({ path: `${out}/02-invite-sent.png` });
+await closeProfile(eashan);
 
 // Neelam: her own room, then signs in and joins
 const neelam = await person("Neelam");
@@ -182,6 +189,7 @@ await neelam.screenshot({ path: `${out}/03-invite-received.png` });
 await neelam.getByTestId("household-invites").getByRole("button", { name: "Join" }).click();
 await neelam.getByTestId("household-members").getByText("eashan@x.com").waitFor();
 check(members.length === 2, "Neelam is in Eashan's household");
+await closeProfile(neelam);
 await neelam.waitForFunction(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms.some((r) => r.name === "Living room"), null, { timeout: 15000 });
 check(true, "after joining, Neelam's app has Eashan's Living room");
 
@@ -210,9 +218,10 @@ check(!!nd, "the design Neelam made is stamped as hers");
 await neelam.screenshot({ path: `${out}/04-neelam-designs.png` });
 
 // Eashan gets the latest: sees Neelam, her design is tagged, Mine hides it
-await openSettings(eashan);
+await openProfile(eashan);
 await eashan.getByRole("button", { name: "Get latest" }).click();
 await eashan.getByTestId("household-members").getByText("neelam@x.com").waitFor();
+await closeProfile(eashan);
 await nav(eashan).getByRole("button", { name: "Room Designs" }).click();
 await eashan.getByText("Neelam's").first().waitFor({ timeout: 15000 });
 check(true, "Eashan sees Neelam's design with her name on it");
@@ -228,13 +237,61 @@ check((await eashan.getByText("Neelam's").count()) === 0 && (await eashan.getByT
 await eashan.screenshot({ path: `${out}/06-eashan-designs-mine.png` });
 await eashan.getByRole("radio", { name: "Everyone's" }).click();
 
+/* ------------------------------ locked designs ------------------------------ */
+// Eashan puts a coffee table in his starter room and locks it
+await eashan.getByRole("button", { name: "Add furniture or a product" }).click();
+await eashan.getByLabel("Search products and furniture").fill("coffee");
+await eashan.getByRole("menuitem", { name: /coffee/i }).first().click();
+await eashan.keyboard.press("Escape");
+const starterRow = eashan.locator("li").filter({ has: eashan.getByText("Starter", { exact: true }) }).first();
+await starterRow.getByTestId("lock-design").click();
+await starterRow.getByTestId("design-locked").waitFor();
+await eashan.waitForTimeout(2500);
+const lockedLr = () => tables.rd_rooms.find((r) => r.data.name === "Living room").data;
+const lockedStarter = () => lockedLr().designs.find((d) => d.isBase);
+check(lockedStarter().lockedBy === "u-eashan", "Eashan's lock is saved with the room");
+const lockedPieces = lockedLr().activeDesignId === lockedStarter().id ? lockedLr().furniture.length : lockedStarter().furniture.length;
+check(lockedPieces >= 1, "the locked starter has the coffee table");
+await eashan.screenshot({ path: `${out}/08-eashan-locked.png` });
+
+// Neelam opens it: she's told it's locked, can't add, and makes her own copy
+await openProfile(neelam);
+await neelam.getByRole("button", { name: "Get latest" }).click();
+await neelam.waitForTimeout(1500);
+await closeProfile(neelam);
+await neelam.waitForFunction(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms.find((r) => r.name === "Living room")?.designs.some((d) => d.lockedBy), null, { timeout: 15000 });
+await neelam.getByRole("button", { name: "Open Starter room", exact: true }).click();
+await neelam.getByTestId("locked-design").waitFor();
+check((await neelam.getByTestId("locked-design").innerText()).includes("Eashan locked this design"), "Neelam sees that Eashan locked this design");
+check((await neelam.getByRole("button", { name: "Add furniture or a product" }).count()) === 0, "there's no Add button on a design someone else locked");
+const nStarterRow = neelam.locator("li").filter({ has: neelam.getByText("Starter", { exact: true }) }).first();
+check((await nStarterRow.getByRole("button", { name: "Rename design" }).count()) === 0 && (await nStarterRow.getByTestId("lock-design").count()) === 0, "she can't rename or unlock Eashan's design");
+await neelam.screenshot({ path: `${out}/09-neelam-sees-lock.png` });
+// on a phone
+await neelam.setViewportSize({ width: 390, height: 844 });
+await neelam.waitForTimeout(800);
+await neelam.screenshot({ path: `${out}/10-phone-locked.png` });
+await neelam.getByTestId("copy-locked").click();
+await neelam.getByTestId("locked-design").waitFor({ state: "detached" });
+await neelam.getByRole("button", { name: "Add furniture or a product" }).waitFor();
+check(true, "after Make my copy, Neelam is on her own copy and can add things");
+await neelam.screenshot({ path: `${out}/11-phone-own-copy.png` });
+await openProfile(neelam);
+await neelam.screenshot({ path: `${out}/12-phone-profile.png` });
+await closeProfile(neelam);
+await neelam.setViewportSize({ width: 1440, height: 900 });
+await neelam.waitForTimeout(2500);
+const copyDesign = lockedLr().designs.find((d) => d.name.endsWith("copy") && d.createdBy === "u-neelam" && !d.lockedBy && d.furniture.length >= 1);
+check(!!copyDesign, "her copy is saved as hers, unlocked, with Eashan's pieces in it");
+check(lockedStarter().lockedBy === "u-eashan", "Eashan's design is still locked by him");
+
 // Eashan removes Neelam: she keeps her Study, loses the Living room
-await openSettings(eashan);
+await openProfile(eashan);
 await eashan.getByTestId("household-members").getByRole("button", { name: "Remove" }).click();
 await eashan.getByTestId("household-members").getByRole("button", { name: "Remove?" }).click();
 await eashan.waitForTimeout(800);
 check(members.length === 1, "Eashan removed Neelam from the household");
-await openSettings(neelam);
+await openProfile(neelam);
 await neelam.getByRole("button", { name: "Get latest" }).click();
 await neelam.waitForFunction(() => !JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms.some((r) => r.name === "Living room"), null, { timeout: 15000 });
 const left = await neelam.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms.map((r) => r.name));

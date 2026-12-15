@@ -3,11 +3,12 @@
 import * as React from "react";
 import { useStore } from "zustand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, RefreshCw, Layers, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, RefreshCw, Layers, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
 import { IconButton, cx } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { ProfileButton } from "../household/Profile";
 
 export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => void; onToggleRight: () => void }) {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
@@ -37,7 +38,7 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
         )}
       </nav>
       <div className="ml-auto flex items-center gap-1">
-        <SaveStatus updatedAt={updatedAt} onOpen={() => { if (window.innerWidth < 1024) onToggleLeft(); }} />
+        <SaveStatus updatedAt={updatedAt} />
         <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
           <Undo2 className="h-4 w-4" />
         </IconButton>
@@ -47,6 +48,7 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
         <IconButton label="Toggle properties" className="lg:hidden" onClick={onToggleRight}>
           <PanelRight className="h-4 w-4" />
         </IconButton>
+        <ProfileButton />
       </div>
     </header>
   );
@@ -90,6 +92,7 @@ function DesignSwitcher() {
             >
               <span className="w-4">{d.id === room.activeDesignId && <Check className="h-3.5 w-3.5 text-accent" />}</span>
               <span className="flex-1 truncate">{d.name}</span>
+              {d.lockedBy && <Lock className="h-3 w-3 text-muted" aria-label="Locked" />}
               {d.isBase && <span className="text-[11px] text-muted">Starter</span>}
             </DropdownMenu.Item>
           ))}
@@ -103,15 +106,14 @@ function DesignSwitcher() {
   );
 }
 
-function SaveStatus({ updatedAt, onOpen }: { updatedAt?: string | number | null; onOpen: () => void }) {
+function SaveStatus({ updatedAt }: { updatedAt?: string | number | null }) {
   const { email, status } = useCloudStore();
-  const setSection = useUIStore((s) => s.setSidebarSection);
-  const setPage = useUIStore((s) => s.setPage);
+  const openProfile = useUIStore((s) => s.setProfileOpen);
   const text = !email ? "Saved on this device" : status === "syncing" ? "Saving…" : status === "saved" ? "Saved to your account" : status === "offline" ? "Offline, saved on this device" : "Not saved to your account";
   const Icon = !email ? CheckCircle2 : status === "saved" ? Cloud : status === "syncing" ? RefreshCw : CloudOff;
   return (
     <button
-      onClick={() => { setPage("editor"); setSection("settings"); onOpen(); }}
+      onClick={() => openProfile(true)}
       className="mr-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-panel hover:text-ink"
       title={updatedAt ? new Date(updatedAt).toLocaleString() : undefined}
       aria-label={`${text}. Open account settings`}

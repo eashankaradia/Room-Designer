@@ -21,7 +21,7 @@ function ConfirmButton({ label, confirm, onConfirm, icon: Icon }: { label: strin
   );
 }
 
-/** Invites sent to you, with Join and No thanks. Shown in Settings and on the home page. */
+/** Invites sent to you, with Join and No thanks. Shown in your profile and on the home page. */
 export function HouseholdInviteBanner({ className }: { className?: string }) {
   const invites = useCloudStore((s) => s.invites);
   const household = useCloudStore((s) => s.household);
@@ -64,7 +64,7 @@ export function HouseholdInviteBanner({ className }: { className?: string }) {
   );
 }
 
-/** Settings > Household: who shares your rooms, invites, and taking people out. */
+/** Profile > Household: who shares your rooms, invites, and taking people out. */
 export function HouseholdSection() {
   const { email, userId, household, householdsAvailable } = useCloudStore();
   const [invite, setInvite] = React.useState("");

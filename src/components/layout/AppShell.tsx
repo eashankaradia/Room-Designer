@@ -12,6 +12,9 @@ import { Workspace } from "./Workspace";
 import { AddProductDialog } from "../products/AddProductDialog";
 import { HomePage } from "../home/HomePage";
 import { ProductsPage } from "../products/ProductsPage";
+import { activeLockedForMe } from "@/lib/designs";
+import { whenLockRefused } from "@/lib/store/projectStore";
+import { ProfileDialog } from "../household/Profile";
 
 export function AppShell() {
   const [leftOpen, setLeftOpen] = React.useState(false);
@@ -22,6 +25,8 @@ export function AppShell() {
     startCloudSync();
     // Loading saved work should not be undoable.
     useProjectStore.temporal.getState().clear();
+    whenLockRefused(() => useUIStore.getState().nudgeLock());
+    return () => whenLockRefused(null);
   }, []);
 
   useKeyboardShortcuts();
@@ -50,6 +55,7 @@ export function AppShell() {
           <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />
         </div>
         <AddProductDialog />
+        <ProfileDialog />
       </div>
     </TooltipProvider>
   );
@@ -114,8 +120,11 @@ function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.ge
   if (ui.selection?.kind !== "furniture" || ui.viewMode === "walk" || ui.viewMode === "house") return false;
   const { activeRoomId, rooms, updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
   const id = ui.selection.id;
-  const item = rooms.find((r) => r.id === activeRoomId)?.furniture.find((f) => f.id === id);
-  if (!activeRoomId || !item) return false;
+  const room = rooms.find((r) => r.id === activeRoomId);
+  const item = room?.furniture.find((f) => f.id === id);
+  if (!activeRoomId || !room || !item) return false;
+  // someone else locked this design: nothing to move, copy or delete
+  if (activeLockedForMe(room)) return false;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "d") {
     e.preventDefault();

@@ -5,6 +5,8 @@ import { Segmented } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { isMine, nameFromEmail } from "@/lib/cloud/household";
 import { useUIStore } from "@/lib/store/uiStore";
+import { activeDesign, lockedForMe } from "@/lib/designs";
+import type { Room, RoomDesign } from "@/lib/types";
 
 /**
  * Household sharing as the screens need it: whether there's anyone else in
@@ -28,7 +30,21 @@ export function useHousehold() {
     show: (owner: string | undefined) => !onlyMine || isMine(owner, me),
     /** "Neelam" for someone else's, null for yours. */
     otherName: (owner: string | undefined): string | null => (shared && owner && owner !== me ? (names.get(owner) ?? "Someone else") : null),
+    /** "Neelam", or "Someone" for a person no longer in the household. */
+    nameOf: (id: string | undefined): string => (id && names.get(id)) || "Someone",
   };
+}
+
+/**
+ * Is a design (by default the one on screen) locked by someone else? Then it
+ * can be looked at and copied, but not changed. `by` is who locked it.
+ */
+export function useDesignLock(room: Pick<Room, "designs" | "activeDesignId"> | null, design?: RoomDesign) {
+  const me = useCloudStore((s) => s.userId);
+  const { nameOf } = useHousehold();
+  const d = design ?? (room ? activeDesign(room) : undefined);
+  const locked = lockedForMe(d, me);
+  return { locked, mine: !!d?.lockedBy && d.lockedBy === me, by: locked ? nameOf(d?.lockedBy) : null, signedIn: !!me };
 }
 
 /** "Everyone / Mine", shown only when someone else is in your household. */

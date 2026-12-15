@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Copy, GitCompare, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Copy, GitCompare, Lock, LockOpen, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { baseDesign, designContent, unownedInStarter } from "@/lib/designs";
+import { baseDesign, designContent, lockedForMe, unownedInStarter } from "@/lib/designs";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
@@ -67,7 +67,7 @@ export function DesignThumb({ room, content, className }: { room: Room; content:
 export function DesignsPanel() {
   const room = useActiveRoom();
   const products = useProjectStore((s) => s.products);
-  const { addDesign, switchDesign, renameDesign, deleteDesign, setStarterDesign, addOwnedFromStarter, describeDesign, markStarterOwned, moveUnownedToNewDesign } = useProjectStore.getState();
+  const { addDesign, switchDesign, renameDesign, deleteDesign, setStarterDesign, addOwnedFromStarter, describeDesign, markStarterOwned, moveUnownedToNewDesign, setDesignLock } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const [editing, setEditing] = React.useState<string | null>(null);
   const [describing, setDescribing] = React.useState<string | null>(null);
@@ -77,6 +77,9 @@ export function DesignsPanel() {
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create a room first.</p>;
 
   const starter = baseDesign(room);
+  const me = household.me;
+  // someone else's lock on the starter keeps it the starter
+  const starterLocked = lockedForMe(starter, me);
   const onStarter = starter?.id === room.activeDesignId;
   const have = new Set(room.furniture.map((f) => f.id));
   const unowned = unownedInStarter(room);
@@ -145,6 +148,7 @@ export function DesignsPanel() {
       <ul className="space-y-2">
         {listed.map((d) => {
           const active = d.id === room.activeDesignId;
+          const theirs = lockedForMe(d, me);
           const content = designContent(room, d.id)!;
           const sum = designSummary(content, products);
           return (
@@ -175,6 +179,11 @@ export function DesignsPanel() {
                           <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
                           {d.isBase && <Badge tone="accent">Starter</Badge>}
                           {!d.isBase && <OwnerTag owner={designOwner(d, roomOwner)} />}
+                          {d.lockedBy && (
+                            <Tooltip content={theirs ? `${household.nameOf(d.lockedBy)} locked it. Copy it to make changes.` : "Locked: only you can change it"}>
+                              <Lock className="h-3.5 w-3.5 shrink-0 text-accent" aria-label={theirs ? `Locked by ${household.nameOf(d.lockedBy)}` : "Locked by you"} data-testid="design-locked" />
+                            </Tooltip>
+                          )}
                         </span>
                         <span className="block text-[11.5px] text-muted">
                           {sum.pieces} {sum.pieces === 1 ? "piece" : "pieces"}
@@ -191,21 +200,48 @@ export function DesignsPanel() {
                       </button>
                     )}
                     <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                      <IconButton size="sm" label="Rename design" onClick={() => setEditing(d.id)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </IconButton>
-                      <IconButton size="sm" label={d.description ? "Edit description" : "Add a description"} onClick={() => setDescribing(d.id)}>
-                        <NotebookPen className="h-3.5 w-3.5" />
-                      </IconButton>
-                      {!d.isBase && (
-                        <IconButton size="sm" label="Make this the starter room" onClick={() => setStarterDesign(room.id, d.id)}>
-                          <Star className="h-3.5 w-3.5" />
-                        </IconButton>
-                      )}
-                      {!d.isBase && (
-                        <IconButton size="sm" label="Delete design" onClick={() => setConfirmDelete(d)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </IconButton>
+                      {theirs ? (
+                        <Button
+                          size="sm"
+                          data-testid="copy-design"
+                          onClick={() => {
+                            select(null);
+                            if (!active) switchDesign(room.id, d.id);
+                            addDesign(room.id, `${d.name} copy`, "current");
+                          }}
+                        >
+                          <Copy className="h-3.5 w-3.5" /> Make my copy
+                        </Button>
+                      ) : (
+                        <>
+                          <IconButton size="sm" label="Rename design" onClick={() => setEditing(d.id)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </IconButton>
+                          <IconButton size="sm" label={d.description ? "Edit description" : "Add a description"} onClick={() => setDescribing(d.id)}>
+                            <NotebookPen className="h-3.5 w-3.5" />
+                          </IconButton>
+                          {!d.isBase && !starterLocked && (
+                            <IconButton size="sm" label="Make this the starter room" onClick={() => setStarterDesign(room.id, d.id)}>
+                              <Star className="h-3.5 w-3.5" />
+                            </IconButton>
+                          )}
+                          {me && (
+                            <IconButton
+                              size="sm"
+                              label={d.lockedBy ? "Unlock, so others can change it" : "Lock, so only you can change it"}
+                              active={!!d.lockedBy}
+                              onClick={() => setDesignLock(room.id, d.id, !d.lockedBy)}
+                              data-testid="lock-design"
+                            >
+                              {d.lockedBy ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+                            </IconButton>
+                          )}
+                          {!d.isBase && !d.lockedBy && (
+                            <IconButton size="sm" label="Delete design" onClick={() => setConfirmDelete(d)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </IconButton>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

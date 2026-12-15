@@ -333,3 +333,68 @@ export function migrateRoomV5(r: Room, place?: HousePlacement): Room {
   if (!r.house) next = { ...next, house: place ?? { xCm: 0, zCm: 0, rotationDeg: 0, level: 0 } };
   return next;
 }
+
+/* ------------------------------ Locked designs ----------------------------- */
+
+/** Locked by someone else (or by anyone, when signed out): look and copy, but no changes. */
+export const lockedForMe = (d: Pick<RoomDesign, "lockedBy"> | undefined, me: string | null): boolean => !!d?.lockedBy && d.lockedBy !== me;
+
+/** The design on screen is locked by someone else. */
+export const activeLockedForMe = (room: Pick<Room, "designs" | "activeDesignId">, me: string | null = currentUserId()): boolean => lockedForMe(activeDesign(room), me);
+
+/** Lock a design so only you can change it, or unlock one you locked. Needs an account; someone else's lock stays. */
+export function setDesignLock(room: Room, id: string, locked: boolean, me: string | null = currentUserId()): Room {
+  const d = room.designs.find((x) => x.id === id);
+  if (!d || !me || lockedForMe(d, me) || !!d.lockedBy === locked) return room;
+  // store what's on screen in the design entry too, so the locked copy is exactly what was locked
+  const designs = id === room.activeDesignId ? syncedDesigns(room) : room.designs;
+  return { ...room, designs: designs.map((x) => (x.id === id ? { ...x, lockedBy: locked ? me : undefined } : x)) };
+}
+
+const DESIGN_FIELDS = ["name", "description", "mockups", "isBase", "lockedBy", "createdBy"] as const;
+const CONTENT_FIELDS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting"];
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** A design's content as it stands in a room: the room's own when it's on screen. */
+const liveContent = (room: Room, d: RoomDesign): DesignContent => (d.id === room.activeDesignId ? room : d);
+
+/**
+ * Keep designs locked by someone else as they were. Any change that would
+ * alter one (its furniture, finishes, lighting, name, description, mock-ups,
+ * starter flag or lock) or delete it is refused, and the room is kept as it
+ * was. Switching to it, away from it and copying it are fine.
+ */
+export function keepLockedDesigns(prev: Room, next: Room, me: string | null): Room {
+  if (prev === next) return next;
+  for (const d of prev.designs) {
+    if (!lockedForMe(d, me)) continue;
+    const after = next.designs.find((x) => x.id === d.id);
+    if (!after) return prev;
+    if (DESIGN_FIELDS.some((k) => !same(d[k], after[k]))) return prev;
+    const a = liveContent(prev, d);
+    const b = liveContent(next, after);
+    if (CONTENT_FIELDS.some((k) => !same(a[k], b[k]))) return prev;
+  }
+  return next;
+}
+
+/**
+ * keepLockedDesigns over every room that was there before. `roomKept` says a
+ * deletion would have taken someone else's locked design with it: refuse the
+ * whole change then.
+ */
+export function keepLockedRooms(prev: Room[], next: Room[], me: string | null): { rooms: Room[]; refused: boolean; roomKept: boolean } {
+  if (prev === next || !prev.some((r) => r.designs.some((d) => lockedForMe(d, me)))) return { rooms: next, refused: false, roomKept: false };
+  const before = new Map(prev.map((r) => [r.id, r]));
+  let refused = false;
+  const rooms = next.map((r) => {
+    const p = before.get(r.id);
+    if (!p) return r;
+    const kept = keepLockedDesigns(p, r, me);
+    if (kept !== r) refused = true;
+    return kept;
+  });
+  // a room (or home) holding someone else's locked design can't be deleted
+  const roomKept = prev.some((p) => !next.some((r) => r.id === p.id) && p.designs.some((d) => lockedForMe(d, me)));
+  return { rooms, refused: refused || roomKept, roomKept };
+}

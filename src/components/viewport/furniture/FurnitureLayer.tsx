@@ -20,6 +20,7 @@ import { alongWall } from "@/lib/views";
 import { wallById, type Wall } from "@/lib/geometry/shape";
 import { flatDrag, gapsOf, onWallForFlat, wallContext } from "@/lib/geometry/wallNeighbours";
 import { isWallPiece } from "@/lib/geometry/drag";
+import { useDesignLock } from "../../household/Whose";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
 export function useLiveRoom(room: Room): Room {
@@ -84,6 +85,7 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
   const selectedInUi = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
   const selected = !house && selectedInUi;
   const viewMode = useUIStore((s) => s.viewMode);
+  const designLocked = useDesignLock(room).locked;
   const gizmo = useUIStore((s) => s.gizmo);
   const { controls, scene, size } = useThree();
   const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
@@ -109,7 +111,7 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
     return () => forgetCutaway(g);
   }, []);
 
-  const editable = !house && !p.locked && viewMode !== "walk";
+  const editable = !house && !p.locked && !designLocked && viewMode !== "walk";
   const flatMode = useUIStore((s) => !!s.wallFlat);
   const toPlan = (v: THREE.Vector3) => ({ x: v.x * CM_PER_UNIT + room.lengthCm / 2, z: v.z * CM_PER_UNIT + room.widthCm / 2 });
 
