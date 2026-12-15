@@ -477,7 +477,27 @@ export interface ProceduralParams {
   potCm?: number;
   /** Plants: hangs from the ceiling in a basket on ropes. */
   hanging?: boolean;
+  /** Home items (decoration): what the thing is. Left out, a plain vase. */
+  decor?: DecorKind;
 }
+
+/** Small things that fill a home: see lib/furniture/decor.ts. */
+export type DecorKind =
+  | "recordPlayer"
+  | "records"
+  | "speaker"
+  | "smartSpeaker"
+  | "radio"
+  | "booksStack"
+  | "booksRow"
+  | "photoFrame"
+  | "vase"
+  | "flowers"
+  | "candles"
+  | "bowl"
+  | "clock"
+  | "throw"
+  | "basket";
 
 export type PlantSpecies =
   | "fiddleLeafFig"
