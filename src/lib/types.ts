@@ -572,6 +572,8 @@ export interface RoomDesign extends DesignContent {
   isBase?: boolean;
   /** Realistic AI pictures of this design, newest first. */
   mockups?: Mockup[];
+  /** Account that made it, when signed in (households show whose design is whose). */
+  createdBy?: string;
   createdAt: string;
   updatedAt: string;
 }

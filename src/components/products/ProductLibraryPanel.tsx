@@ -6,7 +6,8 @@ import { Badge, Button, Dialog, IconButton, Select, TextInput } from "@/componen
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/furniture/catalog";
-import { formatPrice, modelKindOf, placementFromProduct } from "@/lib/products/library";
+import { formatPrice, modelKindOf, placementFromProduct, productMatches } from "@/lib/products/library";
+import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 import type { FurnitureCategory, Product, Room } from "@/lib/types";
 import { ProductThumb } from "./ProductImage";
 
@@ -43,12 +44,8 @@ export function ProductLibraryPanel() {
     for (const r of rooms) for (const f of r.furniture) if (f.productId) m.set(f.productId, (m.get(f.productId) ?? 0) + 1);
     return m;
   }, [rooms]);
-  const q = query.trim().toLowerCase();
-  const filtered = products.filter(
-    (p) =>
-      (category === "all" || p.category === category) &&
-      (!q || [p.name, p.retailer, p.brand, CATEGORY_META[p.category].label, ...p.colours, ...p.materials, p.notes].some((t) => t?.toLowerCase().includes(q))),
-  );
+  const household = useHousehold();
+  const filtered = products.filter((p) => (category === "all" || p.category === category) && household.show(household.ownerOf(p.id)) && productMatches(p, query));
   const used = CATEGORY_ORDER.filter((c) => products.some((p) => p.category === c));
 
   const place = (p: Product) => room && placeProduct(p, room);
@@ -78,6 +75,7 @@ export function ProductLibraryPanel() {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
             <TextInput aria-label="Search products" placeholder="Search name, retailer, colour…" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
           </div>
+          <WhoseToggle className="mb-2" />
           {used.length > 1 && (
             <div className="mb-3">
               <Select<FurnitureCategory | "all">
@@ -105,6 +103,7 @@ export function ProductLibraryPanel() {
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <ModelBadge product={p} />
+                      <OwnerTag owner={household.ownerOf(p.id)} />
                       {uses.get(p.id) ? <span className="whitespace-nowrap text-[10.5px] text-muted">Placed {uses.get(p.id)}×</span> : null}
                     </div>
                   </div>

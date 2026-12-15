@@ -6,6 +6,15 @@ import type { ExtractionResult } from "./extract";
 export const proxiedImage = (url: string) => `/api/proxy/image?url=${encodeURIComponent(url)}`;
 export const proxiedModel = (url: string) => `/api/proxy/model?url=${encodeURIComponent(url)}`;
 
+/** Does a product match what was typed? Every word must appear in its name, shop, brand, type, colours, materials or notes. */
+export function productMatches(p: Product, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const meta = CATEGORY_META[p.category];
+  const hay = [p.name, p.retailer, p.brand, meta.label, meta.plural, ...p.colours, ...p.materials, p.notes].filter(Boolean).join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
 /** Generic starting shape and colours for a category (from the first matching preset). */
 export function categoryDefaults(category: FurnitureCategory) {
   const preset = PRESETS.find((p) => p.category === category) ?? PRESETS[PRESETS.length - 1];

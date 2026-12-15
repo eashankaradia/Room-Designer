@@ -8,7 +8,8 @@ import { placementFromProduct } from "@/lib/products/library";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/furniture/catalog";
-import { formatPrice, modelKindOf } from "@/lib/products/library";
+import { formatPrice, modelKindOf, productMatches } from "@/lib/products/library";
+import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 import type { FurnitureCategory, Product, Room } from "@/lib/types";
 import { ProductThumb, imageRefs } from "./ProductImage";
 import { DeleteProductDialog, ModelBadge, placeProduct } from "./ProductLibraryPanel";
@@ -61,6 +62,7 @@ export function ProductsPage() {
   const usedTypes = CATEGORY_ORDER.filter((c) => products.some((p) => p.category === c));
   const limit = Number(maxPrice);
   const q = query.trim().toLowerCase();
+  const household = useHousehold();
   const filtered = products
     .filter(
       (p) =>
@@ -70,7 +72,8 @@ export function ProductsPage() {
         (owned === "any" || (owned === "owned") === !!p.owned) &&
         (model === "any" || (model === "manufacturer") === (modelKindOf(p) === "manufacturer")) &&
         (!maxPrice || !(limit > 0) || (p.price && p.price.amount <= limit)) &&
-        (!q || [p.name, p.retailer, p.brand, CATEGORY_META[p.category].label, ...p.colours, ...p.materials, p.notes, p.description].some((t) => t?.toLowerCase().includes(q))),
+        household.show(household.ownerOf(p.id)) &&
+        (productMatches(p, query) || (!!q && !!p.description?.toLowerCase().includes(q))),
     )
     .sort(SORTS[sort]);
 
@@ -122,6 +125,7 @@ export function ProductsPage() {
         {products.length > 0 && <OwnedPicker products={products} room={room} />}
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          <WhoseToggle className="mr-2" />
           <span className="text-[12px] text-muted">Group by</span>
           {(["type", "retailer", "room", "none"] as Group[]).map((g) => (
             <button key={g} onClick={() => setGroup(g)} aria-pressed={group === g} className={cx("h-7 rounded-full border px-3 text-[12px] font-medium", group === g ? "border-ink bg-ink text-canvas" : "border-line text-ink-soft hover:border-line-strong")}>
@@ -164,6 +168,7 @@ export function ProductsPage() {
                         <div className="flex flex-wrap items-center gap-1 pt-1">
                           {p.owned && <Badge tone="accent">Owned</Badge>}
                           <ModelBadge product={p} />
+                          <OwnerTag owner={household.ownerOf(p.id)} />
                           {where.has(p.id) && <span className="max-w-full truncate"><Badge>{[...where.get(p.id)!].map(roomName).join(", ")}</Badge></span>}
                         </div>
                       </div>

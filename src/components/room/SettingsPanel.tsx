@@ -11,6 +11,7 @@ import { migrateRoomV4, useProjectStore } from "@/lib/store/projectStore";
 import type { Product, Project, Room } from "@/lib/types";
 import { nanoid } from "nanoid";
 import { CloudSection } from "./CloudSection";
+import { HouseholdSection } from "../household/HouseholdSection";
 
 export function SettingsPanel() {
   const settings = useUIStore((s) => s.settings);
@@ -60,6 +61,7 @@ export function SettingsPanel() {
   return (
     <div>
       <CloudSection />
+      <HouseholdSection />
       <ViewSection />
       <Section title="Walkthrough">
         <div className="grid grid-cols-2 gap-3">

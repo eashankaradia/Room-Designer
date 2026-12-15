@@ -12,6 +12,8 @@ import { DesignThumb, designSummary, money } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
 import { CreateRoomDialog } from "../room/RoomForm";
 import type { Room } from "@/lib/types";
+import { HouseholdInviteBanner } from "../household/HouseholdSection";
+import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 
 /**
  * The home page: what's in this home at a glance, with a way into each part
@@ -25,12 +27,13 @@ export function HomePage() {
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const ui = useUIStore.getState();
   const [creating, setCreating] = React.useState(false);
+  const household = useHousehold();
   if (!project) return null;
 
-  const rooms = allRooms.filter((r) => r.projectId === project.id);
+  const rooms = allRooms.filter((r) => r.projectId === project.id && household.show(household.ownerOf(r.id)));
   const lastRoom = rooms.find((r) => r.id === activeRoomId) ?? [...rooms].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const summaries = rooms.map((r) => designSummary(designContent(r, r.activeDesignId)!, products));
-  const recentProducts = [...products].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
+  const recentProducts = products.filter((p) => household.show(household.ownerOf(p.id))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
 
   const openRoom = (id: string) => {
     useProjectStore.getState().setActiveRoom(id);
@@ -61,6 +64,8 @@ export function HomePage() {
             </Button>
           </div>
         </header>
+        <HouseholdInviteBanner className="mt-5" />
+        <WhoseToggle className="mt-5" />
 
         <section className="mt-8">
           <SectionHead title="Rooms" action={rooms.length > 1 ? { label: "See them all in the house view", icon: Building2, onClick: () => goTo("rooms", { house: true }) } : undefined} />
@@ -70,7 +75,7 @@ export function HomePage() {
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {rooms.map((r, i) => (
                 <li key={r.id}>
-                  <RoomCard room={r} summary={summaries[i]} onOpen={() => openRoom(r.id)} />
+                  <RoomCard room={r} summary={summaries[i]} onOpen={() => openRoom(r.id)} owner={household.ownerOf(r.id)} />
                 </li>
               ))}
             </ul>
@@ -120,7 +125,7 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
   );
 }
 
-function RoomCard({ room, summary, onOpen }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void }) {
+function RoomCard({ room, summary, onOpen, owner }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string }) {
   const design = activeDesign(room);
   return (
     <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="block w-full overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
@@ -128,6 +133,7 @@ function RoomCard({ room, summary, onOpen }: { room: Room; summary: ReturnType<t
       <div className="p-3">
         <div className="flex items-center gap-2">
           <span className="flex-1 truncate text-[14px] font-medium text-ink">{room.name}</span>
+          <OwnerTag owner={owner} />
           <Badge>{room.designs.length === 1 ? "1 design" : `${room.designs.length} designs`}</Badge>
         </div>
         <p className="mt-0.5 text-[12px] text-muted">
