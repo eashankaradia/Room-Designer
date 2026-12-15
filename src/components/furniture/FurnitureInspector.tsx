@@ -13,6 +13,7 @@ import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
+import { PutOnSelect } from "./PutOn";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
@@ -161,6 +162,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             <Crosshair className="h-3.5 w-3.5" /> Centre
           </Button>
         </div>
+        <PutOnSelect room={room} item={f} disabled={locked} onPlace={set} />
         {wallIds(room).length <= 4 ? (
           <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Put against a wall">
             <span className="flex items-center gap-1 text-[12px] text-ink-soft">

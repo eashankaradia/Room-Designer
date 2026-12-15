@@ -61,6 +61,7 @@ import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
+import { PutOnMenu } from "../furniture/PutOn";
 import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
 import {
   CATEGORY_META,
@@ -888,6 +889,7 @@ function FurnitureTools() {
       </span>
       <QuickToggles item={item} />
       <OptionCycler room={room} item={item} />
+      <PutOnMenu room={room} item={item} onPlace={(patch) => updateFurniture(room.id, item.id, patch)} />
       <IconButton
         label={item.locked ? "Unlock" : "Lock in position"}
         active={!!item.locked}
