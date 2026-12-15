@@ -191,6 +191,21 @@ export function inStarter(room: Room, productId: string): boolean {
 }
 
 /** Put a piece you own straight into the starter room, whichever design is open. */
+/** Staircases run floor to ceiling: keep every staircase in every design at the room's height. */
+export function fitStairsToCeiling(room: Room): Room {
+  const fit = (fs: FurniturePlacement[]) => (fs.some((f) => f.category === "staircase" && f.heightCm !== room.ceilingHeightCm) ? fs.map((f) => (f.category === "staircase" ? { ...f, heightCm: room.ceilingHeightCm } : f)) : fs);
+  return { ...room, furniture: fit(room.furniture), designs: room.designs.map((d) => ({ ...d, furniture: fit(d.furniture) })) };
+}
+
+/** Architecture placed as a piece (a staircase): goes into every design of the room, not just the open one. */
+export function addToEveryDesign(room: Room, item: FurniturePlacement): Room {
+  return {
+    ...room,
+    furniture: [...room.furniture, item],
+    designs: room.designs.map((d) => (d.id === room.activeDesignId ? d : { ...d, furniture: [...d.furniture, { ...item }] })),
+  };
+}
+
 export function addToStarter(room: Room, item: FurniturePlacement): Room {
   return editStarter(room, (fs) => [...fs, { ...item, owned: true }]);
 }

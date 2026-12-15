@@ -66,7 +66,8 @@ import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
-  PRESETS,
+  FURNITURE_PRESETS,
+  ARCHITECTURE_PRESETS,
   typeName,
 } from "@/lib/furniture/catalog";
 import { analyseLayout } from "@/lib/geometry/furniture";
@@ -555,6 +556,7 @@ function OpeningsBar() {
 
 function AddFeatureMenu({ compact }: { compact?: boolean }) {
   const { add, addGlazing, targetName } = useAddFeature();
+  const addPiece = useAddFurniture();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -600,6 +602,18 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
                 items.push(item(style, style === "glassWall" ? "window" : "door", meta.label, meta.description, () => addGlazing(style as keyof typeof GLAZING_META)));
             return items;
           })}
+          <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Staircases</DropdownMenu.Label>
+          {ARCHITECTURE_PRESETS.map((p) => (
+            <DropdownMenu.Item key={p.id} onSelect={() => addPiece(p)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                <FurnitureIcon category={p.category} params={p.params} className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-medium text-ink">{p.name}</span>
+                <span className="block text-[11.5px] text-muted">In every design of this room. Move it anywhere.</span>
+              </span>
+            </DropdownMenu.Item>
+          ))}
           <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">
             Select a wall first to add to a different wall. You can move it
             later.
@@ -615,7 +629,7 @@ function AddFurnitureMenu() {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const q = query.trim().toLowerCase();
-  const presets = q ? PRESETS.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural}`.toLowerCase().includes(w))) : PRESETS;
+  const presets = q ? FURNITURE_PRESETS.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural}`.toLowerCase().includes(w))) : FURNITURE_PRESETS;
   const itemClass = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (
     <DropdownMenu.Root

@@ -280,3 +280,9 @@ export function typeName(category: FurnitureCategory): string {
   const l = CATEGORY_META[category].label;
   return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l;
 }
+
+/** Categories that are part of the building, so they're added from the Architecture menu, not the furniture lists. */
+export const ARCHITECTURE_CATEGORIES: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["staircase"]);
+/** The generic pieces offered as furniture (architecture pieces are in the Architecture menu). */
+export const FURNITURE_PRESETS = PRESETS.filter((p) => !ARCHITECTURE_CATEGORIES.has(p.category));
+export const ARCHITECTURE_PRESETS = PRESETS.filter((p) => ARCHITECTURE_CATEGORIES.has(p.category));

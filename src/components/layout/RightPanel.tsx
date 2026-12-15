@@ -597,6 +597,21 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             <Row label="Opens">
               <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: "Into room" }, { value: "outward", label: "Outward" }]} />
             </Row>
+            <div>
+              <p className="mb-1.5 text-[12px] text-ink-soft">Glass in the door</p>
+              <Segmented
+                ariaLabel="Glass in the door"
+                value={f.glazing ?? "none"}
+                onChange={(v) => !locked && s({ glazing: v })}
+                options={[
+                  { value: "none", label: "None" },
+                  { value: "top", label: "Top", title: "A pane across the top" },
+                  { value: "half", label: "Half", title: "Glazed top half" },
+                  { value: "full", label: "Full", title: "Glazed almost to the floor" },
+                  { value: "strip", label: "Strip", title: "A tall narrow strip" },
+                ]}
+              />
+            </div>
             <Slider label="Shown open" value={f.openAngleDeg} min={0} max={110} step={5} format={(v) => `${v}°`} onChange={(v) => !locked && s({ openAngleDeg: v })} />
             <ColorField label="Door colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
           </div>

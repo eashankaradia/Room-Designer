@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Plus, Search } from "lucide-react";
 import { Badge, Select, TextInput } from "@/components/ui";
-import { CATEGORY_META, CATEGORY_ORDER, PRESETS, type FurniturePreset } from "@/lib/furniture/catalog";
+import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_PRESETS as PRESETS, type FurniturePreset } from "@/lib/furniture/catalog";
 import type { FurnitureCategory } from "@/lib/types";
 import { FurnitureIcon } from "./FurnitureIcon";
 import { useProjectStore } from "@/lib/store/projectStore";

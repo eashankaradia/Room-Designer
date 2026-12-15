@@ -41,3 +41,21 @@ describe("product search", () => {
     expect(productMatches(p, "oak")).toBe(false);
   });
 });
+
+describe("staircases are architecture", async () => {
+  const { addToEveryDesign, fitStairsToCeiling } = await import("../src/lib/designs");
+  const { ARCHITECTURE_PRESETS, FURNITURE_PRESETS, placementFromPreset } = await import("../src/lib/furniture/catalog");
+  it("are offered as architecture, not furniture, and go into every design", () => {
+    expect(ARCHITECTURE_PRESETS.every((p) => p.category === "staircase")).toBe(true);
+    expect(FURNITURE_PRESETS.some((p) => p.category === "staircase")).toBe(false);
+    let room = createRoom("p1", { name: "Hall" } as never);
+    room = addDesign(room, "Two", "current").room;
+    const stairs = placementFromPreset(ARCHITECTURE_PRESETS[0], room);
+    const next = addToEveryDesign(room, stairs);
+    expect(next.furniture.some((f) => f.id === stairs.id)).toBe(true);
+    for (const d of next.designs.filter((d) => d.id !== next.activeDesignId)) expect(d.furniture.some((f) => f.id === stairs.id)).toBe(true);
+    const taller = fitStairsToCeiling({ ...next, ceilingHeightCm: 275 });
+    expect(taller.furniture.find((f) => f.id === stairs.id)?.heightCm).toBe(275);
+    expect(taller.designs.every((d) => d.furniture.filter((f) => f.category === "staircase").every((f) => f.heightCm === 275))).toBe(true);
+  });
+});

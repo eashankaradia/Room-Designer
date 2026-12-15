@@ -91,6 +91,8 @@ export interface ProjectState {
   deleteFeature: (roomId: string, featureId: string) => void;
 
   addFurniture: (roomId: string, item: FurniturePlacement) => void;
+  /** Architecture placed as a piece (staircases): added to every design of the room. */
+  addArchitecturePiece: (roomId: string, item: FurniturePlacement) => void;
   /** Several pieces in one step (one undo puts them all back). */
   addFurnitureMany: (roomId: string, items: FurniturePlacement[]) => void;
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>) => void;
@@ -197,7 +199,8 @@ export const useProjectStore = create<ProjectState>()(
               return { ...r, wallNames };
             }),
           })),
-        updateRoom: (id, patch) => set((s) => ({ rooms: mapRoom(s.rooms, id, (r) => ({ ...r, ...patch })) })),
+        updateRoom: (id, patch) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, id, (r) => (patch.ceilingHeightCm !== undefined ? D.fitStairsToCeiling({ ...r, ...patch } as Room) : { ...r, ...patch })) })),
         duplicateRoom: (id) => {
           const source = get().rooms.find((r) => r.id === id);
           if (!source) return null;
@@ -344,6 +347,7 @@ export const useProjectStore = create<ProjectState>()(
         // The starter room only holds what you own, so anything added to it is marked owned.
         addFurniture: (roomId, item) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, D.asAdded(r, item)] })) })),
+        addArchitecturePiece: (roomId, item) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addToEveryDesign(r, item)) })),
         addFurnitureMany: (roomId, items) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
         updateFurniture: (roomId, id, patch) =>

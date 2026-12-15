@@ -30,12 +30,20 @@ export function HomePage() {
   const household = useHousehold();
   if (!project) return null;
 
-  const rooms = allRooms.filter((r) => r.projectId === project.id && household.show(household.ownerOf(r.id)));
+  // Every room from every home, the open home's first.
+  const projects = useProjectStore.getState().projects;
+  const homeOrder = (id: string) => (id === project.id ? -1 : projects.findIndex((p) => p.id === id));
+  const rooms = allRooms.filter((r) => household.show(household.ownerOf(r.id))).sort((a, b) => homeOrder(a.projectId) - homeOrder(b.projectId));
+  const homes = new Set(rooms.map((r) => r.projectId));
+  const homeName = (id: string) => (homes.size > 1 ? projects.find((p) => p.id === id)?.name : undefined);
   const lastRoom = rooms.find((r) => r.id === activeRoomId) ?? [...rooms].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const summaries = rooms.map((r) => designSummary(designContent(r, r.activeDesignId)!, products));
   const recentProducts = products.filter((p) => household.show(household.ownerOf(p.id))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
 
   const openRoom = (id: string) => {
+    const store = useProjectStore.getState();
+    const room = store.rooms.find((r) => r.id === id);
+    if (room && room.projectId !== store.activeProjectId) store.setActiveProject(room.projectId);
     useProjectStore.getState().setActiveRoom(id);
     ui.setPage("editor");
   };
@@ -51,7 +59,7 @@ export function HomePage() {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <p className="label-caps mb-2">Home</p>
-            <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-tight text-ink sm:text-[34px]">{project.name}</h1>
+            <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-tight text-ink sm:text-[34px]">{homes.size > 1 ? "All your rooms" : project.name}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
             {lastRoom && (
@@ -75,7 +83,7 @@ export function HomePage() {
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {rooms.map((r, i) => (
                 <li key={r.id}>
-                  <RoomCard room={r} summary={summaries[i]} onOpen={() => openRoom(r.id)} owner={household.ownerOf(r.id)} />
+                  <RoomCard room={r} summary={summaries[i]} onOpen={() => openRoom(r.id)} owner={household.ownerOf(r.id)} home={homeName(r.projectId)} />
                 </li>
               ))}
             </ul>
@@ -125,7 +133,7 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
   );
 }
 
-function RoomCard({ room, summary, onOpen, owner }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string }) {
+function RoomCard({ room, summary, onOpen, owner, home }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string; home?: string }) {
   const design = activeDesign(room);
   return (
     <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="block w-full overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
@@ -137,6 +145,7 @@ function RoomCard({ room, summary, onOpen, owner }: { room: Room; summary: Retur
           <Badge>{room.designs.length === 1 ? "1 design" : `${room.designs.length} designs`}</Badge>
         </div>
         <p className="mt-0.5 text-[12px] text-muted">
+          {home && <span className="text-ink-soft">{home} · </span>}
           {room.lengthCm} × {room.widthCm} cm · {formatArea(floorAreaM2(room))}
         </p>
         <p className="mt-1 text-[12px] text-ink-soft">

@@ -199,7 +199,11 @@ export interface DoorFeature extends FeatureBase {
   /** 0 = closed, 90 = fully open. */
   openAngleDeg: number;
   color: string;
+  /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
+  glazing?: DoorGlazing;
 }
+
+export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
 
 /** What a glazed opening is: a window, glass doors, or a fixed glass wall. */
 export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWall";

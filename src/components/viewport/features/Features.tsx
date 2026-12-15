@@ -9,6 +9,7 @@ import type {
   ChimneyBreastFeature,
   CupboardFeature,
   DoorFeature,
+  DoorGlazing,
   RadiatorFeature,
   Room,
   SocketFeature,
@@ -115,17 +116,7 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
         return (
           <group key={i} position={[pivotX, 1, pivotZ]} rotation={[0, rot, 0]}>
             <group position={[(dir * leaf.width) / 2, leafH / 2, zc]}>
-              <mesh material={leafMat} castShadow receiveShadow>
-                <boxGeometry args={[leaf.width - 0.3, leafH, leafT]} />
-              </mesh>
-              {/* raised panels on both faces */}
-              {[-1, 1].map((side) =>
-                [0.27, -0.2].map((fy, k) => (
-                  <mesh key={`${side}-${k}`} material={leafMat} position={[0, leafH * fy, side * (leafT / 2 + 0.3)]} castShadow>
-                    <boxGeometry args={[leaf.width * 0.68, leafH * (k === 0 ? 0.36 : 0.42), 0.6]} />
-                  </mesh>
-                )),
-              )}
+              <DoorLeafBody width={leaf.width - 0.3} height={leafH} depth={leafT} glazing={f.glazing ?? "none"} leafMat={leafMat} glassMat={mats.glass} />
               {/* lever handles */}
               {[-1, 1].map((side) => (
                 <group key={side} position={[dir * (leaf.width / 2 - 7), 100 - 1 - leafH / 2, side * (leafT / 2 + 3)]}>
@@ -142,6 +133,75 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
         );
       })}
     </group>
+  );
+}
+
+/** Where the glass sits in a leaf, as fractions of its width and height (from the bottom). */
+const DOOR_GLASS: Record<Exclude<DoorGlazing, "none">, { w: number; y0: number; y1: number }> = {
+  top: { w: 0.68, y0: 0.66, y1: 0.9 },
+  half: { w: 0.68, y0: 0.5, y1: 0.9 },
+  full: { w: 0.68, y0: 0.12, y1: 0.9 },
+  strip: { w: 0.18, y0: 0.14, y1: 0.88 },
+};
+
+/** A door leaf centred on the origin: solid with raised panels, or framed round a pane of glass. */
+function DoorLeafBody({ width, height, depth, glazing, leafMat, glassMat }: { width: number; height: number; depth: number; glazing: DoorGlazing; leafMat: THREE.Material; glassMat: THREE.Material }) {
+  if (glazing === "none")
+    return (
+      <>
+        <mesh material={leafMat} castShadow receiveShadow>
+          <boxGeometry args={[width, height, depth]} />
+        </mesh>
+        {/* raised panels on both faces */}
+        {[-1, 1].map((side) =>
+          [0.27, -0.2].map((fy, k) => (
+            <mesh key={`${side}-${k}`} material={leafMat} position={[0, height * fy, side * (depth / 2 + 0.3)]} castShadow>
+              <boxGeometry args={[width * 0.68, height * (k === 0 ? 0.36 : 0.42), 0.6]} />
+            </mesh>
+          )),
+        )}
+      </>
+    );
+  const g = DOOR_GLASS[glazing];
+  const gw = width * g.w;
+  const bottom = -height / 2;
+  const gy0 = bottom + height * g.y0;
+  const gy1 = bottom + height * g.y1;
+  const side = (width - gw) / 2;
+  const part = (x: number, y: number, w: number, h: number, key: string) => (
+    <mesh key={key} material={leafMat} position={[x, y, 0]} castShadow receiveShadow>
+      <boxGeometry args={[w, h, depth]} />
+    </mesh>
+  );
+  return (
+    <>
+      {part(-(gw + side) / 2, 0, side, height, "l")}
+      {part((gw + side) / 2, 0, side, height, "r")}
+      {part(0, (gy1 + height / 2) / 2, gw, height / 2 - gy1, "t")}
+      {part(0, (bottom + gy0) / 2, gw, gy0 - bottom, "b")}
+      {/* a raised panel below the glass when there's room for one */}
+      {g.y0 >= 0.45 &&
+        [-1, 1].map((s) => (
+          <mesh key={`p${s}`} material={leafMat} position={[0, bottom + height * (g.y0 / 2), s * (depth / 2 + 0.3)]} castShadow>
+            <boxGeometry args={[gw, height * (g.y0 - 0.16), 0.6]} />
+          </mesh>
+        ))}
+      {/* glazing beads and the pane */}
+      {[-1, 1].map((s) => (
+        <group key={`b${s}`} position={[0, 0, s * (depth / 2 + 0.4)]}>
+          <mesh material={leafMat} position={[0, gy1 - 0.8, 0]}><boxGeometry args={[gw + 1.6, 1.6, 0.8]} /></mesh>
+          <mesh material={leafMat} position={[0, gy0 + 0.8, 0]}><boxGeometry args={[gw + 1.6, 1.6, 0.8]} /></mesh>
+          <mesh material={leafMat} position={[-gw / 2 + 0.8, (gy0 + gy1) / 2, 0]}><boxGeometry args={[1.6, gy1 - gy0, 0.8]} /></mesh>
+          <mesh material={leafMat} position={[gw / 2 - 0.8, (gy0 + gy1) / 2, 0]}><boxGeometry args={[1.6, gy1 - gy0, 0.8]} /></mesh>
+        </group>
+      ))}
+      {/* the pane, facing both ways */}
+      {[0, Math.PI].map((ry) => (
+        <mesh key={ry} material={glassMat} position={[0, (gy0 + gy1) / 2, 0]} rotation={[0, ry, 0]} renderOrder={2}>
+          <planeGeometry args={[gw, gy1 - gy0]} />
+        </mesh>
+      ))}
+    </>
   );
 }
 
