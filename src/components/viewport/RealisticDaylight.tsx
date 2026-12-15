@@ -17,7 +17,9 @@ import { useUIStore } from "@/lib/store/uiStore";
  */
 export const SHADOW_ONLY_LAYER = 2;
 
-const shellMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+// both sides go into the shadow map: by default only back faces do, which would put the
+// ceiling's shadow at its underside and leave the cut tops of the walls in the sun
+const shellMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
 const onShadowLayer = (o: THREE.Object3D | null) => {
   o?.layers.set(SHADOW_ONLY_LAYER);
 };

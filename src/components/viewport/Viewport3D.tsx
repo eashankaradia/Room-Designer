@@ -181,10 +181,10 @@ function RealisticLighting({ room }: { room: Room }) {
   const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
-  const { gl, scene } = useThree();
+  const { gl } = useThree();
   const setup = daylightSetup(room, L, sky);
-  // a glimmer from street lights and the night sky, so a dark room is dark but not a black hole
-  const bounce = Math.max(1.5, daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)));
+  // nothing coming in and nothing on: no light at all
+  const bounce = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L));
   const ambient = bounce * CANDELA_TO_SCENE;
   const sunIntensity = setup.sunLux * GLASS_T * CANDELA_TO_SCENE;
   const r = span / 2 + 2;
@@ -208,10 +208,8 @@ function RealisticLighting({ room }: { room: Room }) {
       gl.toneMappingExposure = room.lighting.exposure;
     };
   }, [gl]); // eslint-disable-line react-hooks/exhaustive-deps
-  React.useEffect(() => {
-    // reflections only as bright as the room itself
-    scene.environmentIntensity = Math.min(0.5, ambient / 12);
-  }, [scene, ambient]);
+  // reflections only as bright as the room itself (passed to Environment, which sets it on the scene)
+  const envIntensity = Math.min(0.5, ambient / 12);
   const mapSize = quality === "high" ? 4096 : 2048;
   const dist = span * 2 + 8;
   const [sx, sy, sz] = setup.sunDir;
@@ -230,7 +228,7 @@ function RealisticLighting({ room }: { room: Room }) {
           shadow-normalBias={0.02}
         />
       )}
-      <Environment resolution={128} frames={1}>
+      <Environment resolution={128} frames={1} environmentIntensity={envIntensity}>
         <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
         <Lightformer form="rect" intensity={0.8} color="#e8eef4" position={[8, 4, 6]} scale={[10, 4, 1]} />
         <Lightformer form="circle" intensity={2} color="#ffffff" position={[0, 12, 0]} scale={[8, 8, 1]} rotation-x={Math.PI / 2} />
