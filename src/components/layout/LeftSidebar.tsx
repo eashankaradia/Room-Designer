@@ -207,7 +207,7 @@ function ProjectsPanel() {
                     </span>
                   </button>
                 )}
-                <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                   <IconButton size="sm" label="Rename project" onClick={() => setEditing(p.id)}>
                     <Pencil className="h-3.5 w-3.5" />
                   </IconButton>
@@ -302,7 +302,7 @@ function RoomsPanel() {
                       {r.lengthCm} × {r.widthCm} cm · {floorAreaM2(r).toFixed(1)} m²
                     </span>
                   </button>
-                  <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     <IconButton size="sm" label="Duplicate room" onClick={() => duplicateRoom(r.id)}>
                       <Copy className="h-3.5 w-3.5" />
                     </IconButton>

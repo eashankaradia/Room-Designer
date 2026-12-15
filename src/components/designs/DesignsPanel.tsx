@@ -190,7 +190,7 @@ export function DesignsPanel() {
                         )}
                       </button>
                     )}
-                    <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       <IconButton size="sm" label="Rename design" onClick={() => setEditing(d.id)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </IconButton>

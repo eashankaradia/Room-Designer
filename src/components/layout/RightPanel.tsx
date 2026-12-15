@@ -29,6 +29,7 @@ import { viewAspect, wallView } from "@/lib/views";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 import { floorOptions } from "../room/RoomForm";
+import { ConfirmDialog } from "./LeftSidebar";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { useAddFeature } from "./Workspace";
 import { wallColor } from "../viewport/materials";
@@ -124,6 +125,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
   const setSidebarSection = useUIStore((s) => s.setSidebarSection);
   const setPlanTool = useUIStore((s) => s.setPlanTool);
   const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const featureWarn = new Map<string, FeatureWarning["severity"]>();
   for (const w of warnings) if (featureWarn.get(w.featureId) !== "error") featureWarn.set(w.featureId, w.severity);
 
@@ -206,6 +208,23 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           ))}
         </div>
       </Section>
+      <Section>
+        <Button variant="danger" size="sm" className="w-full" onClick={() => setConfirmDelete(true)}>
+          <Trash2 className="h-3.5 w-3.5" /> Delete this room
+        </Button>
+      </Section>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete ${room.name}?`}
+        body="This removes the room, its designs and its architecture. You can undo straight after with Ctrl+Z."
+        confirmLabel="Delete room"
+        onConfirm={() => {
+          setConfirmDelete(false);
+          select(null);
+          useProjectStore.getState().deleteRoom(room.id);
+        }}
+      />
     </div>
   );
 }
