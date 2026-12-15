@@ -20,6 +20,13 @@ import { useViewProgress } from "../progress";
 const GLASS_PROUD = 0.3;
 
 const plain = new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 });
+applyGlassOffset(plain);
+
+function applyGlassOffset(m: THREE.Material) {
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = -2;
+  m.polygonOffsetUnits = -8;
+}
 
 /**
  * Mirror glass facing +Z, w × h cm, centred at the origin. With reflections on
@@ -50,6 +57,11 @@ export function MirrorGlass({ w, h, round = false }: { w: number; h: number; rou
       multisample: 0,
     });
     r.scale.set(w, h, 1);
+    // Pull the glass forward in the depth buffer by a few of its smallest steps.
+    // Phones often have a coarse depth buffer (16 bits), where a few millimetres
+    // at room distance is less than one step: the frame behind the glass then
+    // won the depth test and the mirror showed as a flat panel of frame colour.
+    applyGlassOffset(r.material as THREE.Material);
     // Draw the reflection with cut-away walls (and what hangs on them) put back,
     // so a mirror shows the opposite wall even when the camera can't.
     const draw = r.onBeforeRender.bind(r);
