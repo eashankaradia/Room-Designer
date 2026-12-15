@@ -11,6 +11,7 @@ import type { RoomShape } from "../types";
 import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
+import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 
 /**
  * Persistent design data (projects, rooms, architecture).
@@ -118,6 +119,14 @@ const stamp = () => new Date().toISOString();
 const mapRoom = (rooms: Room[], id: string, fn: (r: Room) => Room) =>
   rooms.map((r) => (r.id === id ? { ...fn(r), updatedAt: stamp() } : r));
 
+/** Keep doors between rooms in step after a change to `roomId` (see lib/sharedDoors.ts). */
+const shareDoors = (rooms: Room[], roomId: string, opts: ReconcileOptions = {}) => {
+  const projectId = rooms.find((r) => r.id === roomId)?.projectId;
+  return projectId ? reconcileSharedDoors(rooms, projectId, opts, stamp()) : rooms;
+};
+/** A room moved, turned or reshaped: shared doors keep their place in the room next door. */
+const moved = (rooms: Room[], roomId: string) => shareDoors(rooms, roomId, { movedRoomId: roomId });
+
 export const useProjectStore = create<ProjectState>()(
   persist(
     temporal(
@@ -177,19 +186,19 @@ export const useProjectStore = create<ProjectState>()(
           return room.id;
         },
         setRoomShape: (roomId, shape) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => (shape ? SE.withShape(r, shape) : { ...r, shape: undefined })) })),
+          set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => (shape ? SE.withShape(r, shape) : { ...r, shape: undefined })), roomId) })),
         splitWall: (roomId, wall, atCm) => {
           const room = get().rooms.find((r) => r.id === roomId);
           if (!room) return null;
           const { room: next, newId } = SE.splitWall(room, wall, atCm);
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => next) }));
+          set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, () => next), roomId) }));
           return newId;
         },
-        removeCorner: (roomId, index) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.removeCorner(r, index)) })),
-        setWallLength: (roomId, wall, lengthCm) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.setWallLength(r, wall, lengthCm)) })),
-        moveCorner: (roomId, index, to) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.moveCornerTo(r, index, to)) })),
-        pushWall: (roomId, wall, deltaCm) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.pushWall(r, wall, deltaCm)) })),
-        redrawRoom: (roomId, corners) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => SE.redrawRoom(r, corners)) })),
+        removeCorner: (roomId, index) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => SE.removeCorner(r, index)), roomId) })),
+        setWallLength: (roomId, wall, lengthCm) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => SE.setWallLength(r, wall, lengthCm)), roomId) })),
+        moveCorner: (roomId, index, to) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => SE.moveCornerTo(r, index, to)), roomId) })),
+        pushWall: (roomId, wall, deltaCm) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => SE.pushWall(r, wall, deltaCm)), roomId) })),
+        redrawRoom: (roomId, corners) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => SE.redrawRoom(r, corners)), roomId) })),
         setWallName: (roomId, wall, name) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => {
@@ -200,7 +209,7 @@ export const useProjectStore = create<ProjectState>()(
             }),
           })),
         updateRoom: (id, patch) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, id, (r) => (patch.ceilingHeightCm !== undefined ? D.fitStairsToCeiling({ ...r, ...patch } as Room) : { ...r, ...patch })) })),
+          set((s) => ({ rooms: moved(mapRoom(s.rooms, id, (r) => (patch.ceilingHeightCm !== undefined ? D.fitStairsToCeiling({ ...r, ...patch } as Room) : { ...r, ...patch })), id) })),
         duplicateRoom: (id) => {
           const source = get().rooms.find((r) => r.id === id);
           if (!source) return null;
@@ -211,7 +220,7 @@ export const useProjectStore = create<ProjectState>()(
             ...clone,
             id: nanoid(),
             name: `${source.name} (copy)`,
-            features: clone.features.map((f) => ({ ...f, id: nanoid() })),
+            features: clone.features.map((f) => ({ ...withoutShare(f), id: nanoid() })),
             furniture: clone.furniture.map((f) => ({ ...f, id: newId(f.id) })),
             designs: clone.designs.map((d) => ({ ...d, furniture: d.furniture.map((f) => ({ ...f, id: newId(f.id) })) })),
             house: { ...clone.house, xCm: clone.house.xCm + 50, zCm: clone.house.zCm + 50 },
@@ -228,7 +237,9 @@ export const useProjectStore = create<ProjectState>()(
               s.activeRoomId === id ? rooms.find((r) => r.projectId === s.activeProjectId)?.id ?? null : s.activeRoomId;
             // Pins saved for this room stay on the home's board.
             const inspiration = s.inspiration.map((p) => (p.roomId === id ? { ...p, roomId: null } : p));
-            return { rooms, activeRoomId, inspiration };
+            // doors it shared with rooms next door stay there as plain doors
+            const projectId = s.rooms.find((r) => r.id === id)?.projectId;
+            return { rooms: projectId ? reconcileSharedDoors(rooms, projectId, {}, stamp()) : rooms, activeRoomId, inspiration };
           }),
         setActiveRoom: (id) => set({ activeRoomId: id }),
         setWallFinish: (roomId, wall, finish) =>
@@ -319,30 +330,45 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => next) }));
           return id;
         },
-        setHousePlacement: (roomId, patch) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, house: { ...r.house, ...patch } })) })),
+        setHousePlacement: (roomId, patch) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => ({ ...r, house: { ...r.house, ...patch } })), roomId) })),
 
         addFeature: (roomId, feature) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })) })),
+          set((s) => ({
+            rooms: shareDoors(mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })), roomId, { edited: { roomId, featureId: feature.id } }),
+          })),
         updateFeature: (roomId, featureId, patch) =>
           set((s) => ({
-            rooms: mapRoom(s.rooms, roomId, (r) => ({
-              ...r,
-              features: r.features.map((f) => (f.id === featureId ? ({ ...f, ...patch } as ArchitecturalFeature) : f)),
-            })),
+            rooms: shareDoors(
+              mapRoom(s.rooms, roomId, (r) => ({
+                ...r,
+                features: r.features.map((f) => (f.id === featureId ? ({ ...f, ...patch } as ArchitecturalFeature) : f)),
+              })),
+              roomId,
+              { edited: { roomId, featureId } },
+            ),
           })),
         duplicateFeature: (roomId, featureId) => {
           const room = get().rooms.find((r) => r.id === roomId);
           const source = room?.features.find((f) => f.id === featureId);
           if (!room || !source) return null;
           // Place the copy immediately to the right; the user can adjust. Nothing is auto-fitted.
-          const copy = { ...source, id: nanoid(), label: `${source.label} (copy)`, offsetCm: source.offsetCm + source.widthCm + 10, locked: false };
+          const copy = { ...withoutShare(source), id: nanoid(), label: `${source.label} (copy)`, offsetCm: source.offsetCm + source.widthCm + 10, locked: false };
           get().addFeature(roomId, copy as ArchitecturalFeature);
           return copy.id;
         },
         deleteFeature: (roomId, featureId) =>
-          set((s) => ({
-            rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, features: r.features.filter((f) => f.id !== featureId) })),
-          })),
+          set((s) => {
+            const room = s.rooms.find((r) => r.id === roomId);
+            const sharedId = room?.features.find((f) => f.id === featureId)?.sharedId;
+            // a door between two rooms goes from both sides
+            const rooms = s.rooms.map((r) => {
+              if (r.id === roomId) return { ...r, features: r.features.filter((f) => f.id !== featureId), updatedAt: stamp() };
+              if (sharedId && r.projectId === room?.projectId && r.features.some((f) => f.sharedId === sharedId))
+                return { ...r, features: r.features.filter((f) => f.sharedId !== sharedId), updatedAt: stamp() };
+              return r;
+            });
+            return { rooms };
+          }),
 
         // The starter room only holds what you own, so anything added to it is marked owned.
         addFurniture: (roomId, item) =>
@@ -404,7 +430,7 @@ export const useProjectStore = create<ProjectState>()(
     ),
     {
       name: "room-designer:v1",
-      version: 6,
+      version: 7,
       migrate: (persisted, version) => {
         const state = persisted as { rooms?: Room[]; products?: Product[]; schemes?: MaterialScheme[]; inspiration?: InspirationPin[] };
         // v2 adds furniture to rooms
@@ -426,6 +452,8 @@ export const useProjectStore = create<ProjectState>()(
         }
         // v6: inspiration board
         if (version < 6) state.inspiration = state.inspiration ?? [];
+        // v7: doors between rooms are shared by both rooms
+        if (version < 7 && state.rooms) for (const projectId of new Set(state.rooms.map((r) => r.projectId))) state.rooms = reconcileSharedDoors(state.rooms, projectId);
         return state as ProjectState;
       },
       storage: createJSONStorage(() => localStorage),
