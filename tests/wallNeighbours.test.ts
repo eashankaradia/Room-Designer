@@ -105,3 +105,52 @@ describe("placing things relative to each other on a wall", () => {
     expect(v.zoom! * 5 * 1.15).toBeLessThanOrEqual(1200);
   });
 });
+
+describe("floor lamps and floor plants slide along any wall", () => {
+  const lampOn = (r: Room, x: number, z: number, rotationDeg = 0) => ({ ...placementFromPreset(PRESETS.find((p) => p.id === "lamp-floor")!, r), id: "lamp", xCm: x, zCm: z, rotationDeg });
+
+  it("counts a floor lamp against the east, south and west walls whichever way it's turned", () => {
+    const { r } = setup();
+    for (const [x, z, wall, rot] of [[480, 200, "east", 0], [250, 380, "south", 90], [28.3, 200, "west", 45], [250, 20, "north", 180]] as const) {
+      const lamp = lampOn(r, x, z, rot);
+      const ctx = wallContext(withPieces(r, lamp), lamp);
+      expect(ctx?.wall.id).toBe(wall);
+      // slides along that wall and stays the same distance off it
+      const moved = apply(lamp, gapLeft(ctx!, lamp, 100));
+      const c2 = wallContext(withPieces(r, moved), moved)!;
+      expect(c2.wall.id).toBe(wall);
+      expect(gapsOf(c2).left).toBeCloseTo(100);
+      expect(c2.self.x1 - c2.self.x0).toBeCloseTo(rot % 90 ? 56.6 : 40, 0);
+    }
+  });
+
+  it("measures a turned lamp's span from its footprint and keeps a plant off the wall where it stood", () => {
+    const { r } = setup();
+    const lamp = { ...lampOn(r, 500 - 20 * (Math.cos(Math.PI / 6) + Math.sin(Math.PI / 6)), 200, 30), widthCm: 40, depthCm: 40 };
+    const ctx = wallContext(withPieces(r, lamp), lamp)!;
+    expect(ctx.wall.id).toBe("east");
+    expect(ctx.self.x1 - ctx.self.x0).toBeCloseTo(40 * (Math.cos(Math.PI / 6) + Math.sin(Math.PI / 6)), 0);
+    const plant = { ...placementFromPreset(PRESETS.find((p) => p.id === "plant")!, r), id: "plant", xCm: 250, zCm: 400 - 27.5 - 3 };
+    const pc = wallContext(withPieces(r, plant), plant)!;
+    expect(pc.wall.id).toBe("south");
+    const wall = wallById(r, "south")!;
+    const f = flatDrag(withPieces(r, plant), wall, plant, 100, 0, { hangs: false, tolCm: 0, free: true });
+    expect(f.zCm).toBeCloseTo(plant.zCm);
+  });
+
+  it("in a corner, prefers the wall being looked at", () => {
+    const { r } = setup();
+    const lamp = lampOn(r, 480, 380);
+    const room = withPieces(r, lamp);
+    expect(wallContext(room, lamp, "east")?.wall.id).toBe("east");
+    expect(wallContext(room, lamp, "south")?.wall.id).toBe("south");
+  });
+
+  it("doesn't count a lamp in the middle of the room, or a table lamp", () => {
+    const { r } = setup();
+    const lamp = lampOn(r, 250, 200);
+    expect(wallContext(withPieces(r, lamp), lamp)).toBeNull();
+    const t = { ...placementFromPreset(PRESETS.find((p) => p.id === "lamp-table")!, r), id: "t", xCm: 485, zCm: 200 };
+    expect(wallContext(withPieces(r, t), t)).toBeNull();
+  });
+});

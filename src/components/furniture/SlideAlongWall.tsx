@@ -20,7 +20,8 @@ const fmt = (v: number) => `${Math.round(v * 10) / 10} cm`;
  * release.
  */
 export function SlideAlongWall({ room, item }: { room: Room; item: FurniturePlacement }) {
-  const ctx = React.useMemo(() => wallContext(room, item), [room, item]);
+  const flatWall = useUIStore((s) => s.wallFlat?.wall);
+  const ctx = React.useMemo(() => wallContext(room, item, flatWall), [room, item, flatWall]);
   const [shift, setShift] = React.useState(0);
   const drag = React.useRef<{ x: number; id: number } | null>(null);
   const hold = React.useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval>; n: number } | null>(null);

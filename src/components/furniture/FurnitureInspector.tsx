@@ -723,7 +723,7 @@ function AlongWallSection({ room, p, set, locked }: { room: Room; p: FurniturePl
 function WallNeighboursSection({ room, p, set, locked }: { room: Room; p: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
   const [withKey, setWithKey] = React.useState("");
   const flatWall = useUIStore((s) => s.wallFlat?.wall ?? null);
-  const ctx = wallContext(room, p);
+  const ctx = wallContext(room, p, flatWall ?? undefined);
   if (!ctx || !ctx.things.length) return null;
   const gaps = gapsOf(ctx);
   const mid = (ctx.self.x0 + ctx.self.x1) / 2;

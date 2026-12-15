@@ -134,7 +134,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
     e.stopPropagation();
     const ui0 = useUIStore.getState();
     const fw = ui0.wallFlat ? wallById(room, ui0.wallFlat.wall) : undefined;
-    if (fw && wallContext(room, p)?.wall.id === fw.id) {
+    if (fw && wallContext(room, p, fw.id)?.wall.id === fw.id) {
       // flat against the wall: drag along it (and up and down for hung pieces) in the wall's own plane
       const n = new THREE.Vector3(fw.normal.x, 0, fw.normal.z);
       const onFace = new THREE.Vector3((fw.a.x - room.lengthCm / 2) / CM_PER_UNIT, 0, (fw.a.z - room.widthCm / 2) / CM_PER_UNIT);
@@ -342,7 +342,7 @@ function FlatGaps({ room, wall }: { room: Room; wall: Wall | null }) {
   const p = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
   const dims = React.useMemo(() => {
     if (!p || !wall) return [];
-    const ctx = wallContext(room, p);
+    const ctx = wallContext(room, p, wall.id);
     if (!ctx || ctx.wall.id !== wall.id) return [];
     const g = gapsOf(ctx);
     const n = p.depthCm + 2;
