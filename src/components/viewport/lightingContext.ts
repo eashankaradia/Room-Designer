@@ -12,3 +12,6 @@ export interface SceneLighting {
 
 export const LightingContext = React.createContext<SceneLighting>({ room: defaultRoomLighting(), shadowIds: new Set() });
 export const useSceneLighting = () => React.useContext(LightingContext);
+
+/** Name of the ground outside, so mirrors can find it (see MirrorGlass). */
+export const OUTDOOR_GROUND = "outdoor-ground";

@@ -17,7 +17,7 @@ import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
-import { RoomRootContext, useHouseRoom } from "./houseContext";
+import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
 import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
@@ -42,6 +42,7 @@ export function RoomScene({ room }: { room: Room }) {
 
   return (
     <RoomRootContext.Provider value={rootRef}>
+    <SceneRoomContext.Provider value={room}>
     <SelectContext.Provider value={select}>
     <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <Floor room={room} onSelect={() => select({ kind: "room" })} />
@@ -61,6 +62,7 @@ export function RoomScene({ room }: { room: Room }) {
       {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
+    </SceneRoomContext.Provider>
     </RoomRootContext.Provider>
   );
 }

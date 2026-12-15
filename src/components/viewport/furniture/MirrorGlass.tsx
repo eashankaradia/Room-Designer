@@ -3,12 +3,21 @@
 import * as React from "react";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { useFrame, useThree } from "@react-three/fiber";
+import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
-import { kelvinToHex } from "@/lib/lighting";
-import { useSceneLighting } from "../lightingContext";
+import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
+import { mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
+import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
+import { RoomRootContext, SceneRoomContext, useHouseRoom } from "../houseContext";
 import { withCutawayShown } from "../cutaway";
 import { useViewProgress } from "../progress";
+
+/**
+ * The glass sits this far (cm) in front of where it is placed, so the frame or
+ * door behind it is clearly behind the mirror's plane and never drawn into its
+ * own reflection (it showed as a flat wedge of frame colour across the glass).
+ */
+const GLASS_PROUD = 0.3;
 
 const plain = new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 });
 
@@ -21,21 +30,23 @@ const plain = new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03
  */
 export function MirrorGlass({ w, h, round = false }: { w: number; h: number; round?: boolean }) {
   const on = useUIStore((s) => s.settings.mirrorReflections);
+  const gl = useThree((s) => s.gl);
+  const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const reflector = React.useMemo(() => {
     if (!on) return null;
     const geo = round ? new THREE.CircleGeometry(0.5, 48) : new THREE.PlaneGeometry(1, 1);
-    // texture sized to the mirror, capped so phones stay smooth
-    const base = Math.min(1024, Math.max(256, Math.round(Math.max(w, h) * 4 * Math.min(dpr, 1.5))));
-    const ratio = w / h;
+    const [tw, th] = reflectionSize(gl);
     const r = new Reflector(geo, {
       // The shader overlay-blends this tint, where 0.5 (linear) leaves the
       // reflection exactly as bright as the room: just under that, because good
       // mirror glass gives back about 92% of the light, with a faint cool cast.
       color: new THREE.Color().setRGB(0.462, 0.47, 0.472, THREE.LinearSRGBColorSpace),
-      textureWidth: ratio >= 1 ? base : Math.round(base * ratio),
-      textureHeight: ratio >= 1 ? Math.round(base / ratio) : base,
-      clipBias: 0.003,
+      textureWidth: tw,
+      textureHeight: th,
+      // in metres: the reflection keeps what is more than 1 mm behind the glass's
+      // plane out of it (the mirror's own backing sits 3 mm behind, see GLASS_PROUD)
+      clipBias: 0.001,
       multisample: 0,
     });
     r.scale.set(w, h, 1);
@@ -43,11 +54,21 @@ export function MirrorGlass({ w, h, round = false }: { w: number; h: number; rou
     // so a mirror shows the opposite wall even when the camera can't.
     const draw = r.onBeforeRender.bind(r);
     r.onBeforeRender = (...args: Parameters<THREE.Object3D["onBeforeRender"]>) => {
-      withCutawayShown(() => draw(...args));
+      withCutawayShown(() => withDisplayColoursLinear(args[0], args[1], () => draw(...args)));
       r.userData.drawn = true;
     };
     return r;
-  }, [on, w, h, round, dpr]);
+  }, [on, w, h, round, gl]);
+
+  // The reflection is the whole view drawn again from behind the glass, and the
+  // mirror shows the part of it that falls inside its frame. So the picture has
+  // to be as sharp as the screen, in the screen's shape: sized to the mirror it
+  // came out blocky, worst of all on a tall phone screen.
+  React.useEffect(() => {
+    if (!reflector) return;
+    const [tw, th] = reflectionSize(gl);
+    reflector.getRenderTarget().setSize(tw, th);
+  }, [reflector, gl, size.width, size.height, dpr]);
 
   // the corner badge counts mirrors until each has drawn its first reflection
   const frames = React.useRef(0);
@@ -78,7 +99,7 @@ export function MirrorGlass({ w, h, round = false }: { w: number; h: number; rou
   return (
     <>
       {reflector ? (
-        <primitive object={reflector} />
+        <primitive object={reflector} position={[0, 0, GLASS_PROUD]} />
       ) : (
         <mesh scale={[w, h, 1]} material={plain}>
           {round ? <circleGeometry args={[0.5, 48]} /> : <planeGeometry args={[1, 1]} />}
@@ -90,11 +111,147 @@ export function MirrorGlass({ w, h, round = false }: { w: number; h: number; rou
 }
 
 /**
+ * The reflection is drawn without tone mapping and the mirror's own shader
+ * tone-maps it, so things that skip tone mapping on screen (the sky colour
+ * behind the windows and the ground outside) would be darkened twice: by the
+ * exposure (low under realistic lighting) and the curve. Undo the exposure
+ * for them while the reflection is drawn, so a window in a mirror looks as
+ * bright as the window itself.
+ */
+function withDisplayColoursLinear(gl: THREE.WebGLRenderer, scene: THREE.Scene, draw: () => void) {
+  const k = gl.toneMapping === THREE.NoToneMapping ? 1 : 1 / Math.max(0.05, gl.toneMappingExposure);
+  if (k === 1) return draw();
+  const bg = scene.background instanceof THREE.Color ? scene.background : null;
+  const ground = outdoorGround(scene);
+  const gm = ground && (ground.material as THREE.Material).toneMapped === false ? (ground.material as THREE.MeshBasicMaterial) : null;
+  const bgWas = bg?.clone();
+  const gWas = gm?.color.clone();
+  bg?.multiplyScalar(k);
+  gm?.color.multiplyScalar(k);
+  try {
+    draw();
+  } finally {
+    if (bg && bgWas) bg.copy(bgWas);
+    if (gm && gWas) gm.color.copy(gWas);
+  }
+}
+
+let groundCache: { scene: THREE.Scene; mesh: THREE.Mesh | undefined } | null = null;
+function outdoorGround(scene: THREE.Scene) {
+  if (!groundCache || groundCache.scene !== scene || !groundCache.mesh || !groundCache.mesh.parent) {
+    groundCache = { scene, mesh: scene.getObjectByName(OUTDOOR_GROUND) as THREE.Mesh | undefined };
+  }
+  return groundCache.mesh;
+}
+
+/** Size of a mirror's reflection picture: the canvas, at most 2048 px on its long side. */
+function reflectionSize(gl: THREE.WebGLRenderer): [number, number] {
+  const v = gl.getDrawingBufferSize(new THREE.Vector2());
+  const k = Math.min(1, 2048 / Math.max(v.x, v.y, 1));
+  return [Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))];
+}
+
+/**
+ * The light a mirror sends back into the room. Under realistic lighting it is
+ * worked out from the light actually falling on the glass (see mirrorGlow);
+ * otherwise a soft panel as bright as the room it faces.
+ */
+function MirrorBounce({ w, h, round }: { w: number; h: number; round: boolean }) {
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
+  const room = React.useContext(SceneRoomContext);
+  const house = useHouseRoom();
+  if (realistic && room && !house) return <RealisticMirrorGlow w={w} h={h} round={round} />;
+  return <ViewMirrorBounce w={w} h={h} round={round} />;
+}
+
+const _p = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _inv = new THREE.Matrix4();
+
+/**
+ * Realistic lighting: 92% of the light reaching the glass goes back into the
+ * room. The even light bounced round the room comes back as a soft panel the
+ * size of the glass; the bright things the mirror faces (windows, lamps, the
+ * sun) come back as lights where their reflections appear, behind the glass,
+ * each shining out through the glass only. So a mirror opposite a window
+ * throws a second, softer pool of daylight, and one in the sun throws a patch
+ * of sunlight onto the wall or ceiling.
+ */
+function RealisticMirrorGlow({ w, h, round }: { w: number; h: number; round: boolean }) {
+  const room = React.useContext(SceneRoomContext)!;
+  const root = React.useContext(RoomRootContext);
+  const sky = useUIStore((s) => s.settings.sky);
+  const anchor = React.useRef<THREE.Group>(null);
+  const [pose, setPose] = React.useState<MirrorPose | null>(null);
+  // where the glass is in the room (plan cm) and the way it faces; follows drags
+  useFrame(() => {
+    const g = anchor.current;
+    const r = root?.current;
+    if (!g || !r) return;
+    _inv.copy(r.matrixWorld).invert();
+    g.getWorldPosition(_p).applyMatrix4(_inv);
+    _n.set(0, 0, 1).transformDirection(g.matrixWorld).transformDirection(_inv);
+    const next: MirrorPose = { x: Math.round(_p.x), y: Math.round(_p.y), z: Math.round(_p.z), n: [round2(_n.x), round2(_n.y), round2(_n.z)], w, h };
+    if (!pose || next.x !== pose.x || next.y !== pose.y || next.z !== pose.z || next.n.some((v, i) => v !== pose.n[i])) setPose(next);
+  });
+  const glow = React.useMemo(() => (pose ? mirrorGlow(room, sky, pose) : null), [room, sky, pose]);
+  const area = (w * h) / 10000;
+  const big = area >= 0.02;
+  const intensity = glow && big ? glow.diffuseLuminance * CANDELA_TO_SCENE : 0;
+  const color = React.useMemo(() => new THREE.Color().setRGB(...(glow?.diffuseRgb ?? [1, 1, 1]), THREE.LinearSRGBColorSpace), [glow]);
+  const target = root?.current;
+  const s = round ? 0.82 : 1;
+  return (
+    <group ref={anchor} userData={{ mirrorLux: glow?.lux ?? 0 }}>
+      {intensity > 0.001 && (
+        // area lights shine towards -Z, so turn it round to face the room
+        <rectAreaLight position={[0, 0, 0.6]} rotation={[0, Math.PI, 0]} width={(w * s) / 100} height={(h * s) / 100} intensity={intensity} color={color} />
+      )}
+      {big && target && pose && glow && createPortal(
+        <>
+          {glow.images.map((im, i) => (
+            <ImageLight key={i} image={im} at={[pose.x, pose.y, pose.z]} />
+          ))}
+        </>,
+        target,
+      )}
+    </group>
+  );
+}
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** One reflected light: a spot at the reflection, aimed through the glass, its cone just filling it. Room cm. */
+function ImageLight({ image, at }: { image: MirrorImage; at: [number, number, number] }) {
+  const ref = React.useRef<THREE.SpotLight>(null);
+  const aim = React.useMemo(() => new THREE.Object3D(), []);
+  React.useLayoutEffect(() => {
+    if (ref.current) ref.current.target = aim;
+  }, [aim]);
+  const intensity = image.candela * CANDELA_TO_SCENE;
+  if (intensity < 0.01) return null;
+  return (
+    <>
+      <primitive object={aim} position={at} />
+      <spotLight
+        ref={ref}
+        position={image.pos}
+        intensity={intensity}
+        color={kelvinToHex(image.kelvin)}
+        angle={image.angle}
+        penumbra={0.35}
+        distance={0}
+        decay={2}
+      />
+    </>
+  );
+}
+
+/**
  * The light a mirror sends back into the room: a soft panel of light the size
  * of the glass, as bright as the room it faces (daylight, lamps and bounce
  * light), coloured like the light falling on it.
  */
-function MirrorBounce({ w, h, round }: { w: number; h: number; round: boolean }) {
+function ViewMirrorBounce({ w, h, round }: { w: number; h: number; round: boolean }) {
   const L = useSceneLighting().room;
   const area = (w * h) / 10000;
   if (area < 0.02) return null;
