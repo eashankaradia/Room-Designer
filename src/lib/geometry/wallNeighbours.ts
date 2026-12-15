@@ -1,9 +1,9 @@
-import type { ArchitecturalFeature, FurniturePlacement, Room } from "../types";
+import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../types";
 import { CATEGORY_META, typeName } from "../furniture/catalog";
 import { FEATURE_META } from "../defaults";
 import { footprintParts } from "./furniture";
-import { distToSegment, type Wall } from "./shape";
-import { facingRotation, wallFacedBy } from "./wallPlace";
+import { distToSegment, wallsOf, type Wall } from "./shape";
+import { facingRotation, offWall, wallFacedBy } from "./wallPlace";
 
 /**
  * Placing a piece relative to the other things on its wall: doors, windows,
@@ -50,8 +50,37 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const along = (w: Wall, x: number, z: number) => (x - w.a.x) * w.dir.x + (z - w.a.z) * w.dir.z;
 const levelWith = (a: { y0: number; y1: number }, b: { y0: number; y1: number }) => a.y0 < b.y1 - 0.5 && b.y0 < a.y1 - 0.5;
 
-/** The wall a piece has its back against (within 5 cm, facing into the room), or null. */
-export function wallBehind(room: RoomLike, p: FurniturePlacement): Wall | null {
+/**
+ * Round pieces that stand on the floor and look the same whichever way they
+ * are turned (floor lamps, floor plants): they count as on any wall they
+ * stand against, whatever their rotation.
+ */
+export function turnsFree(p: Pick<FurniturePlacement, "category" | "params" | "elevationCm">): boolean {
+  if (p.elevationCm > 1) return false;
+  if (p.category === "lighting") return p.params.lamp === "floor";
+  if (p.category === "plant") return !p.params.hanging;
+  return false;
+}
+
+/** The wall a free-turning piece stands against: the closest one its edge is within 5 cm of. In a corner, `prefer` (the wall being looked at) wins, then the one it faces away from. */
+function wallBeside(room: RoomLike, p: FurniturePlacement, prefer?: WallId): Wall | null {
+  const pts = footprintParts(p).flat();
+  const facing = wallFacedBy(room, p);
+  let best: { w: Wall; d: number } | null = null;
+  for (const w of wallsOf(room)) {
+    const u = along(w, p.xCm, p.zCm);
+    if (u < 0 || u > w.length || offWall(w, { x: p.xCm, z: p.zCm }) <= 0) continue;
+    const d = Math.min(...pts.map((q) => offWall(w, q)));
+    if (Math.abs(d) > ON_WALL_CM) continue;
+    const score = Math.abs(d) - (w.id === facing.id ? 0.5 : 0) - (w.id === prefer ? 10 : 0);
+    if (!best || score < best.d) best = { w, d: score };
+  }
+  return best?.w ?? null;
+}
+
+/** The wall a piece has its back against (within 5 cm, facing into the room), or null. Floor lamps and floor plants: the wall they stand against, whichever way they're turned. */
+export function wallBehind(room: RoomLike, p: FurniturePlacement, prefer?: WallId): Wall | null {
+  if (turnsFree(p)) return wallBeside(room, p, prefer);
   const w = wallFacedBy(room, p);
   if (!w) return null;
   if (Math.abs(((facingRotation(w) - p.rotationDeg + 540) % 360) - 180) > 1) return null;
@@ -86,12 +115,14 @@ function pieceSpan(w: Wall, o: FurniturePlacement) {
 
 const SKIP = new Set(["rug", "doormat", "person", "cushion", "laptop"]);
 
-/** Everything on the wall a piece is against, and its nearest level neighbours. Null when it isn't against a wall. */
-export function wallContext(room: RoomLike, p: FurniturePlacement): WallContext | null {
-  const wall = wallBehind(room, p);
+/** Everything on the wall a piece is against, and its nearest level neighbours. Null when it isn't against a wall. `prefer`: the wall being looked at, for a lamp or plant standing in a corner. */
+export function wallContext(room: RoomLike, p: FurniturePlacement, prefer?: WallId): WallContext | null {
+  const wall = wallBehind(room, p, prefer);
   if (!wall) return null;
   const mid = along(wall, p.xCm, p.zCm);
-  const self = { x0: mid - p.widthCm / 2, x1: mid + p.widthCm / 2, y0: p.elevationCm, y1: p.elevationCm + p.heightCm };
+  // a free-turning piece may stand at any angle: measure its span along the wall from its footprint
+  const half = turnsFree(p) ? Math.max(...footprintParts(p).flat().map((q) => Math.abs(along(wall, q.x, q.z) - mid))) : p.widthCm / 2;
+  const self = { x0: mid - half, x1: mid + half, y0: p.elevationCm, y1: p.elevationCm + p.heightCm };
 
   const things: WallThing[] = room.features.filter((f) => f.wall === wall.id).map(featureThing);
   const pieces: (WallThing & { type: string })[] = [];
@@ -134,10 +165,13 @@ export function gapsOf(ctx: WallContext) {
   };
 }
 
+/** How wide the piece is along its wall. */
+const spanOf = (ctx: WallContext) => ctx.self.x1 - ctx.self.x0;
+
 /** Move a piece along its wall so its left edge is at `x0` (kept on the wall). */
 export function moveTo(ctx: WallContext, p: FurniturePlacement, x0: number): { xCm: number; zCm: number } {
   const w = ctx.wall;
-  const width = p.widthCm;
+  const width = spanOf(ctx);
   const left = width >= w.length ? (w.length - width) / 2 : Math.max(0, Math.min(w.length - width, x0));
   const d = left - ctx.self.x0;
   return { xCm: r1(p.xCm + w.dir.x * d), zCm: r1(p.zCm + w.dir.z * d) };
@@ -147,17 +181,18 @@ export function moveTo(ctx: WallContext, p: FurniturePlacement, x0: number): { x
 export const gapLeft = (ctx: WallContext, p: FurniturePlacement, gap: number) => moveTo(ctx, p, (ctx.left?.x1 ?? 0) + gap);
 
 /** Leave `gap` cm between the piece and the thing (or corner) on its right. */
-export const gapRight = (ctx: WallContext, p: FurniturePlacement, gap: number) => moveTo(ctx, p, (ctx.right?.x0 ?? ctx.wall.length) - gap - p.widthCm);
+export const gapRight = (ctx: WallContext, p: FurniturePlacement, gap: number) => moveTo(ctx, p, (ctx.right?.x0 ?? ctx.wall.length) - gap - spanOf(ctx));
 
 /** Centre the piece in the space between its neighbours (or the corners). */
-export const centreBetween = (ctx: WallContext, p: FurniturePlacement) => moveTo(ctx, p, ((ctx.left?.x1 ?? 0) + (ctx.right?.x0 ?? ctx.wall.length) - p.widthCm) / 2);
+export const centreBetween = (ctx: WallContext, p: FurniturePlacement) => moveTo(ctx, p, ((ctx.left?.x1 ?? 0) + (ctx.right?.x0 ?? ctx.wall.length) - spanOf(ctx)) / 2);
 
 export type AlignAcross = "centre" | "left" | "right";
 export type AlignUp = "top" | "bottom" | "middle";
 
 /** Line the piece up with a thing on the wall, side to side. */
 export function alignAcross(ctx: WallContext, p: FurniturePlacement, t: WallThing, how: AlignAcross) {
-  const x0 = how === "left" ? t.x0 : how === "right" ? t.x1 - p.widthCm : (t.x0 + t.x1 - p.widthCm) / 2;
+  const w = spanOf(ctx);
+  const x0 = how === "left" ? t.x0 : how === "right" ? t.x1 - w : (t.x0 + t.x1 - w) / 2;
   return moveTo(ctx, p, x0);
 }
 
@@ -214,13 +249,15 @@ export interface FlatDrag {
  * corners; hung pieces also snap their top, middle and bottom.
  */
 export function flatDrag(room: RoomLike, wall: Wall, p: FurniturePlacement, u: number, y: number, opts: { hangs: boolean; tolCm: number; free?: boolean }): FlatDrag {
-  const half = p.widthCm / 2;
+  const ctx = wallContext(room, p, wall.id);
+  const onIt = !!ctx && ctx.wall.id === wall.id;
+  const things = onIt ? ctx.things : [];
+  const width = onIt ? spanOf(ctx) : p.widthCm;
+  const half = width / 2;
   const len = wall.length;
-  let c = p.widthCm >= len ? len / 2 : Math.max(half, Math.min(len - half, u));
+  let c = width >= len ? len / 2 : Math.max(half, Math.min(len - half, u));
   let bottom = opts.hangs ? Math.max(0, Math.min(Math.max(0, room.ceilingHeightCm - p.heightCm), y)) : p.elevationCm;
   const snaps: FlatDrag["snaps"] = [];
-  const ctx = wallContext(room, p);
-  const things = ctx && ctx.wall.id === wall.id ? ctx.things : [];
   if (!opts.free) {
     // side to side: [centre the piece would get, the line to draw]
     const xs: [number, number][] = [[len / 2, len / 2], [half, 0], [len - half, len]];
@@ -248,7 +285,8 @@ export function flatDrag(room: RoomLike, wall: Wall, p: FurniturePlacement, u: n
       }
     }
   }
-  const off = p.depthCm / 2;
+  // a free-turning piece keeps its distance out from the wall; others go back flush
+  const off = onIt && turnsFree(p) ? offWall(wall, { x: p.xCm, z: p.zCm }) : p.depthCm / 2;
   return {
     xCm: r1(wall.a.x + wall.dir.x * c + wall.normal.x * off),
     zCm: r1(wall.a.z + wall.dir.z * c + wall.normal.z * off),
