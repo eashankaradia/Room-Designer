@@ -8,7 +8,7 @@ import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { Room } from "@/lib/types";
+import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
@@ -242,6 +242,7 @@ function useShadowIds(room: Room, quality: "balanced" | "high") {
 function Cameras({ room }: { room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const projection = useUIStore((s) => s.projection);
+  const flat = useUIStore((s) => !!s.wallFlat);
   const ortho = viewMode === "top" || (projection === "orthographic" && viewMode !== "walk");
   return (
     <>
@@ -257,7 +258,7 @@ function Cameras({ room }: { room: Room }) {
           makeDefault
           enableDamping
           dampingFactor={0.12}
-          enableRotate={viewMode !== "top"}
+          enableRotate={viewMode !== "top" && !flat}
           screenSpacePanning
           maxPolarAngle={viewMode === "orbit" ? Math.PI * 0.495 : Math.PI / 2}
           minDistance={0.3}
@@ -274,6 +275,7 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
   const { camera, controls, size } = useThree();
   const viewMode = useUIStore((s) => s.viewMode);
   const frameRequest = useUIStore((s) => s.frameRequest);
+  const applied = React.useRef<{ request: number; view: SavedView } | null>(null);
   const L = room.lengthCm / CM_PER_UNIT;
   const W = room.widthCm / CM_PER_UNIT;
   const H = room.ceilingHeightCm / CM_PER_UNIT;
@@ -282,8 +284,11 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
   React.useEffect(() => {
     if (viewMode === "walk" || viewMode === "plan") return;
     const orbit = controls as unknown as OrbitControlsImpl | null;
-    const pending = useUIStore.getState().pendingView;
+    // a view applied for this request is applied again when only the camera or its controls were swapped
+    const pending = useUIStore.getState().pendingView ?? (applied.current?.request === frameRequest ? applied.current.view : null);
     if (pending && pending.mode === viewMode) {
+      // the new camera (perspective <-> orthographic) mounts a frame later: wait for it
+      if ((pending.projection === "orthographic") !== camera instanceof THREE.OrthographicCamera && viewMode !== "top") return;
       camera.position.set(...pending.position);
       camera.up.set(0, 1, 0);
       camera.lookAt(new THREE.Vector3(...pending.target));
@@ -295,6 +300,7 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
         orbit.target.set(...pending.target);
         orbit.update();
       }
+      applied.current = { request: frameRequest, view: pending };
       useUIStore.getState().clearPendingView();
       return;
     }
