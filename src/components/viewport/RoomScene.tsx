@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetCutaway, markCutaway, markStub } from "./cutaway";
 import { LightMap3D } from "../lighting/LightMap";
 
 import * as React from "react";
@@ -167,7 +168,9 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   useFrame(({ camera }) => {
     posts.forEach((p, i) => {
       const m = refs.current[i];
-      if (m) m.visible = !p.walls.some((id) => wallHidden(camera, root, room, id, house));
+      if (!m) return;
+      m.visible = !p.walls.some((id) => wallHidden(camera, root, room, id, house));
+      markCutaway(m, !m.visible);
     });
   });
   return (
@@ -207,7 +210,18 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
     const hidden = wallHidden(camera, root, room, side, !!house);
     if (fullRef.current) fullRef.current.visible = !hidden;
     if (stubRef.current) stubRef.current.visible = hidden;
+    // mirrors still see a cut-away wall
+    markCutaway(fullRef.current, hidden);
+    markStub(stubRef.current, hidden);
   });
+  React.useEffect(() => {
+    const full = fullRef.current;
+    const stub = stubRef.current;
+    return () => {
+      forgetCutaway(full);
+      forgetCutaway(stub);
+    };
+  }, []);
 
   const wm = mats.walls[side];
   const parts = React.useMemo(() => {

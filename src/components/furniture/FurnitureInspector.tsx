@@ -13,6 +13,7 @@ import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { OptionsSection } from "./OptionsSection";
+import { ArtPicker } from "./ArtPicker";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
@@ -290,12 +291,13 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "sofa" || c === "armchair" || c === "bed" || c === "curtains") return "Fabric";
   if (c === "rug") return "Field colour";
   if (c === "plant") return "Foliage";
-  if (c === "mirror") return "Frame";
+  if (c === "mirror" || c === "wallArt") return "Frame";
   if (c === "lighting") return "Shade";
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory) {
   if (c === "rug") return "Border";
+  if (c === "wallArt") return "Mount";
   if (c === "bed") return "Bedding";
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
@@ -583,6 +585,21 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
       </Row>,
     );
     if (p.mount === "leaning") rows.push(<p key="lean" className="text-[11px] text-muted">The depth sets how far the foot stands from the wall, and so the lean.</p>);
+  }
+  if (f.category === "wallArt") {
+    const style = p.artFrame ?? "thin";
+    rows.push(
+      <ArtPicker key="art" params={p} setParams={(patch) => !locked && setParams(patch)} locked={locked} />,
+      <Row key="artFrame" label="Frame">
+        <Segmented
+          ariaLabel="Frame"
+          value={style}
+          onChange={guard((artFrame: "thin" | "box" | "canvas") => setParams({ artFrame }, { depthCm: artFrame === "box" ? 4 : artFrame === "canvas" ? 4 : 3 }))}
+          options={[{ value: "thin", label: "Thin" }, { value: "box", label: "Box" }, { value: "canvas", label: "Canvas" }]}
+        />
+      </Row>,
+    );
+    if (style !== "canvas") rows.push(<Switch key="artMount" label="White mount" description="A card border around the picture" checked={!!p.artMount} disabled={locked} onChange={(artMount) => setParams({ artMount })} />);
   }
   if (f.category === "rug") {
     rows.push(

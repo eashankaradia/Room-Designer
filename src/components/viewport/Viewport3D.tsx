@@ -15,6 +15,8 @@ import { RoomScene } from "./RoomScene";
 import { LightingContext } from "./lightingContext";
 import { effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+import { useViewProgress } from "./progress";
+import { ProgressBadge } from "./ProgressBadge";
 
 RectAreaLightUniformsLib.init();
 
@@ -60,6 +62,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
   const outdoor = outdoorColours(room.lighting.daylight);
   return (
+    <>
     <Canvas
       frameloop={paused ? "never" : "always"}
       shadows={settings.shadows || rendering ? "soft" : false}
@@ -68,9 +71,11 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       onPointerMissed={(e) => e.button === 0 && select(null)}
       className="!absolute inset-0"
       data-testid="viewport-canvas"
+      onCreated={() => useViewProgress.getState().setStage("canvas")}
     >
       <color attach="background" args={[outdoor.background]} />
       <Handles />
+      <FirstFrames />
       {rendering && <RenderJob scale={render.scale} />}
       <Cameras room={room} />
       <Lighting room={room} />
@@ -96,7 +101,20 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
         />
       )}
     </Canvas>
+    {!paused && <ProgressBadge />}
+    </>
   );
+}
+
+/** Tells the loading badge once the scene has drawn (the first frames compile every shader, which is the slow part). */
+function FirstFrames() {
+  const n = React.useRef(0);
+  useFrame(() => {
+    n.current += 1;
+    if (n.current === 2) useViewProgress.getState().setStage("ready");
+  });
+  React.useEffect(() => () => useViewProgress.getState().setStage("script"), []);
+  return null;
 }
 
 function Handles() {
@@ -124,6 +142,10 @@ function RenderJob({ scale }: { scale: number }) {
   const frames = React.useRef(0);
   const done = React.useRef(false);
   React.useEffect(() => {
+    useViewProgress.getState().setRenderFrames([0, 4]);
+    return () => useViewProgress.getState().setRenderFrames(null);
+  }, []);
+  React.useEffect(() => {
     const before = gl.getPixelRatio();
     const size = gl.domElement.getBoundingClientRect();
     const maxSide = gl.capabilities.maxTextureSize || 4096;
@@ -135,6 +157,7 @@ function RenderJob({ scale }: { scale: number }) {
     // N8AO is not temporal, so a few frames are enough for the resize, shadow
     // maps and texture uploads to settle. Slow GPUs pay per frame at 2-3x size.
     frames.current += 1;
+    if (frames.current < 4) useViewProgress.getState().setRenderFrames([frames.current, 4]);
     if (frames.current === 4 && !done.current) {
       done.current = true;
       finishRender(gl.domElement.toDataURL("image/png"), gl.domElement.width, gl.domElement.height);
