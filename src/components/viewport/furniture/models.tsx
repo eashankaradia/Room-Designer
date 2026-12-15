@@ -11,6 +11,8 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
+import { WallArt } from "./WallArt";
+import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
 import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
@@ -844,34 +846,12 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
 }
 
 let tvPicture: THREE.CanvasTexture | null = null;
-/** A neutral "something is playing" picture for a switched-on TV. */
+/** A switched-on TV shows a streaming app's home menu as its holding screen. */
 function tvPictureTexture() {
   if (tvPicture || typeof document === "undefined") return tvPicture;
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 288;
-  const ctx = c.getContext("2d")!;
-  const sky = ctx.createLinearGradient(0, 0, 0, 288);
-  sky.addColorStop(0, "#5e8fc0");
-  sky.addColorStop(0.55, "#f0c9a0");
-  sky.addColorStop(0.56, "#4a6a4c");
-  sky.addColorStop(1, "#22331f");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 512, 288);
-  ctx.fillStyle = "rgba(255,240,210,0.9)";
-  ctx.beginPath();
-  ctx.arc(380, 140, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#2d4430";
-  ctx.beginPath();
-  ctx.moveTo(0, 170);
-  ctx.quadraticCurveTo(140, 110, 280, 165);
-  ctx.quadraticCurveTo(400, 200, 512, 150);
-  ctx.lineTo(512, 288);
-  ctx.lineTo(0, 288);
-  ctx.fill();
-  tvPicture = new THREE.CanvasTexture(c);
+  tvPicture = new THREE.CanvasTexture(drawStreamingMenu(document.createElement("canvas")));
   tvPicture.colorSpace = THREE.SRGBColorSpace;
+  tvPicture.anisotropy = 8;
   return tvPicture;
 }
 
@@ -1024,6 +1004,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <Lamp p={p} m={m} ceilingCm={ceilingCm} />;
     case "mirror":
       return <Mirror p={p} m={m} />;
+    case "wallArt":
+      return <WallArt p={p} m={m} />;
     case "plant":
       return <Plant p={p} m={m} />;
     case "decoration":

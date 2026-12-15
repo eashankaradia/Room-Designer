@@ -340,6 +340,7 @@ export type FurnitureCategory =
   | "lighting"
   | "mirror"
   | "mirrorCabinet"
+  | "wallArt"
   | "curtains"
   | "plant"
   | "decoration"
@@ -446,9 +447,19 @@ export interface ProceduralParams {
   withMirror?: boolean;
   /** Benches and footstools: an upholstered top. */
   upholstered?: boolean;
+  /** Wall art: one of the ready-made designs, or your own photo (an image key in the image store, which wins when set). */
+  artDesign?: ArtDesign;
+  artImageKey?: string;
+  /** Wall art: a thin frame, a deep box frame, or an unframed canvas (wrapped edges). */
+  artFrame?: "thin" | "box" | "canvas";
+  /** Wall art: a white card mount (passe-partout) around the picture. */
+  artMount?: boolean;
   /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
   modelYawDeg?: 0 | 90 | 180 | 270;
 }
+
+/** Ready-made wall art pictures. */
+export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
 export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor";
 

@@ -77,11 +77,14 @@ import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { LoadingSign } from "../viewport/LoadingSign";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
   loading: () => (
-    <div className="absolute inset-0 animate-pulse bg-[#ece7df]" />
+    <div className="absolute inset-0 bg-[#ece7df]">
+      <LoadingSign pct={10} label="Loading 3D" />
+    </div>
   ),
 });
 

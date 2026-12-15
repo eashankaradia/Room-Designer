@@ -15,6 +15,7 @@ import { dragPlacement } from "@/lib/geometry/drag";
 import { Walker } from "./Person";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
+import { forgetCutaway, markCutaway } from "../cutaway";
 import { alongWall } from "@/lib/views";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
@@ -89,10 +90,17 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
     if (!ref.current) return;
     if (!backWall) {
       if (!ref.current.visible) ref.current.visible = true;
+      markCutaway(ref.current, false);
       return;
     }
     ref.current.visible = selected || !wallHidden(camera, root, room, backWall, !!house);
+    // hidden with its wall, but still seen by mirrors
+    markCutaway(ref.current, !ref.current.visible);
   });
+  React.useEffect(() => {
+    const g = ref.current;
+    return () => forgetCutaway(g);
+  }, []);
 
   const editable = !house && !p.locked && viewMode !== "walk";
   const toPlan = (v: THREE.Vector3) => ({ x: v.x * CM_PER_UNIT + room.lengthCm / 2, z: v.z * CM_PER_UNIT + room.widthCm / 2 });
