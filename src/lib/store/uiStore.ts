@@ -35,6 +35,8 @@ export interface Settings {
   showDimensions: boolean;
   quality: "balanced" | "high";
   snapping: boolean;
+  /** Pieces stay wherever they are let go, in mid-air too. Off: moved pieces always rest on the floor, furniture or the stairs. */
+  floating: boolean;
   /**
    * Realistic lighting: no fill light, so the room is only as bright as the
    * daylight through its glass and the lights that are on make it.
@@ -194,6 +196,7 @@ export const useUIStore = create<UIState>()(
         showDimensions: true,
         quality: "balanced",
         snapping: true,
+        floating: false,
         realisticLighting: false,
         sky: "sunny",
       },
