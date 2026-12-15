@@ -273,9 +273,10 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
           </group>
         ))}
       </group>
+      {/* What's left of a cut-away wall: not clickable, so clicks reach the room behind it. */}
       <group ref={stubRef} visible={false}>
         {stub.map((r, i) => (
-          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[wm.lower, wm.lower, mats.section, wm.lower, wm.lower, mats.exterior]} onClick={onClick} />
+          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[wm.lower, wm.lower, mats.section, wm.lower, wm.lower, mats.exterior]} />
         ))}
       </group>
     </group>

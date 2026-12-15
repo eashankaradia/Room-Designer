@@ -12,6 +12,7 @@ import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
+import { visiblePointerEvents } from "./pickVisible";
 import { LightingContext } from "./lightingContext";
 import { CANDELA_TO_SCENE, effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
 import { GLASS_T, daylightBounce, daylightSetup } from "@/lib/realisticLight";
@@ -71,6 +72,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       shadows={settings.shadows || rendering ? "soft" : false}
       dpr={settings.quality === "high" ? [1, 2] : [1, 1.5]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
+      events={visiblePointerEvents}
       onPointerMissed={(e) => e.button === 0 && select(null)}
       className="!absolute inset-0"
       data-testid="viewport-canvas"
