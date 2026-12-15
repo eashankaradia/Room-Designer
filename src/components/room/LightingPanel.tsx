@@ -1,7 +1,7 @@
 "use client";
 
 import { RoomContextBar } from "./RoomContextBar";
-import { CompassSection, CurtainControls, SunTimeSection } from "../lighting/Daylight";
+import { CompassSection, CurtainControls, RealisticLightingSection, SunTimeSection } from "../lighting/Daylight";
 
 import * as React from "react";
 import { Lightbulb, LightbulbOff, Plus } from "lucide-react";
@@ -21,6 +21,7 @@ export function LightingPanel() {
   const room = useActiveRoom();
   const setLighting = useProjectStore((s) => s.setLighting);
   const select = useUIStore((s) => s.select);
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
   const add = useAddFurniture();
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create or open a room to light it.</p>;
   const L = room.lighting;
@@ -31,6 +32,9 @@ export function LightingPanel() {
   return (
     <div>
       <RoomContextBar what="Lighting" />
+      <Section title="How it looks">
+        <RealisticLightingSection room={room} />
+      </Section>
       <Section title="Sunlight">
         <SunTimeSection room={room} />
         <details className="mt-3 rounded-lg border border-line px-3 py-2">
@@ -76,10 +80,14 @@ export function LightingPanel() {
 
       <Section title="Room">
         <div className="space-y-3">
-          <Slider label="Fill light" value={L.ambient} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(ambient) => edit({ ambient })} />
+          {!realistic && <Slider label="Fill light" value={L.ambient} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(ambient) => edit({ ambient })} />}
           <Slider label="Light fittings" value={L.fixtures} min={0} max={1.5} step={0.05} format={(v) => (v === 0 ? "All off" : `${Math.round(v * 100)}%`)} onChange={(fixtures) => edit({ fixtures })} />
           <Switch label="Overhead lights" description="Ceiling lights, pendants and spotlights" checked={L.overhead} onChange={(overhead) => edit({ overhead })} />
-          <Slider label="Exposure" value={L.exposure} min={0.5} max={2} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(exposure) => edit({ exposure })} />
+          {realistic ? (
+            <p className="text-[11px] text-muted">Fill light and exposure are fixed in realistic lighting, so a dark room stays dark.</p>
+          ) : (
+            <Slider label="Exposure" value={L.exposure} min={0.5} max={2} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(exposure) => edit({ exposure })} />
+          )}
         </div>
       </Section>
 
