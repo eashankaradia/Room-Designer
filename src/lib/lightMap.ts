@@ -142,7 +142,11 @@ export interface LightMap {
   heightCm: number;
 }
 
-export function lightMap(room: Room, heightCm = 0, only?: string): LightMap {
+/**
+ * The light map. With `daylight` (realistic lighting), what comes in through
+ * the windows is added at every point.
+ */
+export function lightMap(room: Room, heightCm = 0, only?: string, daylight?: (x: number, z: number, h: number) => number): LightMap {
   const emitters = emittersOf(room, room.lighting, only);
   const cell = Math.max(5, Math.ceil(Math.max(room.lengthCm, room.widthCm) / 120));
   const cols = Math.max(1, Math.round(room.lengthCm / cell));
@@ -164,7 +168,7 @@ export function lightMap(room: Room, heightCm = 0, only?: string): LightMap {
         continue;
       }
       n++;
-      let v = bounce;
+      let v = bounce + (daylight ? daylight(x, z, heightCm) : 0);
       for (const e of emitters) v += directLux(e, x, z, heightCm);
       lux[r * cols + c] = v;
       sum += v;
@@ -172,7 +176,7 @@ export function lightMap(room: Room, heightCm = 0, only?: string): LightMap {
       if (v > max) max = v;
     }
   }
-  return { cell: cx, cols, rows, lux, bounce, average: n ? sum / n : 0, min: emitters.length ? min : 0, max, heightCm };
+  return { cell: cx, cols, rows, lux, bounce, average: n ? sum / n : 0, min: emitters.length || daylight ? min : 0, max, heightCm };
 }
 
 /** Lux at a point (cm), for readouts. */

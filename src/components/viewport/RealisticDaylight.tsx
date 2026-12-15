@@ -1,0 +1,102 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import type { Room } from "@/lib/types";
+import { cornerPostQuads, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
+import { wallFrame, type Rect } from "@/lib/geometry/room";
+import { decomposeWall } from "@/lib/geometry/walls";
+import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
+import { apertures, daylightSetup, uncoveredRect, windowLuminance, type Aperture } from "@/lib/realisticLight";
+import { useUIStore } from "@/lib/store/uiStore";
+
+/**
+ * Layer only the sun's shadow camera sees. The shell below is drawn into the
+ * sun's shadow map and nowhere else, so it never shows, can't be clicked and
+ * doesn't get in the way of the cut-away walls.
+ */
+export const SHADOW_ONLY_LAYER = 2;
+
+const shellMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const onShadowLayer = (o: THREE.Object3D | null) => {
+  o?.layers.set(SHADOW_ONLY_LAYER);
+};
+
+/**
+ * Realistic daylight, in the room's centimetres:
+ *  - a shell of walls and ceiling that stays in place for the sun's shadows
+ *    even when walls are cut away or the ceiling is hidden, with holes only
+ *    where there's glass (and smaller where curtains or blinds are drawn), so
+ *    the sun only gets in through the windows and the glass in doors;
+ *  - a soft panel of sky light over every pane of glass, facing into the room.
+ */
+export function RealisticDaylight({ room }: { room: Room }) {
+  const sky = useUIStore((s) => s.settings.sky);
+  const aps = React.useMemo(() => apertures(room), [room]);
+  const setup = daylightSetup(room, room.lighting, sky);
+  const luminance = windowLuminance(setup.skyLux);
+  return (
+    <group name="realistic-daylight">
+      <ShadowShell room={room} aps={aps} />
+      {luminance > 0 && aps.map((a, i) => <SkyPanel key={`${a.featureId}-${i}`} room={room} a={a} luminance={luminance} />)}
+    </group>
+  );
+}
+
+function SkyPanel({ room, a, luminance }: { room: Room; a: Aperture; luminance: number }) {
+  const f = wallFrame(room, a.wall);
+  const intensity = luminance * a.openness * CANDELA_TO_SCENE;
+  if (intensity <= 0.001) return null;
+  const { x0, x1, y0, y1 } = a.rect;
+  return (
+    <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
+      {/* rect area lights face -Z; turned round to face into the room (+Z here). Sizes are in metres. */}
+      <rectAreaLight position={[(x0 + x1) / 2, (y0 + y1) / 2, 0.5]} rotation={[0, Math.PI, 0]} width={(x1 - x0) / 100} height={(y1 - y0) / 100} intensity={intensity} color={kelvinToHex(6800)} />
+    </group>
+  );
+}
+
+function ShadowShell({ room, aps }: { room: Room; aps: Aperture[] }) {
+  const t = room.wallThicknessCm;
+  const H = room.ceilingHeightCm;
+  const walls = React.useMemo(
+    () =>
+      wallsOf(room).map((w) => {
+        const f = wallFrame(room, w.id);
+        const holes = aps.filter((a) => a.wall === w.id).map(uncoveredRect).filter((r): r is Rect => r !== null);
+        return { id: w.id, f, solids: decomposeWall(0, f.length, H, holes) };
+      }),
+    [room, aps, H],
+  );
+  const key = JSON.stringify([outline(room), t, H]);
+  const { ceiling, posts } = React.useMemo(() => {
+    const pts = outerCorners(room, t);
+    const c = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: 12, bevelEnabled: false });
+    c.rotateX(-Math.PI / 2);
+    c.translate(0, H, 0);
+    const p = cornerPostQuads(room, t).map(({ quad }) => {
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: H, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);
+      return g;
+    });
+    return { ceiling: c, posts: p };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => [ceiling, ...posts].forEach((g) => g.dispose()), [ceiling, posts]);
+  return (
+    <group name="daylight-shell">
+      <mesh ref={onShadowLayer} geometry={ceiling} material={shellMaterial} castShadow />
+      {posts.map((g, i) => (
+        <mesh key={i} ref={onShadowLayer} geometry={g} material={shellMaterial} castShadow />
+      ))}
+      {walls.map(({ id, f, solids }) => (
+        <group key={id} position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
+          {solids.map((r, i) => (
+            <mesh key={i} ref={onShadowLayer} position={[(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, -t / 2]} material={shellMaterial} castShadow>
+              <boxGeometry args={[r.x1 - r.x0, r.y1 - r.y0, t]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
