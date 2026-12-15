@@ -28,12 +28,35 @@ await page.getByRole("menuitem", { name: /Straight staircase/ }).click();
 await page.waitForTimeout(400);
 const stairs = await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture.find((f) => f.category === "staircase"));
 check(stairs && stairs.heightCm === 240, `a staircase from the Architecture menu is room height (${stairs?.heightCm} cm)`);
+await page.getByRole("radiogroup", { name: "Under the stairs" }).getByRole("radio", { name: "Cupboard" }).click();
+await page.waitForTimeout(1500);
+check(await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture.find((f) => f.category === "staircase").params.understairs === "cupboard"), "a staircase can have a cupboard underneath");
+await page.screenshot({ path: "/tmp/stairs-cupboard.png" });
 await page.getByRole("button", { name: "Add furniture or a product" }).click();
 await page.getByLabel("Search products and furniture").fill("stair");
 await page.waitForTimeout(300);
 check((await page.getByRole("menuitem", { name: /staircase/i }).count()) === 0, "staircases are no longer in the furniture Add menu");
 await page.keyboard.press("Escape");
 await page.keyboard.press("Escape");
+// Dismissing a suggestion: two sofas on the same spot collide
+for (let k = 0; k < 2; k++) {
+  await page.getByRole("button", { name: "Add furniture or a product" }).click();
+  await page.getByLabel("Search products and furniture").fill("sofa");
+  await page.getByRole("menuitem").first().click();
+  await page.waitForTimeout(300);
+}
+await page.reload();
+await page.locator("canvas").waitFor();
+const checks = () => page.getByRole("button", { name: "Dismiss this suggestion" }).count();
+const before = await checks();
+check(before > 0, `overlapping sofas raise a layout suggestion (${before})`);
+await page.getByRole("button", { name: "Dismiss this suggestion" }).first().click();
+await page.waitForTimeout(300);
+check((await checks()) === before - 1, "dismissing hides the suggestion");
+await page.getByRole("button", { name: /Dismissed suggestions \(1\)/ }).click();
+await page.getByRole("button", { name: "Show again" }).waitFor();
+check(true, "dismissed suggestions are folded away at the bottom of the room's details, with Show again");
+await page.screenshot({ path: "/tmp/dismissed.png" });
 await page.reload();
 await page.locator("canvas").waitFor();
 // Glass in a front door

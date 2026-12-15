@@ -70,7 +70,7 @@ import {
   ARCHITECTURE_PRESETS,
   typeName,
 } from "@/lib/furniture/catalog";
-import { analyseLayout } from "@/lib/geometry/furniture";
+import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { productMatches } from "@/lib/products/library";
 import { placeProduct } from "../products/ProductLibraryPanel";
@@ -1000,7 +1000,7 @@ function BottomBar() {
     warnings.filter((w) => w.severity === "error").map((w) => w.featureId),
   ).size;
   const layout = React.useMemo(
-    () => analyseLayout(room).filter((i) => i.severity !== "info"),
+    () => activeIssues(room).filter((i) => i.severity !== "info"),
     [room],
   );
   const warnCount =

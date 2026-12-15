@@ -442,6 +442,8 @@ export interface ProceduralParams {
   stairWidthCm?: number;
   /** Staircases: open risers (gaps between treads). */
   openRisers?: boolean;
+  /** Staircases: a cupboard in the space under the first flight. */
+  understairs?: "open" | "cupboard";
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
@@ -648,6 +650,8 @@ export interface Room {
   activeDesignId: string;
   /** Which way the room faces: the compass bearing one wall looks out towards (0 = north, 90 = east). */
   compass?: RoomCompass;
+  /** Layout suggestions you've dismissed (by issueKey); listed at the bottom of the room's details. */
+  dismissedChecks?: string[];
   house: HousePlacement;
   createdAt: string;
   updatedAt: string;

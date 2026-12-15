@@ -59,3 +59,13 @@ describe("staircases are architecture", async () => {
     expect(taller.designs.every((d) => d.furniture.filter((f) => f.category === "staircase").every((f) => f.heightCm === 275))).toBe(true);
   });
 });
+
+describe("plans leave out accessories standing on pieces", () => {
+  it("hides a table lamp on a side table but keeps a floor plant and the table", async () => {
+    const { sitsOnAPiece } = await import("../src/lib/geometry/furniture");
+    expect(sitsOnAPiece({ category: "lighting", params: { lamp: "table" }, heightCm: 45, elevationCm: 55 } as never)).toBe(true);
+    expect(sitsOnAPiece({ category: "cushion", params: {}, heightCm: 45, elevationCm: 45 } as never)).toBe(true);
+    expect(sitsOnAPiece({ category: "plant", params: {}, heightCm: 40, elevationCm: 0 } as never)).toBe(false);
+    expect(sitsOnAPiece({ category: "sideTable", params: {}, heightCm: 55, elevationCm: 0 } as never)).toBe(false);
+  });
+});

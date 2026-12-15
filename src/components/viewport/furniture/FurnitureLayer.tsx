@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { createPortal, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
-import { analyseLayout, footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { activeIssues, footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -52,7 +52,7 @@ function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
 export function FurnitureLayer({ room }: { room: Room }) {
   const show = useUIStore((s) => s.showFurniture);
   const live = useLiveRoom(room);
-  const issues = React.useMemo(() => analyseLayout(live), [live]);
+  const issues = React.useMemo(() => activeIssues(live), [live]);
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
   const house = useHouseRoom();
   const showPeople = useUIStore((s) => s.showPeople);

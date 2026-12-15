@@ -38,7 +38,7 @@ import { WallFinishEditor } from "../room/WallFinishEditor";
 import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
-import { analyseLayout, type SpatialIssue } from "@/lib/geometry/furniture";
+import { analyseLayout, issueKey, type SpatialIssue } from "@/lib/geometry/furniture";
 
 export function RightPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const room = useActiveRoom();
@@ -208,6 +208,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           ))}
         </div>
       </Section>
+      <DismissedChecks room={room} />
       <Section>
         <Button variant="danger" size="sm" className="w-full" onClick={() => setConfirmDelete(true)}>
           <Trash2 className="h-3.5 w-3.5" /> Delete this room
@@ -229,9 +230,47 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
   );
 }
 
+/** Suggestions you've dismissed, folded away at the bottom of the room's details, each one restorable. */
+function DismissedChecks({ room }: { room: Room }) {
+  const [open, setOpen] = React.useState(false);
+  const all = React.useMemo(() => analyseLayout(room), [room]);
+  const dismissed = all.filter((i) => room.dismissedChecks?.includes(issueKey(i)));
+  if (!dismissed.length) return null;
+  const restore = (i: SpatialIssue | null) =>
+    useProjectStore.getState().updateRoom(room.id, { dismissedChecks: i ? (room.dismissedChecks ?? []).filter((k) => k !== issueKey(i)) : [] });
+  return (
+    <Section>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-[12px] font-medium text-ink-soft hover:text-ink">
+        <ChevronRight className={cx("h-3.5 w-3.5 transition-transform", open && "rotate-90")} /> Dismissed suggestions ({dismissed.length})
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1">
+          {dismissed.map((i) => (
+            <li key={issueKey(i)} className="flex items-start gap-2 rounded-lg bg-panel/60 px-3 py-2 text-[12px] text-ink-soft">
+              <span className="min-w-0 flex-1">{i.message}</span>
+              <button onClick={() => restore(i)} className="shrink-0 text-[11.5px] text-accent hover:underline">
+                Show again
+              </button>
+            </li>
+          ))}
+          {dismissed.length > 1 && (
+            <li>
+              <button onClick={() => restore(null)} className="px-1 text-[11.5px] text-accent hover:underline">
+                Show them all again
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 function FurnitureSummary({ room }: { room: Room }) {
   const select = useUIStore((s) => s.select);
-  const issues = React.useMemo(() => analyseLayout(room), [room]);
+  const all = React.useMemo(() => analyseLayout(room), [room]);
+  const issues = all.filter((i) => !room.dismissedChecks?.includes(issueKey(i)));
+  const dismiss = (i: SpatialIssue) => useProjectStore.getState().updateRoom(room.id, { dismissedChecks: [...(room.dismissedChecks ?? []), issueKey(i)] });
   const sev = new Map<string, SpatialIssue["severity"]>();
   const rank = { error: 3, warning: 2, info: 1 } as const;
   for (const i of issues) for (const id of i.ids) if (!sev.has(id) || rank[sev.get(id)!] < rank[i.severity]) sev.set(id, i.severity);
@@ -268,21 +307,24 @@ function FurnitureSummary({ room }: { room: Room }) {
         <Section title="Layout checks" action={<Badge>{issues.length}</Badge>}>
           <ul className="space-y-1.5">
             {issues.map((i, n) => (
-              <li key={n}>
-                <button
-                  onClick={() => select({ kind: "furniture", id: i.ids[0] })}
-                  className={cx(
-                    "flex w-full gap-2 rounded-lg px-3 py-2 text-left text-[12px]",
-                    i.severity === "error" ? "bg-danger/8 text-danger" : i.severity === "warning" ? "bg-warn/10 text-[#8a6223]" : "bg-[#eef4f6] text-[#3f6878]",
-                  )}
-                >
+              <li
+                key={n}
+                className={cx(
+                  "flex items-start rounded-lg text-[12px]",
+                  i.severity === "error" ? "bg-danger/8 text-danger" : i.severity === "warning" ? "bg-warn/10 text-[#8a6223]" : "bg-[#eef4f6] text-[#3f6878]",
+                )}
+              >
+                <button onClick={() => select({ kind: "furniture", id: i.ids[0] })} className="flex min-w-0 flex-1 gap-2 py-2 pl-3 text-left">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{i.message}</span>
+                </button>
+                <button onClick={() => dismiss(i)} aria-label="Dismiss this suggestion" title="Dismiss" className="shrink-0 rounded-md p-2 opacity-70 hover:opacity-100">
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-muted">Suggestions only. You can keep any layout; nothing is moved automatically.</p>
+          <p className="mt-2 text-[11px] text-muted">Suggestions only. You can keep any layout; nothing is moved automatically. Dismissed ones are kept at the bottom of this panel.</p>
         </Section>
       )}
     </>

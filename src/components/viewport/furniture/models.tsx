@@ -8,7 +8,7 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout } from "@/lib/furniture/sofa";
-import { stairLayout } from "@/lib/furniture/stairs";
+import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
 import { surfaceMaterial } from "../surfaceMaterials";
@@ -1675,9 +1675,10 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const t = 3.5; // tread thickness
   const side = p.params.banister ?? "right";
   const parts: React.ReactNode[] = [];
+  const cupboard = p.params.understairs === "cupboard";
   L.treads.forEach((tr, i) => {
     parts.push(<B key={`t${i}`} x0={tr.x0} x1={tr.x1} y0={tr.top - t} y1={tr.top} z0={tr.z0} z1={tr.z1} m={m.wood} />);
-    if (!open) {
+    if (!open || (cupboard && L.flights[0]?.treads.includes(tr))) {
       // closed risers fill the space under each tread down to the floor
       parts.push(<B key={`r${i}`} x0={tr.x0 + 0.1} x1={tr.x1 - 0.1} y0={0} y1={tr.top - t} z0={tr.z0 + 0.1} z1={tr.z1 - 0.1} m={m.white} />);
     }
@@ -1733,5 +1734,30 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       }
     }
   });
+  // under-stairs cupboard door on the open side of the first flight
+  const door = cupboard ? cupboardDoor(p) : null;
+  if (door) {
+    const n = { x: Math.sin(door.rotY), z: Math.cos(door.rotY) }; // the door's local +Z in plan
+    // push the door just proud of the side face, away from the stair's centre line
+    const out = Math.sign(n.x * door.x + n.z * door.z) || 1;
+    parts.push(
+      <group key="cupboard" position={[door.x + n.x * out * 0.8, 0, door.z + n.z * out * 0.8]} rotation={[0, door.rotY, 0]}>
+        <mesh material={m.white} position={[0, door.height / 2 + 0.5, 0]} castShadow>
+          <boxGeometry args={[door.width - 4, door.height - 1, 1.6]} />
+        </mesh>
+        {/* two recessed panel lines so the door reads against the white side */}
+        {[0.28, 0.72].map((fy) => (
+          <mesh key={fy} material={m.wood} position={[0, door.height * fy, out * 0.9]}>
+            <boxGeometry args={[door.width - 18, door.height * 0.36, 0.3]} />
+          </mesh>
+        ))}
+        {/* frame and a small knob */}
+        <mesh material={m.wood} position={[0, door.height + 1, 0]}><boxGeometry args={[door.width + 2, 3, 2]} /></mesh>
+        <mesh material={m.wood} position={[-door.width / 2, door.height / 2 + 1, 0]}><boxGeometry args={[3, door.height + 2, 2]} /></mesh>
+        <mesh material={m.wood} position={[door.width / 2, door.height / 2 + 1, 0]}><boxGeometry args={[3, door.height + 2, 2]} /></mesh>
+        <mesh material={m.metal} position={[door.width / 2 - 9, Math.min(95, door.height * 0.55), out * 1.8]}><sphereGeometry args={[1.8, 12, 8]} /></mesh>
+      </group>,
+    );
+  }
   return <group>{parts}</group>;
 }

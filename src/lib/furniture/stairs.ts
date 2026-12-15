@@ -98,3 +98,27 @@ export function stairLayout(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | 
   }
   return { risers, riseCm: rise, goingCm: gL, stairWidth: sw, treads, flights };
 }
+
+/**
+ * Where the under-stairs cupboard door goes: on the open side of the first
+ * flight (the banister side, else the right), near its tall end. Local frame,
+ * cm. Null when the space is too low for a door.
+ */
+export function cupboardDoor(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm" | "params">): { x: number; z: number; rotY: number; width: number; height: number } | null {
+  const L = stairLayout(p);
+  const f = L.flights[0];
+  if (!f) return null;
+  const side = p.params.banister === "left" ? f.left : f.right;
+  const [a, b] = side;
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  if (len < 60) return null;
+  const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+  const width = Math.min(75, len * 0.4);
+  const s0 = len - 12 - width; // the door's low edge, measured from the bottom of the flight
+  // underside height at a point along the flight, under the tread above it
+  const heightAt = (s: number) => (L.riseCm * (1 + (s / len) * Math.max(1, f.treads.length - 1))) - 4;
+  const height = Math.min(190, heightAt(s0) - 10);
+  if (height < 80) return null;
+  const sc = s0 + width / 2;
+  return { x: a.x + u.x * sc, z: a.z + u.z * sc, rotY: Math.atan2(-u.z, u.x), width, height };
+}

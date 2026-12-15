@@ -8,7 +8,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS } from "@/lib/furniture/catalog";
-import { againstWall, analyseLayout, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
+import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
@@ -33,7 +33,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, f.id, patch);
   const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => set({ params: { ...f.params, ...patch }, ...extra });
   const locked = !!f.locked;
-  const issues = React.useMemo(() => analyseLayout(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
+  const issues = React.useMemo(() => activeIssues(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
   const clear = wallClearances(f, room);
   const below = surfaceBelow(f, room);
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
@@ -504,6 +504,9 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
       <Row key="risers" label="Risers">
         <Segmented ariaLabel="Risers" value={p.openRisers ? "open" : "closed"} onChange={guard((v) => setParams({ openRisers: v === "open" }))} options={[{ value: "closed", label: "Closed" }, { value: "open", label: "Open" }]} />
       </Row>,
+      <Row key="understairs" label="Under the stairs">
+        <Segmented ariaLabel="Under the stairs" value={p.understairs ?? "open"} onChange={guard((understairs) => setParams({ understairs }))} options={[{ value: "open", label: "Nothing" }, { value: "cupboard", label: "Cupboard" }]} />
+      </Row>,
       <Row key="banister" label="Banister">
         <Segmented ariaLabel="Banister" value={p.banister ?? "right"} onChange={guard((banister) => setParams({ banister }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both" }, { value: "none", label: "None" }]} />
       </Row>,
@@ -511,7 +514,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
     const lay = stairLayout(f);
     rows.push(
       <p key="stair-hint" className="text-[11px] text-muted">
-        {lay.risers} steps of {lay.riseCm.toFixed(1)} cm, going {lay.goingCm.toFixed(1)} cm. Height is floor to floor: usually the ceiling height plus about 20 cm. Left and right are as you go up.
+        {lay.risers} steps of {lay.riseCm.toFixed(1)} cm, going {lay.goingCm.toFixed(1)} cm. Height follows the room&apos;s ceiling height. Left and right are as you go up.
         {turning && f.widthCm < sw * 2 + 20 ? " The stair is narrow for a turn: widen it for a proper landing." : ""}
         {lay.goingCm < 22 ? " The treads are shallow (under 22 cm): make the stair longer for a comfortable climb." : ""}
       </p>,
