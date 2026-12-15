@@ -20,6 +20,7 @@ import { decomposeWall } from "@/lib/geometry/walls";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
 import { WindowDressingMesh } from "./WindowDressing";
+import { useHouseRoom } from "../houseContext";
 import { surfaceMaterial } from "../surfaceMaterials";
 import type { RoomMaterials } from "../materials";
 
@@ -88,9 +89,14 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
   const leafH = h - lining - 1; // 1 cm floor gap
   const leafT = 4;
   const angle = THREE.MathUtils.degToRad(Math.min(110, Math.max(0, f.openAngleDeg)));
-  const leaves = f.leaves === 2
-    ? [{ hinge: "left" as const, width: clearW / 2 }, { hinge: "right" as const, width: clearW / 2 }]
-    : [{ hinge: f.hinge, width: clearW }];
+  // a door shared with the room next door is drawn by both rooms: in the whole-house
+  // view only the side it swings into draws the leaf, so it isn't drawn twice
+  const otherDrawsLeaf = !!useHouseRoom() && !!f.sharedId && f.swing === "outward";
+  const leaves = otherDrawsLeaf
+    ? []
+    : f.leaves === 2
+      ? [{ hinge: "left" as const, width: clearW / 2 }, { hinge: "right" as const, width: clearW / 2 }]
+      : [{ hinge: f.hinge, width: clearW }];
 
   return (
     <group>
