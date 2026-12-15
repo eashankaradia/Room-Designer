@@ -38,8 +38,9 @@ import {
   ScanEye,
   DoorOpen,
   Shuffle,
+  Image as ImageIcon,
 } from "lucide-react";
-import { Badge, Button, IconButton, Slider, Tooltip, cx } from "@/components/ui";
+import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
 import { HouseView } from "../house/HouseView";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
@@ -1174,6 +1175,7 @@ function PhotoReference() {
   const setOverlay = useUIStore((s) => s.setPhotoOverlay);
   const photo = room.photos.find((p) => p.id === activePhotoId);
   const url = useImageUrl(photo?.imageKey);
+  const [minimised, setMinimised] = React.useState(false);
   if (!photo || !url) return null;
   return (
     <>
@@ -1186,7 +1188,19 @@ function PhotoReference() {
           style={{ opacity: overlay.opacity }}
         />
       )}
-      <div className="absolute bottom-16 right-3 w-72 overflow-hidden rounded-xl border border-line bg-surface shadow-float">
+      {minimised ? (
+        <div className="absolute bottom-16 right-3">
+          <MinimisedChip
+            title="Photo"
+            icon={<ImageIcon className="h-3.5 w-3.5 text-muted" />}
+            onExpand={() => setMinimised(false)}
+            onClose={() => setActivePhoto(null)}
+            closeLabel="Close photo"
+            testId="photo-reference-minimised"
+          />
+        </div>
+      ) : (
+      <div className="absolute bottom-16 right-3 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-float" data-testid="photo-reference">
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
           <span className="flex-1 truncate text-[12px] font-medium">
             {photo.name}
@@ -1206,6 +1220,7 @@ function PhotoReference() {
           >
             Overlay
           </button>
+          <MinimiseButton label="Minimise" onClick={() => setMinimised(true)} />
           <IconButton
             size="sm"
             label="Close photo"
@@ -1234,6 +1249,7 @@ function PhotoReference() {
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

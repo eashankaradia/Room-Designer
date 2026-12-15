@@ -63,7 +63,8 @@ interface UIState {
   /** Hide the buttons over the view, so only the room shows. */
   controlsHidden: boolean;
   /** The light map: lux from the room's lights on the floor (0) or at table height. */
-  lightMap: { show: boolean; heightCm: 0 | 75 };
+  /** minimised: the legend is folded to a small chip so the room shows; switching the map on opens it again. */
+  lightMap: { show: boolean; heightCm: 0 | 75; minimised?: boolean };
   gizmo: GizmoMode;
   /** What a tap on the plan does: select things, reshape the walls, or draw a new outline. */
   planTool: PlanTool;
@@ -216,7 +217,7 @@ export const useUIStore = create<UIState>()(
       setShowPeople: (showPeople) => set({ showPeople }),
       setWhose: (whose) => set({ whose }),
       setControlsHidden: (controlsHidden) => set({ controlsHidden }),
-      setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...p } })),
+      setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),

@@ -3,8 +3,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
-import { Lightbulb, LightbulbOff, X } from "lucide-react";
-import { Button, IconButton, Segmented, Switch, cx } from "@/components/ui";
+import { Lightbulb, LightbulbOff, Sun, X } from "lucide-react";
+import { Button, IconButton, MinimiseButton, MinimisedChip, Segmented, Switch, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { LUX_BANDS, bandOf, lightMap, luxColor, type LightMap } from "@/lib/lightMap";
@@ -106,13 +106,27 @@ export function LightMapLegend({ room }: { room: Room }) {
   const map = useLightMap(room, lm.heightCm);
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const lightsOn = room.furniture.filter((f) => (f.category === "lighting" && effectiveLevel(f, room.lighting) > 0 && lightOf(f).lumens > 0) || (f.category === "tv" && f.params.tvOn)).length;
+  if (lm.minimised)
+    return (
+      <MinimisedChip
+        title="Light map"
+        icon={<Sun className="h-3.5 w-3.5 text-accent" />}
+        onExpand={() => setLightMap({ minimised: false })}
+        onClose={() => setLightMap({ show: false })}
+        closeLabel="Hide light map"
+        testId="light-map-legend-minimised"
+      />
+    );
   return (
-    <div className="pointer-events-auto w-[260px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-surface/95 p-3 shadow-float backdrop-blur" data-testid="light-map-legend">
+    <div className="pointer-events-auto max-h-[calc(100dvh-9rem)] w-[260px] overflow-y-auto max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-surface/95 p-3 shadow-float backdrop-blur" data-testid="light-map-legend">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-[12.5px] font-semibold text-ink">Light map</span>
-        <IconButton size="sm" label="Hide light map" onClick={() => setLightMap({ show: false })}>
-          <X className="h-3.5 w-3.5" />
-        </IconButton>
+        <div className="flex items-center gap-0.5">
+          <MinimiseButton label="Minimise" onClick={() => setLightMap({ minimised: true })} />
+          <IconButton size="sm" label="Hide light map" onClick={() => setLightMap({ show: false })}>
+            <X className="h-3.5 w-3.5" />
+          </IconButton>
+        </div>
       </div>
       <Segmented
         ariaLabel="Measure light on"
