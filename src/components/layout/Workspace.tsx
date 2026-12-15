@@ -15,6 +15,10 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Blinds,
+  Armchair,
   MonitorUp,
   Trash2,
   Unlock,
@@ -58,6 +62,7 @@ import { SlideAlongWall } from "../furniture/SlideAlongWall";
 import { MockupButton } from "../mockup/MockupDialog";
 import { seatView, viewAspect, wallView } from "@/lib/views";
 import { seatsIn } from "@/lib/furniture/people";
+import { sofaLayout } from "@/lib/furniture/sofa";
 import { SetupSteps, ShapeToolbar } from "../plan/ShapeToolbar";
 import { KitchenDialog } from "../furniture/KitchenDialog";
 import { RoomForm } from "../room/RoomForm";
@@ -110,17 +115,10 @@ const VIEWS: Array<{
   },
   {
     id: "dollhouse",
-    label: "Dollhouse",
+    label: "Overhead",
     icon: Home,
     key: "2",
-    hint: "Angled overhead view with near walls cut away",
-  },
-  {
-    id: "top",
-    label: "Top",
-    icon: Scan,
-    key: "3",
-    hint: "Bird's-eye orthographic view",
+    hint: "From above, at an angle. Tap again to look straight down",
   },
   {
     id: "walk",
@@ -198,16 +196,21 @@ export function Workspace() {
       )}
       {viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
         <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
-            <div className="flex flex-col items-start gap-2">
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-3">
+            {/* the views, the add buttons and the switches all on one line */}
+            <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2" data-testid="toolbar-row">
               <ViewSwitcher />
+              <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
+                <AddFurnitureMenu />
+                <AddFeatureMenu />
+                <DisplayControls />
+              </div>
+            </div>
+            <MoreTools />
+            <div className="flex flex-col items-start gap-2">
               <FlatWallBar room={room} />
               <FurnitureTools />
-            </div>
-            <div className="flex max-w-full flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
-              <AddFurnitureMenu />
-              <AddFeatureMenu />
-              <DisplayControls />
+              <WindowTools room={room} />
             </div>
           </div>
           <BottomBar />
@@ -263,12 +266,14 @@ function FlatWallBar({ room }: { room: NonNullable<ReturnType<typeof useActiveRo
 function Floating({
   children,
   className,
+  ...rest
 }: {
   children: React.ReactNode;
   className?: string;
-}) {
+} & React.HTMLAttributes<HTMLDivElement> & { "data-testid"?: string }) {
   return (
     <div
+      {...rest}
       className={cx(
         "pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur",
         className,
@@ -279,28 +284,44 @@ function Floating({
   );
 }
 
+/**
+ * One overhead button for both the angled view and the straight-down one:
+ * tapping it again while it's on flips between the two.
+ */
+function overheadOf(viewMode: ViewMode, v: (typeof VIEWS)[number]) {
+  if (v.id !== "dollhouse") return v;
+  return viewMode === "top"
+    ? { ...v, id: "top" as ViewMode, icon: Scan, hint: "Straight down from above. Tap again for the angled view" }
+    : v;
+}
+
 function ViewSwitcher() {
   const viewMode = useUIStore((s) => s.viewMode);
   const setViewMode = useUIStore((s) => s.setViewMode);
   return (
-    <Floating className="flex items-center gap-0.5">
-      {VIEWS.map((v) => {
+    <Floating className="flex shrink-0 items-center gap-0.5" data-testid="view-switcher">
+      {VIEWS.map((base) => {
+        const v = overheadOf(viewMode, base);
         const Icon = v.icon;
         const active = viewMode === v.id;
+        const go = () =>
+          base.id === "dollhouse" ? setViewMode(viewMode === "dollhouse" ? "top" : viewMode === "top" ? "dollhouse" : "dollhouse") : setViewMode(v.id);
         return (
-          <Tooltip key={v.id} content={`${v.hint} (${v.key})`}>
+          <Tooltip key={base.id} content={`${v.hint} (${v.key})`}>
             <button
-              onClick={() => setViewMode(v.id)}
+              onClick={go}
+              aria-label={v.label}
+              data-view={v.id}
               aria-pressed={active}
               className={cx(
-                "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors",
+                "flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium transition-colors sm:px-2.5",
                 active
                   ? "bg-ink text-canvas"
                   : "text-ink-soft hover:bg-panel hover:text-ink",
               )}
             >
               <Icon className="h-3.5 w-3.5" strokeWidth={1.9} />
-              <span className="hidden sm:inline">{v.label}</span>
+              <span className="hidden lg:inline">{v.label}</span>
             </button>
           </Tooltip>
         );
@@ -309,12 +330,30 @@ function ViewSwitcher() {
   );
 }
 
+/** Always on the toolbar: lock everything, lights, and the arrow that opens the other tools. */
 function DisplayControls() {
   const room = useActiveRoom()!;
+  const more = useUIStore((s) => s.moreTools);
+  const setMore = useUIStore((s) => s.setMoreTools);
+  return (
+    <Floating className="flex shrink-0 flex-nowrap items-center justify-end gap-0.5">
+      <LockAllButton room={room} />
+      <LightSwitches room={room} />
+      <IconButton label={more ? "Fewer tools" : "More tools"} aria-expanded={more} active={more} onClick={() => setMore(!more)} data-testid="more-tools-toggle">
+        {more ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      </IconButton>
+    </Floating>
+  );
+}
+
+/** The tools behind the arrow: views and looks, walls, mock-up and photo, on a second line under the toolbar. */
+function MoreTools() {
+  const room = useActiveRoom()!;
   const ui = useUIStore();
+  const [flash, setFlash] = React.useState(false);
+  if (!ui.moreTools) return null;
   const is3D = ui.viewMode !== "plan";
   const orbiting = ui.viewMode === "orbit" || ui.viewMode === "dollhouse";
-  const [flash, setFlash] = React.useState(false);
 
   const screenshot = async () => {
     let url: string | null = null;
@@ -334,44 +373,32 @@ function DisplayControls() {
   };
 
   return (
-    <Floating className="flex min-w-0 flex-nowrap items-center justify-end gap-0.5">
-      {orbiting && (
-        <IconButton
-          label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"}
-          active={ui.cutaway}
-          onClick={() => ui.setCutaway(!ui.cutaway)}
-        >
-          <Layers2 className="h-4 w-4" />
+    <div className="flex justify-end">
+      <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
+        <LookFromMenu />
+        <IconButton label="Shape the walls" onClick={() => ui.setPlanTool("shape")}>
+          <PenLine className="h-4 w-4" />
         </IconButton>
-      )}
-      <IconButton
-        label={ui.showFurniture ? "Hide furniture" : "Show furniture"}
-        active={!ui.showFurniture}
-        onClick={() => ui.setShowFurniture(!ui.showFurniture)}
-      >
-        <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
-      </IconButton>
-      <LockAllButton room={room} />
-      <LightSwitches room={room} />
-      {room.furniture.some((f) => f.category === "person") && (
-        <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
-          <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
+        {is3D && <MockupButton />}
+        <IconButton label="Save a photo" onClick={screenshot} className={flash ? "bg-accent-soft" : undefined}>
+          <Camera className="h-4 w-4" />
         </IconButton>
-      )}
-      {is3D && <WallVisibilityMenu />}
-      <LookFromMenu />
-      {is3D && <MockupButton />}
-      <IconButton label="Shape the walls" onClick={() => ui.setPlanTool("shape")}>
-        <PenLine className="h-4 w-4" />
-      </IconButton>
-      <IconButton
-        label="Save screenshot"
-        onClick={screenshot}
-        className={flash ? "bg-accent-soft" : undefined}
-      >
-        <Camera className="h-4 w-4" />
-      </IconButton>
-    </Floating>
+        <IconButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} active={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)}>
+          <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
+        </IconButton>
+        {room.furniture.some((f) => f.category === "person") && (
+          <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
+            <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
+          </IconButton>
+        )}
+        {orbiting && (
+          <IconButton label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"} active={ui.cutaway} onClick={() => ui.setCutaway(!ui.cutaway)}>
+            <Layers2 className="h-4 w-4" />
+          </IconButton>
+        )}
+        {is3D && <WallVisibilityMenu />}
+      </Floating>
+    </div>
   );
 }
 
@@ -393,10 +420,9 @@ export function LockAllButton({ room, withLabel }: { room: Room; withLabel?: boo
         aria-label={label}
         aria-pressed={all}
         onClick={() => setAll(room.id, !all)}
-        className={cx("inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium", all ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
+        className={cx("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", all ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
       >
         {all ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-        <span>{all ? "Locked" : "Lock"}</span>
       </button>
     </Tooltip>
   );
@@ -930,15 +956,34 @@ function OptionCycler({ room, item }: { room: Room; item: FurniturePlacement }) 
   );
   if (!many) return tryMenu;
   const i = item.optionIndex ?? 0;
+  // Just an icon and a number on the toolbar; tapping it lists the options by name.
   return (
-    <span className="flex items-center rounded-lg bg-panel/70" data-testid="option-cycler">
+    <span className="flex shrink-0 items-center rounded-lg bg-panel/70" data-testid="option-cycler">
       <IconButton label="Previous option" disabled={locked} onClick={() => set(showOption(item, "prev"))}>
         <ChevronLeft className="h-4 w-4" />
       </IconButton>
-      <span className="max-w-[7rem] truncate px-0.5 text-center text-[11.5px] leading-tight text-ink-soft" aria-label="Option shown" title={item.name}>
-        <span className="tabular-nums">{i + 1} of {opts.length}</span>
-        <span className="block truncate text-[10.5px] text-muted">{item.name}</span>
-      </span>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button aria-label={`Option ${i + 1} of ${opts.length}: show the names`} data-testid="option-shown" className="inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[12px] font-medium tabular-nums text-ink-soft hover:bg-panel hover:text-ink">
+            <FurnitureIcon category={item.category} params={item.params} className="h-4 w-4" />
+            <span>
+              {i + 1}/{opts.length}
+            </span>
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="start" sideOffset={6} collisionPadding={8} className="z-50 max-h-[min(60vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float" data-testid="option-names">
+            <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">Options in this spot</DropdownMenu.Label>
+            {opts.map((o, k) => (
+              <DropdownMenu.Item key={o.id} disabled={locked} className={cx(menuItem, k === i && "bg-accent-soft/60")} onSelect={() => set(showOption(item, k))}>
+                <span className="w-5 shrink-0 text-right tabular-nums text-muted">{k + 1}</span>
+                <FurnitureIcon category={o.category} params={o.params} className="h-4 w-4 shrink-0 text-ink-soft" />
+                <span className="min-w-0 flex-1 truncate">{k === i ? item.name : o.name}</span>
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
       <IconButton label="Next option" disabled={locked} onClick={() => set(showOption(item, "next"))}>
         <ChevronRight className="h-4 w-4" />
       </IconButton>
@@ -965,9 +1010,9 @@ function FurnitureTools() {
     useProjectStore.getState();
   if (!item) return null;
   return (
-    <Floating className="flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center gap-0.5">
+    <Floating className="no-scrollbar flex max-w-[calc(100vw-1.5rem)] flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="piece-toolbar">
       <span
-        className="max-w-[9rem] truncate px-2 text-[12px] font-semibold text-ink"
+        className="max-w-[9rem] shrink-0 truncate px-2 text-[12px] font-semibold text-ink"
         title={item.name}
       >
         {CATEGORY_META[item.category].label}
@@ -1091,6 +1136,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
       </>
     );
   }
+  if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
   if (item.category !== "lighting") return null;
   const light = lightOf(item);
   return (
@@ -1104,8 +1150,62 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
   );
 }
 
+/**
+ * Recline a sofa or armchair in one tap, footrests out. A piece with no
+ * recliner seats set yet gets every seat that can recline (not a chaise end).
+ */
+function ReclineButton({ room, item }: { room: Room; item: FurniturePlacement }) {
+  const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const lay = sofaLayout(item);
+  const able = lay.seats.map((st, i) => (st.kind === "chaise" ? -1 : i)).filter((i) => i >= 0);
+  if (!able.length) return null;
+  const has = (item.params.recliners ?? []).length > 0;
+  const open = has && !!item.params.reclined;
+  const toggle = () => {
+    if (item.locked) return;
+    updateFurniture(room.id, item.id, { params: { ...item.params, recliners: has ? item.params.recliners : able, reclined: !open } });
+  };
+  return (
+    <IconButton label={open ? "Sit it up" : "Recline"} active={open} disabled={!!item.locked} onClick={toggle} data-testid="recline">
+      <Armchair className={cx("h-4 w-4", open && "-rotate-12")} />
+    </IconButton>
+  );
+}
+
+/** A window with curtains or a blind selected: open or close them in one tap, like a light switch. */
+function WindowTools({ room }: { room: Room }) {
+  const selection = useUIStore((s) => s.selection);
+  const updateFeature = useProjectStore((s) => s.updateFeature);
+  const f = selection?.kind === "feature" ? room.features.find((x) => x.id === selection.id) : undefined;
+  if (!f || (f.type !== "window" && f.type !== "bayWindow")) return null;
+  const d = f.dressing;
+  const dressed = !!d && d.kind !== "none";
+  const closed = dressed && (d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50));
+  const curtains = d?.kind === "curtains" || d?.kind === "sheers";
+  const what = !dressed ? "" : curtains ? "curtains" : d.kind === "shutters" ? "shutters" : "blind";
+  const toggle = () => {
+    if (!d) return;
+    const pct = closed ? 0 : 100;
+    updateFeature(room.id, f.id, { dressing: { ...d, closedPct: pct, ...(d.blind ? { blind: { ...d.blind, closedPct: pct } } : {}) } });
+  };
+  return (
+    <Floating className="flex items-center gap-0.5" data-testid="window-tools">
+      <span className="px-2 text-[12px] font-semibold text-ink">{FEATURE_META[f.type].label}</span>
+      {dressed ? (
+        <IconButton label={closed ? `Open the ${what}` : `Close the ${what}`} active={closed} onClick={toggle} data-testid="curtains-toggle">
+          <Blinds className="h-4 w-4" />
+        </IconButton>
+      ) : (
+        <span className="px-1.5 text-[11.5px] text-muted">No curtains yet</span>
+      )}
+    </Floating>
+  );
+}
+
 function BottomBar() {
   const room = useActiveRoom()!;
+  const hintDismissed = useUIStore((s) => s.hintDismissed);
+  const setHintDismissed = useUIStore((s) => s.setHintDismissed);
   const viewMode = useUIStore((s) => s.viewMode);
   const flatWall = useUIStore((s) => !!s.wallFlat);
   const select = useUIStore((s) => s.select);
@@ -1122,7 +1222,9 @@ function BottomBar() {
   const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-16">
-      <Floating className="px-3 py-2 text-[12px] text-ink-soft">
+      {hintDismissed ? <span /> : (
+      <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
+        <span className="min-w-0 py-1">
         {viewMode === "walk" ? (
           <span>
             <b className="font-semibold text-ink">Drag</b> to look ·{" "}
@@ -1151,11 +1253,16 @@ function BottomBar() {
             </span>
           </span>
         )}
+        </span>
+        <IconButton size="sm" label="Close the tip" onClick={() => setHintDismissed(true)} className="shrink-0">
+          <X className="h-3.5 w-3.5" />
+        </IconButton>
       </Floating>
+      )}
       {warnCount > 0 && (
         <button
           onClick={() => select({ kind: "room" })}
-          className="pointer-events-auto flex items-center gap-2 rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"
+          className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"
         >
           <Badge tone={errorCount || layoutErrors ? "danger" : "warn"}>
             {warnCount}

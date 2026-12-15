@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { createPortal, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
-import { activeIssues, footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -50,14 +50,12 @@ function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
 
 /**
  * Furniture in the 3D scene (inside the room's centimetre group).
- * Select a piece to get its bounding box; drag a selected piece to slide it on
+ * Select a piece to get its move arrows; drag a selected piece to slide it on
  * the floor; use the gizmo to move on any axis, rotate or resize.
  */
 export function FurnitureLayer({ room }: { room: Room }) {
   const show = useUIStore((s) => s.showFurniture);
   const live = useLiveRoom(room);
-  const issues = React.useMemo(() => activeIssues(live), [live]);
-  const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
   const house = useHouseRoom();
   const showPeople = useUIStore((s) => s.showPeople);
   const flatId = useUIStore((s) => s.wallFlat?.wall ?? null);
@@ -70,7 +68,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
         .filter((p) => showPeople || p.category !== "person")
         .filter((p) => !flatWall || onWallForFlat(room, flatWall, p))
         .map((p) => (
-          <Piece key={p.id} p={p} room={room} severity={house ? undefined : severity.get(p.id)} />
+          <Piece key={p.id} p={p} room={room} />
         ))}
       {!house && <Guides />}
       {/* drei <Html> labels must stay mounted (unmounting them mid-render breaks the page): they hide instead */}
@@ -80,7 +78,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
   );
 }
 
-function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; severity?: SpatialIssue["severity"] }) {
+function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
   const ref = React.useRef<THREE.Group>(null!);
   const house = useHouseRoom();
   const selectedInUi = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
@@ -231,7 +229,7 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
     return <Walker p={p} room={room} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
   }
 
-  const outline = selected ? (severity === "error" ? "#c2553f" : severity === "warning" ? "#c58b2c" : "#b07a3e") : severity === "error" ? "#c2553f" : null;
+  // no box drawn round pieces: the toolbar and the move arrows show what is selected
 
   return (
     <>
@@ -256,7 +254,6 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
         onPointerOut={() => (document.body.style.cursor = "")}
       >
         <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
-        {outline && <BoxOutline w={p.widthCm} d={p.depthCm} h={p.heightCm} color={outline} />}
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}
       {selected && editable && !flatMode && target && createPortal(
@@ -273,22 +270,6 @@ function Piece({ p, room, severity }: { p: FurniturePlacement; room: Room; sever
         scene,
       )}
     </>
-  );
-}
-
-function BoxOutline({ w, d, h, color }: { w: number; d: number; h: number; color: string }) {
-  const geometry = React.useMemo(() => {
-    const box = new THREE.BoxGeometry(w + 2, h + 2, d + 2);
-    box.translate(0, h / 2, 0);
-    const edges = new THREE.EdgesGeometry(box);
-    box.dispose();
-    return edges;
-  }, [w, d, h]);
-  React.useEffect(() => () => geometry.dispose(), [geometry]);
-  return (
-    <lineSegments geometry={geometry} renderOrder={10} raycast={() => null}>
-      <lineBasicMaterial color={color} depthTest={false} transparent opacity={0.95} />
-    </lineSegments>
   );
 }
 

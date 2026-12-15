@@ -1,6 +1,7 @@
 // Placing things relative to each other on a wall, and the flat wall view.
 // Usage: node tests/e2e/wall-relative.mjs [baseUrl] [shotDir]
 import { chromium } from "playwright-core";
+import { openMoreTools, toView } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
@@ -113,7 +114,7 @@ await page.getByRole("button", { name: "Done" }).click();
 check((await page.getByTestId("flat-wall-bar").count()) === 0, "Done leaves the flat view");
 
 // clicking a wall in 3D goes flat (default 3D view: the north wall is at the back, upper middle)
-await page.getByRole("button", { name: "3D" }).first().click();
+await toView(page, "orbit");
 await page.waitForTimeout(1500);
 const cb = await page.locator("canvas").boundingBox();
 await page.mouse.click(cb.x + cb.width * 0.62, cb.y + cb.height * 0.3);

@@ -114,7 +114,7 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
 }
 
 /** Open and close the curtains and blinds on every window, and see the daylight that gets in. */
-export function CurtainControls({ room }: { room: Room }) {
+export function CurtainControls({ room, quick }: { room: Room; quick?: boolean }) {
   const updateFeature = useProjectStore((s) => s.updateFeature);
   const windows = glazedOf(room).filter((w) => w.dressing && w.dressing.kind !== "none");
   const day = daylightLux(room, room.lighting.daylight);
@@ -144,7 +144,21 @@ export function CurtainControls({ room }: { room: Room }) {
             <Button size="sm" onClick={() => windows.forEach((w) => setClosed(w, 0))}>Open all</Button>
             <Button size="sm" onClick={() => windows.forEach((w) => setClosed(w, 100))}>Close all</Button>
           </div>
-          {windows.map((w) => (
+          {quick && windows.map((w) => {
+            const d = w.dressing!;
+            const closed = d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50);
+            const what = d.kind === "curtains" || d.kind === "sheers" ? "curtains" : d.kind === "shutters" ? "shutters" : "blind";
+            return (
+              <Switch
+                key={w.id}
+                label={`${w.label} ${what}`}
+                description={closed ? "Closed" : "Open"}
+                checked={!closed}
+                onChange={(open) => setClosed(w, open ? 0 : 100)}
+              />
+            );
+          })}
+          {!quick && windows.map((w) => (
             <React.Fragment key={w.id}>
               <Slider
                 label={`${w.label} · ${w.dressing!.kind === "curtains" || w.dressing!.kind === "sheers" ? "curtains" : w.dressing!.kind === "shutters" ? "shutters" : "blind"}`}

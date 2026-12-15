@@ -89,6 +89,19 @@ export const CANDELA_TO_SCENE = 0.035;
 /** A TV showing a typical picture: average screen brightness in nits (cd/m²). */
 export const TV_NITS = 220;
 
+/** A TV's white: what the brightest parts of the picture reach, in nits (SDR, normal picture mode). */
+export const TV_PEAK_NITS = 450;
+
+/**
+ * How bright a lit screen is drawn (emissive intensity for a white pixel). With
+ * realistic lighting it is in the same units as the lights, so in a dim room it
+ * glows like a real screen and in daylight it still reads clearly. The plain
+ * view has no real units, so the picture is just shown bright and clear.
+ */
+export function tvScreenIntensity(realistic: boolean) {
+  return realistic ? TV_PEAK_NITS * CANDELA_TO_SCENE : 1.8;
+}
+
 /** An isotropic bulb: lumens spread over the full sphere. */
 export const pointCandela = (lumens: number) => lumens / (4 * Math.PI);
 

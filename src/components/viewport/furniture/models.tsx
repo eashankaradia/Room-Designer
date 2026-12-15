@@ -16,7 +16,8 @@ import { WallArt } from "./WallArt";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
-import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
+import { useUIStore } from "@/lib/store/uiStore";
+import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, tvScreenIntensity, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
 
 /**
  * Procedural, dimension-driven furniture models.
@@ -862,15 +863,16 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const h = p.heightCm;
   const stand = (p.params.tvMount ?? "stand") === "stand";
   const on = !!p.params.tvOn;
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
   const panelT = Math.min(4, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
   const bezel = 1;
   const screen = React.useMemo(() => {
     const pic = on ? tvPictureTexture() : null;
     return on
-      ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: 1.1, roughness: 0.25 })
+      ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: tvScreenIntensity(realistic), roughness: 0.25, toneMapped: true })
       : new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.12, metalness: 0.4 });
-  }, [on]);
+  }, [on, realistic]);
   React.useEffect(() => () => screen.dispose(), [screen]);
   const zBack = stand ? -panelT / 2 : d / 2 - panelT;
   return (
