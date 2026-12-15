@@ -1,6 +1,8 @@
 "use client";
 
+import { forgetCutaway, markCutaway, markStub } from "./cutaway";
 import { LightMap3D } from "../lighting/LightMap";
+import { RealisticDaylight } from "./RealisticDaylight";
 
 import * as React from "react";
 import * as THREE from "three";
@@ -19,6 +21,7 @@ import { RoomRootContext, useHouseRoom } from "./houseContext";
 import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
+import { openWallFlat } from "./openWallFlat";
 
 /**
  * The room is modelled in centimetres inside a group scaled by 1/100, so the
@@ -28,6 +31,7 @@ import { FurnitureLayer } from "./furniture/FurnitureLayer";
  */
 export function RoomScene({ room }: { room: Room }) {
   const showLightMap = useUIStore((s) => s.lightMap.show);
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
@@ -50,6 +54,7 @@ export function RoomScene({ room }: { room: Room }) {
       <CornerPosts room={room} mats={mats} />
       {!house && <FloorPlanUnderlay room={room} />}
       {!house && showLightMap && <LightMap3D room={room} />}
+      {!house && realistic && <RealisticDaylight room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
@@ -167,7 +172,9 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   useFrame(({ camera }) => {
     posts.forEach((p, i) => {
       const m = refs.current[i];
-      if (m) m.visible = !p.walls.some((id) => wallHidden(camera, root, room, id, house));
+      if (!m) return;
+      m.visible = !p.walls.some((id) => wallHidden(camera, root, room, id, house));
+      markCutaway(m, !m.visible);
     });
   });
   return (
@@ -207,7 +214,18 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
     const hidden = wallHidden(camera, root, room, side, !!house);
     if (fullRef.current) fullRef.current.visible = !hidden;
     if (stubRef.current) stubRef.current.visible = hidden;
+    // mirrors still see a cut-away wall
+    markCutaway(fullRef.current, hidden);
+    markStub(stubRef.current, hidden);
   });
+  React.useEffect(() => {
+    const full = fullRef.current;
+    const stub = stubRef.current;
+    return () => {
+      forgetCutaway(full);
+      forgetCutaway(stub);
+    };
+  }, []);
 
   const wm = mats.walls[side];
   const parts = React.useMemo(() => {
@@ -227,7 +245,12 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
     face,
     mats.exterior,
   ];
-  const onClick = clickHandler(() => select({ kind: "wall", wall: side }));
+  // a click on a wall turns it flat in front of you, to arrange what's on it
+  const onClick = clickHandler(() => {
+    select({ kind: "wall", wall: side });
+    const ui = useUIStore.getState();
+    if (!house && ui.viewMode !== "walk" && ui.wallFlat?.wall !== side) void openWallFlat(room, side);
+  });
 
   return (
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>

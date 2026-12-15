@@ -324,6 +324,15 @@ export interface SpatialIssue {
   message: string;
 }
 
+/** A layout check stays dismissed while it's about the same pieces and the same kind of problem. */
+export const issueKey = (i: Pick<SpatialIssue, "kind" | "ids">) => `${i.kind}:${[...i.ids].sort().join(",")}`;
+
+/** The layout checks still showing: everything except the ones you've dismissed. */
+export function activeIssues(room: Room): SpatialIssue[] {
+  const off = new Set(room.dismissedChecks ?? []);
+  return analyseLayout(room).filter((i) => !off.has(issueKey(i)));
+}
+
 /** Recommended clear width for walking between large pieces (cm). */
 export const WALKWAY_CM = 60;
 
@@ -444,6 +453,11 @@ export function isAccessory(p: Pick<FurniturePlacement, "category" | "params" | 
   if (p.category === "lighting") return p.params.lamp === "table";
   if (p.category === "appliance") return ["microwave", "coffeeMachine", "kettle", "toaster", "hob", "sink"].includes(p.params.appliance ?? "");
   return false;
+}
+
+/** An accessory standing on another piece (a lamp on a side table, a cushion on a sofa): left off the plans, which show the floor layout. */
+export function sitsOnAPiece(p: Pick<FurniturePlacement, "category" | "params" | "heightCm" | "elevationCm">): boolean {
+  return isAccessory(p) && p.elevationCm > 1;
 }
 
 /** The room's walls and their lengths, used by the snapping UI. */

@@ -154,3 +154,40 @@ export function cornerViews(room: Room): SavedView[] {
   });
   return out;
 }
+
+/**
+ * The whole wall flat in front of you: an orthographic camera straight on to
+ * the wall, from inside the room, zoomed so the full wall and ceiling height
+ * fit the view. `px` is the 3D view's size on screen.
+ */
+export function flatWallView(room: Room, wall: WallId, px: { width: number; height: number }): SavedView | null {
+  const w = wallById(room, wall);
+  if (!w) return null;
+  const mid = { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
+  const across = distanceToWall(room, mid.x, mid.z, w.normal.x, w.normal.z);
+  const back = Number.isFinite(across) ? Math.max(40, across - 15) : 300;
+  const eye = { x: mid.x + w.normal.x * back, z: mid.z + w.normal.z * back };
+  const H = room.ceilingHeightCm;
+  // keep clear of the buttons over the top and bottom of the view
+  const top = Math.min(170, px.height * 0.22);
+  const bottom = Math.min(60, px.height * 0.08);
+  const zoom = Math.max(5, Math.min(px.width / ((w.length / 100) * 1.1 + 0.3), (px.height - top - bottom) / ((H / 100) * 1.08 + 0.2)));
+  const lift = ((top - bottom) / 2 / zoom) * 100; // cm: the wall's middle sits at the middle of the clear space
+  return {
+    id: nanoid(),
+    name: `${wallName(room, wall)}, flat`,
+    mode: "orbit",
+    projection: "orthographic",
+    position: toScene(room, eye.x, H / 2 + lift, eye.z),
+    target: toScene(room, mid.x, H / 2 + lift, mid.z),
+    zoom: Math.round(zoom * 10) / 10,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Size of the 3D view on screen. */
+export function viewSize(): { width: number; height: number } {
+  if (typeof document === "undefined") return { width: 1200, height: 800 };
+  const c = document.querySelector("canvas");
+  return { width: c?.clientWidth || window.innerWidth, height: c?.clientHeight || window.innerHeight };
+}

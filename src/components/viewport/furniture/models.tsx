@@ -8,9 +8,12 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout } from "@/lib/furniture/sofa";
-import { stairLayout } from "@/lib/furniture/stairs";
+import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
+import { PlantModel } from "./PlantModel";
+import { WallArt } from "./WallArt";
+import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
 import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
@@ -844,34 +847,12 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
 }
 
 let tvPicture: THREE.CanvasTexture | null = null;
-/** A neutral "something is playing" picture for a switched-on TV. */
+/** A switched-on TV shows a streaming app's home menu as its holding screen. */
 function tvPictureTexture() {
   if (tvPicture || typeof document === "undefined") return tvPicture;
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 288;
-  const ctx = c.getContext("2d")!;
-  const sky = ctx.createLinearGradient(0, 0, 0, 288);
-  sky.addColorStop(0, "#5e8fc0");
-  sky.addColorStop(0.55, "#f0c9a0");
-  sky.addColorStop(0.56, "#4a6a4c");
-  sky.addColorStop(1, "#22331f");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 512, 288);
-  ctx.fillStyle = "rgba(255,240,210,0.9)";
-  ctx.beginPath();
-  ctx.arc(380, 140, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#2d4430";
-  ctx.beginPath();
-  ctx.moveTo(0, 170);
-  ctx.quadraticCurveTo(140, 110, 280, 165);
-  ctx.quadraticCurveTo(400, 200, 512, 150);
-  ctx.lineTo(512, 288);
-  ctx.lineTo(0, 288);
-  ctx.fill();
-  tvPicture = new THREE.CanvasTexture(c);
+  tvPicture = new THREE.CanvasTexture(drawStreamingMenu(document.createElement("canvas")));
   tvPicture.colorSpace = THREE.SRGBColorSpace;
+  tvPicture.anisotropy = 8;
   return tvPicture;
 }
 
@@ -1024,8 +1005,10 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <Lamp p={p} m={m} ceilingCm={ceilingCm} />;
     case "mirror":
       return <Mirror p={p} m={m} />;
+    case "wallArt":
+      return <WallArt p={p} m={m} />;
     case "plant":
-      return <Plant p={p} m={m} />;
+      return p.params.plantSpecies ? <PlantModel p={p} pot={m.accent} soil={m.soil} /> : <Plant p={p} m={m} />;
     case "decoration":
       return <Vase p={p} m={m} />;
     case "desk":
@@ -1675,9 +1658,10 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const t = 3.5; // tread thickness
   const side = p.params.banister ?? "right";
   const parts: React.ReactNode[] = [];
+  const cupboard = p.params.understairs === "cupboard";
   L.treads.forEach((tr, i) => {
     parts.push(<B key={`t${i}`} x0={tr.x0} x1={tr.x1} y0={tr.top - t} y1={tr.top} z0={tr.z0} z1={tr.z1} m={m.wood} />);
-    if (!open) {
+    if (!open || (cupboard && L.flights[0]?.treads.includes(tr))) {
       // closed risers fill the space under each tread down to the floor
       parts.push(<B key={`r${i}`} x0={tr.x0 + 0.1} x1={tr.x1 - 0.1} y0={0} y1={tr.top - t} z0={tr.z0 + 0.1} z1={tr.z1 - 0.1} m={m.white} />);
     }
@@ -1733,5 +1717,30 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       }
     }
   });
+  // under-stairs cupboard door on the open side of the first flight
+  const door = cupboard ? cupboardDoor(p) : null;
+  if (door) {
+    const n = { x: Math.sin(door.rotY), z: Math.cos(door.rotY) }; // the door's local +Z in plan
+    // push the door just proud of the side face, away from the stair's centre line
+    const out = Math.sign(n.x * door.x + n.z * door.z) || 1;
+    parts.push(
+      <group key="cupboard" position={[door.x + n.x * out * 0.8, 0, door.z + n.z * out * 0.8]} rotation={[0, door.rotY, 0]}>
+        <mesh material={m.white} position={[0, door.height / 2 + 0.5, 0]} castShadow>
+          <boxGeometry args={[door.width - 4, door.height - 1, 1.6]} />
+        </mesh>
+        {/* two recessed panel lines so the door reads against the white side */}
+        {[0.28, 0.72].map((fy) => (
+          <mesh key={fy} material={m.wood} position={[0, door.height * fy, out * 0.9]}>
+            <boxGeometry args={[door.width - 18, door.height * 0.36, 0.3]} />
+          </mesh>
+        ))}
+        {/* frame and a small knob */}
+        <mesh material={m.wood} position={[0, door.height + 1, 0]}><boxGeometry args={[door.width + 2, 3, 2]} /></mesh>
+        <mesh material={m.wood} position={[-door.width / 2, door.height / 2 + 1, 0]}><boxGeometry args={[3, door.height + 2, 2]} /></mesh>
+        <mesh material={m.wood} position={[door.width / 2, door.height / 2 + 1, 0]}><boxGeometry args={[3, door.height + 2, 2]} /></mesh>
+        <mesh material={m.metal} position={[door.width / 2 - 9, Math.min(95, door.height * 0.55), out * 1.8]}><sphereGeometry args={[1.8, 12, 8]} /></mesh>
+      </group>,
+    );
+  }
   return <group>{parts}</group>;
 }

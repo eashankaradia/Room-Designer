@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Cloud, CloudOff, LogOut, RefreshCw } from "lucide-react";
 import { Button, FieldLabel, Section, TextInput } from "@/components/ui";
-import { signIn, signOut, syncNow, useCloudStore } from "@/lib/cloud/sync";
+import { signIn, signOut, signUp, syncNow, useCloudStore } from "@/lib/cloud/sync";
 
 /** Sign in with the same account as the house dashboard to keep rooms on every device. */
 export function CloudSection() {
@@ -11,6 +11,7 @@ export function CloudSection() {
   const [form, setForm] = React.useState({ email: "", password: "" });
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [creating, setCreating] = React.useState(false);
 
   if (email)
     return (
@@ -44,13 +45,15 @@ export function CloudSection() {
         onSubmit={async (e) => {
           e.preventDefault();
           setPending(true);
-          setError(await signIn(form.email, form.password));
+          setError(await (creating ? signUp : signIn)(form.email, form.password));
           setPending(false);
         }}
       >
         <p className="flex items-start gap-1.5 text-[12px] text-muted">
           <CloudOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Saved on this device only. Sign in with your house dashboard account to keep your rooms on your phone and computer.
+          {creating
+            ? "Make your own account, for example to join someone's household. Use the email they invited."
+            : "Saved on this device only. Sign in with your house dashboard account to keep your rooms on your phone and computer."}
         </p>
         <div>
           <FieldLabel htmlFor="cloud-email">Email</FieldLabel>
@@ -58,12 +61,15 @@ export function CloudSection() {
         </div>
         <div>
           <FieldLabel htmlFor="cloud-password">Password</FieldLabel>
-          <TextInput id="cloud-password" type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <TextInput id="cloud-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 8 : undefined} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </div>
-        {error && <p className="text-[12px] text-danger">{error}</p>}
+        {error && <p className={error.startsWith("Check your email") ? "text-[12px] text-ink-soft" : "text-[12px] text-danger"}>{error}</p>}
         <Button size="sm" variant="primary" type="submit" disabled={pending}>
-          {pending ? "Signing in…" : "Sign in"}
+          {pending ? (creating ? "Creating…" : "Signing in…") : creating ? "Create account" : "Sign in"}
         </Button>
+        <button type="button" className="ml-3 text-[12px] text-accent hover:underline" onClick={() => { setCreating(!creating); setError(null); }}>
+          {creating ? "I already have an account" : "New here? Create an account"}
+        </button>
         <p className="text-[11px] text-muted">Anything already on this device is added to your account. Nothing is deleted.</p>
       </form>
     </Section>

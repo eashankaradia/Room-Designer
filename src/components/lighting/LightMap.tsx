@@ -11,14 +11,22 @@ import { LUX_BANDS, bandOf, lightMap, luxColor, type LightMap } from "@/lib/ligh
 import { LAMP_META, effectiveLevel, lightOf } from "@/lib/lighting";
 import type { Room } from "@/lib/types";
 import { daylightLux } from "@/lib/daylight";
-import { CurtainControls, SunTimeSection } from "./Daylight";
+import { daylightField } from "@/lib/realisticLight";
+import { CurtainControls, RealisticLightingSection, SunTimeSection } from "./Daylight";
 
 /** The light map for the room as it is now, recomputed only when lights or the room's size change. */
 export function useLightMap(room: Room, heightCm: number): LightMap {
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
+  const sky = useUIStore((s) => s.settings.sky);
   const lights = room.furniture.filter((f) => f.category === "lighting" || f.category === "tv");
-  const key = JSON.stringify([room.lengthCm, room.widthCm, room.ceilingHeightCm, room.lighting.fixtures, room.lighting.overhead, heightCm, lights.map((f) => [f.xCm, f.zCm, f.elevationCm, f.heightCm, f.widthCm, f.rotationDeg, f.params.lamp, f.params.tvOn, f.params.tvMount, f.light])]);
+  const key = JSON.stringify([
+    room.lengthCm, room.widthCm, room.ceilingHeightCm, room.lighting.fixtures, room.lighting.overhead, heightCm,
+    lights.map((f) => [f.xCm, f.zCm, f.elevationCm, f.heightCm, f.widthCm, f.rotationDeg, f.params.lamp, f.params.tvOn, f.params.tvMount, f.light]),
+    // realistic lighting adds the daylight through the glass
+    realistic && [sky, room.lighting.daylight, room.lighting.sunAzimuthDeg, room.lighting.sunElevationDeg, room.compass, room.shape, room.features],
+  ]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return React.useMemo(() => lightMap(room, heightCm), [key]);
+  return React.useMemo(() => lightMap(room, heightCm, undefined, realistic ? daylightField(room, sky).at : undefined), [key]);
 }
 
 /** Draw the map into a small canvas, one pixel per cell; it is smoothed when scaled up. */
@@ -96,6 +104,7 @@ export function LightMapLegend({ room }: { room: Room }) {
   const lm = useUIStore((s) => s.lightMap);
   const setLightMap = useUIStore((s) => s.setLightMap);
   const map = useLightMap(room, lm.heightCm);
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
   const lightsOn = room.furniture.filter((f) => (f.category === "lighting" && effectiveLevel(f, room.lighting) > 0 && lightOf(f).lumens > 0) || (f.category === "tv" && f.params.tvOn)).length;
   return (
     <div className="pointer-events-auto w-[260px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-line bg-surface/95 p-3 shadow-float backdrop-blur" data-testid="light-map-legend">
@@ -114,7 +123,7 @@ export function LightMapLegend({ room }: { room: Room }) {
           { value: "75", label: "Table height" },
         ]}
       />
-      {lightsOn === 0 ? (
+      {lightsOn === 0 && !realistic ? (
         <p className="mt-2 text-[12px] text-ink-soft">No lights are on. Switch some on to see what they give you.</p>
       ) : (
         <dl className="mt-2 grid grid-cols-3 gap-1 text-center">
@@ -123,7 +132,7 @@ export function LightMapLegend({ room }: { room: Room }) {
           <Figure label="Brightest" lux={map.max} />
         </dl>
       )}
-      {lightsOn > 0 && <p className="mt-1.5 text-[11.5px] text-ink-soft">On average: {bandOf(map.average).label.toLowerCase()}.</p>}
+      {(lightsOn > 0 || realistic) && <p className="mt-1.5 text-[11.5px] text-ink-soft">On average: {bandOf(map.average).label.toLowerCase()}.</p>}
       <ul className="mt-2 space-y-0.5">
         {LUX_BANDS.map((b, i) => (
           <li key={b.label} className="flex items-center gap-2 text-[11px] text-ink-soft">
@@ -134,8 +143,10 @@ export function LightMapLegend({ room }: { room: Room }) {
         ))}
       </ul>
       <p className="mt-2 text-[10.5px] leading-snug text-muted">
-        Daylight adds about {Math.round(daylightLux(room, room.lighting.daylight).lux)} lx on average on top of this, with the curtains as they are.{" "}
-        Estimated from each bulb&apos;s lumens and distance, plus light bounced off pale walls ({Math.round(map.bounce)} lx). Shades and furniture shadows aren&apos;t counted.
+        {realistic
+          ? "Includes the daylight through your windows and door glass at this time of day, with the curtains as they are. "
+          : `Daylight adds about ${Math.round(daylightLux(room, room.lighting.daylight).lux)} lx on average on top of this, with the curtains as they are. `}
+        Estimated from each bulb&apos;s lumens and distance{realistic ? " and the sky and sun through each pane" : ""}, plus light bounced off pale walls{realistic ? "" : ` (${Math.round(map.bounce)} lx)`}. Shades and furniture shadows aren&apos;t counted.
       </p>
     </div>
   );
@@ -169,6 +180,7 @@ export function LightSwitches({ room }: { room: Room }) {
   };
   const lm = useUIStore((s) => s.lightMap);
   const setLightMap = useUIStore((s) => s.setLightMap);
+  const realisticOn = useUIStore((s) => s.settings.realisticLighting);
   const switchLights = useProjectStore((s) => s.switchLights);
   const lights = room.furniture.filter((f) => f.category === "lighting");
   const onCount = lights.filter((f) => lightOf(f).on).length;
@@ -187,6 +199,9 @@ export function LightSwitches({ room }: { room: Room }) {
       </IconButton>
       {open && pos && createPortal(
         <div ref={panelRef} style={pos} className="fixed z-50 overflow-y-auto overflow-x-hidden rounded-xl border border-line bg-surface p-3 text-left shadow-float" role="dialog" aria-label="Lights and curtains">
+          <div className="mb-3 border-b border-line pb-3">
+            <RealisticLightingSection room={room} />
+          </div>
           <div className="mb-3 border-b border-line pb-3">
             <p className="mb-2 text-[12.5px] font-semibold text-ink">Season and time of day</p>
             <SunTimeSection room={room} compact />
@@ -242,7 +257,7 @@ export function LightSwitches({ room }: { room: Room }) {
           <div className="mt-2 border-t border-line pt-2">
             <Switch label="Light map" description="Colour the room by how much light lands where" checked={lm.show} onChange={(show) => setLightMap({ show })} />
           </div>
-          {room.lighting.daylight > 0.3 && onCount > 0 && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick an evening time in Lighting to see your lights on their own.</p>}
+          {room.lighting.daylight > 0.3 && onCount > 0 && !realisticOn && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick an evening time in Lighting to see your lights on their own.</p>}
         </div>,
         document.body,
       )}

@@ -432,7 +432,46 @@ export const PAINT_SWATCHES = [
   { name: "Charcoal", hex: "#4a4642" },
 ];
 
-export function ColorField({ label, value, onChange, disabled }: { label?: string; value: string; onChange: (hex: string) => void; disabled?: boolean }) {
+/** Furniture and accessory colours, grouped: fabrics, woods, metals, paints and plant greens. */
+export const ITEM_SWATCH_GROUPS: Array<{ name: string; swatches: Array<{ name: string; hex: string }> }> = [
+  { name: "Whites & neutrals", swatches: [
+    { name: "Pure white", hex: "#f7f6f2" }, { name: "Chalk white", hex: "#f5f2ec" }, { name: "Ivory", hex: "#efe7d6" }, { name: "Warm linen", hex: "#ece6dc" },
+    { name: "Oatmeal", hex: "#d9cdb8" }, { name: "Soft stone", hex: "#ddd4c6" }, { name: "Mushroom", hex: "#bcae9c" }, { name: "Taupe", hex: "#9c8c7a" },
+    { name: "Dove grey", hex: "#c9c7c2" }, { name: "Pebble grey", hex: "#a8a49c" }, { name: "Slate grey", hex: "#6e6c69" }, { name: "Charcoal", hex: "#4a4642" },
+  ] },
+  { name: "Woods", swatches: [
+    { name: "Birch", hex: "#e2cfa9" }, { name: "Ash", hex: "#d6bf98" }, { name: "Pine", hex: "#d4a96a" }, { name: "Light oak", hex: "#c9a275" },
+    { name: "Oak", hex: "#b58d62" }, { name: "Teak", hex: "#9a6b3f" }, { name: "Cherry", hex: "#8a4b32" }, { name: "Mahogany", hex: "#6a3426" },
+    { name: "Walnut", hex: "#6b4a33" }, { name: "Smoked oak", hex: "#5a4636" }, { name: "Wenge", hex: "#3e2f26" }, { name: "Ebony", hex: "#2a2420" },
+  ] },
+  { name: "Metals & black", swatches: [
+    { name: "Chrome", hex: "#d4d6d8" }, { name: "Brushed steel", hex: "#b9bcc0" }, { name: "Nickel", hex: "#a7a39a" }, { name: "Brass", hex: "#b8934f" },
+    { name: "Gold", hex: "#c9a64a" }, { name: "Copper", hex: "#b06a45" }, { name: "Bronze", hex: "#7c5b3c" }, { name: "Gunmetal", hex: "#4b4e52" },
+    { name: "Matt black", hex: "#2d2a27" }, { name: "Jet black", hex: "#151515" }, { name: "Graphite", hex: "#3b3d42" }, { name: "Pewter", hex: "#8a8a86" },
+  ] },
+  { name: "Greens", swatches: [
+    { name: "Mint", hex: "#c5dcc8" }, { name: "Sage", hex: "#9aa38a" }, { name: "Eucalyptus", hex: "#8fa598" }, { name: "Olive", hex: "#7f7a5a" },
+    { name: "Moss", hex: "#6b7445" }, { name: "Fern", hex: "#5a8a36" }, { name: "Leaf green", hex: "#466a30" }, { name: "Forest", hex: "#2f5a2a" },
+    { name: "Bottle green", hex: "#284236" }, { name: "Emerald", hex: "#1f6b4f" }, { name: "Teal", hex: "#2f6b6b" }, { name: "Silver green", hex: "#7d8c68" },
+  ] },
+  { name: "Blues", swatches: [
+    { name: "Duck egg", hex: "#c4d6d3" }, { name: "Powder blue", hex: "#b9cad8" }, { name: "Dusty blue", hex: "#a9b6bd" }, { name: "Cornflower", hex: "#7c95c4" },
+    { name: "Denim", hex: "#5a7696" }, { name: "Petrol", hex: "#2e5566" }, { name: "Cobalt", hex: "#2c4d8f" }, { name: "Navy", hex: "#263248" },
+    { name: "Inky blue", hex: "#3d4a57" }, { name: "Midnight", hex: "#1d2433" }, { name: "Aqua", hex: "#6fb3b0" }, { name: "Stone blue", hex: "#8592a0" },
+  ] },
+  { name: "Pinks, reds & purples", swatches: [
+    { name: "Blush", hex: "#ecd3cb" }, { name: "Plaster pink", hex: "#e3c9bb" }, { name: "Dusky rose", hex: "#c48e8b" }, { name: "Coral", hex: "#de7f6b" },
+    { name: "Terracotta", hex: "#b5653d" }, { name: "Rust", hex: "#a2512f" }, { name: "Brick red", hex: "#8e3b2e" }, { name: "Burgundy", hex: "#6a2532" },
+    { name: "Plum", hex: "#5e3448" }, { name: "Aubergine", hex: "#3f2a3a" }, { name: "Lilac", hex: "#b9a8c9" }, { name: "Heather", hex: "#8f7f9b" },
+  ] },
+  { name: "Yellows & oranges", swatches: [
+    { name: "Butter", hex: "#f1e2a6" }, { name: "Straw", hex: "#e2cd8c" }, { name: "Mustard", hex: "#c99a2e" }, { name: "Ochre", hex: "#c99d5b" },
+    { name: "Saffron", hex: "#e0a33a" }, { name: "Tangerine", hex: "#e07b39" }, { name: "Burnt orange", hex: "#b85b2a" }, { name: "Caramel", hex: "#b07a46" },
+    { name: "Camel", hex: "#c19a6b" }, { name: "Tan leather", hex: "#9b6a43" }, { name: "Cognac", hex: "#7f4a2a" }, { name: "Chocolate", hex: "#4e3326" },
+  ] },
+];
+
+export function ColorField({ label, value, onChange, disabled, palette = "paint", nearby }: { label?: string; value: string; onChange: (hex: string) => void; disabled?: boolean; palette?: "paint" | "items"; nearby?: string[] }) {
   const [draft, setDraft] = React.useState(value);
   React.useEffect(() => setDraft(value), [value]);
   const commit = (hex: string) => {
@@ -465,19 +504,42 @@ export function ColorField({ label, value, onChange, disabled }: { label?: strin
           onKeyDown={(e) => e.key === "Enter" && commit(draft)}
         />
       </div>
-      <div className="mt-2 grid grid-cols-12 gap-1">
-        {PAINT_SWATCHES.map((s) => (
-          <Tooltip key={s.hex} content={s.name}>
-            <button
-              disabled={disabled}
-              aria-label={s.name}
-              onClick={() => onChange(s.hex)}
-              className={cx("aspect-square rounded-[4px] border border-black/10 transition-transform hover:scale-110", value === s.hex && "ring-2 ring-accent ring-offset-1")}
-              style={{ background: s.hex }}
-            />
-          </Tooltip>
-        ))}
-      </div>
+      {palette === "paint" ? (
+        <SwatchGrid swatches={PAINT_SWATCHES} value={value} onChange={onChange} disabled={disabled} />
+      ) : (
+        <div className="mt-2 space-y-1.5" data-testid="item-swatches">
+          {nearby && nearby.length > 0 && (
+            <div>
+              <p className="mb-0.5 text-[10.5px] text-muted">Used in this room</p>
+              <SwatchGrid swatches={nearby.slice(0, 12).map((hex) => ({ name: `Match ${hex}`, hex }))} value={value} onChange={onChange} disabled={disabled} />
+            </div>
+          )}
+          {ITEM_SWATCH_GROUPS.map((g) => (
+            <div key={g.name}>
+              <p className="mb-0.5 text-[10.5px] text-muted">{g.name}</p>
+              <SwatchGrid swatches={g.swatches} value={value} onChange={onChange} disabled={disabled} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SwatchGrid({ swatches, value, onChange, disabled }: { swatches: Array<{ name: string; hex: string }>; value: string; onChange: (hex: string) => void; disabled?: boolean }) {
+  return (
+    <div className="mt-1 grid grid-cols-12 gap-1">
+      {swatches.map((s) => (
+        <Tooltip key={s.hex} content={s.name}>
+          <button
+            disabled={disabled}
+            aria-label={s.name}
+            onClick={() => onChange(s.hex)}
+            className={cx("aspect-square rounded-[4px] border border-black/10 transition-transform hover:scale-110", value.toLowerCase() === s.hex.toLowerCase() && "ring-2 ring-accent ring-offset-1")}
+            style={{ background: s.hex }}
+          />
+        </Tooltip>
+      ))}
     </div>
   );
 }

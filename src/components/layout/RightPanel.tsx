@@ -1,5 +1,6 @@
 "use client";
 
+import { openWallFlat } from "../viewport/openWallFlat";
 import * as React from "react";
 import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, ScanEye, Trash2, Unlock, X } from "lucide-react";
 import {
@@ -17,6 +18,7 @@ import {
   TextInput,
   cx,
 } from "@/components/ui";
+import { sharedWith } from "@/lib/sharedDoors";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { FEATURE_META, GLAZING_META, defaultRadiatorCover } from "@/lib/defaults";
@@ -29,6 +31,7 @@ import { viewAspect, wallView } from "@/lib/views";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 import { floorOptions } from "../room/RoomForm";
+import { ConfirmDialog } from "./LeftSidebar";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { useAddFeature } from "./Workspace";
 import { wallColor } from "../viewport/materials";
@@ -37,7 +40,7 @@ import { WallFinishEditor } from "../room/WallFinishEditor";
 import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
-import { analyseLayout, type SpatialIssue } from "@/lib/geometry/furniture";
+import { analyseLayout, issueKey, type SpatialIssue } from "@/lib/geometry/furniture";
 
 export function RightPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const room = useActiveRoom();
@@ -124,6 +127,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
   const setSidebarSection = useUIStore((s) => s.setSidebarSection);
   const setPlanTool = useUIStore((s) => s.setPlanTool);
   const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const featureWarn = new Map<string, FeatureWarning["severity"]>();
   for (const w of warnings) if (featureWarn.get(w.featureId) !== "error") featureWarn.set(w.featureId, w.severity);
 
@@ -206,19 +210,92 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           ))}
         </div>
       </Section>
+      <DismissedChecks room={room} />
+      <Section>
+        <Button variant="danger" size="sm" className="w-full" onClick={() => setConfirmDelete(true)}>
+          <Trash2 className="h-3.5 w-3.5" /> Delete this room
+        </Button>
+      </Section>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete ${room.name}?`}
+        body="This removes the room, its designs and its architecture. You can undo straight after with Ctrl+Z."
+        confirmLabel="Delete room"
+        onConfirm={() => {
+          setConfirmDelete(false);
+          select(null);
+          useProjectStore.getState().deleteRoom(room.id);
+        }}
+      />
     </div>
+  );
+}
+
+/** Suggestions you've dismissed, folded away at the bottom of the room's details, each one restorable. */
+function DismissedChecks({ room }: { room: Room }) {
+  const [open, setOpen] = React.useState(false);
+  const all = React.useMemo(() => analyseLayout(room), [room]);
+  const dismissed = all.filter((i) => room.dismissedChecks?.includes(issueKey(i)));
+  if (!dismissed.length) return null;
+  const restore = (i: SpatialIssue | null) =>
+    useProjectStore.getState().updateRoom(room.id, { dismissedChecks: i ? (room.dismissedChecks ?? []).filter((k) => k !== issueKey(i)) : [] });
+  return (
+    <Section>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-[12px] font-medium text-ink-soft hover:text-ink">
+        <ChevronRight className={cx("h-3.5 w-3.5 transition-transform", open && "rotate-90")} /> Dismissed suggestions ({dismissed.length})
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1">
+          {dismissed.map((i) => (
+            <li key={issueKey(i)} className="flex items-start gap-2 rounded-lg bg-panel/60 px-3 py-2 text-[12px] text-ink-soft">
+              <span className="min-w-0 flex-1">{i.message}</span>
+              <button onClick={() => restore(i)} className="shrink-0 text-[11.5px] text-accent hover:underline">
+                Show again
+              </button>
+            </li>
+          ))}
+          {dismissed.length > 1 && (
+            <li>
+              <button onClick={() => restore(null)} className="px-1 text-[11.5px] text-accent hover:underline">
+                Show them all again
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </Section>
   );
 }
 
 function FurnitureSummary({ room }: { room: Room }) {
   const select = useUIStore((s) => s.select);
-  const issues = React.useMemo(() => analyseLayout(room), [room]);
+  const all = React.useMemo(() => analyseLayout(room), [room]);
+  const issues = all.filter((i) => !room.dismissedChecks?.includes(issueKey(i)));
+  const dismiss = (i: SpatialIssue) => useProjectStore.getState().updateRoom(room.id, { dismissedChecks: [...(room.dismissedChecks ?? []), issueKey(i)] });
   const sev = new Map<string, SpatialIssue["severity"]>();
   const rank = { error: 3, warning: 2, info: 1 } as const;
   for (const i of issues) for (const id of i.ids) if (!sev.has(id) || rank[sev.get(id)!] < rank[i.severity]) sev.set(id, i.severity);
+  const allLocked = room.furniture.length > 0 && room.furniture.every((f) => f.locked);
   return (
     <>
-      <Section title="Furniture" action={<Badge>{room.furniture.length}</Badge>}>
+      <Section
+        title="Furniture"
+        action={
+          <span className="flex items-center gap-1.5">
+            {room.furniture.length > 0 && (
+              <button
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-ink-soft hover:bg-panel hover:text-ink"
+                onClick={() => useProjectStore.getState().setAllFurnitureLocked(room.id, !allLocked)}
+                title={allLocked ? "Unlock every item in the room" : "Lock every item in the room so nothing moves by accident"}
+              >
+                {allLocked ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />} {allLocked ? "Unlock all" : "Lock all"}
+              </button>
+            )}
+            <Badge>{room.furniture.length}</Badge>
+          </span>
+        }
+      >
         {room.furniture.length === 0 ? (
           <p className="text-[12px] text-muted">
             No furniture yet. Open the <b className="font-medium text-ink">Furniture</b> library on the left, or use <b className="font-medium text-ink">Add furniture</b> above the viewport.
@@ -249,21 +326,24 @@ function FurnitureSummary({ room }: { room: Room }) {
         <Section title="Layout checks" action={<Badge>{issues.length}</Badge>}>
           <ul className="space-y-1.5">
             {issues.map((i, n) => (
-              <li key={n}>
-                <button
-                  onClick={() => select({ kind: "furniture", id: i.ids[0] })}
-                  className={cx(
-                    "flex w-full gap-2 rounded-lg px-3 py-2 text-left text-[12px]",
-                    i.severity === "error" ? "bg-danger/8 text-danger" : i.severity === "warning" ? "bg-warn/10 text-[#8a6223]" : "bg-[#eef4f6] text-[#3f6878]",
-                  )}
-                >
+              <li
+                key={n}
+                className={cx(
+                  "flex items-start rounded-lg text-[12px]",
+                  i.severity === "error" ? "bg-danger/8 text-danger" : i.severity === "warning" ? "bg-warn/10 text-[#8a6223]" : "bg-[#eef4f6] text-[#3f6878]",
+                )}
+              >
+                <button onClick={() => select({ kind: "furniture", id: i.ids[0] })} className="flex min-w-0 flex-1 gap-2 py-2 pl-3 text-left">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{i.message}</span>
+                </button>
+                <button onClick={() => dismiss(i)} aria-label="Dismiss this suggestion" title="Dismiss" className="shrink-0 rounded-md p-2 opacity-70 hover:opacity-100">
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-muted">Suggestions only. You can keep any layout; nothing is moved automatically.</p>
+          <p className="mt-2 text-[11px] text-muted">Suggestions only. You can keep any layout; nothing is moved automatically. Dismissed ones are kept at the bottom of this panel.</p>
         </Section>
       )}
     </>
@@ -357,6 +437,11 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
           {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </IconButton>
       </PanelHeader>
+      <div className="px-4 pt-3">
+        <Button size="sm" variant="secondary" className="w-full" onClick={() => void openWallFlat(room, wall)}>
+          See this wall flat and arrange it
+        </Button>
+      </div>
       <Section title="Name">
         <NameInput key={wall} value={room.wallNames?.[wall] ?? ""} placeholder={defaultWallNames(room)[wall]} onCommit={(name) => store.setWallName(room.id, wall, name)} ariaLabel="Wall name" />
         <p className="mt-1.5 text-[11px] text-muted">Leave empty to name it by the way it faces.</p>
@@ -440,6 +525,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
   const meta = FEATURE_META[f.type];
   const glazedDoor = f.type === "window" && !!f.style && f.style !== "window";
   const elevationLabel = (f.type === "window" && !glazedDoor) || f.type === "bayWindow" ? "Sill height" : "Height from floor";
+  const nextDoor = useProjectStore((st) => sharedWith(st.rooms, room.id, f));
 
   return (
     <div>
@@ -450,6 +536,24 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
       </PanelHeader>
       <Warnings warnings={warnings} />
       {locked && <p className="mx-4 mt-4 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">Locked. Unlock to edit or delete.</p>}
+      {nextDoor && (
+        <div data-testid="shared-door" className="mx-4 mt-4 flex items-center justify-between gap-2 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">
+          <span>
+            Shared with <b className="font-semibold text-ink">{nextDoor.name}</b>. It&apos;s the same door, so changes show in both rooms.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              const twin = nextDoor.features.find((x) => x.sharedId === f.sharedId);
+              useProjectStore.getState().setActiveRoom(nextDoor.id);
+              if (twin) select({ kind: "feature", id: twin.id });
+            }}
+          >
+            Other side
+          </Button>
+        </div>
+      )}
 
       <Section title="General">
         <div className="space-y-3">
@@ -553,7 +657,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
             select({ kind: "wall", wall: f.wall });
           }}
         >
-          <Trash2 className="h-3.5 w-3.5" /> Delete
+          <Trash2 className="h-3.5 w-3.5" /> {nextDoor ? "Delete from both rooms" : "Delete"}
         </Button>
       </div>
     </div>
@@ -578,6 +682,21 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             <Row label="Opens">
               <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: "Into room" }, { value: "outward", label: "Outward" }]} />
             </Row>
+            <div>
+              <p className="mb-1.5 text-[12px] text-ink-soft">Glass in the door</p>
+              <Segmented
+                ariaLabel="Glass in the door"
+                value={f.glazing ?? "none"}
+                onChange={(v) => !locked && s({ glazing: v })}
+                options={[
+                  { value: "none", label: "None" },
+                  { value: "top", label: "Top", title: "A pane across the top" },
+                  { value: "half", label: "Half", title: "Glazed top half" },
+                  { value: "full", label: "Full", title: "Glazed almost to the floor" },
+                  { value: "strip", label: "Strip", title: "A tall narrow strip" },
+                ]}
+              />
+            </div>
             <Slider label="Shown open" value={f.openAngleDeg} min={0} max={110} step={5} format={(v) => `${v}°`} onChange={(v) => !locked && s({ openAngleDeg: v })} />
             <ColorField label="Door colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
           </div>
