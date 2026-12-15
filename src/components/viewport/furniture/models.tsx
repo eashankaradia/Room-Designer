@@ -11,6 +11,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
+import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
@@ -1007,7 +1008,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "wallArt":
       return <WallArt p={p} m={m} />;
     case "plant":
-      return <Plant p={p} m={m} />;
+      return p.params.plantSpecies ? <PlantModel p={p} pot={m.accent} soil={m.soil} /> : <Plant p={p} m={m} />;
     case "decoration":
       return <Vase p={p} m={m} />;
     case "desk":

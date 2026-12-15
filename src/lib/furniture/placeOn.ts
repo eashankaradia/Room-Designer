@@ -1,0 +1,118 @@
+import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
+import { footprint, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
+import { sofaLayout } from "./sofa";
+
+/**
+ * Putting small things on other pieces: a cushion on the sofa, a lamp on the
+ * bedside table, a TV on its unit, a plant on the sideboard. The piece goes onto
+ * the target's top (or seat, or mattress), turned the same way, on a free spot
+ * clear of anything already standing there.
+ */
+
+/** Pieces that usually sit on something else. */
+export function sitsOnThings(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
+  if (isAccessory(p)) return true;
+  if (p.category === "tv") return p.params.tvMount !== "wall";
+  if (p.category === "plant") return p.heightCm <= 100 && !p.params.hanging;
+  if (p.category === "lighting") return p.params.lamp === "table";
+  if (p.category === "bin") return p.heightCm <= 35;
+  if (p.category === "other") return p.heightCm <= 60;
+  return false;
+}
+
+const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "staircase", "officeChair", "diningChair", "barStool"]);
+
+/** Can things be put on this piece? */
+export function isSurface(o: FurniturePlacement): boolean {
+  if (NOT_SURFACES.has(o.category)) return false;
+  if (o.category === "appliance") return ["washer", "dryer", "dishwasher"].includes(o.params.appliance ?? "");
+  return true;
+}
+
+interface Spot {
+  /** Local position on the target (target frame, front +Z), turn relative to the target, height of the surface. */
+  x: number;
+  z: number;
+  turn: number;
+  y: number;
+}
+
+/** Where a piece could go on a target, best first. */
+function spotsOn(item: FurniturePlacement, t: FurniturePlacement): Spot[] {
+  const iw = item.widthCm;
+  const id = item.depthCm;
+  if (t.category === "sofa" || t.category === "armchair") {
+    const lay = sofaLayout(t);
+    const y = lay.seatHeight;
+    const spots: Spot[] = [];
+    for (const s of lay.seats) {
+      const cx = (s.rect.x0 + s.rect.x1) / 2;
+      const cz = (s.rect.z0 + s.rect.z1) / 2;
+      if (item.category !== "cushion") spots.push({ x: cx, z: cz, turn: 0, y });
+      else if (s.facing === "front") spots.push({ x: cx, z: s.rect.z0 + id / 2 + 1, turn: 0, y }, { x: s.rect.x0 + iw / 2 + 2, z: s.rect.z0 + id / 2 + 1, turn: 0, y }, { x: s.rect.x1 - iw / 2 - 2, z: s.rect.z0 + id / 2 + 1, turn: 0, y });
+      else if (s.facing === "towardLeft") spots.push({ x: s.rect.x1 - id / 2 - 1, z: cz, turn: 90, y });
+      else spots.push({ x: s.rect.x0 + id / 2 + 1, z: cz, turn: -90, y });
+    }
+    return spots;
+  }
+  if (t.category === "bed") {
+    const frameTop = Math.min(32, t.heightCm * 0.3);
+    const mTop = frameTop + 22;
+    const head = -t.depthCm / 2 + 8 + 2;
+    if (item.category === "cushion") {
+      const z = head + 42 + id / 2;
+      const span = (t.widthCm - 12 - iw) / 2;
+      return [0, -0.5, 0.5, -1, 1].map((f) => ({ x: f * span, z, turn: 0, y: mTop + 4 }));
+    }
+    return [{ x: 0, z: head + (t.depthCm - 20) * 0.55, turn: 0, y: mTop + 4 }];
+  }
+  const y = surfaceHeight(t);
+  const hx = Math.max(0, (t.widthCm - iw) / 2);
+  const hz = Math.max(0, (t.depthCm - id) / 2);
+  const xs = [0, -0.6, 0.6, -1, 1, -0.3, 0.3, -0.85, 0.85];
+  const zs = [0, -0.7, 0.7];
+  return zs.flatMap((fz) => xs.map((fx) => ({ x: fx * hx, z: fz * hz, turn: 0, y })));
+}
+
+const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
+
+function toWorld(t: FurniturePlacement, s: Spot) {
+  const r = (t.rotationDeg * Math.PI) / 180;
+  const c = Math.cos(r);
+  const sn = Math.sin(r);
+  return { xCm: Math.round((t.xCm + s.x * c - s.z * sn) * 10) / 10, zCm: Math.round((t.zCm + s.x * sn + s.z * c) * 10) / 10, rotationDeg: norm(t.rotationDeg + s.turn), elevationCm: Math.round((t.elevationCm + s.y) * 10) / 10 };
+}
+
+/** The patch that puts `item` on `target`: a free spot on its top, turned to match. */
+export function placeOn(item: FurniturePlacement, target: FurniturePlacement, room: Pick<Room, "furniture">): Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "elevationCm"> {
+  const spots = spotsOn(item, target);
+  const tParts = footprintParts(target);
+  const there = room.furniture.filter((o) => o.id !== item.id && o.id !== target.id && o.elevationCm > target.elevationCm + 1 && partsOverlap(footprintParts(o), tParts));
+  for (const s of spots) {
+    const w = toWorld(target, s);
+    const poly = footprint({ ...item, ...w, widthCm: item.widthCm - 0.5, depthCm: item.depthCm - 0.5 });
+    const busy = there.some((o) => Math.abs(o.elevationCm - w.elevationCm) < 5 && footprintParts(o).some((q) => polygonsOverlap(poly, q)));
+    if (!busy) return w;
+  }
+  return toWorld(target, spots[0]);
+}
+
+/** Pieces in the room this one could go on, nearest first. */
+export function surfacesFor(item: FurniturePlacement, room: Pick<Room, "furniture">): FurniturePlacement[] {
+  return room.furniture
+    .filter((o) => o.id !== item.id && isSurface(o) && !(o.elevationCm > 0 && partsOverlap(footprintParts(o), footprintParts(item)) && o.elevationCm >= item.elevationCm + item.heightCm - 1))
+    .sort((a, b) => Math.hypot(a.xCm - item.xCm, a.zCm - item.zCm) - Math.hypot(b.xCm - item.xCm, b.zCm - item.zCm));
+}
+
+/** The piece this one is standing on now, if any. */
+export function standingOn(item: FurniturePlacement, room: Pick<Room, "furniture">): FurniturePlacement | null {
+  if (item.elevationCm <= 0.5) return null;
+  const mine = footprintParts(item);
+  let best: FurniturePlacement | null = null;
+  for (const o of room.furniture) {
+    if (o.id === item.id || !isSurface(o) || !partsOverlap(mine, footprintParts(o))) continue;
+    const ys = spotsOn(item, o).map((s) => o.elevationCm + s.y);
+    if (ys.some((y) => Math.abs(y - item.elevationCm) < 1.5) && (!best || o.elevationCm > best.elevationCm)) best = o;
+  }
+  return best;
+}

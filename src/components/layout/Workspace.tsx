@@ -64,6 +64,7 @@ import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
+import { PutOnMenu } from "../furniture/PutOn";
 import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
 import {
   CATEGORY_META,
@@ -74,6 +75,7 @@ import {
 } from "@/lib/furniture/catalog";
 import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
+import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
 import { productMatches } from "@/lib/products/library";
 import { placeProduct } from "../products/ProductLibraryPanel";
 import { useHousehold } from "../household/Whose";
@@ -348,6 +350,7 @@ function DisplayControls() {
       >
         <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
       </IconButton>
+      <LockAllButton room={room} />
       <LightSwitches room={room} />
       {room.furniture.some((f) => f.category === "person") && (
         <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
@@ -368,6 +371,33 @@ function DisplayControls() {
         <Camera className="h-4 w-4" />
       </IconButton>
     </Floating>
+  );
+}
+
+/** One switch that locks every item in the room, so nothing moves by accident. */
+export function LockAllButton({ room, withLabel }: { room: Room; withLabel?: boolean }) {
+  const setAll = useProjectStore((s) => s.setAllFurnitureLocked);
+  if (room.furniture.length === 0) return null;
+  const all = room.furniture.every((f) => f.locked);
+  const label = all ? "Unlock all items" : "Lock all items";
+  if (withLabel)
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setAll(room.id, !all)} aria-label={label}>
+        {all ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} {all ? "Unlock all" : "Lock all"}
+      </Button>
+    );
+  return (
+    <Tooltip content={all ? "Everything is locked: tap to unlock" : "Lock every item so nothing moves by accident"}>
+      <button
+        aria-label={label}
+        aria-pressed={all}
+        onClick={() => setAll(room.id, !all)}
+        className={cx("inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium", all ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
+      >
+        {all ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+        <span>{all ? "Locked" : "Lock"}</span>
+      </button>
+    </Tooltip>
   );
 }
 
@@ -729,7 +759,7 @@ function AddFurnitureMenu() {
           <YourProducts query={query} />
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
-          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c)).map((c) => (
+          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c)).map((c) => !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
               {presets
@@ -758,6 +788,43 @@ function AddFurnitureMenu() {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/** Plants are many: one row in the Add menu opens them, grouped by plant. */
+function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
+  const plants = FURNITURE_PRESETS.filter((p) => p.category === "plant");
+  const groups = [...new Set(plants.map((p) => p.params.plantSpecies ?? "generic"))];
+  const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Plants</DropdownMenu.Label>
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger className={row} data-testid="add-plants">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+            <FurnitureIcon category="plant" className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">Choose a plant</span>
+          <span className="text-[11px] tabular-nums text-muted">{plants.length}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-muted" />
+        </DropdownMenu.SubTrigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.SubContent sideOffset={4} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+            {groups.map((g) => (
+              <DropdownMenu.Group key={g}>
+                <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{g === "generic" ? "Simple" : PLANT_SPECIES[g].label}</DropdownMenu.Label>
+                {plants.filter((p) => (p.params.plantSpecies ?? "generic") === g).map((p) => (
+                  <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{g === "generic" ? p.name : plantSizeLabel(g, p.params.plantSize ?? "medium").replace(/^./, (x) => x.toUpperCase())}</span>
+                    <span className="text-[11px] tabular-nums text-muted">{p.heightCm} cm tall</span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Group>
+            ))}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Sub>
+    </DropdownMenu.Group>
   );
 }
 
@@ -907,6 +974,7 @@ function FurnitureTools() {
       <QuickToggles item={item} />
       <OptionCycler room={room} item={item} />
       <SlideAlongWall room={room} item={item} />
+      <PutOnMenu room={room} item={item} onPlace={(patch) => updateFurniture(room.id, item.id, patch)} />
       <IconButton
         label={item.locked ? "Unlock" : "Lock in position"}
         active={!!item.locked}

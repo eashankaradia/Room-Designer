@@ -468,8 +468,37 @@ export interface ProceduralParams {
   artMount?: boolean;
   /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
   modelYawDeg?: 0 | 90 | 180 | 270;
+  /** Plants: which plant (left out, the original generic floor plant). */
+  plantSpecies?: PlantSpecies;
+  /** Plants: the size it was chosen at, for the size buttons. Dimensions stay editable. */
+  plantSize?: PlantSize;
+  /** Plants: pot shape and its width (cm). */
+  potStyle?: PotStyle;
+  potCm?: number;
+  /** Plants: hangs from the ceiling in a basket on ropes. */
+  hanging?: boolean;
 }
 
+export type PlantSpecies =
+  | "fiddleLeafFig"
+  | "monstera"
+  | "snakePlant"
+  | "peaceLily"
+  | "zzPlant"
+  | "rubberPlant"
+  | "birdOfParadise"
+  | "calathea"
+  | "pothos"
+  | "stringOfPearls"
+  | "bostonFern"
+  | "kentiaPalm"
+  | "yucca"
+  | "olive"
+  | "bonsai"
+  | "succulents"
+  | "cactus";
+export type PlantSize = "small" | "medium" | "tall";
+export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl" | "tray";
 /** Ready-made wall art pictures. */
 export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
