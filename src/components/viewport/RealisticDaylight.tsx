@@ -17,7 +17,9 @@ import { useUIStore } from "@/lib/store/uiStore";
  */
 export const SHADOW_ONLY_LAYER = 2;
 
-const shellMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+// both sides go into the shadow map: by default only back faces do, which would put the
+// ceiling's shadow at its underside and leave the cut tops of the walls in the sun
+const shellMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
 const onShadowLayer = (o: THREE.Object3D | null) => {
   o?.layers.set(SHADOW_ONLY_LAYER);
 };
@@ -51,7 +53,7 @@ function SkyPanel({ room, a, luminance }: { room: Room; a: Aperture; luminance: 
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
       {/* rect area lights face -Z; turned round to face into the room (+Z here). Sizes are in metres. */}
-      <rectAreaLight position={[(x0 + x1) / 2, (y0 + y1) / 2, 0.5]} rotation={[0, Math.PI, 0]} width={(x1 - x0) / 100} height={(y1 - y0) / 100} intensity={intensity} color={kelvinToHex(6800)} />
+      <rectAreaLight position={[(x0 + x1) / 2, (y0 + y1) / 2, 0.5]} rotation={[0, Math.PI, 0]} width={(x1 - x0) / 100} height={(y1 - y0) / 100} intensity={intensity} color={kelvinToHex(5600)} />
     </group>
   );
 }

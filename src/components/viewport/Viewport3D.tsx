@@ -178,11 +178,20 @@ function RenderJob({ scale }: { scale: number }) {
 /* --------------------------------- Lighting -------------------------------- */
 
 /**
- * Realistic lighting is exposed for a fixed eye, whatever the room: about
- * 300 lux on pale walls looks well lit, 50 lux dim, under 20 lux dark, and a
- * sunny 1000 lux or more bright.
+ * Realistic lighting is exposed like an eye. Up to about 150 lux the exposure
+ * is fixed, so 50 lux looks dim and under 20 lux dark. Brighter than that the
+ * eye adjusts, half as much as the light goes up (in stops), so a sunny summer
+ * room looks bright and airy instead of washing out to white.
  */
 export const REALISTIC_EXPOSURE = 0.22;
+export const ADAPT_FROM_LUX = 150;
+export function realisticExposure(roomLux: number) {
+  return REALISTIC_EXPOSURE * Math.sqrt(ADAPT_FROM_LUX / Math.max(ADAPT_FROM_LUX, roomLux));
+}
+/** The sun patch is drawn at most this bright (lux), so it reads as warm sunlight, not a white hole. */
+export const SUN_PATCH_MAX_LUX = 1800;
+/** Sunlight indoors drawn no cooler than this (K): through glass, off a wooden floor, it reads warm. */
+export const SUN_INDOOR_MAX_K = 4600;
 
 export function Lighting({ room, realistic = false }: { room: Room; realistic?: boolean }) {
   if (realistic) return <RealisticLighting room={room} />;
@@ -204,12 +213,14 @@ function RealisticLighting({ room }: { room: Room }) {
   const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
-  const { gl, scene } = useThree();
+  const { gl } = useThree();
   const setup = daylightSetup(room, L, sky);
-  // a glimmer from street lights and the night sky, so a dark room is dark but not a black hole
-  const bounce = Math.max(1.5, daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)));
+  // nothing coming in and nothing on: no light at all
+  const bounce = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L));
   const ambient = bounce * CANDELA_TO_SCENE;
-  const sunIntensity = setup.sunLux * GLASS_T * CANDELA_TO_SCENE;
+  const sunIntensity = Math.min(setup.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE;
+  // what the eye adjusts to: the even light in the room plus a share of the sky panels' glow
+  const exposure = realisticExposure(bounce * 1.3);
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;
@@ -226,34 +237,39 @@ function RealisticLighting({ room }: { room: Room }) {
     l.shadow.needsUpdate = true;
   }, [r, sunIntensity > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
-    gl.toneMappingExposure = REALISTIC_EXPOSURE;
+    gl.toneMappingExposure = exposure;
+  }, [gl, exposure]);
+  React.useEffect(() => {
+    // Neutral tone mapping keeps bright colours as colours instead of bleaching them to white
+    const before = gl.toneMapping;
+    gl.toneMapping = THREE.NeutralToneMapping;
     return () => {
+      gl.toneMapping = before;
       gl.toneMappingExposure = room.lighting.exposure;
     };
   }, [gl]); // eslint-disable-line react-hooks/exhaustive-deps
-  React.useEffect(() => {
-    // reflections only as bright as the room itself
-    scene.environmentIntensity = Math.min(0.5, ambient / 12);
-  }, [scene, ambient]);
+  // reflections only as bright as the room itself (passed to Environment, which sets it on the scene)
+  const envIntensity = Math.min(0.5, ambient / 12);
   const mapSize = quality === "high" ? 4096 : 2048;
   const dist = span * 2 + 8;
   const [sx, sy, sz] = setup.sunDir;
   return (
     <>
-      <ambientLight intensity={ambient} color="#fff6ec" />
+      <ambientLight intensity={ambient} color="#ffeedd" />
       {sunIntensity > 0.001 && (
         <directionalLight
           ref={lightRef}
           position={[sx * dist, sy * dist, sz * dist]}
           intensity={sunIntensity}
-          color={kelvinToHex(L.sunKelvin)}
+          color={kelvinToHex(Math.min(L.sunKelvin, SUN_INDOOR_MAX_K))}
           castShadow
           shadow-mapSize={[mapSize, mapSize]}
           shadow-bias={-0.0003}
           shadow-normalBias={0.02}
+          shadow-radius={6}
         />
       )}
-      <Environment resolution={128} frames={1}>
+      <Environment resolution={128} frames={1} environmentIntensity={envIntensity}>
         <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
         <Lightformer form="rect" intensity={0.8} color="#e8eef4" position={[8, 4, 6]} scale={[10, 4, 1]} />
         <Lightformer form="circle" intensity={2} color="#ffffff" position={[0, 12, 0]} scale={[8, 8, 1]} rotation-x={Math.PI / 2} />
