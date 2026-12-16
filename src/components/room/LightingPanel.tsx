@@ -1,6 +1,7 @@
 "use client";
 
 import { RoomContextBar } from "./RoomContextBar";
+import { DoorSwitches } from "../lighting/DoorSwitches";
 import { CompassSection, CurtainControls, RealisticLightingSection, SunTimeSection } from "../lighting/Daylight";
 
 import * as React from "react";
@@ -54,6 +55,10 @@ export function LightingPanel() {
 
       <Section title="Curtains and blinds">
         <CurtainControls room={room} />
+      </Section>
+
+      <Section title="Doors">
+        <DoorSwitches room={room} />
       </Section>
 
       <Section title="Mood presets">

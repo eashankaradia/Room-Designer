@@ -22,6 +22,7 @@ import { SHADOW_ONLY_LAYER } from "./RealisticDaylight";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
+import { useDoorwayGlow } from "./useDoorways";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 
 RectAreaLightUniformsLib.init();
@@ -225,7 +226,9 @@ function RealisticLighting({ room }: { room: Room }) {
   const { gl } = useThree();
   const setup = daylightSetup(room, L, sky);
   // nothing coming in and nothing on: no light at all
-  const bounce = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L));
+  // plus light coming through open doors from the next rooms
+  const doorways = useDoorwayGlow(room);
+  const bounce = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)) + doorways.bounce;
   const ambient = bounce * CANDELA_TO_SCENE;
   const sunIntensity = Math.min(setup.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE;
   // what the eye adjusts to: the even light in the room plus a share of the sky panels' glow

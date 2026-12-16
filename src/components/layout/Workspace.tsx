@@ -45,6 +45,7 @@ import {
   PenLine,
   ScanEye,
   DoorOpen,
+  DoorClosed,
   Shuffle,
   Image as ImageIcon,
 } from "lucide-react";
@@ -89,6 +90,7 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "@/lib/furniture/decor";
 import { productMatches } from "@/lib/products/library";
+import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { placeProduct } from "../products/ProductLibraryPanel";
 import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
@@ -1294,11 +1296,22 @@ function ReclineButton({ room, item }: { room: Room; item: FurniturePlacement })
   );
 }
 
-/** A window with curtains or a blind selected: open or close them in one tap, like a light switch. */
+/**
+ * A window with curtains or a blind selected: open or close them in one tap,
+ * like a light switch. A door (or French or sliding doors): open or shut it.
+ */
 function WindowTools({ room }: { room: Room }) {
   const selection = useUIStore((s) => s.selection);
   const updateFeature = useProjectStore((s) => s.updateFeature);
   const f = selection?.kind === "feature" ? room.features.find((x) => x.id === selection.id) : undefined;
+  if (f && (f.type === "door" || (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors"))) && !(f.type === "window" && f.dressing && f.dressing.kind !== "none")) {
+    return (
+      <Floating className="flex items-center gap-0.5" data-testid="door-tools">
+        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? FEATURE_META.door.label : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
+        <DoorToggle room={room} f={f} />
+      </Floating>
+    );
+  }
   if (!f || (f.type !== "window" && f.type !== "bayWindow")) return null;
   const d = f.dressing;
   const dressed = !!d && d.kind !== "none";
@@ -1320,7 +1333,26 @@ function WindowTools({ room }: { room: Room }) {
       ) : (
         <span className="px-1.5 text-[11.5px] text-muted">No curtains yet</span>
       )}
+      {f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors") && <DoorToggle room={room} f={f} />}
     </Floating>
+  );
+}
+
+/** Open or shut a door in one tap. A door shared with the next room opens on both sides. */
+function DoorToggle({ room, f }: { room: Room; f: DoorLike }) {
+  const updateFeature = useProjectStore((s) => s.updateFeature);
+  const open = isOpen(f);
+  const leaves = f.type === "door" ? f.leaves : (f.leaves ?? 2);
+  const what = leaves > 1 ? "doors" : "door";
+  return (
+    <IconButton
+      label={open ? `Close the ${what}` : `Open the ${what}`}
+      active={open}
+      onClick={() => updateFeature(room.id, f.id, { openAngleDeg: open ? 0 : OPEN_VALUE(f) })}
+      data-testid="door-toggle"
+    >
+      {open ? <DoorOpen className="h-4 w-4 text-accent" /> : <DoorClosed className="h-4 w-4" />}
+    </IconButton>
   );
 }
 

@@ -13,6 +13,8 @@ import { LAMP_META, effectiveLevel, lightOf } from "@/lib/lighting";
 import type { Room } from "@/lib/types";
 import { daylightLux } from "@/lib/daylight";
 import { daylightField } from "@/lib/realisticLight";
+import { DoorSwitches } from "./DoorSwitches";
+import { useDoorwayGlow } from "../viewport/useDoorways";
 import { CurtainControls, RealisticLightingSection, SunTimeSection } from "./Daylight";
 
 /** The light map for the room as it is now, recomputed only when lights or the room's size change. */
@@ -20,14 +22,17 @@ export function useLightMap(room: Room, heightCm: number): LightMap {
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const sky = useUIStore((s) => s.settings.sky);
   const lights = room.furniture.filter((f) => f.category === "lighting" || f.category === "tv");
+  // light through open doors from the next rooms
+  const glow = useDoorwayGlow(room);
   const key = JSON.stringify([
     room.lengthCm, room.widthCm, room.ceilingHeightCm, room.lighting.fixtures, room.lighting.overhead, heightCm,
     lights.map((f) => [f.xCm, f.zCm, f.elevationCm, f.heightCm, f.widthCm, f.rotationDeg, f.params.lamp, f.params.tvOn, f.params.tvMount, f.light]),
     // realistic lighting adds the daylight through the glass
     realistic && [sky, room.lighting.daylight, room.lighting.sunAzimuthDeg, room.lighting.sunElevationDeg, room.compass, room.shape, room.features],
+    realistic && glow.key,
   ]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return React.useMemo(() => lightMap(room, heightCm, undefined, realistic ? daylightField(room, sky).at : undefined), [key]);
+  return React.useMemo(() => lightMap(room, heightCm, undefined, realistic ? daylightField(room, sky, glow.glows, glow.bounce).at : undefined), [key]);
 }
 
 /** Draw the map into a small canvas, one pixel per cell; it is smoothed when scaled up. */
@@ -268,6 +273,10 @@ export function LightSwitches({ room }: { room: Room }) {
           <div className="mt-2 border-t border-line pt-2">
             <p className="mb-1 text-[12px] font-semibold text-ink">Curtains and blinds</p>
             <CurtainControls room={room} quick />
+          </div>
+          <div className="mt-2 border-t border-line pt-2">
+            <p className="mb-1 text-[12px] font-semibold text-ink">Doors</p>
+            <DoorSwitches room={room} />
           </div>
           {!isViewOnly() && (
             <div className="mt-2 border-t border-line pt-2">

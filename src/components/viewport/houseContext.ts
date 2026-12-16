@@ -10,6 +10,10 @@ import type { Room } from "@/lib/types";
  */
 export interface HouseRoomContextValue {
   onOpen: () => void;
+  /** The room next door seen through a doorway: drawn with its own realistic daylight. */
+  lit?: boolean;
+  /** With `lit`: the room you're looking from, whose own doorway needs no backing. */
+  viewFrom?: string;
 }
 export const HouseRoomContext = React.createContext<HouseRoomContextValue | null>(null);
 export const useHouseRoom = () => React.useContext(HouseRoomContext);

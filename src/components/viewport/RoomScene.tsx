@@ -5,6 +5,7 @@ import { SceneLabel } from "./SceneLabel";
 import { forgetCutaway, markCutaway, markStub } from "./cutaway";
 import { LightMap3D } from "../lighting/LightMap";
 import { RealisticDaylight } from "./RealisticDaylight";
+import { NextDoor } from "./NextDoor";
 
 import * as React from "react";
 import * as THREE from "three";
@@ -57,7 +58,8 @@ export function RoomScene({ room }: { room: Room }) {
       <CornerPosts room={room} mats={mats} />
       {!house && <FloorPlanUnderlay room={room} />}
       {!house && showLightMap && <LightMap3D room={room} />}
-      {!house && realistic && <RealisticDaylight room={room} />}
+      {(!house || house.lit) && realistic && <RealisticDaylight room={room} />}
+      {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
