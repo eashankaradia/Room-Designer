@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { safeLocalStorage } from "./deviceStorage";
 import { temporal } from "zundo";
 import * as D from "../designs";
 import type { DesignSource } from "../designs";
@@ -497,7 +498,7 @@ export const useProjectStore = create<ProjectState>()(
         if (version < 7 && state.rooms) for (const projectId of new Set(state.rooms.map((r) => r.projectId))) state.rooms = reconcileSharedDoors(state.rooms, projectId);
         return state as ProjectState;
       },
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (s) => ({
         projects: s.projects,
         rooms: s.rooms,

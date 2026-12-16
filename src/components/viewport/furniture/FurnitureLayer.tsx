@@ -1,9 +1,11 @@
 "use client";
 
+import { SceneLabel } from "../SceneLabel";
+
 import * as React from "react";
 import * as THREE from "three";
 import { createPortal, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Html, TransformControls } from "@react-three/drei";
+import {TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
@@ -361,11 +363,11 @@ function FlatGaps({ room, wall }: { room: Room; wall: Wall | null }) {
         return (
           <group key={k}>
             {l && <Line3 a={l.a} b={l.b} color="#4f7a8c" />}
-            <Html position={l ? [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2, (l.a[2] + l.b[2]) / 2] : [0, 0, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: "none", display: l ? undefined : "none" }}>
+            <SceneLabel position={l ? [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2, (l.a[2] + l.b[2]) / 2] : [0, 0, 0]} zIndex={19} style={{ pointerEvents: "none", display: l ? undefined : "none" }}>
               <div data-testid={`flat-gap-${k}`} className="whitespace-nowrap rounded-full border border-[#c9dbe2] bg-[#f2f8fa] px-1.5 py-px text-[10.5px] font-semibold tabular-nums text-[#3f6878] shadow-soft">
                 {l ? `${Math.round(l.d)} cm` : ""}
               </div>
-            </Html>
+            </SceneLabel>
           </group>
         );
       })}
@@ -404,11 +406,11 @@ function Measurements({ room, hidden }: { room: Room; hidden?: boolean }) {
         return (
           <group key={k}>
             {show && <Segment a={l!.a} b={l!.b} y={2} color={k === "nearest" ? "#4f7a8c" : "#8f8173"} />}
-            <Html position={l ? [(l.a.x + l.b.x) / 2, 4, (l.a.z + l.b.z) / 2] : [0, 0, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: "none", display: show ? undefined : "none" }}>
+            <SceneLabel position={l ? [(l.a.x + l.b.x) / 2, 4, (l.a.z + l.b.z) / 2] : [0, 0, 0]} zIndex={19} style={{ pointerEvents: "none", display: show ? undefined : "none" }}>
               <div className={`whitespace-nowrap rounded-full border px-1.5 py-px text-[10.5px] font-semibold tabular-nums shadow-soft ${k === "nearest" ? "border-[#c9dbe2] bg-[#f2f8fa] text-[#3f6878]" : "border-line bg-surface/95 text-ink-soft"}`}>
                 {l ? `${Math.round(l.d)} cm` : ""}
               </div>
-            </Html>
+            </SceneLabel>
           </group>
         );
       })}

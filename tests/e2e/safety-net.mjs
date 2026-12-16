@@ -41,4 +41,17 @@ const alive = await page.evaluate(() => {
 });
 check(alive, "the 3D view is rebuilt with a working context after the context is lost");
 check((await page.getByTestId("view-crashed").count()) === 0, "no crash screen");
+
+// A full device: saving fails, and the save status says so instead of claiming it saved
+await page.evaluate(() => {
+  const real = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) {
+    if (k === "room-designer:v1") throw new DOMException("full", "QuotaExceededError");
+    return real.call(this, k, v);
+  };
+});
+await page.getByRole("button", { name: "Add furniture or a product" }).click();
+await page.getByRole("menuitem", { name: /^Armchair/ }).first().click();
+await page.getByText("Not saved: this device is full").waitFor({ timeout: 10000 });
+check(true, "a save that doesn't fit on the device is reported in the save status");
 await browser.close();
