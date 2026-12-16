@@ -77,7 +77,7 @@ export function SettingsPanel() {
       <Section title="Display">
         <Switch label="Shadows" checked={settings.shadows} onChange={(v) => update({ shadows: v })} />
         <Switch label="Measurement grid" description="10 cm cells, 1 m sections" checked={settings.showGrid} onChange={(v) => update({ showGrid: v })} />
-        <Switch label="Dimension labels" checked={settings.showDimensions} onChange={(v) => update({ showDimensions: v })} />
+        <Switch label="Measurements" checked={settings.showDimensions} onChange={(v) => update({ showDimensions: v })} />
         <div className="mt-3 flex items-center justify-between">
           <span className="text-[13px]">Render quality</span>
           <Segmented

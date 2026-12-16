@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
-import { isViewOnly, viewerPass } from "../share/viewOnly";
+import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import * as D from "../designs";
 import type { DesignSource } from "../designs";
@@ -170,6 +170,21 @@ const lockGuard = (set: Setter, get: () => ProjectState): Setter => (partial) =>
   set({ ...patch, rooms: kept.rooms });
 };
 
+/**
+ * On a view-only link, a visitor may still switch lights, the TV and the sun, and open or
+ * close curtains, to see the room as they'd like. Those changes stay on their screen.
+ */
+const viewerMayIf = (allowed: boolean, set: Setter, fn: (s: ProjectState) => Partial<ProjectState>) => (allowed ? viewerMay(() => set(fn)) : set(fn));
+const onlyTvSwitch = (rooms: Room[], roomId: string, id: string, patch: Partial<FurniturePlacement>) => {
+  const f = rooms.find((r) => r.id === roomId)?.furniture.find((x) => x.id === id);
+  if (!f || Object.keys(patch).some((k) => k !== "params") || !patch.params) return false;
+  const { tvOn: _a, ...rest } = patch.params;
+  const { tvOn: _b, ...was } = f.params;
+  void _a;
+  void _b;
+  return JSON.stringify(rest) === JSON.stringify(was);
+};
+
 export const useProjectStore = create<ProjectState>()(
   persist(
     temporal(
@@ -299,9 +314,9 @@ export const useProjectStore = create<ProjectState>()(
               return { ...r, wallFinishes };
             }),
           })),
-        setLighting: (roomId, lighting) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
+        setLighting: (roomId, lighting) => viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
         switchLights: (roomId, id, on) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on) })) })),
+          viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on) })) })),
         addView: (roomId, view) => {
           const id = nanoid();
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, views: [...r.views, { ...view, id, createdAt: stamp() }] })) }));
@@ -384,7 +399,7 @@ export const useProjectStore = create<ProjectState>()(
             rooms: shareDoors(mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })), roomId, { edited: { roomId, featureId: feature.id } }),
           })),
         updateFeature: (roomId, featureId, patch) =>
-          set((s) => ({
+          viewerMayIf(Object.keys(patch).every((k) => k === "dressing"), set, (s) => ({
             rooms: shareDoors(
               mapRoom(s.rooms, roomId, (r) => ({
                 ...r,
@@ -424,7 +439,7 @@ export const useProjectStore = create<ProjectState>()(
         addFurnitureMany: (roomId, items) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
         updateFurniture: (roomId, id, patch) =>
-          set((s) => ({
+          viewerMayIf(onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({
               ...r,
               furniture: floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch),
