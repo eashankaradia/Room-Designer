@@ -81,8 +81,7 @@ const phone = await browser.newPage({ ...devices["iPhone 13"] });
 await phone.goto(base);
 await phone.getByRole("heading", { name: "Start with a real room." }).waitFor();
 await make(phone, "Box room");
-await openPanel(phone, "homes");
-await phone.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: /^My Home/ }).first().click();
+await openPanel(phone, "rooms");
 await phone.locator('button[aria-label="Delete room"]').first().waitFor({ state: "attached" });
 const opacity = await phone.evaluate(() => {
   const b = document.querySelector('button[aria-label="Delete room"]');

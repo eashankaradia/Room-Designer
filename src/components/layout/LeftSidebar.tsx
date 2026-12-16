@@ -40,6 +40,7 @@ type NavItem =
 // (designs from the room name, finishes from the room panel, lighting from the bulb, photos from
 // More tools, homes and rooms from Home), with a way back.
 const NAV: NavItem[] = [
+  { id: "rooms", label: "Rooms", icon: LayoutGrid },
   { id: "products", label: "Your products", icon: Armchair },
   { id: "inspiration", label: "Inspiration", icon: Sparkles },
   { id: "settings", label: "Settings", icon: Settings },
@@ -47,7 +48,6 @@ const NAV: NavItem[] = [
 
 const PANEL_TITLE: Partial<Record<SidebarSection, { title: string; icon: React.ElementType }>> = {
   projects: { title: "Homes", icon: FolderOpen },
-  rooms: { title: "Rooms", icon: LayoutGrid },
   designs: { title: "Designs", icon: Layers },
   materials: { title: "Materials and finishes", icon: Palette },
   lighting: { title: "Lighting", icon: Lightbulb },
@@ -149,7 +149,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
-/** The header of a panel opened from elsewhere: what it is, and a way back to your products. */
+/** The header of a panel opened from elsewhere: what it is, and a way back to the rooms list. */
 function PanelBack({ section }: { section: SidebarSection }) {
   const meta = PANEL_TITLE[section]!;
   const Icon = meta.icon;
@@ -163,7 +163,7 @@ function PanelBack({ section }: { section: SidebarSection }) {
         size="sm"
         label="Close this panel"
         onClick={() => {
-          setSection("products");
+          setSection("rooms");
           setOpen(false);
         }}
       >

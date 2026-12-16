@@ -191,7 +191,7 @@ export const useUIStore = create<UIState>()(
       showCeiling: false,
       productDialog: null,
       selection: null,
-      sidebarSection: "products",
+      sidebarSection: "rooms",
       sidebarOpen: false,
       pieceDetails: false,
       setPieceDetails: (pieceDetails) => set({ pieceDetails }),
@@ -223,7 +223,7 @@ export const useUIStore = create<UIState>()(
       setSetup: (roomId, step, draw) =>
         set((s) =>
           step === null
-            ? { setup: null, planTool: "select", drawPoints: [], viewMode: "orbit", frameRequest: s.frameRequest + 1, sidebarSection: "furniture", page: "editor" }
+            ? { setup: null, planTool: "select", drawPoints: [], viewMode: "orbit", frameRequest: s.frameRequest + 1, sidebarSection: "rooms", page: "editor" }
             : {
                 setup: { roomId, step },
                 viewMode: "plan",

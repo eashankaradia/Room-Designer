@@ -33,6 +33,7 @@ const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-de
 const dialog = () => page.getByRole("dialog");
 const fill = async (label, v) => dialog().getByLabel(label, { exact: true }).fill(String(v));
 const fetchProduct = async (path) => {
+  if (!(await page.getByRole("button", { name: "Add product" }).first().isVisible())) await openPanel(page, "products");
   await page.getByRole("button", { name: "Add product" }).first().click();
   await dialog().getByLabel("Product link").fill(`${fx}${path}`);
   await dialog().getByRole("button", { name: "Fetch details" }).click();
