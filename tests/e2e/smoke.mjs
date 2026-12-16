@@ -224,18 +224,21 @@ check((await furn()).length === 2, "Delete removes the duplicate");
 // the on-screen toolbar (over the viewport) has lock, duplicate and delete
 const toolbar = page.getByRole("main");
 await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
-await toolbar.getByRole("button", { name: "Duplicate (Ctrl+D)" }).click();
+await toolbar.getByTestId("piece-more").click();
+await page.getByRole("menuitem", { name: /^Duplicate/ }).click();
 await page.waitForTimeout(200);
 check((await furn()).length === 3, "on-screen Duplicate adds a copy");
 await toolbar.getByRole("button", { name: "Delete (Del)" }).click();
 await page.waitForTimeout(200);
 check((await furn()).length === 2, "on-screen Delete removes it without opening settings");
 await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
-await toolbar.getByRole("button", { name: "Lock in position" }).click();
+await toolbar.getByTestId("piece-more").click();
+await page.getByRole("menuitem", { name: "Keep it in place" }).click();
 await page.keyboard.press("Delete");
 await page.waitForTimeout(200);
 check((await furn()).length === 2 && (await furn())[0].locked, "a locked piece is not deleted");
-await toolbar.getByRole("button", { name: "Unlock", exact: true }).click();
+await toolbar.getByTestId("piece-more").click();
+await page.getByRole("menuitem", { name: "Let it move again" }).click();
 
 // gizmo modes render
 await page.getByRole("button", { name: "Rotate", exact: true }).click();
