@@ -5,6 +5,7 @@ import { areaCm2, outerCorners, outline } from "@/lib/geometry/shape";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
+import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
 import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Plus, RotateCw, SquareDashed } from "lucide-react";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
@@ -293,8 +294,9 @@ function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => voi
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp],
   );
   const shadows = useUIStore((s) => s.settings.shadows);
+  const { canvasKey, watch } = useContextRecovery();
   return (
-    <Canvas data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
+    <Canvas key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
       <color attach="background" args={[outdoor.background]} />
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       <group position={[cx, 0, cz]}>

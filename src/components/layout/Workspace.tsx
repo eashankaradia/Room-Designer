@@ -91,6 +91,7 @@ import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { LoadingSign } from "../viewport/LoadingSign";
+import { SafeBoundary } from "../ui/SafeBoundary";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -168,14 +169,22 @@ export function Workspace() {
         className={cx("absolute inset-0", away && "invisible")}
         aria-hidden={away}
       >
-        <Viewport3D room={room} paused={away} />
+        <SafeBoundary name="3D view" resetKey={room.id}>
+          <Viewport3D room={room} paused={away} />
+        </SafeBoundary>
       </div>
       {viewMode === "house" && (
         <div className="absolute inset-0 z-10">
-          <HouseView switcher={<ViewSwitcher />} />
+          <SafeBoundary name="House view">
+            <HouseView switcher={<ViewSwitcher />} />
+          </SafeBoundary>
         </div>
       )}
-      {viewMode === "plan" && <FloorPlan2D room={room} />}
+      {viewMode === "plan" && (
+        <SafeBoundary name="Plan" resetKey={room.id}>
+          <FloorPlan2D room={room} />
+        </SafeBoundary>
+      )}
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {/* the show/hide toggle stays in the bottom-right corner either way */}
       {viewMode !== "house" && !shaping && !openingsStep && (
