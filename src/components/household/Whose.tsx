@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isViewOnly } from "@/lib/share/viewOnly";
 import { Segmented } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { isMine, nameFromEmail } from "@/lib/cloud/household";
@@ -43,7 +44,8 @@ export function useDesignLock(room: Pick<Room, "designs" | "activeDesignId"> | n
   const me = useCloudStore((s) => s.userId);
   const { nameOf } = useHousehold();
   const d = design ?? (room ? activeDesign(room) : undefined);
-  const locked = lockedForMe(d, me);
+  // a read-only link can't change anything, whoever locked what
+  const locked = isViewOnly() || lockedForMe(d, me);
   return { locked, mine: !!d?.lockedBy && d.lockedBy === me, by: locked ? nameOf(d?.lockedBy) : null, signedIn: !!me };
 }
 

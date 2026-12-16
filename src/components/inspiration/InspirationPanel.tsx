@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ExternalLink, ImagePlus, Link2, Loader2, Maximize2, Trash2 } from "lucide-react";
-import { Badge, Button, Dialog, Section, Segmented, Select, TextInput, cx } from "@/components/ui";
+import { Badge, Button, Dialog, Section, Segmented, Subsection, Select, TextInput, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { deleteImage, saveImage } from "@/lib/images";
 import { proxiedImage } from "@/lib/products/library";
@@ -236,14 +236,13 @@ function BoardGrid({ pins, onOpen }: { pins: InspirationPin[]; onOpen: (id: stri
   return (
     <div className="space-y-5">
       {order.map((key) => (
-        <div key={key ?? "home"}>
-          <h3 className="label-caps mb-2">{key ? rooms.find((r) => r.id === key)?.name ?? "Room" : "Whole home"}</h3>
+        <Subsection key={key ?? "home"} fold={`inspiration:${key ?? "home"}`} title={key ? rooms.find((r) => r.id === key)?.name ?? "Room" : "Whole home"}>
           <div className="columns-2 gap-2 sm:columns-3 lg:columns-4">
             {groups.get(key)!.map((p) => (
               <PinThumb key={p.id} pin={p} onOpen={onOpen} large />
             ))}
           </div>
-        </div>
+        </Subsection>
       ))}
     </div>
   );

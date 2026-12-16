@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { pageStorage } from "./deviceStorage";
 import type { ProceduralParams, SavedView, WallId } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
@@ -311,6 +312,7 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: "room-designer:ui",
+      storage: createJSONStorage(() => pageStorage()),
       // merge so settings added in later versions get their defaults
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<UIState>;

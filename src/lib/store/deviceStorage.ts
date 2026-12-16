@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { isViewOnly, memoryStorage } from "../share/viewOnly";
 
 /**
  * Saving on this device uses the browser's localStorage, which most browsers
@@ -23,12 +24,21 @@ export const safeLocalStorage: Storage = {
   setItem: (k, v) => {
     // localStorage keeps UTF-16, two bytes a character
     const bytes = v.length * 2;
+    // the warning is about your work: a small settings save that fits mustn't clear it
+    const main = k === "room-designer:v1";
     try {
       localStorage.setItem(k, v);
-      useDeviceStorage.setState({ full: false, bytes });
+      if (main) useDeviceStorage.setState({ full: false, bytes });
     } catch (e) {
-      useDeviceStorage.setState({ full: true, bytes });
+      if (main) useDeviceStorage.setState({ full: true, bytes });
       console.warn("Couldn't save on this device: storage is full", e);
     }
   },
 };
+
+let pageMemory: Storage | null = null;
+/** Where the stores keep their state: this device, or nowhere on a read-only link. */
+export function pageStorage(): Storage {
+  if (!isViewOnly()) return safeLocalStorage;
+  return (pageMemory ??= memoryStorage());
+}

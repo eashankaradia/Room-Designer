@@ -1,24 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, BookMarked, Building2, FolderOpen, Plus } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as MapIcon, Maximize2, Plus, Share2 } from "lucide-react";
 import { Badge, Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
-import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
+import { useUIStore } from "@/lib/store/uiStore";
 import { activeDesign, designContent } from "@/lib/designs";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { formatArea } from "@/lib/units";
-import { DesignThumb, designSummary, money } from "../designs/DesignsPanel";
+import { designSummary, money } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
 import { CreateRoomDialog } from "../room/RoomForm";
 import type { Room } from "@/lib/types";
 import { HouseholdInviteBanner } from "../household/HouseholdSection";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
+import { House3D, HousePlan, RoomPlanFit } from "../house/HouseView";
+import { SafeBoundary } from "../ui/SafeBoundary";
+import { isViewOnly } from "@/lib/share/viewOnly";
+import { useShareStore } from "@/lib/share/shares";
 
 /**
- * The home page: what's in this home at a glance, with a way into each part
- * of the app. Everything shown is worked out from your own rooms, designs,
- * products and saved inspiration.
+ * The home view: the house in 3D and on a plan, then every room of this home
+ * as a tile of the same size with its floor plan, then your products.
  */
 export function HomePage() {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
@@ -28,30 +32,24 @@ export function HomePage() {
   const ui = useUIStore.getState();
   const [creating, setCreating] = React.useState(false);
   const household = useHousehold();
+  const viewOnly = isViewOnly();
   if (!project) return null;
 
-  // Every room from every home, the open home's first.
-  const projects = useProjectStore.getState().projects;
-  const homeOrder = (id: string) => (id === project.id ? -1 : projects.findIndex((p) => p.id === id));
-  const rooms = allRooms.filter((r) => household.show(household.ownerOf(r.id))).sort((a, b) => homeOrder(a.projectId) - homeOrder(b.projectId));
-  const homes = new Set(rooms.map((r) => r.projectId));
-  const homeName = (id: string) => (homes.size > 1 ? projects.find((p) => p.id === id)?.name : undefined);
+  const rooms = allRooms.filter((r) => r.projectId === project.id && (viewOnly || household.show(household.ownerOf(r.id))));
   const lastRoom = rooms.find((r) => r.id === activeRoomId) ?? [...rooms].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const summaries = rooms.map((r) => designSummary(designContent(r, r.activeDesignId)!, products));
   const recentProducts = products.filter((p) => household.show(household.ownerOf(p.id))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
 
   const openRoom = (id: string) => {
-    const store = useProjectStore.getState();
-    const room = store.rooms.find((r) => r.id === id);
-    if (room && room.projectId !== store.activeProjectId) store.setActiveProject(room.projectId);
     useProjectStore.getState().setActiveRoom(id);
+    ui.select(null);
+    if (ui.viewMode === "house" || ui.viewMode === "plan") ui.setViewMode("dollhouse");
     ui.setPage("editor");
   };
-  const goTo = (section: SidebarSection, opts?: { house?: boolean }) => {
-    if (opts?.house) {
-      ui.setViewMode("house");
-      ui.setPage("editor");
-    } else ui.openSection(section);
+  const openHouse = () => {
+    if (!activeRoomId || !rooms.some((r) => r.id === activeRoomId)) useProjectStore.getState().setActiveRoom(rooms[0]?.id ?? null);
+    ui.setViewMode("house");
+    ui.setPage("editor");
   };
 
   return (
@@ -59,69 +57,168 @@ export function HomePage() {
       <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-5 sm:py-8 lg:px-10">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="label-caps mb-2">Home</p>
-            <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-tight text-ink sm:text-[34px]">{homes.size > 1 ? "All your rooms" : project.name}</h1>
+            <p className="label-caps mb-2">{viewOnly ? "Shared with you · view only" : "Home"}</p>
+            {viewOnly ? (
+              <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-tight text-ink sm:text-[34px]">{project.name}</h1>
+            ) : (
+              <HomeSwitcher name={project.name} />
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {lastRoom && (
               <Button variant="primary" onClick={() => openRoom(lastRoom.id)}>
-                Continue with {lastRoom.name} <ArrowRight className="h-4 w-4" />
+                {viewOnly ? "Look inside" : "Continue with"} {lastRoom.name} <ArrowRight className="h-4 w-4" />
               </Button>
             )}
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" /> Add a room
-            </Button>
-            <Button onClick={() => ui.openSection("projects")}>
-              <FolderOpen className="h-4 w-4" /> Homes
-            </Button>
+            {!viewOnly && (
+              <>
+                <Button onClick={() => setCreating(true)}>
+                  <Plus className="h-4 w-4" /> Add a room
+                </Button>
+                <Button onClick={() => useShareStore.getState().openDialog("home")} data-testid="share-home">
+                  <Share2 className="h-4 w-4" /> Share
+                </Button>
+              </>
+            )}
           </div>
         </header>
-        <HouseholdInviteBanner className="mt-5" />
-        <WhoseToggle className="mt-5" />
+        {!viewOnly && <HouseholdInviteBanner className="mt-5" />}
+        {!viewOnly && <WhoseToggle className="mt-5" />}
+
+        {rooms.length > 0 && (
+          <section className="mt-8" data-testid="home-house">
+            <SectionHead title="Your house" action={{ label: "Open the house view", icon: Maximize2, onClick: openHouse }} />
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <HousePane title="3D" icon={Box} testId="home-house-3d">
+                <SafeBoundary name="House in 3D">
+                  <House3D rooms={rooms} onOpen={openRoom} />
+                </SafeBoundary>
+              </HousePane>
+              <HousePane title="Floor plan" icon={MapIcon} testId="home-house-plan">
+                <HousePlanPane rooms={rooms} onOpen={openRoom} />
+              </HousePane>
+            </div>
+          </section>
+        )}
 
         <section className="mt-8">
-          <SectionHead title="Rooms" action={rooms.length > 1 ? { label: "See them all in the house view", icon: Building2, onClick: () => goTo("rooms", { house: true }) } : undefined} />
+          <SectionHead title="Rooms" />
           {rooms.length === 0 ? (
             <p className="text-[13px] text-muted">No rooms yet. Add one with its real measurements to start.</p>
           ) : (
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {rooms.map((r, i) => (
-                <li key={r.id}>
-                  <RoomCard room={r} summary={summaries[i]} onOpen={() => openRoom(r.id)} owner={household.ownerOf(r.id)} home={homeName(r.projectId)} />
+                <li key={r.id} className="min-w-0">
+                  <RoomTile room={r} summary={summaries[i]} onOpen={() => openRoom(r.id)} owner={viewOnly ? undefined : household.ownerOf(r.id)} />
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <section className="mt-8 min-w-0">
-          <SectionHead title="Your products" action={{ label: products.length ? "See them all" : "Open", icon: BookMarked, onClick: () => { ui.setSidebarSection("products"); ui.setPage(products.length ? "products" : "editor"); } }} />
-          {products.length === 0 ? (
-            <p className="text-[13px] text-muted">Paste a link from a shop to save a real product with its size, price and photos.</p>
-          ) : (
-            <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {recentProducts.map((p) => (
-                <li key={p.id} className="min-w-0">
-                  <button
-                    onClick={() => { ui.setSidebarSection("products"); ui.setPage("products"); }}
-                    aria-label={`Open ${p.name} in the library`}
-                    className="flex w-full min-w-0 items-center gap-3 rounded-lg border border-line bg-surface p-2 text-left hover:border-accent"
-                  >
-                    <ProductThumb product={p} className="h-10 w-10 shrink-0 rounded-md" />
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{p.name}</span>
-                    {p.price && <span className="shrink-0 text-[12px] tabular-nums text-ink-soft">{money(p.price.amount, p.price.currency)}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {!viewOnly && (
+          <section className="mt-8 min-w-0">
+            <SectionHead title="Your products" action={{ label: products.length ? "See them all" : "Open", icon: BookMarked, onClick: () => { ui.setSidebarSection("products"); ui.setPage(products.length ? "products" : "editor"); } }} />
+            {products.length === 0 ? (
+              <p className="text-[13px] text-muted">Paste a link from a shop to save a real product with its size, price and photos.</p>
+            ) : (
+              <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {recentProducts.map((p) => (
+                  <li key={p.id} className="min-w-0">
+                    <button
+                      onClick={() => { ui.setSidebarSection("products"); ui.setPage("products"); }}
+                      aria-label={`Open ${p.name} in the library`}
+                      className="flex w-full min-w-0 items-center gap-3 rounded-lg border border-line bg-surface p-2 text-left hover:border-accent"
+                    >
+                      <ProductThumb product={p} className="h-10 w-10 shrink-0 rounded-md" />
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{p.name}</span>
+                      {p.price && <span className="shrink-0 text-[12px] tabular-nums text-ink-soft">{money(p.price.amount, p.price.currency)}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
-      <CreateRoomDialog open={creating} onOpenChange={(v) => { setCreating(v); }} />
+      {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={(v) => { setCreating(v); }} />}
     </div>
   );
 }
 
+/** The home's name, with a switch to your other homes and a way to manage them. */
+function HomeSwitcher({ name }: { name: string }) {
+  const projects = useProjectStore((s) => s.projects);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const household = useHousehold();
+  const homes = projects.filter((p) => p.id === activeProjectId || household.show(household.ownerOf(p.id)));
+  const item = "flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel";
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button aria-label="Switch home" className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-lg px-1 text-left hover:bg-panel">
+          <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-tight text-ink sm:text-[34px]">{name}</h1>
+          <ChevronDown className="h-5 w-5 shrink-0 text-muted" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content sideOffset={6} align="start" className="z-50 max-h-[70vh] min-w-[240px] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-float">
+          {homes.map((p) => (
+            <DropdownMenu.Item key={p.id} onSelect={() => openHome(p.id)} className={item}>
+              <span className="w-4">{p.id === activeProjectId && <Check className="h-3.5 w-3.5 text-accent" />}</span>
+              <span className="flex-1 truncate">{p.name}</span>
+              <OwnerTag owner={household.ownerOf(p.id)} />
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.Item onSelect={() => useUIStore.getState().openSection("projects")} className={item}>
+            <FolderOpen className="h-3.5 w-3.5" /> Add or rename homes…
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+/** Go to a home's home view. */
+export function openHome(projectId: string) {
+  const store = useProjectStore.getState();
+  if (store.activeProjectId !== projectId) store.setActiveProject(projectId);
+  const ui = useUIStore.getState();
+  ui.select(null);
+  ui.setPage("home");
+}
+
+function HousePane({ title, icon: Icon, testId, children }: { title: string; icon: React.ElementType; testId: string; children: React.ReactNode }) {
+  return (
+    <div className="relative h-[280px] overflow-hidden rounded-xl border border-line bg-[#f2eee7] sm:h-[360px]" data-testid={testId}>
+      {children}
+      <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/92 px-2.5 py-1 text-[11.5px] font-medium text-ink-soft shadow-soft">
+        <Icon className="h-3.5 w-3.5" /> {title}
+      </span>
+    </div>
+  );
+}
+
+/** The plan of every room, one storey at a time; tap a room to open it. Nothing moves here. */
+function HousePlanPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
+  const levels = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
+  const [level, setLevel] = React.useState(levels.includes(0) ? 0 : levels[0]);
+  return (
+    <>
+      <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} />
+      {levels.length > 1 && (
+        <div className="absolute right-2 top-2 flex gap-1 rounded-full border border-line bg-surface/92 p-0.5 shadow-soft">
+          {levels.map((l) => (
+            <button key={l} onClick={() => setLevel(l)} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px]", l === level ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel")}>
+              {l === 0 ? "Ground" : l < 0 ? "Basement" : `Floor ${l}`}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 function SectionHead({ title, action }: { title: string; action?: { label: string; icon: React.ElementType; onClick: () => void } }) {
   const Icon = action?.icon;
@@ -137,31 +234,30 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
   );
 }
 
-function RoomCard({ room, summary, onOpen, owner, home }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string; home?: string }) {
+/** One room: the same size as every other, with its floor plan fitted inside. */
+function RoomTile({ room, summary, onOpen, owner }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string }) {
   const design = activeDesign(room);
   return (
-    <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="block w-full overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
-      <DesignThumb room={room} content={designContent(room, room.activeDesignId)!} />
-      <div className="p-3">
-        <div className="flex items-center gap-2">
-          <span className="flex-1 truncate text-[14px] font-medium text-ink">{room.name}</span>
+    <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
+      <div className="relative aspect-[4/3] w-full bg-[#f2eee7]">
+        <RoomPlanFit room={room} className="absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]" />
+      </div>
+      <div className="flex-1 border-t border-line p-2.5">
+        <div className="flex items-center gap-1.5">
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{room.name}</span>
           <OwnerTag owner={owner} />
-          <Badge>{room.designs.length === 1 ? "1 design" : `${room.designs.length} designs`}</Badge>
+          {room.designs.length > 1 && <Badge>{room.designs.length}</Badge>}
         </div>
-        <p className="mt-0.5 text-[12px] text-muted">
-          {home && <span className="text-ink-soft">{home} · </span>}
+        <p className="mt-0.5 truncate text-[11.5px] text-muted">
           {room.lengthCm} × {room.widthCm} cm · {formatArea(floorAreaM2(room))}
         </p>
-        <p className="mt-1 text-[12px] text-ink-soft">
-          {design?.name}: {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
+        <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">
+          {room.designs.length > 1 && `${design?.name}: `}
+          {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
           {summary.fresh > 0 && `, ${summary.fresh} new`}
           {summary.currency && summary.total > 0 && ` (${money(summary.total, summary.currency)})`}
         </p>
-        {design?.description && <p className={cx("mt-1 line-clamp-2 text-[12px] italic text-muted")}>{design.description}</p>}
       </div>
     </button>
   );
 }
-
-
-

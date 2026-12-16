@@ -11,6 +11,7 @@ import {
   IconButton,
   NumberField,
   Section,
+  Subsection,
   Segmented,
   Select,
   Slider,
@@ -182,12 +183,9 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
               const list = room.features.filter((f) => f.wall === w).sort((a, b) => a.offsetCm - b.offsetCm);
               if (!list.length) return null;
               return (
-                <div key={w}>
-                  <button onClick={() => select({ kind: "wall", wall: w })} className="mb-1 text-[11.5px] font-medium text-muted hover:text-ink">
-                    {wallName(room, w)}
-                  </button>
+                <Subsection key={w} fold={`architecture:${w}`} title={wallName(room, w)} onTitle={() => select({ kind: "wall", wall: w })}>
                   <FeatureList features={list} warn={featureWarn} />
-                </div>
+                </Subsection>
               );
             })}
           </div>

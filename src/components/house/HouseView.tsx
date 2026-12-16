@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
-import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Plus, RotateCw, SquareDashed } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Lock, Plus, RotateCw, SquareDashed, Unlock } from "lucide-react";
+import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -46,11 +47,13 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
     setViewMode("dollhouse");
   };
   const overlaps = overlappingRooms(rooms);
+  const viewOnly = isViewOnly();
+  const locked = viewOnly || !!project?.houseLocked;
 
   return (
     <div className="absolute inset-0 bg-[#f2eee7]">
       {mode === "plan" ? (
-        <HousePlan rooms={rooms} level={level} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} />
+        <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} />
       ) : (
         <House3D rooms={rooms} onOpen={open} />
       )}
@@ -69,14 +72,19 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
             />
           </div>
         )}
-        <Button className="pointer-events-auto ml-auto" onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" /> Add room
-        </Button>
+        <div className="pointer-events-auto ml-auto flex items-center gap-2">
+          {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
+          {!viewOnly && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="h-4 w-4" /> Add room
+            </Button>
+          )}
+        </div>
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
         <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur">
           <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
-          {mode === "plan" ? " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it" : " · click a room to open it"}
+          {mode === "plan" ? (locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : " · click a room to open it"}
         </div>
         {mode === "plan" && overlaps.length > 0 && (
           <div className="pointer-events-auto rounded-xl border border-warn/40 bg-surface/95 px-3 py-2 text-[12px] text-ink-soft shadow-soft">
@@ -84,15 +92,32 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
           </div>
         )}
       </div>
-      {mode === "plan" && <RoomCard rooms={rooms} level={level} onOpen={open} onLevel={setLevel} />}
-      <CreateRoomDialog open={creating} onOpenChange={setCreating} />
+      {mode === "plan" && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
+      {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={setCreating} />}
     </div>
   );
 }
 
 /* -------------------------------- House plan -------------------------------- */
 
-function HousePlan({ rooms, level, activeRoomId, onPick, onOpen }: { rooms: Room[]; level: number; activeRoomId: string | null; onPick: (id: string) => void; onOpen: (id: string) => void }) {
+/** Lock or unlock where the rooms sit, so they can't be dragged by accident. */
+export function HouseLockButton({ projectId, locked }: { projectId: string; locked: boolean }) {
+  const setHouseLocked = useProjectStore((s) => s.setHouseLocked);
+  return (
+    <div className="rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
+      <IconButton
+        label={locked ? "Rooms are locked in place. Unlock to move them" : "Lock the rooms in place"}
+        active={locked}
+        onClick={() => setHouseLocked(projectId, !locked)}
+        data-testid="house-lock"
+      >
+        {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+      </IconButton>
+    </div>
+  );
+}
+
+export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, padding = 0.12 }: { rooms: Room[]; level: number; activeRoomId: string | null; onPick: (id: string) => void; onOpen: (id: string) => void; locked?: boolean; padding?: number }) {
   const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
   const onLevel = rooms.filter((r) => r.house.level === level);
   const below = rooms.filter((r) => r.house.level === level - 1);
@@ -102,7 +127,7 @@ function HousePlan({ rooms, level, activeRoomId, onPick, onOpen }: { rooms: Room
 
   // frame the whole home (all storeys) so the view doesn't jump when switching floors
   const b = houseBounds(rooms.length ? rooms : []);
-  const pad = Math.max(150, (b.x1 - b.x0) * 0.12);
+  const pad = Math.max(padding > 0.05 ? 150 : 40, Math.max(b.x1 - b.x0, b.z1 - b.z0) * padding);
   const view = { x: b.x0 - pad, z: b.z0 - pad, w: b.x1 - b.x0 + 2 * pad, h: b.z1 - b.z0 + 2 * pad };
 
   const toHouse = (e: React.PointerEvent) => {
@@ -158,7 +183,7 @@ function HousePlan({ rooms, level, activeRoomId, onPick, onOpen }: { rooms: Room
           <g
             key={r.id}
             data-room={r.name}
-            className="cursor-move"
+            className={locked ? "cursor-pointer" : "cursor-move"}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture?.(e.pointerId);
@@ -171,6 +196,7 @@ function HousePlan({ rooms, level, activeRoomId, onPick, onOpen }: { rooms: Room
               }
               lastTap.current = { id: r.id, t: now };
               onPick(r.id);
+              if (locked) return;
               setDrag({ id: r.id, dx: r.house.xCm - p.x, dz: r.house.zCm - p.z, x: r.house.xCm, z: r.house.zCm, guides: [], moved: false });
             }}
           >
@@ -194,27 +220,12 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
   const t = room.wallThicknessCm;
   const { w, d } = houseSize(room);
   const rect = houseRect(room);
-  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
   const design = activeDesign(room);
   const label = Math.max(16, Math.min(34, Math.min(w, d) / 9));
   return (
     <>
       <g transform={svgTransform(room)}>
-        <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />
-        <polygon points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#f4ead9" : "#efe8dc"} />
-        {room.features
-          .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
-          .map((f) => {
-            const fr = wallFrame(room, f.wall);
-            const a = wallToPlan(fr, f.offsetCm, -t / 2);
-            const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -t / 2);
-            return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={t * 0.8} />;
-          })}
-        {items.map((f) =>
-          footprintParts(f).map((poly, i) => (
-            <polygon key={`${f.id}-${i}`} points={poly.map((p) => `${p.x},${p.z}`).join(" ")} fill={f.color} fillOpacity={CATEGORY_META[f.category].underlay ? 0.4 : 0.85} stroke="#6f6152" strokeWidth={1.5} />
-          )),
-        )}
+        <RoomPlanShapes room={room} active={active} />
       </g>
       {active && <rect x={rect.x0 - t - 6} y={rect.z0 - t - 6} width={w + 2 * t + 12} height={d + 2 * t + 12} fill="none" stroke="#b07a3e" strokeWidth={5} rx={6} />}
       <g pointerEvents="none">
@@ -229,8 +240,53 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
   );
 }
 
+/** A room's walls, doors, windows and furniture in its own plan coordinates (cm). */
+export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean }) {
+  const t = room.wallThicknessCm;
+  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
+  return (
+    <>
+      <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />
+      <polygon points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#f4ead9" : "#efe8dc"} />
+      {room.features
+        .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
+        .map((f) => {
+          const fr = wallFrame(room, f.wall);
+          const a = wallToPlan(fr, f.offsetCm, -t / 2);
+          const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -t / 2);
+          return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={t * 0.8} />;
+        })}
+      {items.map((f) =>
+        footprintParts(f).map((poly, i) => (
+          <polygon key={`${f.id}-${i}`} points={poly.map((p) => `${p.x},${p.z}`).join(" ")} fill={f.color} fillOpacity={CATEGORY_META[f.category].underlay ? 0.4 : 0.85} stroke="#6f6152" strokeWidth={1.5} />
+        )),
+      )}
+    </>
+  );
+}
+
+/**
+ * A room's floor plan drawn to fit whatever box it's put in, so every room
+ * shows at the same size whatever its real size.
+ */
+export function RoomPlanFit({ room, className }: { room: Room; className?: string }) {
+  const corners = outerCorners(room, room.wallThicknessCm);
+  const xs = corners.map((p) => p.x);
+  const zs = corners.map((p) => p.z);
+  const x0 = Math.min(...xs);
+  const z0 = Math.min(...zs);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...zs) - z0;
+  const pad = Math.max(w, h) * 0.04;
+  return (
+    <svg viewBox={`${x0 - pad} ${z0 - pad} ${w + 2 * pad} ${h + 2 * pad}`} preserveAspectRatio="xMidYMid meet" className={className} role="img" aria-label={`Floor plan of ${room.name}`} data-testid="room-plan-fit">
+      <RoomPlanShapes room={room} />
+    </svg>
+  );
+}
+
 /** Position, turn and storey of the selected room, with a way in. */
-function RoomCard({ rooms, level, onOpen, onLevel }: { rooms: Room[]; level: number; onOpen: (id: string) => void; onLevel: (l: number) => void }) {
+function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; level: number; onOpen: (id: string) => void; onLevel: (l: number) => void; locked: boolean }) {
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
   const [minimised, setMinimised] = React.useState(false);
@@ -253,31 +309,31 @@ function RoomCard({ rooms, level, onOpen, onLevel }: { rooms: Room[]; level: num
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <NumberField label="From west" hint="cm" value={r.house.xCm} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
-        <NumberField label="From north" hint="cm" value={r.house.zCm} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />
+        <NumberField label="From west" hint="cm" value={r.house.xCm} disabled={locked} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
+        <NumberField label="From north" hint="cm" value={r.house.zCm} disabled={locked} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1">
-        <Button size="sm" onClick={() => set(turnRoom(r))}>
+        <Button size="sm" disabled={locked} onClick={() => set(turnRoom(r))}>
           <RotateCw className="h-3.5 w-3.5" /> Turn 90°
         </Button>
-        <IconButton size="sm" label="Move up a floor" onClick={() => { set({ level: r.house.level + 1 }); onLevel(r.house.level + 1); }}>
+        <IconButton size="sm" label="Move up a floor" disabled={locked} onClick={() => { set({ level: r.house.level + 1 }); onLevel(r.house.level + 1); }}>
           <ArrowUpToLine className="h-3.5 w-3.5" />
         </IconButton>
-        <IconButton size="sm" label="Move down a floor" onClick={() => { set({ level: r.house.level - 1 }); onLevel(r.house.level - 1); }}>
+        <IconButton size="sm" label="Move down a floor" disabled={locked} onClick={() => { set({ level: r.house.level - 1 }); onLevel(r.house.level - 1); }}>
           <ArrowDownToLine className="h-3.5 w-3.5" />
         </IconButton>
         <Button size="sm" variant="primary" className="ml-auto" onClick={() => onOpen(r.id)}>
           <DoorOpen className="h-3.5 w-3.5" /> Open
         </Button>
       </div>
-      <p className="mt-2 text-[11px] text-muted">Turning or moving a room only changes where it sits in the house, never its size.</p>
+      <p className="mt-2 text-[11px] text-muted">{locked ? (isViewOnly() ? "View only." : "Rooms are locked in place. Unlock them with the padlock at the top.") : "Turning or moving a room only changes where it sits in the house, never its size."}</p>
     </div>
   );
 }
 
 /* --------------------------------- House 3D --------------------------------- */
 
-function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
+export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
   const daylight = React.useMemo(() => defaultRoomLighting(), []);
   const outdoor = outdoorColours(daylight.daylight);
   const b = houseBounds(rooms);

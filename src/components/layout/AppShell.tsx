@@ -15,20 +15,29 @@ import { ProductsPage } from "../products/ProductsPage";
 import { activeLockedForMe } from "@/lib/designs";
 import { whenLockRefused } from "@/lib/store/projectStore";
 import { ProfileDialog } from "../household/Profile";
+import { ShareDialog } from "../share/ShareDialog";
+import { isViewOnly } from "@/lib/share/viewOnly";
+import { openShare } from "@/lib/share/shares";
+import type { Project } from "@/lib/types";
 
 export function AppShell() {
   const leftOpen = useUIStore((s) => s.sidebarOpen);
   const setLeftOpen = useUIStore((s) => s.setSidebarOpen);
   const [rightOpen, setRightOpen] = React.useState(false);
 
+  const viewOnly = isViewOnly();
+  const shared = useSharedLink(viewOnly);
+
   React.useEffect(() => {
+    // a read-only link shows only what was shared, and saves nothing
+    if (viewOnly) return;
     useProjectStore.getState().ensureProject();
     startCloudSync();
     // Loading saved work should not be undoable.
     useProjectStore.temporal.getState().clear();
     whenLockRefused(() => useUIStore.getState().nudgeLock());
     return () => whenLockRefused(null);
-  }, []);
+  }, [viewOnly]);
 
   useKeyboardShortcuts();
 
@@ -41,11 +50,30 @@ export function AppShell() {
   const viewMode = useUIStore((s) => s.viewMode);
   // The properties panel is about the room on screen, so it shows only in the room editor.
   const showRight = !firstRun && page === "editor" && viewMode !== "house";
-  const lastRoom = React.useRef(activeRoomId);
+  // opening a room goes to the editor; switching homes (which changes the room too) stays on the home view
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const lastRoom = React.useRef({ room: activeRoomId, project: activeProjectId });
   React.useEffect(() => {
-    if (lastRoom.current !== activeRoomId && activeRoomId) useUIStore.getState().setPage("editor");
-    lastRoom.current = activeRoomId;
-  }, [activeRoomId]);
+    const last = lastRoom.current;
+    if (last.room !== activeRoomId && activeRoomId && last.project === activeProjectId) useUIStore.getState().setPage("editor");
+    lastRoom.current = { room: activeRoomId, project: activeProjectId };
+  }, [activeRoomId, activeProjectId]);
+
+  if (viewOnly && shared !== "ready") return <SharedLinkState state={shared} />;
+  if (viewOnly)
+    return (
+      <TooltipProvider>
+        <div className="flex h-dvh flex-col bg-canvas text-ink" data-testid="view-only">
+          <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />
+          <div className="relative flex min-h-0 flex-1">
+            <main className="relative min-w-0 flex-1">
+              <Workspace />
+              {page === "home" && hasRooms && <HomePage />}
+            </main>
+          </div>
+        </div>
+      </TooltipProvider>
+    );
 
   return (
     <TooltipProvider>
@@ -62,6 +90,7 @@ export function AppShell() {
         </div>
         <AddProductDialog />
         <ProfileDialog />
+        <ShareDialog />
       </div>
     </TooltipProvider>
   );
@@ -165,4 +194,55 @@ function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.ge
   if (k === "g") return ui.setGizmo("move"), true;
   if (k === "s") return ui.setGizmo("resize"), true;
   return false;
+}
+
+type SharedState = "loading" | "missing" | "error" | "ready";
+
+/** On a read-only link: load what was shared into this page (and nowhere else). */
+function useSharedLink(viewOnly: boolean): SharedState {
+  const [state, setState] = React.useState<SharedState>("loading");
+  React.useEffect(() => {
+    if (!viewOnly) return;
+    let live = true;
+    openShare()
+      .then((c) => {
+        if (!live) return;
+        if (!c || !c.rooms.length) return setState("missing");
+        const room = c.kind === "room" ? (c.rooms.find((r) => r.id === c.target) ?? c.rooms[0]) : c.rooms[0];
+        const now = new Date().toISOString();
+        const projects: Project[] = c.homes.length ? c.homes : [{ id: room.projectId, name: c.name || "Home", createdAt: now, updatedAt: now }];
+        // straight into the store, past the read-only guard; nothing here is saved
+        useProjectStore.setState({ projects, rooms: c.rooms, products: c.products, schemes: [], inspiration: [], activeProjectId: room.projectId, activeRoomId: room.id });
+        useProjectStore.temporal.getState().clear();
+        const ui = useUIStore.getState();
+        ui.setViewMode("dollhouse");
+        ui.setPage(c.kind === "home" ? "home" : "editor");
+        document.title = `${c.kind === "home" ? projects[0].name : room.name} · Room Designer`;
+        setState("ready");
+      })
+      .catch(() => live && setState("error"));
+    return () => {
+      live = false;
+    };
+  }, [viewOnly]);
+  return viewOnly ? state : "ready";
+}
+
+function SharedLinkState({ state }: { state: SharedState }) {
+  return (
+    <div className="flex h-dvh items-center justify-center bg-canvas px-6 text-center" data-testid="shared-link-state">
+      <div className="max-w-sm">
+        <p className="font-display text-xl text-ink">
+          {state === "loading" ? "Opening the shared home…" : state === "missing" ? "This link isn't shared any more" : "Couldn't open this link"}
+        </p>
+        <p className="mt-2 text-[13px] text-muted">
+          {state === "loading"
+            ? "Just a moment."
+            : state === "missing"
+              ? "Whoever sent it has turned it off, or it was typed wrong. Ask them for a new one."
+              : "Check your connection and try again."}
+        </p>
+      </div>
+    </div>
+  );
 }

@@ -8,6 +8,7 @@ import * as SwitchPrimitive from "@radix-ui/react-switch";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, ChevronDown, ChevronUp, Minus, X } from "lucide-react";
+import { useFold } from "@/lib/store/foldStore";
 
 export const cx = clsx;
 
@@ -546,17 +547,50 @@ function SwatchGrid({ swatches, value, onChange, disabled }: { swatches: Array<{
 
 /* --------------------------------- Layout -------------------------------- */
 
-export function Section({ title, children, action, className }: { title?: string; children: React.ReactNode; action?: React.ReactNode; className?: string }) {
+/**
+ * A panel section. One with a title folds shut when its title is tapped, and
+ * stays folded (on this device) until opened again. `fold` names it when the
+ * title alone isn't enough; `fixed` keeps it open.
+ */
+export function Section({ title, children, action, className, fold, fixed }: { title?: string; children: React.ReactNode; action?: React.ReactNode; className?: string; fold?: string; fixed?: boolean }) {
+  const key = title && !fixed ? `section:${fold ?? title}` : undefined;
+  const { folded, toggle } = useFold(key);
   return (
-    <section className={cx("border-b border-line px-4 py-4 last:border-b-0", className)}>
+    <section className={cx("border-b border-line px-4 py-4 last:border-b-0", folded && "py-3", className)} data-folded={folded || undefined}>
       {(title || action) && (
-        <div className="mb-3 flex items-center justify-between">
-          {title && <h3 className="label-caps">{title}</h3>}
+        <div className={cx("flex items-center justify-between gap-2", !folded && "mb-3")}>
+          {title &&
+            (key ? (
+              <button type="button" onClick={toggle} aria-expanded={!folded} className="group -my-1 flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 text-left" data-testid="section-fold">
+                <ChevronDown className={cx("h-3.5 w-3.5 shrink-0 text-muted transition-transform group-hover:text-ink", folded && "-rotate-90")} />
+                <h3 className="label-caps truncate group-hover:text-ink">{title}</h3>
+              </button>
+            ) : (
+              <h3 className="label-caps">{title}</h3>
+            ))}
           {action}
         </div>
       )}
-      {children}
+      {!folded && children}
     </section>
+  );
+}
+
+/** A smaller fold inside a section, e.g. one wall's features. */
+export function Subsection({ title, children, fold, onTitle, className }: { title: React.ReactNode; children: React.ReactNode; fold: string; onTitle?: () => void; className?: string }) {
+  const { folded, toggle } = useFold(`sub:${fold}`);
+  return (
+    <div className={className} data-folded={folded || undefined}>
+      <div className={cx("flex items-center gap-1", !folded && "mb-1")}>
+        <button type="button" onClick={toggle} aria-expanded={!folded} aria-label={folded ? "Open" : "Fold"} className="-ml-0.5 rounded p-0.5 text-muted hover:text-ink" data-testid="subsection-fold">
+          <ChevronDown className={cx("h-3 w-3 transition-transform", folded && "-rotate-90")} />
+        </button>
+        <button type="button" onClick={onTitle ?? toggle} className="min-w-0 truncate text-left text-[11.5px] font-medium text-muted hover:text-ink">
+          {title}
+        </button>
+      </div>
+      {!folded && children}
+    </div>
   );
 }
 
