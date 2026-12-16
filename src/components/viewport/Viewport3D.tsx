@@ -22,6 +22,7 @@ import { SHADOW_ONLY_LAYER } from "./RealisticDaylight";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
+import { useContextRecovery } from "@/components/ui/SafeBoundary";
 
 RectAreaLightUniformsLib.init();
 
@@ -66,9 +67,11 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const shadowIds = useShadowIds(room, rendering ? "high" : settings.quality);
   const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
   const outdoor = outdoorColours(room.lighting.daylight);
+  const { canvasKey, watch } = useContextRecovery();
   return (
     <>
     <Canvas
+      key={canvasKey}
       frameloop={paused ? "never" : "always"}
       shadows={settings.shadows || rendering ? "soft" : false}
       dpr={settings.quality === "high" ? [1, 2] : [1, 1.5]}
@@ -77,7 +80,10 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       onPointerMissed={(e) => e.button === 0 && select(null)}
       className="!absolute inset-0"
       data-testid="viewport-canvas"
-      onCreated={() => useViewProgress.getState().setStage("canvas")}
+      onCreated={({ gl }) => {
+        watch(gl.domElement);
+        useViewProgress.getState().setStage("canvas");
+      }}
     >
       <color attach="background" args={[outdoor.background]} />
       <Handles />

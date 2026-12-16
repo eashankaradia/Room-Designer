@@ -1,5 +1,6 @@
 // Deleting a room from its details panel, and the delete buttons showing on a phone.
 // Usage: node tests/e2e/delete-room.mjs [baseUrl]
+import { openPanel } from "./helpers.mjs";
 import { chromium, devices } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:3000";
@@ -80,8 +81,8 @@ const phone = await browser.newPage({ ...devices["iPhone 13"] });
 await phone.goto(base);
 await phone.getByRole("heading", { name: "Start with a real room." }).waitFor();
 await make(phone, "Box room");
-await phone.getByRole("button", { name: "Toggle sidebar" }).click();
-await phone.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: "Rooms" }).click();
+await openPanel(phone, "homes");
+await phone.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: /^My Home/ }).first().click();
 await phone.locator('button[aria-label="Delete room"]').first().waitFor({ state: "attached" });
 const opacity = await phone.evaluate(() => {
   const b = document.querySelector('button[aria-label="Delete room"]');

@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { get as idbGet, keys as idbKeys, set as idbSet } from "idb-keyval";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
+import { mergeRow, stable } from "./merge";
 import { TABLES, diff, emptySnapshot, fromRows, isEmpty, mergeFirst, snapshot, type Doc, type Snapshot, type Table } from "./rows";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { setCurrentUserId } from "./me";
@@ -130,6 +131,28 @@ async function pushNow(): Promise<void> {
   setCloud({ status: "syncing" });
   const db = supabase();
   const now = new Date().toISOString();
+  // Someone else (or another of your devices) may have changed the same things since this
+  // device last looked: merge their changes in rather than saving over them.
+  let doc2 = doc;
+  for (const t of TABLES) {
+    const ids = upserts[t].filter((r) => pushed[t].has(r.id)).map((r) => r.id);
+    if (!ids.length) continue;
+    const theirs = new Map<string, unknown>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await db.from(t).select("id,data").in("id", ids.slice(i, i + 200));
+      if (error) throw error;
+      for (const r of data ?? []) theirs.set(r.id, r.data);
+    }
+    upserts[t] = upserts[t].map((r) => {
+      const remote = theirs.get(r.id);
+      const base = JSON.parse(pushed[t].get(r.id)!);
+      if (remote === undefined || stable(remote) === stable(base)) return r;
+      const data = mergeRow(t, base, r.data, remote);
+      doc2 = replaceIn(doc2, t, data as { id: string });
+      return { ...r, data };
+    });
+  }
+  if (doc2 !== doc) applyMerged(doc, doc2);
   for (const t of TABLES) {
     for (let i = 0; i < upserts[t].length; i += 200) {
       // Someone else's room keeps its owner when you change it; new things are yours.
@@ -148,9 +171,39 @@ async function pushNow(): Promise<void> {
     }
   }
   publishOwners();
-  pushed = snapshot(doc);
+  pushed = snapshot(doc2);
   setCloud({ status: "saved", lastSavedAt: Date.now(), message: null });
   void syncFiles();
+}
+
+const SLICE: Record<Table, keyof Doc> = { rd_homes: "projects", rd_rooms: "rooms", rd_products: "products", rd_schemes: "schemes", rd_inspiration: "inspiration" };
+
+/**
+ * Show merged objects in the editor, without an undo step or an echo back up. Anything
+ * edited again while the merge was in flight is left as it is and goes up on the next save.
+ */
+function applyMerged(before: Doc, after: Doc) {
+  applying = true;
+  const temporal = useProjectStore.temporal.getState();
+  temporal.pause();
+  useProjectStore.setState((s) => {
+    const out: Partial<Doc> = {};
+    for (const key of Object.values(SLICE)) {
+      if (before[key] === after[key]) continue;
+      const was = new Map((before[key] as Array<{ id: string }>).map((x) => [x.id, x]));
+      const now = new Map((after[key] as Array<{ id: string }>).map((x) => [x.id, x]));
+      (out as Record<string, unknown>)[key] = (s[key] as Array<{ id: string }>).map((x) => (was.get(x.id) === x && now.get(x.id) !== x ? now.get(x.id)! : x));
+    }
+    return out;
+  });
+  temporal.resume();
+  applying = false;
+}
+
+/** The document with one saved object swapped for its merged version. */
+function replaceIn(doc: Doc, t: Table, item: { id: string }): Doc {
+  const key = SLICE[t];
+  return { ...doc, [key]: (doc[key] as Array<{ id: string }>).map((x) => (x.id === item.id ? item : x)) };
 }
 
 /** Lost access to something mid-save: take what the account holds now. */

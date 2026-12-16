@@ -2,6 +2,7 @@
 // Two people (Eashan and Neelam) in two browsers share one in-memory database
 // that follows the same rules as supabase/migrations/0003_room_designer_households.sql.
 // Usage: node tests/e2e/household.mjs [baseUrl] [outDir]
+import { openPanel } from "./helpers.mjs";
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 
@@ -82,7 +83,11 @@ function handle(route) {
   if (tables[t]) {
     const rows = tables[t];
     const vis = visible(uid);
-    if (req.method() === "GET") return json(rows.filter((r) => vis.has(r.owner_id)).map(({ id, data, owner_id }) => ({ id, data, owner_id })));
+    if (req.method() === "GET") {
+      const only = url.searchParams.get("id");
+      const ids = only ? new Set(only.replace(/^in\.\(/, "").replace(/\)$/, "").split(",").map((x) => x.replace(/^"|"$/g, ""))) : null;
+      return json(rows.filter((r) => vis.has(r.owner_id) && (!ids || ids.has(r.id))).map(({ id, data, owner_id }) => ({ id, data, owner_id })));
+    }
     if (req.method() === "POST") {
       for (const r of req.postDataJSON()) {
         if (!vis.has(r.owner_id)) return json({ code: "42501", message: "new row violates row-level security policy" }, 403);
@@ -204,11 +209,11 @@ check((await homeHas(neelam, "Study")) && (await homeHas(neelam, "Living room"))
 await neelam.screenshot({ path: `${out}/03b-home-all-rooms.png` });
 
 // Open Eashan's home (tagged with his name) and his room, and add a design there
-await nav(neelam).getByRole("button", { name: "My Homes" }).click();
+await openPanel(neelam, "homes");
 await neelam.getByRole("button", { name: /Eashan's/ }).click();
 await neelam.screenshot({ path: `${out}/04a-neelam-rooms.png` });
 await neelam.getByRole("button", { name: /Living room/ }).first().click();
-await nav(neelam).getByRole("button", { name: "Room Designs" }).click();
+await openPanel(neelam, "designs");
 await neelam.getByRole("button", { name: "Copy this one" }).click();
 await neelam.waitForTimeout(2500);
 const lr = tables.rd_rooms.find((r) => r.data.name === "Living room");
@@ -222,7 +227,7 @@ await openProfile(eashan);
 await eashan.getByRole("button", { name: "Get latest" }).click();
 await eashan.getByTestId("household-members").getByText("neelam@x.com").waitFor();
 await closeProfile(eashan);
-await nav(eashan).getByRole("button", { name: "Room Designs" }).click();
+await openPanel(eashan, "designs");
 await eashan.getByText("Neelam's").first().waitFor({ timeout: 15000 });
 check(true, "Eashan sees Neelam's design with her name on it");
 const eOpen = await eashan.evaluate(() => {
@@ -284,6 +289,17 @@ await neelam.waitForTimeout(2500);
 const copyDesign = lockedLr().designs.find((d) => d.name.endsWith("copy") && d.createdBy === "u-neelam" && !d.lockedBy && d.furniture.length >= 1);
 check(!!copyDesign, "her copy is saved as hers, unlocked, with Eashan's pieces in it");
 check(lockedStarter().lockedBy === "u-eashan", "Eashan's design is still locked by him");
+
+// Both change the Living room without getting the other's latest: neither change is lost
+await eashan.getByRole("button", { name: "Add furniture or a product" }).click();
+await eashan.getByLabel("Search products and furniture").fill("floor lamp");
+await eashan.getByRole("menuitem", { name: /floor lamp/i }).first().click();
+await eashan.keyboard.press("Escape");
+await eashan.waitForTimeout(3000);
+const afterBoth = lockedLr();
+check(afterBoth.designs.some((d) => d.id === copyDesign.id), "Eashan's save keeps the design Neelam made meanwhile");
+const starterNow = afterBoth.activeDesignId === lockedStarter().id ? afterBoth.furniture : lockedStarter().furniture;
+check(starterNow.some((f) => /floor lamp/i.test(f.name)), "and his new floor lamp is saved too");
 
 // Eashan removes Neelam: she keeps her Study, loses the Living room
 await openProfile(eashan);

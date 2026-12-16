@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { AppCrashed, SafeBoundary } from "@/components/ui/SafeBoundary";
 
 /**
  * The editor depends on WebGL, IndexedDB and localStorage, so it renders only
@@ -19,5 +20,9 @@ const AppShell = dynamic(() => import("./AppShell").then((m) => m.AppShell), {
 });
 
 export function AppRoot() {
-  return <AppShell />;
+  return (
+    <SafeBoundary name="App" fallback={() => <AppCrashed />}>
+      <AppShell />
+    </SafeBoundary>
+  );
 }

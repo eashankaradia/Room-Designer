@@ -6,6 +6,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Box as BoxIcon,
   Camera,
+  ImagePlus,
+  MoreHorizontal,
   Copy,
   Lightbulb,
   Lock,
@@ -91,6 +93,7 @@ import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { LoadingSign } from "../viewport/LoadingSign";
+import { SafeBoundary } from "../ui/SafeBoundary";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -168,14 +171,22 @@ export function Workspace() {
         className={cx("absolute inset-0", away && "invisible")}
         aria-hidden={away}
       >
-        <Viewport3D room={room} paused={away} />
+        <SafeBoundary name="3D view" resetKey={room.id}>
+          <Viewport3D room={room} paused={away} />
+        </SafeBoundary>
       </div>
       {viewMode === "house" && (
         <div className="absolute inset-0 z-10">
-          <HouseView switcher={<ViewSwitcher />} />
+          <SafeBoundary name="House view">
+            <HouseView switcher={<ViewSwitcher />} />
+          </SafeBoundary>
         </div>
       )}
-      {viewMode === "plan" && <FloorPlan2D room={room} />}
+      {viewMode === "plan" && (
+        <SafeBoundary name="Plan" resetKey={room.id}>
+          <FloorPlan2D room={room} />
+        </SafeBoundary>
+      )}
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {/* the show/hide toggle stays in the bottom-right corner either way */}
       {viewMode !== "house" && !shaping && !openingsStep && (
@@ -361,7 +372,8 @@ function ViewSwitcher() {
               )}
             >
               <Icon className="h-3.5 w-3.5" strokeWidth={1.9} />
-              <span className="hidden lg:inline">{v.label}</span>
+              {/* the view you're in is always named, even on a phone */}
+              <span className={active ? "inline" : "hidden lg:inline"}>{v.label}</span>
             </button>
           </Tooltip>
         );
@@ -416,29 +428,40 @@ function MoreTools() {
     <div className="flex justify-end">
       <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
         <LookFromMenu />
-        <IconButton label="Shape the walls" onClick={() => ui.setPlanTool("shape")}>
-          <PenLine className="h-4 w-4" />
-        </IconButton>
+        <ToolButton label="Shape the walls" text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />
         {is3D && <MockupButton />}
-        <IconButton label="Save a photo" onClick={screenshot} className={flash ? "bg-accent-soft" : undefined}>
-          <Camera className="h-4 w-4" />
-        </IconButton>
-        <IconButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} active={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)}>
-          <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
-        </IconButton>
+        <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
+        <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />
+        <ToolButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} text="Furniture" icon={Sofa} active={!ui.showFurniture} off={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)} />
         {room.furniture.some((f) => f.category === "person") && (
-          <IconButton label={ui.showPeople ? "Hide people" : "Show people"} active={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)}>
-            <PersonStanding className={cx("h-4 w-4", !ui.showPeople && "opacity-50")} />
-          </IconButton>
+          <ToolButton label={ui.showPeople ? "Hide people" : "Show people"} text="People" icon={PersonStanding} active={!ui.showPeople} off={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)} />
         )}
         {orbiting && (
-          <IconButton label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"} active={ui.cutaway} onClick={() => ui.setCutaway(!ui.cutaway)}>
-            <Layers2 className="h-4 w-4" />
-          </IconButton>
+          <ToolButton label={ui.cutaway ? "Cut-away walls: on" : "Cut-away walls: off"} text="Cut-away" icon={Layers2} active={ui.cutaway} onClick={() => ui.setCutaway(!ui.cutaway)} />
         )}
         {is3D && <WallVisibilityMenu />}
       </Floating>
     </div>
+  );
+}
+
+/** A tool with its name beside its icon, so nothing in More tools is a guess. */
+function ToolButton({ label, text, icon: Icon, onClick, active, off, className }: { label: string; text: string; icon: React.ElementType; onClick: () => void; active?: boolean; off?: boolean; className?: string }) {
+  return (
+    <button
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      onClick={onClick}
+      className={cx(
+        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[12px] font-medium transition-colors",
+        active ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink",
+        className,
+      )}
+    >
+      <Icon className={cx("h-4 w-4", off && "opacity-50")} />
+      {text}
+    </button>
   );
 }
 
@@ -706,7 +729,7 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
             <Plus className="h-3.5 w-3.5" /> More
           </Button>
         ) : (
-          <button aria-label="Add architecture" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
+          <button aria-label="Add architecture" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink sm:px-3.5 shadow-soft hover:border-line-strong">
             <DoorOpen className="h-4 w-4" /> <span className="hidden sm:inline">Architecture</span>
           </button>
         )}
@@ -781,7 +804,7 @@ function AddFurnitureMenu() {
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
+        <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas shadow-soft sm:px-3.5 hover:bg-ink-soft">
           <Plus className="h-4 w-4" /> Add
         </button>
       </DropdownMenu.Trigger>
@@ -1106,35 +1129,17 @@ function FurnitureTools() {
       <OptionCycler room={room} item={item} />
       <SlideAlongWall room={room} item={item} />
       <PutOnMenu room={room} item={item} onPlace={(patch) => updateFurniture(room.id, item.id, patch)} />
-      <IconButton
-        label={item.locked ? "Unlock" : "Lock in position"}
-        active={!!item.locked}
-        onClick={() =>
-          updateFurniture(room.id, item.id, { locked: !item.locked })
-        }
-      >
-        {item.locked ? (
-          <Lock className="h-4 w-4" />
-        ) : (
-          <Unlock className="h-4 w-4" />
-        )}
-      </IconButton>
-      <IconButton
-        label="Face the other way"
-        disabled={item.locked}
-        onClick={() => updateFurniture(room.id, item.id, turnRound(item))}
-      >
-        <ArrowDownUp className="h-4 w-4" />
-      </IconButton>
-      <IconButton
-        label="Duplicate (Ctrl+D)"
-        onClick={() => {
+      <PieceMoreMenu
+        locked={!!item.locked}
+        snapping={snapping}
+        onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })}
+        onTurn={() => updateFurniture(room.id, item.id, turnRound(item))}
+        onDuplicate={() => {
           const id = duplicateFurniture(room.id, item.id);
           if (id) select({ kind: "furniture", id });
         }}
-      >
-        <Copy className="h-4 w-4" />
-      </IconButton>
+        onSnap={() => updateSettings({ snapping: !snapping })}
+      />
       <IconButton
         label={item.locked ? "Unlock to delete" : "Delete (Del)"}
         disabled={item.locked}
@@ -1171,24 +1176,45 @@ function FurnitureTools() {
             </Tooltip>
           );
         })}
-      <Tooltip content="Snap to walls, the room centre and other pieces (hold Alt while dragging to skip)">
-        <button
-          onClick={() => updateSettings({ snapping: !snapping })}
-          aria-pressed={snapping}
-          className={cx(
-            "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium",
-            snapping
-              ? "text-accent"
-              : "text-ink-soft hover:bg-panel hover:text-ink",
-          )}
-        >
-          <Magnet className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
-            Snap {snapping ? "on" : "off"}
-          </span>
-        </button>
-      </Tooltip>
     </Floating>
+  );
+}
+
+/** The less used things to do with a piece, with words, so the toolbar keeps only the everyday ones. */
+function PieceMoreMenu({ locked, snapping, onLock, onTurn, onDuplicate, onSnap }: { locked: boolean; snapping: boolean; onLock: () => void; onTurn: () => void; onDuplicate: () => void; onSnap: () => void }) {
+  const item = "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-ink outline-none data-[highlighted]:bg-panel data-[disabled]:cursor-default data-[disabled]:opacity-40";
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button aria-label="More for this piece" className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium hover:bg-panel hover:text-ink", locked ? "text-accent" : "text-ink-soft")} data-testid="piece-more">
+          {locked ? <Lock className="h-4 w-4" /> : <MoreHorizontal className="h-4 w-4" />}
+          <span className="hidden sm:inline">More</span>
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content sideOffset={6} align="end" className="z-50 min-w-[220px] rounded-xl border border-line bg-surface p-1 shadow-float">
+          <DropdownMenu.Item className={item} onSelect={onLock}>
+            {locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+            <span className="flex-1">{locked ? "Let it move again" : "Keep it in place"}</span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={item} disabled={locked} onSelect={onTurn}>
+            <ArrowDownUp className="h-4 w-4" />
+            <span className="flex-1">Face the other way</span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={item} onSelect={onDuplicate}>
+            <Copy className="h-4 w-4" />
+            <span className="flex-1">Duplicate</span>
+            <span className="text-[11px] text-muted">Ctrl+D</span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.CheckboxItem className={item} checked={snapping} onCheckedChange={onSnap} onSelect={(e) => e.preventDefault()}>
+            <Magnet className={cx("h-4 w-4", snapping && "text-accent")} />
+            <span className="flex-1">Snap to walls and pieces</span>
+            <span className="text-[11px] text-muted">{snapping ? "On" : "Off"}</span>
+          </DropdownMenu.CheckboxItem>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 

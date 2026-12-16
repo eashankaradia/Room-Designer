@@ -23,10 +23,10 @@ import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { FEATURE_META, GLAZING_META, defaultRadiatorCover } from "@/lib/defaults";
 import { surfaceFinish } from "@/lib/materials/surfaces";
-import { floorAreaM2, volumeM3, wallLength } from "@/lib/geometry/room";
+import { wallLength } from "@/lib/geometry/room";
 import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
 import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type GlazingStyle, type Room, type WallId } from "@/lib/types";
-import { defaultWallNames, perimeterCm, wallIds, wallName } from "@/lib/geometry/shape";
+import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
 import { viewAspect, wallView } from "@/lib/views";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -124,7 +124,7 @@ function Warnings({ warnings }: { warnings: FeatureWarning[] }) {
 function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarning[] }) {
   const updateRoom = useProjectStore((s) => s.updateRoom);
   const select = useUIStore((s) => s.select);
-  const setSidebarSection = useUIStore((s) => s.setSidebarSection);
+  const setSidebarSection = useUIStore((s) => s.openSection);
   const setPlanTool = useUIStore((s) => s.setPlanTool);
   const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -157,11 +157,6 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           <NumberField label="Wall thickness" value={room.wallThicknessCm} min={5} max={100} onCommit={(v) => set({ wallThicknessCm: v })} />
           <NumberField label="Skirting height" value={room.skirtingHeightCm} min={0} max={50} onCommit={(v) => set({ skirtingHeightCm: v })} validate={(v) => (v >= room.ceilingHeightCm ? "Must be below the ceiling" : null)} />
         </div>
-        <dl className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-panel px-3 py-2.5 text-center">
-          <Stat label="Floor area" value={`${floorAreaM2(room).toFixed(2)} m²`} />
-          <Stat label="Perimeter" value={`${(perimeterCm(room) / 100).toFixed(2)} m`} />
-          <Stat label="Volume" value={`${volumeM3(room).toFixed(1)} m³`} />
-        </dl>
       </Section>
       <Section title="Finishes">
         <div className="space-y-4">
@@ -170,7 +165,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           <p className="text-[11.5px] text-muted">
             {finishLabel(room.wallFinish)}. Wallpaper, panelling, plaster and per-wall finishes are under{" "}
             <button className="font-medium text-ink underline-offset-2 hover:underline" onClick={() => setSidebarSection("materials")}>
-              Materials &amp; Finishes
+              More finishes
             </button>
             .
           </p>
@@ -298,7 +293,7 @@ function FurnitureSummary({ room }: { room: Room }) {
       >
         {room.furniture.length === 0 ? (
           <p className="text-[12px] text-muted">
-            No furniture yet. Open the <b className="font-medium text-ink">Furniture</b> library on the left, or use <b className="font-medium text-ink">Add furniture</b> above the viewport.
+            No furniture yet. Use <b className="font-medium text-ink">Add</b> above the room.
           </p>
         ) : (
           <ul className="space-y-1">

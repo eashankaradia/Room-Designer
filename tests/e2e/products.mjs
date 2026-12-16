@@ -3,7 +3,7 @@
 // Usage: node tests/e2e/products.mjs [appUrl] [fixturesUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
-import { openMoreTools, toView } from "./helpers.mjs";
+import { openMoreTools, toView, openPanel } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3100";
 const fx = process.argv[3] ?? "http://127.0.0.1:3200";
@@ -117,7 +117,7 @@ check(!(await page.getByText(/couldn't be loaded/).isVisible()), "GLB loaded wit
 await shot("05-glb-placed");
 
 // 6. library: search, edit and push changes to placed copies
-await page.getByRole("button", { name: "Furniture & products" }).click();
+await openPanel(page, "products");
 check((await page.getByTestId("product-card").count()) === 5, "library lists five products");
 await page.getByLabel("Search products").fill("rug");
 check((await page.getByTestId("product-card").count()) === 1, "search filters the library");
@@ -149,7 +149,7 @@ await toView(page, "dollhouse");
 await shot("07-after-reload");
 
 // 8b. the library as a full page: filter, group and see a product's details
-await page.getByRole("button", { name: "Furniture & products" }).click();
+await openPanel(page, "products");
 await page.getByRole("button", { name: "Full page" }).click();
 await page.getByTestId("products-page").waitFor();
 check((await page.getByTestId("product-tile").count()) === 4, "the full library page shows every product");

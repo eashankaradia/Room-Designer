@@ -1,7 +1,7 @@
 // Realistic lighting: the room lit only by daylight through the glass and the lights that are on.
 // Usage: node tests/e2e/realistic-lighting.mjs [baseUrl] [outDir]
 import { chromium } from "playwright-core";
-import { openMoreTools, toView } from "./helpers.mjs";
+import { openMoreTools, toView, openPanel } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "/tmp";
@@ -85,7 +85,7 @@ await page.mouse.click(700, 880);
 await page.waitForTimeout(2500);
 await page.screenshot({ path: `${out}/rl-3-winter-evening.png` });
 // a floor lamp on: the lamp lights the room on its own
-await page.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: "Lighting" }).click();
+await openPanel(page, "lighting");
 await page.getByRole("button", { name: /Floor lamp/ }).first().click();
 await page.getByRole("button", { name: "Lights and curtains" }).click();
 await pop.getByRole("button", { name: "Lights on" }).click();

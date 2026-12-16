@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, BookMarked, Building2, Plus } from "lucide-react";
+import { ArrowRight, BookMarked, Building2, FolderOpen, Plus } from "lucide-react";
 import { Badge, Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
@@ -48,9 +48,10 @@ export function HomePage() {
     ui.setPage("editor");
   };
   const goTo = (section: SidebarSection, opts?: { house?: boolean }) => {
-    ui.setSidebarSection(section);
-    if (opts?.house) ui.setViewMode("house");
-    ui.setPage("editor");
+    if (opts?.house) {
+      ui.setViewMode("house");
+      ui.setPage("editor");
+    } else ui.openSection(section);
   };
 
   return (
@@ -69,6 +70,9 @@ export function HomePage() {
             )}
             <Button onClick={() => setCreating(true)}>
               <Plus className="h-4 w-4" /> Add a room
+            </Button>
+            <Button onClick={() => ui.openSection("projects")}>
+              <FolderOpen className="h-4 w-4" /> Homes
             </Button>
           </div>
         </header>
@@ -91,7 +95,7 @@ export function HomePage() {
         </section>
 
         <section className="mt-8 min-w-0">
-          <SectionHead title="Furniture & products" action={{ label: products.length ? "See them all" : "Open", icon: BookMarked, onClick: () => { ui.setSidebarSection("products"); ui.setPage(products.length ? "products" : "editor"); } }} />
+          <SectionHead title="Your products" action={{ label: products.length ? "See them all" : "Open", icon: BookMarked, onClick: () => { ui.setSidebarSection("products"); ui.setPage(products.length ? "products" : "editor"); } }} />
           {products.length === 0 ? (
             <p className="text-[13px] text-muted">Paste a link from a shop to save a real product with its size, price and photos.</p>
           ) : (

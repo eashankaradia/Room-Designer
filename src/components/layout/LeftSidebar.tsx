@@ -29,7 +29,6 @@ import { MaterialsPanel } from "../room/MaterialsPanel";
 import { ReferencesPanel } from "../reference/ReferencesPanel";
 import { InspirationPanel } from "../inspiration/InspirationPanel";
 import { SettingsPanel } from "../room/SettingsPanel";
-import { FurnitureLibraryPanel } from "../furniture/FurnitureLibraryPanel";
 import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 
@@ -37,17 +36,23 @@ type NavItem =
   | { id: SidebarSection; label: string; icon: React.ElementType }
   | { id: string; label: string; icon: React.ElementType; phase: string; note: string };
 
+// Only the places you go to on purpose. The other panels open from the button that needs them
+// (designs from the room name, finishes from the room panel, lighting from the bulb, photos from
+// More tools, homes and rooms from Home), with a way back.
 const NAV: NavItem[] = [
-  { id: "projects", label: "My Homes", icon: FolderOpen },
-  { id: "rooms", label: "Rooms", icon: LayoutGrid },
-  { id: "designs", label: "Room Designs", icon: Layers },
-  { id: "products", label: "Furniture & products", icon: Armchair },
-  { id: "materials", label: "Materials & Finishes", icon: Palette },
-  { id: "lighting", label: "Lighting", icon: Lightbulb },
-  { id: "references", label: "Reference Images", icon: ImageIcon },
+  { id: "products", label: "Your products", icon: Armchair },
   { id: "inspiration", label: "Inspiration", icon: Sparkles },
   { id: "settings", label: "Settings", icon: Settings },
 ];
+
+const PANEL_TITLE: Partial<Record<SidebarSection, { title: string; icon: React.ElementType }>> = {
+  projects: { title: "Homes", icon: FolderOpen },
+  rooms: { title: "Rooms", icon: LayoutGrid },
+  designs: { title: "Designs", icon: Layers },
+  materials: { title: "Materials and finishes", icon: Palette },
+  lighting: { title: "Lighting", icon: Lightbulb },
+  references: { title: "Room photos", icon: ImageIcon },
+};
 
 export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const section = useUIStore((s) => s.sidebarSection);
@@ -124,15 +129,13 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
           })}
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {PANEL_TITLE[section] && <PanelBack section={section} />}
           {section === "projects" && <ProjectsPanel />}
           {section === "rooms" && <RoomsPanel />}
           {section === "designs" && <DesignsPanel />}
           {(section === "furniture" || section === "products") && (
             <>
               <ProductLibraryPanel />
-              <div className="border-t border-line">
-                <FurnitureLibraryPanel />
-              </div>
             </>
           )}
           {section === "materials" && <MaterialsPanel />}
@@ -143,6 +146,30 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
         </div>
       </aside>
     </>
+  );
+}
+
+/** The header of a panel opened from elsewhere: what it is, and a way back to your products. */
+function PanelBack({ section }: { section: SidebarSection }) {
+  const meta = PANEL_TITLE[section]!;
+  const Icon = meta.icon;
+  const setSection = useUIStore((s) => s.setSidebarSection);
+  const setOpen = useUIStore((s) => s.setSidebarOpen);
+  return (
+    <div className="flex items-center gap-2 border-b border-line bg-panel/50 px-3 py-2" data-testid="panel-back">
+      <Icon className="h-4 w-4 text-accent" strokeWidth={1.75} />
+      <span className="flex-1 text-[13px] font-medium text-ink">{meta.title}</span>
+      <IconButton
+        size="sm"
+        label="Close this panel"
+        onClick={() => {
+          setSection("products");
+          setOpen(false);
+        }}
+      >
+        <X className="h-4 w-4" />
+      </IconButton>
+    </div>
   );
 }
 

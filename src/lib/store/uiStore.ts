@@ -97,6 +97,8 @@ interface UIState {
   productDialog: { mode: "new"; placeAfter?: boolean } | { mode: "edit"; id: string } | null;
   selection: Selection;
   sidebarSection: SidebarSection;
+  /** The menu drawer on a phone or narrow screen (the sidebar is always shown on a wide screen). */
+  sidebarOpen: boolean;
   /** The home page (summaries and links) or the editor. */
   page: "home" | "editor" | "products";
   activePhotoId: string | null;
@@ -139,6 +141,9 @@ interface UIState {
   setProductDialog: (d: UIState["productDialog"]) => void;
   select: (s: Selection) => void;
   setSidebarSection: (s: SidebarSection) => void;
+  setSidebarOpen: (v: boolean) => void;
+  /** Show a sidebar panel from a button elsewhere (opens the drawer on a phone). */
+  openSection: (s: SidebarSection) => void;
   setPage: (page: "home" | "editor" | "products") => void;
   setActivePhoto: (id: string | null) => void;
   setPhotoOverlay: (p: Partial<UIState["photoOverlay"]>) => void;
@@ -183,7 +188,8 @@ export const useUIStore = create<UIState>()(
       showCeiling: false,
       productDialog: null,
       selection: null,
-      sidebarSection: "rooms",
+      sidebarSection: "products",
+      sidebarOpen: false,
       page: "home",
       activePhotoId: null,
       photoOverlay: { mode: "panel", opacity: 0.5 },
@@ -257,6 +263,9 @@ export const useUIStore = create<UIState>()(
       setProductDialog: (productDialog) => set({ productDialog }),
       select: (selection) => set({ selection }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
+      setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+      // the drawer only exists below the lg breakpoint; a wide screen always shows the sidebar
+      openSection: (sidebarSection) => set({ sidebarSection, page: "editor", sidebarOpen: typeof window !== "undefined" && window.innerWidth < 1024 }),
       setPage: (page) => set({ page }),
       setActivePhoto: (activePhotoId) => set({ activePhotoId }),
       setPhotoOverlay: (p) => set((s) => ({ photoOverlay: { ...s.photoOverlay, ...p } })),
