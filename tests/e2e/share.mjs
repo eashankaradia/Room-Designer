@@ -145,6 +145,10 @@ await eashan.getByLabel("Room name").fill("Living room");
 await eashan.getByRole("button", { name: "Create room" }).click();
 await finishSetup(eashan);
 await addFurniture(eashan, "sofa");
+await addFurniture(eashan, "floor lamp");
+await eashan.getByRole("button", { name: "Add architecture" }).click();
+await eashan.getByRole("menuitem", { name: /^Window/ }).first().click();
+await eashan.waitForTimeout(500);
 
 // a second, much smaller room, from the home view
 await eashan.getByRole("button", { name: "Home page" }).click();
@@ -260,6 +264,12 @@ check(homeUrl !== roomUrl && shares.length === 2, "a home link is made too");
 await eashan.screenshot({ path: `${out}/04-share-dialog.png` });
 await eashan.keyboard.press("Escape");
 
+// curtains on the living room's window (as if Eashan had chosen them)
+const lrRow = tables.rd_rooms.find((r) => r.data.name === "Living room");
+const win = lrRow.data.features.find((f) => f.type === "window");
+check(!!win, "the living room has a window");
+win.dressing = { kind: "curtains", color: "#d8cbb8", length: "floor", closedPct: 0, extendCm: 15, hardwareColor: "#2f2a25" };
+
 /* ------------------------------ the visitor ------------------------------ */
 const visitor = await person("Visitor");
 await visitor.goto(homeUrl);
@@ -281,6 +291,37 @@ check(await visitor.locator('[data-testid="view-switcher"]').count() > 0, "views
 await visitor.getByRole("button", { name: "Switch room" }).click();
 check(await visitor.getByRole("menuitem").filter({ hasText: /Box room/ }).count() === 1, "the room switch lists the shared rooms");
 await visitor.keyboard.press("Escape");
+// lights and curtains still work for a visitor, on their screen only
+await visitor.getByRole("button", { name: "Lights and curtains" }).click();
+const panel = visitor.getByRole("dialog", { name: "Lights and curtains" });
+await panel.waitFor();
+check(await panel.getByRole("button", { name: "More lighting settings" }).count() === 0, "the lights panel has no settings link for a visitor");
+const lampSwitch = panel.getByRole("switch", { name: /lamp/i }).first();
+const before = await lampSwitch.getAttribute("aria-checked");
+await lampSwitch.click();
+await visitor.waitForTimeout(300);
+check((await lampSwitch.getAttribute("aria-checked")) !== before, `a visitor can switch a light (${before} → ${await lampSwitch.getAttribute("aria-checked")})`);
+const curtain = panel.getByRole("switch", { name: /curtains/i }).first();
+check(await curtain.getAttribute("aria-checked") === "true", "the curtains start open");
+await curtain.click();
+await visitor.waitForTimeout(300);
+check(await curtain.getAttribute("aria-checked") === "false", "a visitor can close the curtains");
+await visitor.screenshot({ path: `${out}/06b-visitor-lights.png` });
+await visitor.keyboard.press("Escape");
+await visitor.mouse.click(700, 500);
+check(win.dressing.closedPct === 0, "closing them doesn't change Eashan's saved room");
+// measurements can be hidden (and shown again) from More tools
+await visitor.getByTestId("more-tools-toggle").click();
+const ruler = visitor.getByRole("button", { name: /the measurements/ });
+const shown = async () => (await visitor.getByText("240 cm").filter({ visible: true }).count()) > 0;
+check(await shown(), "the measurements show at first");
+await ruler.click();
+await visitor.waitForTimeout(400);
+check(!(await shown()), "Measurements hides them");
+await visitor.screenshot({ path: `${out}/06c-no-measurements.png` });
+await ruler.click();
+await visitor.waitForTimeout(400);
+check(await shown(), "and shows them again");
 // try to change things with the keyboard: select all and delete, undo
 await visitor.keyboard.press("Control+z");
 await visitor.keyboard.press("Delete");

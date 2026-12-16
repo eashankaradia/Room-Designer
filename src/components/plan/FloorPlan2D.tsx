@@ -42,6 +42,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const select = useUIStore((s) => s.select);
   const selection = useUIStore((s) => s.selection);
   const showGrid = useUIStore((s) => s.settings.showGrid);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions);
   const frameRequest = useUIStore((s) => s.frameRequest);
   const t = room.wallThicknessCm;
   const [size, setSize] = React.useState({ w: 800, h: 600 });
@@ -425,8 +426,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         );
       })}
 
-      {/* overall interior dimensions */}
-      {room.shape ? (
+      {/* overall interior dimensions, unless measurements are switched off */}
+      {!showDimensions ? null : room.shape ? (
         wallsOf(room).map((w) => (
           <Dimension key={`dim${w.id}`} a={w.a} b={w.b} offset={-outward(w.id) - px(44)} px={px} label={`${round(w.length)} cm`} strong />
         ))

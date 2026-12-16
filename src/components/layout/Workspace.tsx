@@ -15,6 +15,7 @@ import {
   ArrowDownUp,
   Power,
   PersonStanding,
+  Ruler,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -391,7 +392,7 @@ function DisplayControls() {
   return (
     <Floating className="flex shrink-0 flex-nowrap items-center justify-end gap-0.5">
       {!isViewOnly() && <LockAllButton room={room} />}
-      {!isViewOnly() && <LightSwitches room={room} />}
+      <LightSwitches room={room} />
       <IconButton label={more ? "Fewer tools" : "More tools"} aria-expanded={more} active={more} onClick={() => setMore(!more)} data-testid="more-tools-toggle">
         {more ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </IconButton>
@@ -435,6 +436,14 @@ function MoreTools() {
         <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
         {!viewOnly && <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />}
         <ToolButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} text="Furniture" icon={Sofa} active={!ui.showFurniture} off={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)} />
+        <ToolButton
+          label={ui.settings.showDimensions ? "Hide the measurements" : "Show the measurements"}
+          text="Measurements"
+          icon={Ruler}
+          active={!ui.settings.showDimensions}
+          off={!ui.settings.showDimensions}
+          onClick={() => ui.updateSettings({ showDimensions: !ui.settings.showDimensions })}
+        />
         {room.furniture.some((f) => f.category === "person") && (
           <ToolButton label={ui.showPeople ? "Hide people" : "Show people"} text="People" icon={PersonStanding} active={!ui.showPeople} off={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)} />
         )}
@@ -1290,7 +1299,7 @@ function WindowTools({ room }: { room: Room }) {
   const selection = useUIStore((s) => s.selection);
   const updateFeature = useProjectStore((s) => s.updateFeature);
   const f = selection?.kind === "feature" ? room.features.find((x) => x.id === selection.id) : undefined;
-  if (!f || (f.type !== "window" && f.type !== "bayWindow") || isViewOnly()) return null;
+  if (!f || (f.type !== "window" && f.type !== "bayWindow")) return null;
   const d = f.dressing;
   const dressed = !!d && d.kind !== "none";
   const closed = dressed && (d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50));
@@ -1351,7 +1360,7 @@ function BottomBar() {
           </span>
         ) : isViewOnly() ? (
           <span>
-            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · pick another view or room at the top</span>
+            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · the bulb switches lights and curtains</span>
             <span className="md:hidden">View only · drag to look round · pinch to zoom</span>
           </span>
         ) : viewMode === "plan" ? (

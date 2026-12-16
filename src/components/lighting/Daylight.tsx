@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isViewOnly } from "@/lib/share/viewOnly";
 import { Button, NumberField, Segmented, Select, Slider, Switch, cx } from "@/components/ui";
 import { Lightbulb, LightbulbOff } from "lucide-react";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -137,7 +138,7 @@ export function CurtainControls({ room, quick }: { room: Room; quick?: boolean }
         {room.lighting.daylight === 0 ? " (it's night in this room)" : ""}, {Math.round(openness * 100)}% of the glass uncovered.
       </p>
       {windows.length === 0 ? (
-        <p className="text-[11.5px] text-muted">No curtains or blinds yet. Select a window to add some.</p>
+        <p className="text-[11.5px] text-muted">{isViewOnly() ? "No curtains or blinds in this room." : "No curtains or blinds yet. Select a window to add some."}</p>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-1.5">

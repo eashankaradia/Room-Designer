@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isViewOnly } from "@/lib/share/viewOnly";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Lightbulb, LightbulbOff, Sun, X } from "lucide-react";
@@ -225,7 +226,7 @@ export function LightSwitches({ room }: { room: Room }) {
             <span className="shrink-0 whitespace-nowrap text-[11.5px] text-muted">{onCount} of {lights.length} on</span>
           </div>
           {lights.length === 0 ? (
-            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights with the Add button.</p>
+            <p className="text-[12px] text-muted">{isViewOnly() ? "No lights in this room." : "No lights yet. Add ceiling lights, lamps or spotlights with the Add button."}</p>
           ) : (
             <>
               <div className="mb-2 grid grid-cols-2 gap-1.5">
@@ -268,18 +269,20 @@ export function LightSwitches({ room }: { room: Room }) {
             <p className="mb-1 text-[12px] font-semibold text-ink">Curtains and blinds</p>
             <CurtainControls room={room} quick />
           </div>
-          <div className="mt-2 border-t border-line pt-2">
-            <Button
-              size="sm"
-              className="w-full"
-              onClick={() => {
-                setOpen(false);
-                useUIStore.getState().openSection("lighting");
-              }}
-            >
-              More lighting settings
-            </Button>
-          </div>
+          {!isViewOnly() && (
+            <div className="mt-2 border-t border-line pt-2">
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  setOpen(false);
+                  useUIStore.getState().openSection("lighting");
+                }}
+              >
+                More lighting settings
+              </Button>
+            </div>
+          )}
           <div className="mt-2 border-t border-line pt-2">
             <Switch label="Light map" description="Colour the room by how much light lands where" checked={lm.show} onChange={(show) => setLightMap({ show })} />
           </div>
