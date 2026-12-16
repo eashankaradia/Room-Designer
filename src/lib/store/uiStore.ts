@@ -97,6 +97,9 @@ interface UIState {
   productDialog: { mode: "new"; placeAfter?: boolean } | { mode: "edit"; id: string } | null;
   selection: Selection;
   sidebarSection: SidebarSection;
+  /** The piece panel's "Position and more" fold is open. */
+  pieceDetails: boolean;
+  setPieceDetails: (v: boolean) => void;
   /** The menu drawer on a phone or narrow screen (the sidebar is always shown on a wide screen). */
   sidebarOpen: boolean;
   /** The home page (summaries and links) or the editor. */
@@ -188,8 +191,10 @@ export const useUIStore = create<UIState>()(
       showCeiling: false,
       productDialog: null,
       selection: null,
-      sidebarSection: "products",
+      sidebarSection: "rooms",
       sidebarOpen: false,
+      pieceDetails: false,
+      setPieceDetails: (pieceDetails) => set({ pieceDetails }),
       page: "home",
       activePhotoId: null,
       photoOverlay: { mode: "panel", opacity: 0.5 },
@@ -218,7 +223,7 @@ export const useUIStore = create<UIState>()(
       setSetup: (roomId, step, draw) =>
         set((s) =>
           step === null
-            ? { setup: null, planTool: "select", drawPoints: [], viewMode: "orbit", frameRequest: s.frameRequest + 1, sidebarSection: "furniture", page: "editor" }
+            ? { setup: null, planTool: "select", drawPoints: [], viewMode: "orbit", frameRequest: s.frameRequest + 1, sidebarSection: "rooms", page: "editor" }
             : {
                 setup: { roomId, step },
                 viewMode: "plan",
@@ -322,6 +327,7 @@ export const useUIStore = create<UIState>()(
         hintDismissed: s.hintDismissed,
         lightMap: s.lightMap,
         sidebarSection: s.sidebarSection,
+        pieceDetails: s.pieceDetails,
         page: s.page,
         photoOverlay: s.photoOverlay,
       }),

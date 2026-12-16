@@ -91,6 +91,9 @@ export function SettingsPanel() {
           />
         </div>
       </Section>
+      <Section title="Keyboard shortcuts">
+        <Shortcuts />
+      </Section>
       <Section title="Data">
         <p className="mb-3 text-[12px] text-muted">
           Work is saved automatically in this browser, and to your account when you sign in (tap your picture at the top right). Export a backup of the current project, or import one.
@@ -159,5 +162,32 @@ function ViewSection() {
         <p className="text-[11px] text-muted">Press F to reset the view at any time.</p>
       </div>
     </Section>
+  );
+}
+
+const SHORTCUTS: Array<[string, string]> = [
+  ["1 to 6", "3D, overhead, straight down, walk, plan, house"],
+  ["F", "Fit the room back in view"],
+  ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"],
+  ["Esc", "Deselect"],
+  ["Arrows", "Nudge the selected piece 1 cm (Shift: 10 cm)"],
+  ["R / Shift+R", "Turn the selected piece 90°"],
+  ["G / S", "Move / resize handles"],
+  ["Ctrl+D", "Duplicate the selected piece"],
+  ["Delete", "Delete what's selected"],
+  ["Alt while dragging", "Don't snap"],
+];
+
+/** The keyboard shortcuts, for a laptop or a keyboard on a tablet. */
+function Shortcuts() {
+  return (
+    <dl className="space-y-1.5 text-[12px]" data-testid="shortcuts">
+      {SHORTCUTS.map(([keys, what]) => (
+        <div key={keys} className="flex gap-3">
+          <dt className="w-[8.5rem] shrink-0 font-medium text-ink">{keys}</dt>
+          <dd className="text-ink-soft">{what}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

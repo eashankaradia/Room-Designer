@@ -24,20 +24,23 @@ export async function openMoreTools(page) {
 }
 
 /**
- * Open a sidebar panel the way a person would. The menu keeps only Home, Your products,
+ * Open a sidebar panel the way a person would. The menu keeps only Home, Rooms, Your products,
  * Inspiration and Settings; the other panels open from the button that needs them.
  */
 export async function openPanel(page, panel) {
   const nav = page.getByRole("complementary", { name: "Navigation" });
   const menu = async () => {
     const toggle = page.getByRole("button", { name: "Toggle sidebar" });
-    if (!(await nav.isVisible().catch(() => false)) || !(await nav.getByRole("button", { name: "Settings" }).isVisible())) {
-      if (await toggle.isVisible()) await toggle.click();
+    // on a phone the menu is a drawer slid off the left edge until opened
+    const box = await nav.boundingBox().catch(() => null);
+    if ((!box || box.x + box.width <= 0) && (await toggle.isVisible())) {
+      await toggle.click();
+      await page.waitForTimeout(300);
     }
   };
-  if (panel === "products" || panel === "inspiration" || panel === "settings" || panel === "home") {
+  if (panel === "rooms" || panel === "products" || panel === "inspiration" || panel === "settings" || panel === "home") {
     await menu();
-    const label = { products: "Your products", inspiration: "Inspiration", settings: "Settings", home: "Home" }[panel];
+    const label = { rooms: "Rooms", products: "Your products", inspiration: "Inspiration", settings: "Settings", home: "Home" }[panel];
     await nav.getByRole("button", { name: label, exact: true }).click();
   } else if (panel === "designs") {
     await page.getByRole("button", { name: "Switch room" }).click();
@@ -50,9 +53,17 @@ export async function openPanel(page, panel) {
   } else if (panel === "references") {
     await openMoreTools(page);
     await page.getByRole("button", { name: "Photos of the real room" }).click();
-  } else if (panel === "homes" || panel === "rooms") {
+  } else if (panel === "homes") {
     await page.getByRole("button", { name: "Home page" }).click();
     await page.getByTestId("home-page").getByRole("button", { name: "Homes" }).click();
   } else throw new Error(`no such panel: ${panel}`);
   await page.waitForTimeout(250);
+}
+
+/** Open the piece panel's "Position, options and more" fold (it stays open once opened). */
+export async function openPieceDetails(page) {
+  const fold = page.getByTestId("piece-details").first();
+  await fold.waitFor();
+  if ((await fold.getAttribute("data-open")) !== "true") await fold.getByRole("button", { name: /^Position, options and more/ }).click();
+  await page.waitForTimeout(150);
 }

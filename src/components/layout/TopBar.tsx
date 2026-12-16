@@ -9,6 +9,7 @@ import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { ProfileButton } from "../household/Profile";
+import { LIMIT_BYTES, useDeviceStorage } from "@/lib/store/deviceStorage";
 
 export function TopBar({ onToggleLeft, onToggleRight, bare, showRight }: { onToggleLeft: () => void; onToggleRight: () => void; bare?: boolean; showRight?: boolean }) {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
@@ -162,8 +163,25 @@ function DesignSwitcher() {
 function SaveStatus({ updatedAt }: { updatedAt?: string | number | null }) {
   const { email, status } = useCloudStore();
   const openProfile = useUIStore((s) => s.setProfileOpen);
-  const text = !email ? "Saved on this device" : status === "syncing" ? "Saving…" : status === "saved" ? "Saved to your account" : status === "offline" ? "Offline, saved on this device" : "Not saved to your account";
-  const Icon = !email ? CheckCircle2 : status === "saved" ? Cloud : status === "syncing" ? RefreshCw : CloudOff;
+  const device = useDeviceStorage();
+  const nearlyFull = device.bytes > LIMIT_BYTES * 0.8;
+  const text = !email
+    ? device.full
+      ? "Not saved: this device is full. Sign in to save"
+      : nearlyFull
+        ? "Saved on this device (nearly full)"
+        : "Saved on this device"
+    : status === "syncing"
+      ? "Saving…"
+      : status === "saved"
+        ? "Saved to your account"
+        : status === "offline"
+          ? device.full
+            ? "Offline and this device is full: not saved"
+            : "Offline, saved on this device"
+          : "Not saved to your account";
+  const danger = (!email && device.full) || (email && status === "offline" && device.full);
+  const Icon = danger ? CloudOff : !email ? CheckCircle2 : status === "saved" ? Cloud : status === "syncing" ? RefreshCw : CloudOff;
   return (
     <button
       onClick={() => openProfile(true)}
@@ -171,8 +189,8 @@ function SaveStatus({ updatedAt }: { updatedAt?: string | number | null }) {
       title={updatedAt ? new Date(updatedAt).toLocaleString() : undefined}
       aria-label={`${text}. Open account settings`}
     >
-      <Icon className={cx("h-3.5 w-3.5", status === "saved" && email ? "text-accent" : status === "error" && email ? "text-danger" : "text-taupe", status === "syncing" && email && "animate-spin")} />
-      <span className="hidden md:inline">{text}</span>
+      <Icon className={cx("h-3.5 w-3.5", danger ? "text-danger" : status === "saved" && email ? "text-accent" : status === "error" && email ? "text-danger" : "text-taupe", status === "syncing" && email && "animate-spin")} />
+      <span className={cx(danger ? "inline text-danger" : "hidden md:inline")}>{text}</span>
     </button>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { SceneLabel } from "./SceneLabel";
+
 import { forgetCutaway, markCutaway, markStub } from "./cutaway";
 import { LightMap3D } from "../lighting/LightMap";
 import { RealisticDaylight } from "./RealisticDaylight";
@@ -7,7 +9,7 @@ import { RealisticDaylight } from "./RealisticDaylight";
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
+
 import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
 import { cornerPostQuads, outerCorners, outline, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
@@ -366,11 +368,11 @@ function SelectionBox({ room }: { room: Room }) {
 
 function Label({ position, children, hidden }: { position: [number, number, number]; children: React.ReactNode; hidden: boolean }) {
   return (
-    <Html position={position} center zIndexRange={[20, 0]} style={{ pointerEvents: "none", display: hidden ? "none" : undefined }}>
+    <SceneLabel position={position} zIndex={20} style={{ pointerEvents: "none", display: hidden ? "none" : undefined }}>
       <div className="whitespace-nowrap rounded-full border border-line bg-surface/90 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink shadow-soft backdrop-blur">
         {children}
       </div>
-    </Html>
+    </SceneLabel>
   );
 }
 

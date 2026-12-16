@@ -2,7 +2,7 @@
 // Usage: node tests/e2e/smoke.mjs [baseUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
-import { openMoreTools, toView, openPanel } from "./helpers.mjs";
+import { openMoreTools, toView, openPanel, openPieceDetails } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "test-results";
@@ -180,6 +180,7 @@ check((await furn())[0].widthCm === 220, "sofa width edited to 220 cm");
 await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);
 check((await furn())[0].widthCm === 210, "undo restores the sofa to 210 cm");
+await openPieceDetails(page);
 await page.getByRole("button", { name: "Against the south wall" }).click();
 await page.waitForTimeout(200);
 items = await furn();
