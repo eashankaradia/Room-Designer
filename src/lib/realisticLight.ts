@@ -206,12 +206,26 @@ export interface DaylightField {
   at: (x: number, z: number, h: number) => number;
 }
 
-/** Everything needed to read daylight anywhere in the room. */
-export function daylightField(room: Room, sky: SkyKind): DaylightField {
+/** Light through a doorway from the next room: its luminance, through the part of the doorway that lets it by. */
+export interface Glow {
+  wall: string;
+  rect: Rect;
+  /** cd/m² */
+  luminance: number;
+  /** 0..1 */
+  transmission: number;
+}
+
+/**
+ * Everything needed to read daylight anywhere in the room, plus light coming
+ * through doorways from the next rooms (`glows`, with `glowBounce` lux of it
+ * spread evenly).
+ */
+export function daylightField(room: Room, sky: SkyKind, glows: Glow[] = [], glowBounce = 0): DaylightField {
   const setup = daylightSetup(room, room.lighting, sky);
   const aps = apertures(room);
   const frames = new Map(wallsOf(room).map((w) => [w.id, wallFrame(room, w.id)]));
-  const bounce = daylightBounce(room, setup, aps);
+  const bounce = daylightBounce(room, setup, aps) + glowBounce;
   const lum = windowLuminance(setup.skyLux);
   const sunIn = setup.sunLux * Math.max(0, setup.sunDir[1]) * GLASS_T;
   return {
@@ -224,6 +238,10 @@ export function daylightField(room: Room, sky: SkyKind): DaylightField {
         if (!f) continue;
         v += skyLuxAt(a, f, lum, x, z, h);
         if (sunIn > 0 && inSunThrough(a, f, setup, x, z, h)) v += sunIn * (a.closesFrom ? 1 : a.openness);
+      }
+      for (const g of glows) {
+        const f = frames.get(g.wall);
+        if (f) v += skyLuxAt({ featureId: "", kind: "door", wall: g.wall, rect: g.rect, openness: g.transmission, closesFrom: null }, f, g.luminance, x, z, h);
       }
       return v;
     },

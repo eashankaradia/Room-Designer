@@ -399,7 +399,7 @@ export const useProjectStore = create<ProjectState>()(
             rooms: shareDoors(mapRoom(s.rooms, roomId, (r) => ({ ...r, features: [...r.features, feature] })), roomId, { edited: { roomId, featureId: feature.id } }),
           })),
         updateFeature: (roomId, featureId, patch) =>
-          viewerMayIf(Object.keys(patch).every((k) => k === "dressing"), set, (s) => ({
+          viewerMayIf(Object.keys(patch).every((k) => k === "dressing" || k === "openAngleDeg"), set, (s) => ({
             rooms: shareDoors(
               mapRoom(s.rooms, roomId, (r) => ({
                 ...r,

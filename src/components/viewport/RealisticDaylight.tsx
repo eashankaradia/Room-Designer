@@ -9,6 +9,8 @@ import { decomposeWall } from "@/lib/geometry/walls";
 import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
 import { apertures, daylightSetup, uncoveredRect, windowLuminance, type Aperture } from "@/lib/realisticLight";
 import { useUIStore } from "@/lib/store/uiStore";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { useHouseRoom } from "./houseContext";
 
 /**
  * Layer only the sun's shadow camera sees. The shell below is drawn into the
@@ -114,7 +116,16 @@ const nextRoomMaterial = new THREE.MeshStandardMaterial({ color: "#6f675e", roug
  */
 function NextRooms({ room }: { room: Room }) {
   const t = room.wallThicknessCm;
-  const doors = room.features.filter((f): f is DoorFeature => f.type === "door" && !(f.leadsOutside && !f.sharedId));
+  // a door shared with another room shows that room instead (NextDoor)
+  // (the next room seen through a doorway keeps its own dim backings, except on the doorway you're looking through)
+  const rooms = useProjectStore((s) => s.rooms);
+  const house = useHouseRoom();
+  const showsRoom = (f: DoorFeature) => {
+    if (!f.sharedId) return false;
+    if (house) return !!house.viewFrom && !!rooms.find((r) => r.id === house.viewFrom)?.features.some((x) => x.sharedId === f.sharedId);
+    return rooms.some((r) => r.id !== room.id && r.features.some((x) => x.sharedId === f.sharedId));
+  };
+  const doors = room.features.filter((f): f is DoorFeature => f.type === "door" && !(f.leadsOutside && !f.sharedId) && !showsRoom(f));
   return (
     <>
       {doors.map((d) => {
