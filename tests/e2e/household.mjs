@@ -205,7 +205,13 @@ const homeHas = async (p, name) => (await p.getByTestId("home-room").filter({ ha
 // The rooms belong to different homes; switch to Eashan's home if needed
 const projects = await neelam.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.projects.length);
 check(projects === 2, "Neelam sees two homes: hers and Eashan's");
-check((await homeHas(neelam, "Study")) && (await homeHas(neelam, "Living room")), "the Home page shows rooms from both homes together");
+// the home view shows one home at a time; the home's name switches between them
+const firstHas = (await homeHas(neelam, "Study")) || (await homeHas(neelam, "Living room"));
+await neelam.getByRole("button", { name: "Switch home" }).click();
+check((await neelam.getByRole("menuitem").filter({ hasText: /Eashan's/ }).count()) === 1, "the home switch lists Eashan's home, tagged with his name");
+await neelam.getByRole("menuitem").filter({ hasText: /Eashan's/ }).click();
+await neelam.waitForTimeout(300);
+check(firstHas && (await homeHas(neelam, "Living room")), "the home view shows each home's rooms, switching between hers and Eashan's");
 await neelam.screenshot({ path: `${out}/03b-home-all-rooms.png` });
 
 // Open Eashan's home (tagged with his name) and his room, and add a design there

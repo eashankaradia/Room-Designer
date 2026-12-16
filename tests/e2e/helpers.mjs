@@ -55,7 +55,9 @@ export async function openPanel(page, panel) {
     await page.getByRole("button", { name: "Photos of the real room" }).click();
   } else if (panel === "homes") {
     await page.getByRole("button", { name: "Home page" }).click();
-    await page.getByTestId("home-page").getByRole("button", { name: "Homes" }).click();
+    // the home's name on the home view switches homes; its last item opens the Homes panel
+    await page.getByTestId("home-page").getByRole("button", { name: "Switch home" }).click();
+    await page.getByRole("menuitem", { name: /Add or rename homes/ }).click();
   } else throw new Error(`no such panel: ${panel}`);
   await page.waitForTimeout(250);
 }

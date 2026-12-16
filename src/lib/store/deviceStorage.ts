@@ -24,11 +24,13 @@ export const safeLocalStorage: Storage = {
   setItem: (k, v) => {
     // localStorage keeps UTF-16, two bytes a character
     const bytes = v.length * 2;
+    // the warning is about your work: a small settings save that fits mustn't clear it
+    const main = k === "room-designer:v1";
     try {
       localStorage.setItem(k, v);
-      useDeviceStorage.setState({ full: false, bytes });
+      if (main) useDeviceStorage.setState({ full: false, bytes });
     } catch (e) {
-      useDeviceStorage.setState({ full: true, bytes });
+      if (main) useDeviceStorage.setState({ full: true, bytes });
       console.warn("Couldn't save on this device: storage is full", e);
     }
   },
