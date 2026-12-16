@@ -83,7 +83,11 @@ function handle(route) {
   if (tables[t]) {
     const rows = tables[t];
     const vis = visible(uid);
-    if (req.method() === "GET") return json(rows.filter((r) => vis.has(r.owner_id)).map(({ id, data, owner_id }) => ({ id, data, owner_id })));
+    if (req.method() === "GET") {
+      const only = url.searchParams.get("id");
+      const ids = only ? new Set(only.replace(/^in\.\(/, "").replace(/\)$/, "").split(",").map((x) => x.replace(/^"|"$/g, ""))) : null;
+      return json(rows.filter((r) => vis.has(r.owner_id) && (!ids || ids.has(r.id))).map(({ id, data, owner_id }) => ({ id, data, owner_id })));
+    }
     if (req.method() === "POST") {
       for (const r of req.postDataJSON()) {
         if (!vis.has(r.owner_id)) return json({ code: "42501", message: "new row violates row-level security policy" }, 403);
@@ -285,6 +289,17 @@ await neelam.waitForTimeout(2500);
 const copyDesign = lockedLr().designs.find((d) => d.name.endsWith("copy") && d.createdBy === "u-neelam" && !d.lockedBy && d.furniture.length >= 1);
 check(!!copyDesign, "her copy is saved as hers, unlocked, with Eashan's pieces in it");
 check(lockedStarter().lockedBy === "u-eashan", "Eashan's design is still locked by him");
+
+// Both change the Living room without getting the other's latest: neither change is lost
+await eashan.getByRole("button", { name: "Add furniture or a product" }).click();
+await eashan.getByLabel("Search products and furniture").fill("floor lamp");
+await eashan.getByRole("menuitem", { name: /floor lamp/i }).first().click();
+await eashan.keyboard.press("Escape");
+await eashan.waitForTimeout(3000);
+const afterBoth = lockedLr();
+check(afterBoth.designs.some((d) => d.id === copyDesign.id), "Eashan's save keeps the design Neelam made meanwhile");
+const starterNow = afterBoth.activeDesignId === lockedStarter().id ? afterBoth.furniture : lockedStarter().furniture;
+check(starterNow.some((f) => /floor lamp/i.test(f.name)), "and his new floor lamp is saved too");
 
 // Eashan removes Neelam: she keeps her Study, loses the Living room
 await openProfile(eashan);
