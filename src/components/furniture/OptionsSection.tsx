@@ -113,7 +113,7 @@ export function OptionsSection({ room, piece, set, locked }: { room: Room; piece
           placeholder="Add an option…"
           options={[{ value: "copy:", label: "A copy of this one, to change" }, ...candidates]}
         />
-        {!hasProducts && <p className="text-[11px] text-muted">Add products in Furniture &amp; products to compare real pieces here.</p>}
+        {!hasProducts && <p className="text-[11px] text-muted">Add products in Your products to compare real pieces here.</p>}
       </div>
     </Section>
   );

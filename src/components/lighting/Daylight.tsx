@@ -104,7 +104,7 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
       {room.lighting.sunTime ? (
         <p className="text-[11.5px] text-ink-soft">
           {sun.up ? `Sun in the ${compassPoint(sun.sunAzimuthDeg)}, ${sun.sunElevationDeg}° up.` : "The sun has set."}
-          {room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : compact ? " Set which way the room faces under Lighting for the sun to come in on the right side." : " Set which way the room faces below for the sun to come in on the right side."}
+          {room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : compact ? " Set which way the room faces under More lighting settings for the sun to come in on the right side." : " Set which way the room faces below for the sun to come in on the right side."}
         </p>
       ) : (
         <p className="text-[11.5px] text-muted">Pick a season or move the time to light the room as it would be then.</p>

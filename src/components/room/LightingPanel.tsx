@@ -36,7 +36,7 @@ export function LightingPanel() {
         <RealisticLightingSection room={room} />
       </Section>
       <Section title="Sunlight">
-        <SunTimeSection room={room} />
+        <SunTimeSection room={room} compact />
         <details className="mt-3 rounded-lg border border-line px-3 py-2">
           <summary className="cursor-pointer text-[12px] font-medium text-ink-soft">Fine-tune the sun</summary>
           <div className="mt-3 space-y-3">

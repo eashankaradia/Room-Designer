@@ -17,7 +17,8 @@ import { whenLockRefused } from "@/lib/store/projectStore";
 import { ProfileDialog } from "../household/Profile";
 
 export function AppShell() {
-  const [leftOpen, setLeftOpen] = React.useState(false);
+  const leftOpen = useUIStore((s) => s.sidebarOpen);
+  const setLeftOpen = useUIStore((s) => s.setSidebarOpen);
   const [rightOpen, setRightOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -35,6 +36,11 @@ export function AppShell() {
   const page = useUIStore((s) => s.page);
   const hasRooms = useProjectStore((s) => s.rooms.some((r) => r.projectId === s.activeProjectId));
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
+  // Before the first room there is nothing for the menu or the properties panel to show.
+  const firstRun = useProjectStore((s) => s.rooms.length === 0);
+  const viewMode = useUIStore((s) => s.viewMode);
+  // The properties panel is about the room on screen, so it shows only in the room editor.
+  const showRight = !firstRun && page === "editor" && viewMode !== "house";
   const lastRoom = React.useRef(activeRoomId);
   React.useEffect(() => {
     if (lastRoom.current !== activeRoomId && activeRoomId) useUIStore.getState().setPage("editor");
@@ -44,15 +50,15 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col bg-canvas text-ink">
-        <TopBar onToggleLeft={() => setLeftOpen((v) => !v)} onToggleRight={() => setRightOpen((v) => !v)} />
+        <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />
         <div className="relative flex min-h-0 flex-1">
-          <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />
+          {!firstRun && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
           <main className="relative min-w-0 flex-1">
             <Workspace />
             {page === "home" && hasRooms && <HomePage />}
             {page === "products" && <ProductsPage />}
           </main>
-          <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />
+          {showRight && <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />}
         </div>
         <AddProductDialog />
         <ProfileDialog />

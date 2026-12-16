@@ -99,7 +99,7 @@ export function ProductsPage() {
           <IconButton label="Back to the room" onClick={() => ui.setPage("editor")}>
             <ArrowLeft className="h-4 w-4" />
           </IconButton>
-          <h1 className="min-w-0 flex-1 font-display text-[28px] font-medium tracking-tight text-ink">Furniture &amp; products</h1>
+          <h1 className="min-w-0 flex-1 font-display text-[28px] font-medium tracking-tight text-ink">Your products</h1>
           <Button variant="primary" onClick={() => ui.setProductDialog({ mode: "new" })}>
             <Plus className="h-4 w-4" /> Add product
           </Button>

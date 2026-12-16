@@ -3,14 +3,14 @@
 import * as React from "react";
 import { useStore } from "zustand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, RefreshCw, Layers, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, Home, RefreshCw, Layers, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
 import { IconButton, cx } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { ProfileButton } from "../household/Profile";
 
-export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => void; onToggleRight: () => void }) {
+export function TopBar({ onToggleLeft, onToggleRight, bare, showRight }: { onToggleLeft: () => void; onToggleRight: () => void; bare?: boolean; showRight?: boolean }) {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const room = useActiveRoom();
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
@@ -19,9 +19,11 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface/80 px-3 backdrop-blur lg:px-4">
-      <IconButton label="Toggle sidebar" className="lg:hidden" onClick={onToggleLeft}>
-        <PanelLeft className="h-4 w-4" />
-      </IconButton>
+      {!bare && (
+        <IconButton label="Toggle sidebar" className="lg:hidden" onClick={onToggleLeft}>
+          <PanelLeft className="h-4 w-4" />
+        </IconButton>
+      )}
       <button className="flex items-center gap-2.5 rounded-lg" onClick={() => useUIStore.getState().setPage("home")} aria-label="Home page">
         <Logo />
         <span className="hidden font-display text-[17px] font-medium tracking-tight text-ink sm:inline">Room Designer</span>
@@ -31,9 +33,13 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
         {/* just the room and the design on screen */}
         {room && (
           <>
-            <span className="truncate font-medium text-ink" title={project?.name}>{room.name}</span>
-            <span className="text-line-strong">/</span>
-            <DesignSwitcher />
+            <RoomSwitcher />
+            {room.designs.length > 1 && (
+              <>
+                <span className="text-line-strong">/</span>
+                <DesignSwitcher />
+              </>
+            )}
           </>
         )}
       </nav>
@@ -45,9 +51,11 @@ export function TopBar({ onToggleLeft, onToggleRight }: { onToggleLeft: () => vo
         <IconButton label="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}>
           <Redo2 className="h-4 w-4" />
         </IconButton>
-        <IconButton label="Toggle properties" className="lg:hidden" onClick={onToggleRight}>
-          <PanelRight className="h-4 w-4" />
-        </IconButton>
+        {showRight && (
+          <IconButton label="Toggle properties" className="lg:hidden" onClick={onToggleRight}>
+            <PanelRight className="h-4 w-4" />
+          </IconButton>
+        )}
         <ProfileButton />
       </div>
     </header>
@@ -64,12 +72,57 @@ function Logo() {
   );
 }
 
+/** The room on screen, with a quick switch to the other rooms of this home. */
+function RoomSwitcher() {
+  const room = useActiveRoom()!;
+  const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
+  const allRooms = useProjectStore((s) => s.rooms);
+  const rooms = allRooms.filter((r) => r.projectId === project?.id);
+  const ui = useUIStore.getState();
+  const item = "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel";
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button aria-label="Switch room" title={project?.name} className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-ink hover:bg-panel">
+          <span className="max-w-[12rem] truncate">{room.name}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content sideOffset={6} align="start" className="z-50 max-h-[70vh] min-w-[220px] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-float">
+          {rooms.map((r) => (
+            <DropdownMenu.Item
+              key={r.id}
+              onSelect={() => {
+                ui.select(null);
+                useProjectStore.getState().setActiveRoom(r.id);
+                ui.setPage("editor");
+              }}
+              className={item}
+            >
+              <span className="w-4">{r.id === room.id && <Check className="h-3.5 w-3.5 text-accent" />}</span>
+              <span className="flex-1 truncate">{r.name}</span>
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.Item onSelect={() => ui.openSection("designs")} className={item}>
+            <Layers className="h-3.5 w-3.5" /> Designs of {room.name}…
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => ui.setPage("home")} className={item}>
+            <Home className="h-3.5 w-3.5" /> All rooms and homes
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 /** Which design of the room is on screen, with a quick switch. */
 function DesignSwitcher() {
   const room = useActiveRoom()!;
   const switchDesign = useProjectStore((s) => s.switchDesign);
   const select = useUIStore((s) => s.select);
-  const setSection = useUIStore((s) => s.setSidebarSection);
+  const setSection = useUIStore((s) => s.openSection);
   const current = room.designs.find((d) => d.id === room.activeDesignId);
   return (
     <DropdownMenu.Root>

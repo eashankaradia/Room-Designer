@@ -6,6 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Box as BoxIcon,
   Camera,
+  ImagePlus,
   Copy,
   Lightbulb,
   Lock,
@@ -432,6 +433,9 @@ function MoreTools() {
         <IconButton label="Save a photo" onClick={screenshot} className={flash ? "bg-accent-soft" : undefined}>
           <Camera className="h-4 w-4" />
         </IconButton>
+        <IconButton label="Photos of the real room" onClick={() => ui.openSection("references")}>
+          <ImagePlus className="h-4 w-4" />
+        </IconButton>
         <IconButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} active={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)}>
           <Sofa className={cx("h-4 w-4", !ui.showFurniture && "opacity-50")} />
         </IconButton>
@@ -715,7 +719,7 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
             <Plus className="h-3.5 w-3.5" /> More
           </Button>
         ) : (
-          <button aria-label="Add architecture" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas sm:px-3.5 shadow-soft hover:bg-ink-soft">
+          <button aria-label="Add architecture" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink sm:px-3.5 shadow-soft hover:border-line-strong">
             <DoorOpen className="h-4 w-4" /> <span className="hidden sm:inline">Architecture</span>
           </button>
         )}
@@ -790,7 +794,7 @@ function AddFurnitureMenu() {
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink shadow-soft sm:px-3.5 hover:border-line-strong">
+        <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas shadow-soft sm:px-3.5 hover:bg-ink-soft">
           <Plus className="h-4 w-4" /> Add
         </button>
       </DropdownMenu.Trigger>

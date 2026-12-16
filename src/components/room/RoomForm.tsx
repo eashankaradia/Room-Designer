@@ -10,11 +10,11 @@ import { useUIStore } from "@/lib/store/uiStore";
 import type { FloorMaterialId } from "@/lib/types";
 
 const DIMENSIONS: Array<{ key: keyof typeof ROOM_LIMITS; label: string; hint: string }> = [
-  { key: "lengthCm", label: "Length", hint: "west to east wall" },
-  { key: "widthCm", label: "Width", hint: "north to south wall" },
-  { key: "ceilingHeightCm", label: "Ceiling height", hint: "floor to ceiling" },
+  { key: "lengthCm", label: "Length", hint: "W–E" },
+  { key: "widthCm", label: "Width", hint: "N–S" },
+  { key: "ceilingHeightCm", label: "Ceiling height", hint: "" },
   { key: "wallThicknessCm", label: "Wall thickness", hint: "" },
-  { key: "skirtingHeightCm", label: "Skirting height", hint: "0 for none" },
+  { key: "skirtingHeightCm", label: "Skirting height", hint: "0 = none" },
 ];
 
 type StartShape = "rect" | "L" | "T" | "bay" | "draw";

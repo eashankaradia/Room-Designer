@@ -2,7 +2,7 @@
 // Usage: node tests/e2e/smoke.mjs [baseUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
-import { openMoreTools, toView } from "./helpers.mjs";
+import { openMoreTools, toView, openPanel } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "test-results";
@@ -136,7 +136,7 @@ await shot("09-walk-towards-bay");
 // orthographic toggle
 await toView(page, "orbit");
 check((await page.getByRole("main").getByRole("button", { name: "Perspective" }).count()) === 0, "view options are off the view (in Settings)");
-await page.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: "Settings" }).click();
+await openPanel(page, "settings");
 await page.getByTestId("view-settings").getByRole("radio", { name: "Orthographic" }).click();
 await shot("10-orthographic");
 await page.getByTestId("view-settings").getByRole("radio", { name: "Perspective" }).click();
@@ -314,7 +314,7 @@ await shot("11-after-reload");
 // Materials panel
 const nav = page.getByRole("complementary", { name: "Navigation" });
 const roomNow = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0]);
-await nav.getByRole("button", { name: "Materials & Finishes" }).click();
+await openPanel(page, "materials");
 await page.getByRole("button", { name: /Herringbone oak/ }).click();
 await page.getByRole("radiogroup", { name: "Finish type" }).first().getByRole("radio", { name: "Wallpaper" }).click();
 await page.waitForTimeout(300);
@@ -326,7 +326,7 @@ await toView(page, "dollhouse");
 await shot("12-herringbone-wallpaper");
 
 // Lighting presets
-await nav.getByRole("button", { name: "Lighting" }).click();
+await openPanel(page, "lighting");
 await page.getByRole("radio", { name: /Warm evening/ }).click();
 await page.waitForTimeout(300);
 check((await roomNow()).lighting.preset === "warmEvening", "warm evening lighting preset applied");
@@ -375,7 +375,7 @@ await page.waitForTimeout(200);
 check(!(await roomNow()).furniture.some((f) => f.category === "lighting"), "test light removed");
 
 // Saved view and high-quality render
-await nav.getByRole("button", { name: "Settings" }).click();
+await openPanel(page, "settings");
 await page.getByTestId("view-settings").getByRole("button", { name: "Saved views" }).click();
 await page.getByRole("menuitem", { name: "Save this view" }).click();
 await page.waitForTimeout(300);
@@ -408,18 +408,16 @@ check(table.name === "Rectangular coffee table" && table.optionIndex === 0, "too
 await shot("20-options");
 
 const nav2 = page.getByRole("complementary", { name: "Navigation" });
-await nav2.getByRole("button", { name: "Room Designs" }).click();
+await openPanel(page, "designs");
 await page.getByRole("button", { name: "From starter" }).click();
 await page.waitForTimeout(300);
 let r5 = await roomNow();
 check(r5.designs.length === 2 && r5.furniture.length === 2 && r5.furniture.every((f) => f.owned), "a design from the starter room starts with what you own");
 check(r5.lengthCm === 500 && r5.features.length === afterRedo, "designs share the room's dimensions and architecture");
 // a new piece in this design isn't owned until ticked; ticking it puts it in the starter too
-await nav2.getByRole("button", { name: "Furniture & products" }).click();
-await page.getByRole("combobox", { name: "Furniture type" }).click();
-await page.getByRole("option", { name: /^Armchairs/ }).click();
-check((await page.getByRole("button", { name: /^Add / }).count()) >= 1 && (await page.getByRole("button", { name: "Add Three-seater sofa" }).count()) === 0, "the furniture type dropdown filters the library");
-await page.getByRole("button", { name: "Add Armchair" }).first().click();
+check((await nav2.getByRole("button", { name: "My Homes" }).count()) === 0 && (await page.getByRole("button", { name: "Add Three-seater sofa" }).count()) === 0, "the menu is short and furniture is added only from the Add button");
+await page.getByRole("button", { name: "Add furniture or a product" }).click();
+await page.getByRole("menuitem", { name: /^Armchair/ }).first().click();
 await page.waitForTimeout(300);
 r5 = await roomNow();
 check(r5.furniture.length === 3 && !r5.furniture.find((f) => f.category === "armchair").owned, "a piece added to another design is new, not owned");
@@ -427,7 +425,7 @@ await page.getByRole("switch", { name: /^I already own this/ }).click();
 await page.waitForTimeout(200);
 r5 = await roomNow();
 check(r5.designs.find((d) => d.isBase).furniture.some((f) => f.category === "armchair" && f.owned), "ticking owned in another design adds the piece to the starter room");
-await nav2.getByRole("button", { name: "Room Designs" }).click();
+await openPanel(page, "designs");
 await page.getByRole("button", { name: "Add a description" }).nth(1).click();
 await page.getByLabel("Design description").fill("Armchair by the window");
 await page.getByLabel("Design description").blur();

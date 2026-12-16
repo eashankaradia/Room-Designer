@@ -2,6 +2,7 @@
 // Two people (Eashan and Neelam) in two browsers share one in-memory database
 // that follows the same rules as supabase/migrations/0003_room_designer_households.sql.
 // Usage: node tests/e2e/household.mjs [baseUrl] [outDir]
+import { openPanel } from "./helpers.mjs";
 import { chromium } from "playwright-core";
 import fs from "node:fs";
 
@@ -204,11 +205,11 @@ check((await homeHas(neelam, "Study")) && (await homeHas(neelam, "Living room"))
 await neelam.screenshot({ path: `${out}/03b-home-all-rooms.png` });
 
 // Open Eashan's home (tagged with his name) and his room, and add a design there
-await nav(neelam).getByRole("button", { name: "My Homes" }).click();
+await openPanel(neelam, "homes");
 await neelam.getByRole("button", { name: /Eashan's/ }).click();
 await neelam.screenshot({ path: `${out}/04a-neelam-rooms.png` });
 await neelam.getByRole("button", { name: /Living room/ }).first().click();
-await nav(neelam).getByRole("button", { name: "Room Designs" }).click();
+await openPanel(neelam, "designs");
 await neelam.getByRole("button", { name: "Copy this one" }).click();
 await neelam.waitForTimeout(2500);
 const lr = tables.rd_rooms.find((r) => r.data.name === "Living room");
@@ -222,7 +223,7 @@ await openProfile(eashan);
 await eashan.getByRole("button", { name: "Get latest" }).click();
 await eashan.getByTestId("household-members").getByText("neelam@x.com").waitFor();
 await closeProfile(eashan);
-await nav(eashan).getByRole("button", { name: "Room Designs" }).click();
+await openPanel(eashan, "designs");
 await eashan.getByText("Neelam's").first().waitFor({ timeout: 15000 });
 check(true, "Eashan sees Neelam's design with her name on it");
 const eOpen = await eashan.evaluate(() => {

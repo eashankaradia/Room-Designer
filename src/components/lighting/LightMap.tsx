@@ -225,7 +225,7 @@ export function LightSwitches({ room }: { room: Room }) {
             <span className="shrink-0 whitespace-nowrap text-[11.5px] text-muted">{onCount} of {lights.length} on</span>
           </div>
           {lights.length === 0 ? (
-            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights from Lighting or Furniture &amp; products.</p>
+            <p className="text-[12px] text-muted">No lights yet. Add ceiling lights, lamps or spotlights with the Add button.</p>
           ) : (
             <>
               <div className="mb-2 grid grid-cols-2 gap-1.5">
@@ -269,9 +269,21 @@ export function LightSwitches({ room }: { room: Room }) {
             <CurtainControls room={room} quick />
           </div>
           <div className="mt-2 border-t border-line pt-2">
+            <Button
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                setOpen(false);
+                useUIStore.getState().openSection("lighting");
+              }}
+            >
+              More lighting settings
+            </Button>
+          </div>
+          <div className="mt-2 border-t border-line pt-2">
             <Switch label="Light map" description="Colour the room by how much light lands where" checked={lm.show} onChange={(show) => setLightMap({ show })} />
           </div>
-          {room.lighting.daylight > 0.3 && onCount > 0 && !realisticOn && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick an evening time in Lighting to see your lights on their own.</p>}
+          {room.lighting.daylight > 0.3 && onCount > 0 && !realisticOn && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick Evening or Night above to see your lights on their own.</p>}
         </div>,
         document.body,
       )}

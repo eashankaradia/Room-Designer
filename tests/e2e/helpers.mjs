@@ -22,3 +22,37 @@ export async function openMoreTools(page) {
   await page.getByTestId("more-tools-toggle").click();
   await page.locator('[data-testid="more-tools"]').waitFor();
 }
+
+/**
+ * Open a sidebar panel the way a person would. The menu keeps only Home, Your products,
+ * Inspiration and Settings; the other panels open from the button that needs them.
+ */
+export async function openPanel(page, panel) {
+  const nav = page.getByRole("complementary", { name: "Navigation" });
+  const menu = async () => {
+    const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+    if (!(await nav.isVisible().catch(() => false)) || !(await nav.getByRole("button", { name: "Settings" }).isVisible())) {
+      if (await toggle.isVisible()) await toggle.click();
+    }
+  };
+  if (panel === "products" || panel === "inspiration" || panel === "settings" || panel === "home") {
+    await menu();
+    const label = { products: "Your products", inspiration: "Inspiration", settings: "Settings", home: "Home" }[panel];
+    await nav.getByRole("button", { name: label, exact: true }).click();
+  } else if (panel === "designs") {
+    await page.getByRole("button", { name: "Switch room" }).click();
+    await page.getByRole("menuitem", { name: /^Designs of/ }).click();
+  } else if (panel === "materials") {
+    await page.getByRole("button", { name: "More finishes" }).click();
+  } else if (panel === "lighting") {
+    await page.getByRole("button", { name: "Lights and curtains" }).click();
+    await page.getByRole("button", { name: "More lighting settings" }).click();
+  } else if (panel === "references") {
+    await openMoreTools(page);
+    await page.getByRole("button", { name: "Photos of the real room" }).click();
+  } else if (panel === "homes" || panel === "rooms") {
+    await page.getByRole("button", { name: "Home page" }).click();
+    await page.getByTestId("home-page").getByRole("button", { name: "Homes" }).click();
+  } else throw new Error(`no such panel: ${panel}`);
+  await page.waitForTimeout(250);
+}
