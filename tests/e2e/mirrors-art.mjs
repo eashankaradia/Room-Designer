@@ -1,7 +1,7 @@
 // Mirrors that see cut-away walls, the loading badge, wall art (designs and your own photo) and the TV's holding screen.
 // Usage: node tests/e2e/mirrors-art.mjs [baseUrl] [shotsDir]
 import { chromium } from "playwright-core";
-import { openMoreTools, toView } from "./helpers.mjs";
+import { openMoreTools, toView, openPieceDetails } from "./helpers.mjs";
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
@@ -50,6 +50,7 @@ await page.getByRole("textbox", { name: "Height", exact: true }).press("Enter");
 // wall art on the south wall (cut away in the dollhouse view), in the mirror's view
 await add("Large canvas (120 × 80)");
 check(await page.getByTestId("art-picker").isVisible(), "wall art shows a picture picker");
+await openPieceDetails(page);
 await page.getByRole("button", { name: "Against the south wall" }).click();
 await page.getByRole("button", { name: "Sunset arches" }).click();
 let items = await furn();

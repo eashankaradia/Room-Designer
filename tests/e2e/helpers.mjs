@@ -56,3 +56,11 @@ export async function openPanel(page, panel) {
   } else throw new Error(`no such panel: ${panel}`);
   await page.waitForTimeout(250);
 }
+
+/** Open the piece panel's "Position, options and more" fold (it stays open once opened). */
+export async function openPieceDetails(page) {
+  const fold = page.getByTestId("piece-details").first();
+  await fold.waitFor();
+  if ((await fold.getAttribute("data-open")) !== "true") await fold.getByRole("button", { name: /^Position, options and more/ }).click();
+  await page.waitForTimeout(150);
+}

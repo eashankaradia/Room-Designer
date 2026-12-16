@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowDownUp, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
@@ -86,19 +86,12 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         locked && <p className="mx-4 mt-3 rounded-lg bg-panel px-3 py-2 text-[12px] text-ink-soft">Locked. Unlock to move, resize or delete.</p>
       )}
 
-      <Section title="General">
+      <Section>
         <div className="space-y-3">
           <div>
             <FieldLabel>Name</FieldLabel>
             <NameInput value={f.name} disabled={locked} onCommit={(name) => set({ name })} />
           </div>
-          <Select<FurnitureCategory>
-            label="Category"
-            value={f.category}
-            disabled={locked}
-            onChange={(category) => set({ category })}
-            options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_META[c].label }))}
-          />
           {f.category !== "person" &&
             (onStarter(room) ? (
               <Switch
@@ -119,8 +112,6 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         </div>
       </Section>
 
-      <OptionsSection room={room} piece={f} set={set} locked={locked} />
-
       <Section title="Dimensions">
         <div className="grid grid-cols-3 gap-2.5">
           <NumberField label="Width" value={f.widthCm} disabled={locked} {...FURNITURE_LIMITS.widthCm} validate={positive} onCommit={(widthCm) => set({ widthCm })} />
@@ -138,6 +129,40 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "person" && <PersonSection room={room} person={f} set={set} locked={locked} />}
+      {f.category === "lighting" && <LightSection f={f} set={set} roomId={room.id} />}
+
+      <Section title="Colours & finishes">
+        <div className="space-y-4">
+          {f.modelKind !== "manufacturer" && (
+            <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
+              const def = surfaceFinish(id);
+              set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
+            }} />
+          )}
+          <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />
+          {f.modelKind !== "manufacturer" && (
+            <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
+              const def = surfaceFinish(id);
+              set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
+            }} />
+          )}
+          <ColorField label={accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />
+          {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
+        </div>
+      </Section>
+
+      <PieceDetails>
+        <Section>
+          <Select<FurnitureCategory>
+            label="Category"
+            value={f.category}
+            disabled={locked}
+            onChange={(category) => set({ category })}
+            options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_META[c].label }))}
+          />
+        </Section>
+      <OptionsSection room={room} piece={f} set={set} locked={locked} />
+
 
       {f.category === "tv" && f.params.tvMount === "wall" && <TvWallSection room={room} tv={f} set={set} locked={locked} />}
       {!(f.category === "tv" && f.params.tvMount === "wall") && <AlongWallSection room={room} p={f} set={set} locked={locked} />}
@@ -221,27 +246,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         </dl>
       </Section>
 
-      {f.category === "lighting" && <LightSection f={f} set={set} roomId={room.id} />}
-
-      <Section title="Colours & finishes">
-        <div className="space-y-4">
-          {f.modelKind !== "manufacturer" && (
-            <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
-              const def = surfaceFinish(id);
-              set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
-            }} />
-          )}
-          <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />
-          {f.modelKind !== "manufacturer" && (
-            <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
-              const def = surfaceFinish(id);
-              set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
-            }} />
-          )}
-          <ColorField label={accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />
-          {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
-        </div>
-      </Section>
+      </PieceDetails>
 
       <div className="flex gap-2 px-4 py-4">
         <Button
@@ -266,6 +271,25 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         </Button>
         <Badge tone="neutral">{f.modelKind === "procedural" ? "Generated" : f.modelKind}</Badge>
       </div>
+    </div>
+  );
+}
+
+/** Where it stands, options to compare and the rest, folded away until wanted (the fold remembers). */
+function PieceDetails({ children }: { children: React.ReactNode }) {
+  const open = useUIStore((s) => s.pieceDetails);
+  const setOpen = useUIStore((s) => s.setPieceDetails);
+  return (
+    <div className="border-b border-line" data-testid="piece-details" data-open={open}>
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-ink hover:bg-panel/60"
+      >
+        Position, options and more
+        <ChevronDown className={cx("h-4 w-4 text-muted transition-transform", open && "rotate-180")} />
+      </button>
+      {open && <div className="border-t border-line">{children}</div>}
     </div>
   );
 }

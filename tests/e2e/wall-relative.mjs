@@ -1,7 +1,7 @@
 // Placing things relative to each other on a wall, and the flat wall view.
 // Usage: node tests/e2e/wall-relative.mjs [baseUrl] [shotDir]
 import { chromium } from "playwright-core";
-import { openMoreTools, toView } from "./helpers.mjs";
+import { openMoreTools, toView, openPieceDetails } from "./helpers.mjs";
 import { mkdirSync } from "node:fs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
@@ -50,6 +50,7 @@ const len = (await roomNow()).lengthCm;
 // select the mirror from the plan
 await page.keyboard.press("5");
 await page.locator('[data-select="furniture:mirror"]').click();
+await openPieceDetails(page);
 const sec = page.getByTestId("wall-neighbours");
 await sec.waitFor();
 check(await sec.getByText("Gap to Door 1").isVisible(), "the mirror's left neighbour is the door");
