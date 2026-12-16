@@ -2,7 +2,8 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { safeLocalStorage } from "./deviceStorage";
+import { pageStorage } from "./deviceStorage";
+import { isViewOnly, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import * as D from "../designs";
 import type { DesignSource } from "../designs";
@@ -45,6 +46,8 @@ export interface ProjectState {
   renameProject: (id: string, name: string) => void;
   deleteProject: (id: string) => void;
   setActiveProject: (id: string) => void;
+  /** Lock or unlock where the home's rooms sit in the house view. */
+  setHouseLocked: (projectId: string, locked: boolean) => void;
 
   addRoom: (input: RoomInput) => string;
   updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
@@ -153,7 +156,13 @@ type Setter = (partial: Partial<ProjectState> | ((s: ProjectState) => Partial<Pr
  */
 const lockGuard = (set: Setter, get: () => ProjectState): Setter => (partial) => {
   const prev = get();
-  const patch = typeof partial === "function" ? partial(prev) : partial;
+  let patch = typeof partial === "function" ? partial(prev) : partial;
+  // a read-only link: only which room is open can change, unless the visitor's action is allowed
+  if (isViewOnly() && !viewerPass()) {
+    patch = Object.fromEntries(Object.entries(patch).filter(([k]) => k === "activeRoomId" || k === "activeProjectId"));
+    if (!Object.keys(patch).length) return;
+    return set(patch);
+  }
   if (!patch.rooms || patch.rooms === prev.rooms) return set(patch);
   const kept = D.keepLockedRooms(prev.rooms, patch.rooms, currentUserId());
   if (kept.refused) onLockRefused?.();
@@ -205,6 +214,8 @@ export const useProjectStore = create<ProjectState>()(
             const inspiration = s.inspiration.filter((p) => p.projectId !== id);
             return { projects, rooms, inspiration, activeProjectId, activeRoomId };
           }),
+        setHouseLocked: (id, houseLocked) =>
+          set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, houseLocked, updatedAt: stamp() } : p)) })),
         setActiveProject: (id) =>
           set((s) => ({
             activeProjectId: id,
@@ -498,7 +509,7 @@ export const useProjectStore = create<ProjectState>()(
         if (version < 7 && state.rooms) for (const projectId of new Set(state.rooms.map((r) => r.projectId))) state.rooms = reconcileSharedDoors(state.rooms, projectId);
         return state as ProjectState;
       },
-      storage: createJSONStorage(() => safeLocalStorage),
+      storage: createJSONStorage(() => pageStorage()),
       partialize: (s) => ({
         projects: s.projects,
         rooms: s.rooms,
@@ -540,6 +551,7 @@ export const redo = () => historyStep("redo");
 
 /** Undo and redo can't take back someone else's lock or change their locked design either. */
 function historyStep(which: "undo" | "redo") {
+  if (isViewOnly()) return;
   const before = useProjectStore.getState().rooms;
   const t = useProjectStore.temporal.getState();
   t[which]();

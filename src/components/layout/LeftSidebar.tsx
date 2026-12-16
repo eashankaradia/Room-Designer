@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   Armchair,
+  ChevronDown,
   Copy,
   FolderOpen,
   Home,
@@ -18,7 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
+import { Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
@@ -31,6 +32,8 @@ import { InspirationPanel } from "../inspiration/InspirationPanel";
 import { SettingsPanel } from "../room/SettingsPanel";
 import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
+import { useFold } from "@/lib/store/foldStore";
+import { openHome } from "../home/HomePage";
 
 type NavItem =
   | { id: SidebarSection; label: string; icon: React.ElementType }
@@ -56,9 +59,6 @@ const PANEL_TITLE: Partial<Record<SidebarSection, { title: string; icon: React.E
 
 export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const section = useUIStore((s) => s.sidebarSection);
-  const setSection = useUIStore((s) => s.setSidebarSection);
-  const page = useUIStore((s) => s.page);
-  const setPage = useUIStore((s) => s.setPage);
 
   return (
     <>
@@ -77,57 +77,7 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
             <X className="h-4 w-4" />
           </IconButton>
         </div>
-        <nav className="space-y-0.5 border-b border-line p-2">
-          <button
-            onClick={() => {
-              setPage("home");
-              onClose();
-            }}
-            aria-current={page === "home" ? "page" : undefined}
-            className={cx(
-              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
-              page === "home" ? "bg-panel font-medium text-ink" : "text-ink-soft hover:bg-panel/70 hover:text-ink",
-            )}
-          >
-            <Home className={cx("h-4 w-4", page === "home" ? "text-accent" : "")} strokeWidth={1.75} />
-            Home
-          </button>
-          {NAV.map((item) => {
-            const Icon = item.icon;
-            if ("phase" in item) {
-              return (
-                <Tooltip key={item.id} content={item.note} side="right">
-                  <div
-                    aria-disabled="true"
-                    className="flex h-9 cursor-default items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-muted/80"
-                  >
-                    <Icon className="h-4 w-4" strokeWidth={1.75} />
-                    <span className="flex-1">{item.label}</span>
-                    <Badge>{item.phase}</Badge>
-                  </div>
-                </Tooltip>
-              );
-            }
-            const active = page !== "home" && (section === item.id || (item.id === "products" && section === "furniture"));
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setSection(item.id);
-                  setPage("editor");
-                }}
-                aria-current={active ? "page" : undefined}
-                className={cx(
-                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
-                  active ? "bg-panel font-medium text-ink" : "text-ink-soft hover:bg-panel/70 hover:text-ink",
-                )}
-              >
-                <Icon className={cx("h-4 w-4", active ? "text-accent" : "")} strokeWidth={1.75} />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+        <MainMenu onClose={onClose} />
         <div className="min-h-0 flex-1 overflow-y-auto">
           {PANEL_TITLE[section] && <PanelBack section={section} />}
           {section === "projects" && <ProjectsPanel />}
@@ -146,6 +96,88 @@ export function LeftSidebar({ open, onClose }: { open: boolean; onClose: () => v
         </div>
       </aside>
     </>
+  );
+}
+
+/**
+ * The places you go to on purpose. It folds to a row of icons, so the panel
+ * underneath gets the room; the fold is remembered on this device.
+ */
+function MainMenu({ onClose }: { onClose: () => void }) {
+  const section = useUIStore((s) => s.sidebarSection);
+  const setSection = useUIStore((s) => s.setSidebarSection);
+  const page = useUIStore((s) => s.page);
+  const setPage = useUIStore((s) => s.setPage);
+  const { folded, toggle } = useFold("menu:main");
+  const items = [
+    { id: "home" as const, label: "Home", icon: Home, active: page === "home", go: () => setPage("home") },
+    ...NAV.filter((n): n is Extract<NavItem, { id: SidebarSection }> => !("phase" in n)).map((item) => ({
+      id: item.id,
+      label: item.label,
+      icon: item.icon,
+      active: page !== "home" && (section === item.id || (item.id === "products" && section === "furniture")),
+      go: () => {
+        setSection(item.id);
+        setPage("editor");
+      },
+    })),
+  ];
+  const fold = (
+    <IconButton size="sm" label={folded ? "Open the menu" : "Fold the menu"} onClick={toggle} data-testid="menu-fold">
+      <ChevronDown className={cx("h-4 w-4 transition-transform", folded && "-rotate-90")} />
+    </IconButton>
+  );
+  if (folded)
+    return (
+      <nav className="flex items-center gap-0.5 border-b border-line p-2" data-folded>
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Tooltip key={item.id} content={item.label}>
+              <button
+                onClick={() => {
+                  item.go();
+                  onClose();
+                }}
+                aria-label={item.label}
+                aria-current={item.active ? "page" : undefined}
+                className={cx("flex h-9 w-9 items-center justify-center rounded-lg transition-colors", item.active ? "bg-panel text-accent" : "text-ink-soft hover:bg-panel/70 hover:text-ink")}
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </Tooltip>
+          );
+        })}
+        <span className="ml-auto">{fold}</span>
+      </nav>
+    );
+  return (
+    <nav className="space-y-0.5 border-b border-line p-2">
+      <div className="flex items-center justify-between pb-0.5 pl-2.5">
+        <span className="label-caps">Menu</span>
+        {fold}
+      </div>
+      {items.map((item) => {
+        const Icon = item.icon;
+        return (
+          <button
+            key={item.id}
+            onClick={() => {
+              item.go();
+              if (item.id === "home") onClose();
+            }}
+            aria-current={item.active ? "page" : undefined}
+            className={cx(
+              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+              item.active ? "bg-panel font-medium text-ink" : "text-ink-soft hover:bg-panel/70 hover:text-ink",
+            )}
+          >
+            <Icon className={cx("h-4 w-4", item.active ? "text-accent" : "")} strokeWidth={1.75} />
+            {item.label}
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -179,7 +211,7 @@ function ProjectsPanel() {
   const projects = useProjectStore((s) => s.projects);
   const rooms = useProjectStore((s) => s.rooms);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
-  const { setActiveProject, addProject, renameProject, deleteProject } = useProjectStore.getState();
+  const { addProject, renameProject, deleteProject } = useProjectStore.getState();
   const setSection = useUIStore((s) => s.setSidebarSection);
   const [creating, setCreating] = React.useState(false);
   const [name, setName] = React.useState("");
@@ -221,8 +253,10 @@ function ProjectsPanel() {
                   <button
                     className="min-w-0 flex-1 text-left"
                     onClick={() => {
-                      setActiveProject(p.id);
+                      // a home opens on its home view: the house in 3D and on a plan, and its rooms
+                      openHome(p.id);
                       setSection("rooms");
+                      useUIStore.getState().setSidebarOpen(false);
                     }}
                   >
                     <span className="flex items-center gap-1.5">

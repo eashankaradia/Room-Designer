@@ -3,15 +3,17 @@
 import * as React from "react";
 import { useStore } from "zustand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, Home, RefreshCw, Layers, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, Home, Share2, RefreshCw, Layers, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
 import { IconButton, cx } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
-import { ProfileButton } from "../household/Profile";
+import { nameFromEmail } from "@/lib/cloud/household";
 import { LIMIT_BYTES, useDeviceStorage } from "@/lib/store/deviceStorage";
+import { useShareStore } from "@/lib/share/shares";
+import { isViewOnly, viewerMay } from "@/lib/share/viewOnly";
 
-export function TopBar({ onToggleLeft, onToggleRight, bare, showRight }: { onToggleLeft: () => void; onToggleRight: () => void; bare?: boolean; showRight?: boolean }) {
+export function TopBar({ onToggleLeft, onToggleRight, bare, showRight, viewOnly }: { onToggleLeft: () => void; onToggleRight: () => void; bare?: boolean; showRight?: boolean; viewOnly?: boolean }) {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const room = useActiveRoom();
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
@@ -25,7 +27,7 @@ export function TopBar({ onToggleLeft, onToggleRight, bare, showRight }: { onTog
           <PanelLeft className="h-4 w-4" />
         </IconButton>
       )}
-      <button className="flex items-center gap-2.5 rounded-lg" onClick={() => useUIStore.getState().setPage("home")} aria-label="Home page">
+      <button className="flex items-center gap-2.5 rounded-lg" onClick={() => useUIStore.getState().setPage("home")} aria-label={viewOnly ? "The whole home" : "Home page"}>
         <Logo />
         <span className="hidden font-display text-[17px] font-medium tracking-tight text-ink sm:inline">Room Designer</span>
       </button>
@@ -44,7 +46,19 @@ export function TopBar({ onToggleLeft, onToggleRight, bare, showRight }: { onTog
           </>
         )}
       </nav>
+      {viewOnly ? (
+        <div className="ml-auto flex items-center gap-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-panel px-2.5 py-1 text-[12px] font-medium text-ink-soft" data-testid="view-only-badge">
+            <Eye className="h-3.5 w-3.5" /> View only
+          </span>
+        </div>
+      ) : (
       <div className="ml-auto flex items-center gap-1">
+        {room && (
+          <IconButton label="Share a view-only link" onClick={() => useShareStore.getState().openDialog("room")} data-testid="share-button">
+            <Share2 className="h-4 w-4" />
+          </IconButton>
+        )}
         <SaveStatus updatedAt={updatedAt} />
         <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
           <Undo2 className="h-4 w-4" />
@@ -57,8 +71,8 @@ export function TopBar({ onToggleLeft, onToggleRight, bare, showRight }: { onTog
             <PanelRight className="h-4 w-4" />
           </IconButton>
         )}
-        <ProfileButton />
       </div>
+      )}
     </header>
   );
 }
@@ -106,11 +120,13 @@ function RoomSwitcher() {
             </DropdownMenu.Item>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
-          <DropdownMenu.Item onSelect={() => ui.openSection("designs")} className={item}>
-            <Layers className="h-3.5 w-3.5" /> Designs of {room.name}…
-          </DropdownMenu.Item>
+          {!isViewOnly() && (
+            <DropdownMenu.Item onSelect={() => ui.openSection("designs")} className={item}>
+              <Layers className="h-3.5 w-3.5" /> Designs of {room.name}…
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item onSelect={() => ui.setPage("home")} className={item}>
-            <Home className="h-3.5 w-3.5" /> All rooms and homes
+            <Home className="h-3.5 w-3.5" /> {isViewOnly() ? "The whole home" : "All rooms and homes"}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -140,7 +156,7 @@ function DesignSwitcher() {
               key={d.id}
               onSelect={() => {
                 select(null);
-                switchDesign(room.id, d.id);
+                viewerMay(() => switchDesign(room.id, d.id));
               }}
               className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel"
             >
@@ -150,10 +166,14 @@ function DesignSwitcher() {
               {d.isBase && <span className="text-[11px] text-muted">Starter</span>}
             </DropdownMenu.Item>
           ))}
-          <DropdownMenu.Separator className="my-1 h-px bg-line" />
-          <DropdownMenu.Item onSelect={() => setSection("designs")} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel">
-            <Layers className="h-3.5 w-3.5" /> Manage designs…
-          </DropdownMenu.Item>
+          {!isViewOnly() && (
+            <>
+              <DropdownMenu.Separator className="my-1 h-px bg-line" />
+              <DropdownMenu.Item onSelect={() => setSection("designs")} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel">
+                <Layers className="h-3.5 w-3.5" /> Manage designs…
+              </DropdownMenu.Item>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -162,6 +182,7 @@ function DesignSwitcher() {
 
 function SaveStatus({ updatedAt }: { updatedAt?: string | number | null }) {
   const { email, status } = useCloudStore();
+  const invites = useCloudStore((s) => s.invites.length);
   const openProfile = useUIStore((s) => s.setProfileOpen);
   const device = useDeviceStorage();
   const nearlyFull = device.bytes > LIMIT_BYTES * 0.8;
@@ -185,12 +206,14 @@ function SaveStatus({ updatedAt }: { updatedAt?: string | number | null }) {
   return (
     <button
       onClick={() => openProfile(true)}
-      className="mr-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-panel hover:text-ink"
+      className="relative mr-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] text-muted hover:bg-panel hover:text-ink"
       title={updatedAt ? new Date(updatedAt).toLocaleString() : undefined}
-      aria-label={`${text}. Open account settings`}
+      aria-label={`${text}. ${email ? `Your account (${nameFromEmail(email)})` : "Sign in"}${invites ? ", household invite waiting" : ""}`}
+      data-testid="profile-button"
     >
       <Icon className={cx("h-3.5 w-3.5", danger ? "text-danger" : status === "saved" && email ? "text-accent" : status === "error" && email ? "text-danger" : "text-taupe", status === "syncing" && email && "animate-spin")} />
       <span className={cx(danger ? "inline text-danger" : "hidden md:inline")}>{text}</span>
+      {invites > 0 && <span className="absolute right-0 top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />}
     </button>
   );
 }

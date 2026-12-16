@@ -1,4 +1,5 @@
 import { nanoid } from "nanoid";
+import { isViewOnly } from "./share/viewOnly";
 import type { DesignContent, FurniturePlacement, HousePlacement, Mockup, PieceOption, Room, RoomDesign } from "./types";
 import { currentUserId } from "./cloud/me";
 
@@ -340,7 +341,7 @@ export function migrateRoomV5(r: Room, place?: HousePlacement): Room {
 export const lockedForMe = (d: Pick<RoomDesign, "lockedBy"> | undefined, me: string | null): boolean => !!d?.lockedBy && d.lockedBy !== me;
 
 /** The design on screen is locked by someone else. */
-export const activeLockedForMe = (room: Pick<Room, "designs" | "activeDesignId">, me: string | null = currentUserId()): boolean => lockedForMe(activeDesign(room), me);
+export const activeLockedForMe = (room: Pick<Room, "designs" | "activeDesignId">, me: string | null = currentUserId()): boolean => isViewOnly() || lockedForMe(activeDesign(room), me);
 
 /** Lock a design so only you can change it, or unlock one you locked. Needs an account; someone else's lock stays. */
 export function setDesignLock(room: Room, id: string, locked: boolean, me: string | null = currentUserId()): Room {

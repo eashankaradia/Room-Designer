@@ -1,5 +1,7 @@
 "use client";
 
+import { isViewOnly } from "./share/viewOnly";
+import { sharedFileUrl } from "./share/shares";
 import { del, get, set } from "idb-keyval";
 import { nanoid } from "nanoid";
 
@@ -24,6 +26,8 @@ export async function saveImage(file: Blob): Promise<string> {
 export async function getImageUrl(key: string): Promise<string | null> {
   const cached = urlCache.get(key);
   if (cached) return cached;
+  // a read-only link reads the sharer's files, never this device's
+  if (isViewOnly()) return sharedFileUrl("img", key);
   const blob = await get<Blob>(PREFIX + key);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);

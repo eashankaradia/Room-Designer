@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isViewOnly } from "@/lib/share/viewOnly";
 import dynamic from "next/dynamic";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -216,7 +217,7 @@ export function Workspace() {
               <ViewSwitcher />
               <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
                 {!designLocked && <AddFurnitureMenu />}
-                <AddFeatureMenu />
+                {!isViewOnly() && <AddFeatureMenu />}
                 <DisplayControls />
               </div>
             </div>
@@ -254,7 +255,7 @@ function LockedDesignBar({ room }: { room: Room }) {
   React.useEffect(() => {
     if (nudge) ref.current?.animate?.([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], { duration: 300 });
   }, [nudge]);
-  if (!locked) return null;
+  if (!locked || isViewOnly()) return null;
   const name = room.designs.find((d) => d.id === room.activeDesignId)?.name ?? "Design";
   return (
     <div ref={ref} className="pointer-events-auto">
@@ -389,8 +390,8 @@ function DisplayControls() {
   const setMore = useUIStore((s) => s.setMoreTools);
   return (
     <Floating className="flex shrink-0 flex-nowrap items-center justify-end gap-0.5">
-      <LockAllButton room={room} />
-      <LightSwitches room={room} />
+      {!isViewOnly() && <LockAllButton room={room} />}
+      {!isViewOnly() && <LightSwitches room={room} />}
       <IconButton label={more ? "Fewer tools" : "More tools"} aria-expanded={more} active={more} onClick={() => setMore(!more)} data-testid="more-tools-toggle">
         {more ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </IconButton>
@@ -404,6 +405,7 @@ function MoreTools() {
   const ui = useUIStore();
   const [flash, setFlash] = React.useState(false);
   if (!ui.moreTools) return null;
+  const viewOnly = isViewOnly();
   const is3D = ui.viewMode !== "plan";
   const orbiting = ui.viewMode === "orbit" || ui.viewMode === "dollhouse";
 
@@ -428,10 +430,10 @@ function MoreTools() {
     <div className="flex justify-end">
       <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
         <LookFromMenu />
-        <ToolButton label="Shape the walls" text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />
-        {is3D && <MockupButton />}
+        {!viewOnly && <ToolButton label="Shape the walls" text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
+        {is3D && !viewOnly && <MockupButton />}
         <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
-        <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />
+        {!viewOnly && <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />}
         <ToolButton label={ui.showFurniture ? "Hide furniture" : "Show furniture"} text="Furniture" icon={Sofa} active={!ui.showFurniture} off={!ui.showFurniture} onClick={() => ui.setShowFurniture(!ui.showFurniture)} />
         {room.furniture.some((f) => f.category === "person") && (
           <ToolButton label={ui.showPeople ? "Hide people" : "Show people"} text="People" icon={PersonStanding} active={!ui.showPeople} off={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)} />
@@ -1288,7 +1290,7 @@ function WindowTools({ room }: { room: Room }) {
   const selection = useUIStore((s) => s.selection);
   const updateFeature = useProjectStore((s) => s.updateFeature);
   const f = selection?.kind === "feature" ? room.features.find((x) => x.id === selection.id) : undefined;
-  if (!f || (f.type !== "window" && f.type !== "bayWindow")) return null;
+  if (!f || (f.type !== "window" && f.type !== "bayWindow") || isViewOnly()) return null;
   const d = f.dressing;
   const dressed = !!d && d.kind !== "none";
   const closed = dressed && (d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50));
@@ -1347,6 +1349,11 @@ function BottomBar() {
             <span className="hidden md:inline">Click a piece on the wall, then drag it along the wall · Alt-drag to skip snapping · Esc when done</span>
             <span className="md:hidden">Tap a piece on the wall, then drag it along the wall</span>
           </span>
+        ) : isViewOnly() ? (
+          <span>
+            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · pick another view or room at the top</span>
+            <span className="md:hidden">View only · drag to look round · pinch to zoom</span>
+          </span>
         ) : viewMode === "plan" ? (
           <span>
             Scroll to zoom · drag to pan · click to select · drag a selected
@@ -1370,7 +1377,7 @@ function BottomBar() {
         </IconButton>
       </Floating>
       )}
-      {warnCount > 0 && (
+      {warnCount > 0 && !isViewOnly() && (
         <button
           onClick={() => select({ kind: "room" })}
           className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"

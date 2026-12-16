@@ -733,6 +733,8 @@ export interface Room {
 export interface Project {
   id: string;
   name: string;
+  /** Rooms in the house view stay where they are: no dragging, turning or moving floors. */
+  houseLocked?: boolean;
   createdAt: string;
   updatedAt: string;
 }

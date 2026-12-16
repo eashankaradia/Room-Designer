@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { isViewOnly, memoryStorage } from "../share/viewOnly";
 
 /**
  * Saving on this device uses the browser's localStorage, which most browsers
@@ -32,3 +33,10 @@ export const safeLocalStorage: Storage = {
     }
   },
 };
+
+let pageMemory: Storage | null = null;
+/** Where the stores keep their state: this device, or nowhere on a read-only link. */
+export function pageStorage(): Storage {
+  if (!isViewOnly()) return safeLocalStorage;
+  return (pageMemory ??= memoryStorage());
+}
