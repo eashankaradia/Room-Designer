@@ -1,4 +1,5 @@
 import { PanelsLeftRight, StairsArrowUpRight, Armchair as _A, BookOpen, Briefcase, Footprints, Laptop, Microwave, MonitorSmartphone, Square, RectangleEllipsis, Refrigerator, Trash2, WashingMachine, Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
+import { Bath, ShowerHead, Toilet, Droplet } from "lucide-react";
 import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, Flame, Apple, Clock, ShoppingBasket, Layers } from "lucide-react";
 import type { FurnitureCategory, ProceduralParams } from "@/lib/types";
 
@@ -41,6 +42,10 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   monitor: MonitorSmartphone,
   laptop: Laptop,
   appliance: WashingMachine,
+  bathroomSink: Droplet,
+  toilet: Toilet,
+  bath: Bath,
+  shower: ShowerHead,
   mediaWall: PanelsLeftRight,
   staircase: StairsArrowUpRight,
   other: Box,

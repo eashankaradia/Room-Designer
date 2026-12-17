@@ -14,6 +14,7 @@ import { MirrorGlass } from "./MirrorGlass";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
 import { DecorModel } from "./DecorModel";
+import { BathroomModel } from "./BathroomModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
@@ -1019,6 +1020,11 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <Laptop p={p} m={m} />;
     case "appliance":
       return <Appliance p={p} m={m} />;
+    case "bathroomSink":
+    case "toilet":
+    case "bath":
+    case "shower":
+      return <BathroomModel p={p} m={m} />;
     case "kitchenBase":
     case "kitchenWall":
     case "kitchenTall":

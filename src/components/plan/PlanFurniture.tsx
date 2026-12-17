@@ -6,6 +6,7 @@ import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
+import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const STROKE = "#2a2724";
@@ -206,6 +207,12 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "bathroomSink":
+    case "toilet":
+    case "bath":
+    case "shower":
+      body = <BathroomSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
+      break;
     default:
       // cabinets, wardrobes, TV units, mirrors and anything else: a box with its front marked
       body = (
@@ -219,7 +226,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase";
+  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -306,4 +313,96 @@ function curtainPath(w: number, d: number) {
   let path = `M ${-w / 2} 0`;
   for (let i = 0; i < n; i++) path += ` Q ${-w / 2 + (i + 0.5) * step} ${i % 2 ? d / 2 : -d / 2} ${-w / 2 + (i + 1) * step} 0`;
   return path;
+}
+
+/** Sinks, toilets, baths and showers as drawn on a bathroom plan. */
+function BathroomSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const kind = bathroomKind(p.category as BathroomCategory, p.params);
+  const ceramic = "#fbfaf7";
+  const side = p.params.fittingSide === "right" ? 1 : -1;
+  if (p.category === "toilet") {
+    const behind = kind === "closeCoupled" ? Math.min(19, d * 0.3) : Math.min(22, d * 0.32);
+    const panW = Math.min(kind === "closeCoupled" ? w : 37, w);
+    const panLen = Math.min(52, d - behind);
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={behind} rx={2} fill={kind === "closeCoupled" ? ceramic : p.color} stroke={stroke} strokeWidth={sw} />
+        <ellipse cx={0} cy={d / 2 - panLen / 2} rx={panW / 2} ry={panLen / 2} fill={ceramic} stroke={stroke} strokeWidth={sw} />
+        <ellipse cx={0} cy={d / 2 - panLen / 2 + 2} rx={panW / 2 - 5} ry={panLen / 2 - 8} fill="none" stroke={STROKE} strokeWidth={thin} />
+      </>
+    );
+  }
+  if (p.category === "bathroomSink") {
+    const unit = kind === "vanity" || kind === "wallVanity";
+    const tapDeck = Math.min(10, d * 0.25);
+    const bz = -d / 2 + tapDeck + (d - tapDeck - 4) / 2;
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={unit ? 1 : Math.min(8, d * 0.25)} fill={unit ? p.color : ceramic} stroke={stroke} strokeWidth={sw} />
+        <ellipse cx={0} cy={bz} rx={Math.max(5, w / 2 - (unit ? 6 : 5))} ry={Math.max(5, (d - tapDeck - 4) / 2 - 2)} fill={ceramic} stroke={STROKE} strokeWidth={thin} />
+        <circle cx={0} cy={-d / 2 + tapDeck / 2} r={1.8} fill={STROKE} />
+      </>
+    );
+  }
+  if (p.category === "bath") {
+    if (kind === "freestanding")
+      return (
+        <>
+          <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={p.color} stroke={stroke} strokeWidth={sw} />
+          <ellipse cx={0} cy={0} rx={w / 2 - 5} ry={d / 2 - 5} fill={ceramic} stroke={STROKE} strokeWidth={thin} />
+          <circle cx={side * (w / 2 - 14)} cy={0} r={2.2} fill="none" stroke={STROKE} strokeWidth={thin} />
+        </>
+      );
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={ceramic} stroke={stroke} strokeWidth={sw} />
+        <rect x={-w / 2 + 7} y={-d / 2 + 7} width={w - 14} height={d - 14} rx={12} fill="none" stroke={STROKE} strokeWidth={thin} />
+        <circle cx={side * (w / 2 - 15)} cy={0} r={2.2} fill="none" stroke={STROKE} strokeWidth={thin} />
+        {p.params.showerScreen && <line x1={side > 0 ? w / 2 - 80 : -w / 2} y1={d / 2 - 3.5} x2={side > 0 ? w / 2 : -w / 2 + 80} y2={d / 2 - 3.5} stroke="#4f8fa0" strokeWidth={sw * 1.4} />}
+      </>
+    );
+  }
+  // showers: the tray with a cross, and the glass in blue
+  const glass = "#4f8fa0";
+  const sideS = p.params.fittingSide === "left" ? -1 : 1;
+  if (kind === "quadrant") {
+    const cx = -sideS * (w / 2);
+    const ex = cx + sideS * w;
+    const path = `M ${cx} ${-d / 2} L ${ex} ${-d / 2} A ${w} ${d} 0 0 ${sideS > 0 ? 1 : 0} ${cx} ${d / 2} Z`;
+    return (
+      <>
+        <path d={path} fill={ceramic} stroke={STROKE} strokeWidth={thin} />
+        <path d={`M ${ex} ${-d / 2} A ${w} ${d} 0 0 ${sideS > 0 ? 1 : 0} ${cx} ${d / 2}`} fill="none" stroke={glass} strokeWidth={sw * 1.6} />
+        <circle cx={cx + sideS * w * 0.3} cy={-d / 2 + d * 0.3} r={4} fill="none" stroke={STROKE} strokeWidth={thin} />
+      </>
+    );
+  }
+  const cross = (
+    <>
+      <line x1={-w / 2} y1={-d / 2} x2={w / 2} y2={d / 2} stroke={STROKE} strokeWidth={thin} strokeOpacity={0.5} />
+      <line x1={w / 2} y1={-d / 2} x2={-w / 2} y2={d / 2} stroke={STROKE} strokeWidth={thin} strokeOpacity={0.5} />
+    </>
+  );
+  if (kind === "walkIn") {
+    const panel = Math.min(w - 50, Math.max(70, w * 0.62));
+    const x0 = p.params.fittingSide === "right" ? w / 2 - panel : -w / 2;
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={ceramic} stroke={STROKE} strokeWidth={thin} />
+        {cross}
+        <line x1={x0} y1={d / 2 - 4} x2={x0 + panel} y2={d / 2 - 4} stroke={glass} strokeWidth={sw * 1.6} />
+      </>
+    );
+  }
+  const gx = sideS * (w / 2 - 1);
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={ceramic} stroke={STROKE} strokeWidth={thin} />
+      {cross}
+      <line x1={-w / 2} y1={d / 2 - 1} x2={w / 2} y2={d / 2 - 1} stroke={glass} strokeWidth={sw * 1.6} />
+      <line x1={gx} y1={-d / 2} x2={gx} y2={d / 2} stroke={glass} strokeWidth={sw * 1.6} />
+    </>
+  );
 }

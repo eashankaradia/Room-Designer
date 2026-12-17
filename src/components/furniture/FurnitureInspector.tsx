@@ -16,6 +16,7 @@ import { OptionsSection } from "./OptionsSection";
 import { PutOnSelect } from "./PutOn";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { ArtPicker } from "./ArtPicker";
+import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
@@ -354,6 +355,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
   if (c === "curtains") return "Pole";
+  if (isBathroom(c)) return "Taps & fittings";
   return "Legs, handles & frame";
 }
 
@@ -619,6 +621,36 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
         <p key="pnote" className="text-[11px] text-muted">{PLANT_SPECIES[species].note}</p>,
       );
     }
+  }
+  if (isBathroom(f.category)) {
+    const cat = f.category;
+    const kind = bathroomKind(cat, p);
+    const types = bathroomTypes(cat);
+    // switching type takes that type's usual size; colours stay as chosen
+    const pickType = (k: string) => {
+      const t = types.find(([v]) => v === k)?.[1];
+      if (t) setParams({ ...t.params, showerScreen: cat === "bath" && k === "builtIn" ? !!p.showerScreen : undefined, fittingSide: p.fittingSide ?? t.params.fittingSide }, { widthCm: t.widthCm, depthCm: t.depthCm, heightCm: t.heightCm });
+    };
+    rows.push(
+      <Row key="bathkind" label="Type">
+        {types.length > 3 ? (
+          <Select<string> ariaLabel="Type" value={kind} onChange={guard(pickType)} options={types.map(([v, t]) => ({ value: v, label: t.label }))} />
+        ) : (
+          <Segmented<string> ariaLabel="Type" value={kind} onChange={guard(pickType)} options={types.map(([v, t]) => ({ value: v, label: t.label }))} />
+        )}
+      </Row>,
+    );
+    if (cat === "bath" && kind === "builtIn")
+      rows.push(<Switch key="screen" label="Shower over the bath" description="A glass screen and a shower at the tap end" checked={!!p.showerScreen} disabled={locked} onChange={(showerScreen) => setParams({ showerScreen })} />);
+    if (cat === "bath" || cat === "shower") {
+      const label = cat === "bath" ? "Taps at" : kind === "walkIn" ? "Glass at" : kind === "quadrant" ? "Door at" : "Glass side";
+      rows.push(
+        <Row key="side" label={label}>
+          <Segmented<"left" | "right"> ariaLabel={label} value={p.fittingSide ?? (bathroomType(cat, p).params.fittingSide as "left" | "right")} onChange={guard((fittingSide: "left" | "right") => setParams({ fittingSide }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+        </Row>,
+      );
+    }
+    rows.push(<p key="bathnote" className="text-[11px] text-muted">{bathroomType(cat, p).note}</p>);
   }
   if (f.category === "appliance" && p.appliance === "sink") {
     rows.push(
