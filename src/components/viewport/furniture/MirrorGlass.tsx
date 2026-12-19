@@ -51,9 +51,11 @@ export function MirrorGlass({ w, h, round = false }: { w: number; h: number; rou
       color: new THREE.Color().setRGB(0.462, 0.47, 0.472, THREE.LinearSRGBColorSpace),
       textureWidth: tw,
       textureHeight: th,
-      // in metres: the reflection keeps what is more than 1 mm behind the glass's
-      // plane out of it (the mirror's own backing sits 3 mm behind, see GLASS_PROUD)
-      clipBias: 0.001,
+      // The reflection is cut exactly at the glass, so the mirror's own backing
+      // (3 mm behind, see GLASS_PROUD) stays out of it. No bias: three.js scales
+      // the bias by the camera's distance in the orthographic view, which moved
+      // the cut metres behind the glass, so the mirror showed the wall it hangs on.
+      clipBias: 0,
       multisample: 0,
     });
     r.scale.set(w, h, 1);
