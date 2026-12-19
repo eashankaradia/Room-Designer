@@ -368,6 +368,10 @@ export type FurnitureCategory =
   | "monitor"
   | "laptop"
   | "appliance"
+  | "bathroomSink"
+  | "toilet"
+  | "bath"
+  | "shower"
   | "mediaWall"
   | "staircase"
   | "other";
@@ -481,7 +485,21 @@ export interface ProceduralParams {
   hanging?: boolean;
   /** Home items (decoration): what the thing is. Left out, a plain vase. */
   decor?: DecorKind;
+  /** Bathroom pieces: which kind (see lib/furniture/bathroom.ts). */
+  basin?: BasinKind;
+  toilet?: ToiletKind;
+  bath?: BathKind;
+  shower?: ShowerKind;
+  /** Baths: a glass shower screen and shower over the bath. */
+  showerScreen?: boolean;
+  /** Baths and showers: the end with the taps and shower, or the side with the glass, as you face it. */
+  fittingSide?: "left" | "right";
 }
+
+export type BasinKind = "pedestal" | "vanity" | "wallVanity" | "cloakroom";
+export type ToiletKind = "closeCoupled" | "backToWall" | "wallHung";
+export type BathKind = "builtIn" | "freestanding";
+export type ShowerKind = "enclosure" | "quadrant" | "walkIn";
 
 /** Small things that fill a home: see lib/furniture/decor.ts. */
 export type DecorKind =

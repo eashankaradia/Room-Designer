@@ -3,6 +3,7 @@ import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room } fr
 import { defaultLight } from "../lighting";
 import { plantPresets } from "./plants";
 import { decorPresets } from "./decor";
+import { bathroomPresets } from "./bathroom";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
 
 export interface CategoryMeta {
@@ -58,6 +59,10 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   monitor: { label: "Monitor", plural: "Monitors" },
   laptop: { label: "Laptop", plural: "Laptops" },
   appliance: { label: "Appliance", plural: "Appliances" },
+  bathroomSink: { label: "Bathroom sink", plural: "Bathroom sinks" },
+  toilet: { label: "Toilet", plural: "Toilets" },
+  bath: { label: "Bath", plural: "Baths" },
+  shower: { label: "Shower", plural: "Showers" },
   mediaWall: { label: "Media wall", plural: "Media walls" },
   staircase: { label: "Staircase", plural: "Staircases", needsCirculation: true },
   other: { label: "Other", plural: "Other" },
@@ -150,6 +155,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "plant", name: "Floor plant", category: "plant", widthCm: 55, depthCm: 55, heightCm: 130, color: "#5f7a52", accentColor: "#c9bba5", params: {} },
   ...plantPresets(),
   ...decorPresets(),
+  ...bathroomPresets(),
   { id: "box", name: "Generic box", category: "other", widthCm: 60, depthCm: 60, heightCm: 60, color: "#cbbfae", accentColor: BLACK, params: {} },
   { id: "desk", name: "Desk", category: "desk", widthCm: 120, depthCm: 60, heightCm: 75, color: OAK, accentColor: BLACK, params: { legs: "metal", pedestal: "none" } },
   { id: "desk-drawers", name: "Desk with drawers", category: "desk", widthCm: 140, depthCm: 70, heightCm: 75, color: WHITE, accentColor: OAK, params: { legs: "block", pedestal: "right" } },

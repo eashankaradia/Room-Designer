@@ -3,14 +3,15 @@ import * as React from "react";
 import { Canvas } from "@react-three/fiber";
 import { FurnitureModel } from "@/components/viewport/furniture/models";
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
+import { isBathroom } from "@/lib/furniture/bathroom";
 
 export default function Page() {
   const [filter] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("only") ?? "" : ""));
-  // ?cat=decoration shows the home items instead of the plants
+  // ?cat=decoration shows the home items instead of the plants; ?cat=bathroom the sinks, toilets, baths and showers
   const [cat] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("cat") ?? "plant" : "plant"));
-  const list = PRESETS.filter((p) => p.category === cat && p.id.includes(filter));
+  const list = PRESETS.filter((p) => (cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
-  const gap = cat === "plant" ? 130 : 60;
+  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : 60;
   const k = gap / 130;
   const rows = Math.ceil(list.length / cols);
   return (
