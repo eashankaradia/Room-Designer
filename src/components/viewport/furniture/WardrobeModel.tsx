@@ -1,0 +1,400 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import type { DoorHandle, DoorStyle, FurniturePlacement } from "@/lib/types";
+import { DOOR_T, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
+import { MirrorGlass } from "./MirrorGlass";
+
+/**
+ * Wardrobes, built from wardrobeLayout: one or two runs of carcass (a corner
+ * wardrobe is two), each with hinged or sliding doors in one of several door
+ * styles, any of them mirrors, and drawers, plinth or legs and a cornice.
+ * Shown open, the hinged doors swing out and the first sliding door slides
+ * behind the next, and the rail, clothes and shelves inside show.
+ * Main colour is the carcass and doors; accent is the handles, legs and frame.
+ */
+
+export interface WardrobeMats {
+  main: THREE.MeshStandardMaterial;
+  accent: THREE.MeshStandardMaterial;
+  metal: THREE.MeshStandardMaterial;
+  white: THREE.MeshStandardMaterial;
+}
+
+const CLOTHES = ["#3d4a5c", "#c9c2b5", "#7d2f35", "#e8e4dc", "#2f3a33", "#a88a63", "#5d6f86", "#d6b9a3", "#252525", "#8a9a7b"];
+const OPEN_DEG = 100;
+
+function Box({ x0, x1, y0, y1, z0, z1, m, cast = true }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; cast?: boolean }) {
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const d = z1 - z0;
+  if (w <= 0.01 || h <= 0.01 || d <= 0.01) return null;
+  return (
+    <mesh position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} castShadow={cast} receiveShadow>
+      <boxGeometry args={[w, h, d]} />
+    </mesh>
+  );
+}
+
+function useExtras() {
+  const mats = React.useMemo(
+    () => ({
+      glass: new THREE.MeshStandardMaterial({ color: "#c9d3d4", roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false }),
+      shadow: new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.9 }),
+      clothes: CLOTHES.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })),
+    }),
+    [],
+  );
+  React.useEffect(() => () => [mats.glass, mats.shadow, ...mats.clothes].forEach((m) => m.dispose()), [mats]);
+  return mats;
+}
+type Extras = ReturnType<typeof useExtras>;
+
+export function WardrobeModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
+  const lay = wardrobeLayout(p);
+  const x = useExtras();
+  if (lay.doors === "open") return <ClothesRail p={p} m={m} x={x} />;
+  return (
+    <group>
+      {lay.runs.map((run, i) => (
+        <group key={i} position={[run.cx, 0, run.cz]} rotation={[0, run.yaw, 0]}>
+          <Run run={run} lay={lay} p={p} m={m} x={x} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Run({ run, lay, p, m, x }: { run: WardrobeRun; lay: WardrobeLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras }) {
+  const L = run.length;
+  const D = run.depth;
+  const h = p.heightCm;
+  const t = 1.8;
+  const zB = -D / 2;
+  const zF = zB + run.carcassDepth;
+  const legs = p.params.legs ?? "plinth";
+  const top = h - lay.corniceH;
+  const sliding = lay.doors === "sliding";
+  const dividers = run.bays.slice(1).map((b) => b.x0);
+  return (
+    <group>
+      {/* base */}
+      {legs === "plinth" && lay.baseH > 0 && <Box x0={-L / 2 + 1} x1={L / 2 - 1} y0={0} y1={lay.baseH} z0={zB + 2} z1={zF - 3} m={m.main} />}
+      {legs !== "plinth" && legs !== "none" && lay.baseH > 0 && <WardrobeLegs L={L} zB={zB} zF={zF} h={lay.baseH} style={legs} m={legs === "metal" ? m.metal : m.accent} />}
+      {/* carcass: back, sides, bottom, top, the shelf over the drawers */}
+      <Box x0={-L / 2} x1={L / 2} y0={lay.baseH} y1={top} z0={zB} z1={zB + t} m={m.main} />
+      <Box x0={-L / 2} x1={-L / 2 + t} y0={lay.baseH} y1={top} z0={zB} z1={zF} m={m.main} />
+      <Box x0={L / 2 - t} x1={L / 2} y0={lay.baseH} y1={top} z0={zB} z1={zF} m={m.main} />
+      <Box x0={-L / 2} x1={L / 2} y0={top - t} y1={top} z0={zB} z1={zF} m={m.main} />
+      <Box x0={-L / 2} x1={L / 2} y0={lay.baseH} y1={lay.doorY0 + t} z0={zB} z1={zF} m={m.main} />
+      {/* the corner part of a back run, behind the return, is closed off */}
+      {run.doorX0 > -L / 2 + 1 && <Box x0={-L / 2} x1={run.doorX0} y0={lay.doorY0} y1={top} z0={zF - t} z1={zF} m={m.main} />}
+      {run.doorX1 < L / 2 - 1 && <Box x0={run.doorX1} x1={L / 2} y0={lay.doorY0} y1={top} z0={zF - t} z1={zF} m={m.main} />}
+      {lay.corniceH > 0 && (
+        <>
+          <Box x0={-L / 2 - 1.5} x1={L / 2 + 1.5} y0={h - lay.corniceH * 0.45} y1={h} z0={zB} z1={D / 2 + 1.5} m={m.main} />
+          <Box x0={-L / 2 - 0.7} x1={L / 2 + 0.7} y0={top} y1={h - lay.corniceH * 0.45} z0={zB} z1={D / 2 + 0.7} m={m.main} />
+        </>
+      )}
+      {lay.showInside && (
+        <group>
+          {/* light lining inside, so the clothes read against it */}
+          <Box x0={-L / 2 + t} x1={L / 2 - t} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zB + t + 0.2} m={m.white} cast={false} />
+          {dividers.map((dx, i) => (
+            <Box key={i} x0={dx - t / 2} x1={dx + t / 2} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 0.5} m={m.white} />
+          ))}
+          {run.bays.map((b, i) => (
+            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} m={m} x={x} seed={i * 7 + Math.round(L)} />
+          ))}
+        </group>
+      )}
+      {/* drawers below the doors */}
+      {Array.from({ length: lay.drawerCount }, (_, i) => {
+        const y0 = lay.baseH + i * lay.drawerH;
+        const span = run.doorX1 - run.doorX0;
+        const cols = Math.max(1, Math.round(span / 90));
+        return Array.from({ length: cols }, (_, c) => {
+          const a = run.doorX0 + (c * span) / cols;
+          const b = a + span / cols;
+          return (
+            <group key={`${i}-${c}`}>
+              <Box x0={a + 0.2} x1={b - 0.2} y0={y0 + 0.2} y1={y0 + lay.drawerH - 0.2} z0={zF} z1={zF + DOOR_T} m={m.main} />
+              <Handle kind={lay.handle} at={[(a + b) / 2, y0 + lay.drawerH / 2, zF + DOOR_T]} horizontal len={Math.min(lay.handle === "long" ? 40 : 18, (b - a) * 0.5)} m={m} x={x} />
+            </group>
+          );
+        });
+      })}
+      {sliding && (
+        <>
+          <Box x0={run.doorX0} x1={run.doorX1} y0={top - 3} y1={top} z0={zF} z1={D / 2} m={m.metal} />
+          <Box x0={run.doorX0} x1={run.doorX1} y0={lay.doorY0} y1={lay.doorY0 + 1} z0={zF} z1={D / 2} m={m.metal} />
+        </>
+      )}
+      {run.doors.map((dr) => (
+        <Door key={dr.index} dr={dr} zF={zF} y0={sliding ? lay.doorY0 + 1 : lay.doorY0} y1={sliding ? top - 3 : top} lay={lay} m={m} x={x} />
+      ))}
+    </group>
+  );
+}
+
+function WardrobeLegs({ L, zB, zF, h, style, m }: { L: number; zB: number; zF: number; h: number; style: string; m: THREE.Material }) {
+  const xs = [-L / 2 + 4, L / 2 - 4];
+  const zs = [zB + 4, zF - 4];
+  return (
+    <group>
+      {xs.flatMap((lx) =>
+        zs.map((lz) =>
+          style === "block" ? (
+            <Box key={`${lx}${lz}`} x0={lx - 2.5} x1={lx + 2.5} y0={0} y1={h} z0={lz - 2.5} z1={lz + 2.5} m={m} />
+          ) : (
+            <mesh key={`${lx}${lz}`} position={[lx, h / 2, lz]} material={m} castShadow>
+              <cylinderGeometry args={style === "metal" ? [0.9, 0.9, h, 10] : [1.4, 2.3, h, 12]} />
+            </mesh>
+          ),
+        ),
+      )}
+    </group>
+  );
+}
+
+/** Inside one bay: a rail with clothes under a hat shelf, or shelves of folded clothes. */
+function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; m: WardrobeMats; x: Extras; seed: number; shelf?: boolean }) {
+  const w = x1 - x0;
+  if (w < 8) return null;
+  const zc = (z0 + z1) / 2;
+  const depth = z1 - z0;
+  if (fill === "shelves") {
+    const n = Math.max(2, Math.min(6, Math.floor((y1 - y0) / 38)));
+    const gap = (y1 - y0) / n;
+    return (
+      <group>
+        {Array.from({ length: n }, (_, i) => {
+          const sy = y0 + i * gap;
+          const stacks = Math.max(1, Math.floor((w - 4) / 30));
+          const sw = (w - 4) / stacks;
+          return (
+            <group key={i}>
+              {i > 0 && <Box x0={x0} x1={x1} y0={sy - 0.9} y1={sy + 0.9} z0={z0} z1={z1} m={m.white} />}
+              {Array.from({ length: stacks }, (_, s) => {
+                const c = x.clothes[(seed + i * 3 + s) % x.clothes.length];
+                const sh = Math.min(gap - 8, 10 + ((seed + i + s) % 3) * 6);
+                return <Box key={s} x0={x0 + 2 + s * sw + 2} x1={x0 + 2 + (s + 1) * sw - 2} y0={sy + 0.9} y1={sy + 0.9 + sh} z0={zc - depth * 0.35} z1={zc + depth * 0.3} m={c} />;
+              })}
+            </group>
+          );
+        })}
+      </group>
+    );
+  }
+  const railY = y1 - 12;
+  const count = Math.max(1, Math.min(14, Math.floor((w - 6) / 6)));
+  const step = (w - 6) / count;
+  return (
+    <group>
+      {shelf && <Box x0={x0} x1={x1} y0={y1 - 6} y1={y1 - 4.2} z0={z0} z1={z1} m={m.white} />}
+      {shelf && <mesh position={[(x0 + x1) / 2, railY, zc]} rotation={[0, 0, Math.PI / 2]} material={m.metal}>
+        <cylinderGeometry args={[0.8, 0.8, w, 10]} />
+      </mesh>}
+      {Array.from({ length: count }, (_, i) => {
+        const gx = x0 + 3 + (i + 0.5) * step;
+        const len = Math.min(railY - y0 - 6, 70 + ((seed + i * 5) % 4) * 14);
+        const c = x.clothes[(seed + i) % x.clothes.length];
+        return (
+          <group key={i}>
+            <Box x0={gx - 1.4} x1={gx + 1.4} y0={railY - 3 - len} y1={railY - 3} z0={zc - Math.min(24, depth / 2 - 2)} z1={zc + Math.min(24, depth / 2 - 2)} m={c} />
+            <Box x0={gx - 0.3} x1={gx + 0.3} y0={railY - 3} y1={railY + 1} z0={zc - 0.3} z1={zc + 0.3} m={m.metal} cast={false} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** One door, hinged (swinging out about its hinge edge) or sliding on its track. */
+function Door({ dr, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; zF: number; y0: number; y1: number; lay: WardrobeLayout; m: WardrobeMats; x: Extras }) {
+  const dw = dr.x1 - dr.x0;
+  const dh = y1 - y0;
+  if (dr.hinge === "slide") {
+    const z = zF + 0.2 + dr.track * 2.6;
+    const handleSide: "left" | "right" = dr.index % 2 === 0 ? "left" : "right";
+    return (
+      <group position={[(dr.x0 + dr.x1) / 2 + dr.slideBy, y0, z]}>
+        <Leaf w={dw} h={dh} style={dr.style} handle={lay.handle} handleSide={handleSide} sliding m={m} x={x} />
+      </group>
+    );
+  }
+  const left = dr.hinge === "left";
+  const angle = dr.open ? ((left ? -1 : 1) * OPEN_DEG * Math.PI) / 180 : 0;
+  return (
+    <group position={[left ? dr.x0 : dr.x1, y0, zF]} rotation={[0, angle, 0]}>
+      <group position={[left ? dw / 2 : -dw / 2, 0, 0]}>
+        <Leaf w={dw - 0.4} h={dh - 0.4} style={dr.style} handle={lay.handle} handleSide={left ? "right" : "left"} handleY={Math.max(12, Math.min(dh - 12, 105 - y0))} m={m} x={x} />
+      </group>
+    </group>
+  );
+}
+
+/** A door leaf, centred on x = 0, from y = 0 up, its back at z = 0 and its face at z = DOOR_T. */
+function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false, m, x }: { w: number; h: number; style: DoorStyle; handle: DoorHandle; handleSide: "left" | "right"; handleY?: number; sliding?: boolean; m: WardrobeMats; x: Extras }) {
+  const T = DOOR_T;
+  const hx = handleSide === "right" ? w / 2 - (sliding ? 3 : 4.5) : -w / 2 + (sliding ? 3 : 4.5);
+  const hy = handleY ?? h / 2;
+  const frame = (f: number, mat: THREE.Material = m.main) => (
+    <>
+      <Box x0={-w / 2} x1={-w / 2 + f} y0={0} y1={h} z0={0} z1={T} m={mat} />
+      <Box x0={w / 2 - f} x1={w / 2} y0={0} y1={h} z0={0} z1={T} m={mat} />
+      <Box x0={-w / 2 + f} x1={w / 2 - f} y0={0} y1={f} z0={0} z1={T} m={mat} />
+      <Box x0={-w / 2 + f} x1={w / 2 - f} y0={h - f} y1={h} z0={0} z1={T} m={mat} />
+    </>
+  );
+  let face: React.ReactNode;
+  if (style === "shaker") {
+    const f = Math.min(8, w * 0.14);
+    face = (
+      <>
+        {frame(f)}
+        <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={0} z1={T - 0.7} m={m.main} />
+        {h > 150 && <Box x0={-w / 2 + f} x1={w / 2 - f} y0={h * 0.62 - f / 2} y1={h * 0.62 + f / 2} z0={0} z1={T} m={m.main} />}
+      </>
+    );
+  } else if (style === "fluted") {
+    const n = Math.max(3, Math.floor((w - 1) / 3.2));
+    const step = (w - 1) / n;
+    face = (
+      <>
+        <Box x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={0} z1={T - 0.6} m={m.main} />
+        {Array.from({ length: n }, (_, i) => (
+          <mesh key={i} position={[-w / 2 + 0.5 + (i + 0.5) * step, h / 2, T - 0.6]} scale={[1, 1, 0.55]} material={m.main} castShadow receiveShadow>
+            <cylinderGeometry args={[step / 2, step / 2, h - 0.6, 10]} />
+          </mesh>
+        ))}
+      </>
+    );
+  } else if (style === "louvred") {
+    const f = Math.min(6, w * 0.12);
+    const n = Math.max(3, Math.floor((h - 2 * f) / 5));
+    const step = (h - 2 * f) / n;
+    face = (
+      <>
+        {frame(f)}
+        <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={0} z1={0.3} m={x.shadow} cast={false} />
+        {Array.from({ length: n }, (_, i) => (
+          <mesh key={i} position={[0, f + (i + 0.5) * step, T / 2]} rotation={[-0.6, 0, 0]} material={m.main} castShadow receiveShadow>
+            <boxGeometry args={[w - 2 * f, step * 1.05, 0.5]} />
+          </mesh>
+        ))}
+      </>
+    );
+  } else if (style === "glass") {
+    const f = Math.min(6, w * 0.12);
+    face = (
+      <>
+        {frame(f)}
+        <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={T / 2 - 0.2} z1={T / 2 + 0.2} m={x.glass} cast={false} />
+      </>
+    );
+  } else if (style === "mirror") {
+    const f = sliding ? 1.2 : Math.min(2.5, w * 0.05);
+    face = (
+      <>
+        <Box x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={0} z1={T} m={sliding ? m.metal : m.main} />
+        <group position={[0, h / 2, T + 0.06]}>
+          <MirrorGlass w={w - 2 * f} h={h - 2 * f} />
+        </group>
+      </>
+    );
+  } else {
+    face = <Box x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={0} z1={T} m={m.main} />;
+  }
+  const len = handle === "long" ? Math.min(h * 0.6, 120) : Math.min(30, h * 0.3);
+  return (
+    <group>
+      {face}
+      {sliding && (handle === "edge" || handle === "long") ? (
+        <Box x0={hx - 0.6} x1={hx + 0.6} y0={2} y1={h - 2} z0={T} z1={T + 1.6} m={m.metal} />
+      ) : (
+        <Handle kind={handle} at={[hx, handle === "long" ? h / 2 : hy, T]} len={len} m={m} x={x} />
+      )}
+    </group>
+  );
+}
+
+/** A handle on a face at z = `at[2]`, vertical unless `horizontal`. */
+function Handle({ kind, at, len, horizontal = false, m, x }: { kind: DoorHandle; at: [number, number, number]; len: number; horizontal?: boolean; m: WardrobeMats; x: Extras }) {
+  const [hx, hy, z] = at;
+  if (kind === "none") return null;
+  if (kind === "knob")
+    return (
+      <mesh position={[hx, hy, z + 1.3]} rotation={[Math.PI / 2, 0, 0]} material={m.metal} castShadow>
+        <cylinderGeometry args={[1.5, 1.0, 2.6, 16]} />
+      </mesh>
+    );
+  if (kind === "ring")
+    return (
+      <group position={[hx, hy, z]}>
+        <mesh position={[0, 0, 0.4]} rotation={[Math.PI / 2, 0, 0]} material={m.metal}>
+          <cylinderGeometry args={[1.6, 1.6, 0.8, 16]} />
+        </mesh>
+        <mesh position={[0, -2.6, 1.1]} material={m.metal} castShadow>
+          <torusGeometry args={[2.6, 0.35, 8, 24]} />
+        </mesh>
+      </group>
+    );
+  if (kind === "cup") {
+    const a = horizontal ? 10 : 3.2;
+    const b = horizontal ? 3.2 : 10;
+    return (
+      <group>
+        <Box x0={hx - a / 2} x1={hx + a / 2} y0={hy - b / 2} y1={hy + b / 2} z0={z} z1={z + 0.5} m={m.metal} cast={false} />
+        <Box x0={hx - a / 2 + 0.6} x1={hx + a / 2 - 0.6} y0={hy - b / 2 + 0.6} y1={hy + b / 2 - 0.6} z0={z} z1={z + 0.55} m={x.shadow} cast={false} />
+      </group>
+    );
+  }
+  if (kind === "edge") {
+    // a metal lip on the top edge of a drawer, or along the free edge of a door
+    return horizontal ? (
+      <Box x0={hx - len / 2} x1={hx + len / 2} y0={hy + 6} y1={hy + 8} z0={z} z1={z + 1.8} m={m.metal} />
+    ) : (
+      <Box x0={hx - 0.7} x1={hx + 0.7} y0={hy - 20} y1={hy + 20} z0={z} z1={z + 2} m={m.metal} />
+    );
+  }
+  // bar or long bar on two stand-offs
+  const ends = [-len / 2 + 1.5, len / 2 - 1.5];
+  return horizontal ? (
+    <group>
+      <Box x0={hx - len / 2} x1={hx + len / 2} y0={hy - 0.6} y1={hy + 0.6} z0={z + 1.6} z1={z + 2.8} m={m.metal} />
+      {ends.map((e, i) => <Box key={i} x0={hx + e - 0.5} x1={hx + e + 0.5} y0={hy - 0.5} y1={hy + 0.5} z0={z} z1={z + 1.7} m={m.metal} cast={false} />)}
+    </group>
+  ) : (
+    <group>
+      <Box x0={hx - 0.6} x1={hx + 0.6} y0={hy - len / 2} y1={hy + len / 2} z0={z + 1.6} z1={z + 2.8} m={m.metal} />
+      {ends.map((e, i) => <Box key={i} x0={hx - 0.5} x1={hx + 0.5} y0={hy + e - 0.5} y1={hy + e + 0.5} z0={z} z1={z + 1.7} m={m.metal} cast={false} />)}
+    </group>
+  );
+}
+
+/** An open clothes rail: two uprights, a top rail, a shelf underneath, and clothes. */
+function ClothesRail({ p, m, x }: { p: FurniturePlacement; m: WardrobeMats; x: Extras }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const h = p.heightCm;
+  const r = 1.4;
+  return (
+    <group>
+      {[-w / 2 + r, w / 2 - r].map((ux, i) => (
+        <group key={i}>
+          <mesh position={[ux, h / 2, 0]} material={m.metal} castShadow>
+            <cylinderGeometry args={[r, r, h, 12]} />
+          </mesh>
+          <Box x0={ux - r} x1={ux + r} y0={0} y1={2.4} z0={-d / 2} z1={d / 2} m={m.metal} />
+        </group>
+      ))}
+      <mesh position={[0, h - r, 0]} rotation={[0, 0, Math.PI / 2]} material={m.metal} castShadow>
+        <cylinderGeometry args={[r, r, w, 12]} />
+      </mesh>
+      <Box x0={-w / 2 + 2 * r} x1={w / 2 - 2 * r} y0={14} y1={16} z0={-d / 2 + 2} z1={d / 2 - 2} m={m.main} />
+      <Bay x0={-w / 2 + 2 * r + 1} x1={w / 2 - 2 * r - 1} y0={16} y1={h + 8 - r} z0={-d / 2} z1={d / 2} fill="hang" m={m} x={x} seed={Math.round(w)} shelf={false} />
+    </group>
+  );
+}

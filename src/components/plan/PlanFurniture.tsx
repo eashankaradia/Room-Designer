@@ -7,6 +7,7 @@ import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/l
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
+import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const STROKE = "#2a2724";
@@ -207,6 +208,9 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "wardrobe":
+      body = <WardrobeSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
+      break;
     case "bathroomSink":
     case "toilet":
     case "bath":
@@ -218,7 +222,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       body = (
         <>
           <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
-          {(p.category === "wardrobe" || p.category === "sideboard" || p.category === "chestOfDrawers" || p.category === "tvUnit") && (
+          {(p.category === "sideboard" || p.category === "chestOfDrawers" || p.category === "tvUnit") && (
             <line x1={-w / 2} y1={-d / 2} x2={w / 2} y2={d / 2} stroke={STROKE} strokeWidth={thin} />
           )}
         </>
@@ -226,7 +230,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !meta.underlay && !shaped && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -403,6 +407,56 @@ function BathroomSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke
       {cross}
       <line x1={-w / 2} y1={d / 2 - 1} x2={w / 2} y2={d / 2 - 1} stroke={glass} strokeWidth={sw * 1.6} />
       <line x1={gx} y1={-d / 2} x2={gx} y2={d / 2} stroke={glass} strokeWidth={sw * 1.6} />
+    </>
+  );
+}
+
+/**
+ * A wardrobe from above: its outline (an L for a corner wardrobe), the hanging
+ * rail dashed inside, and each door: hinged doors with their swing, sliding
+ * doors as two overlapping tracks.
+ */
+function WardrobeSymbol({ p, stroke, sw, thin, px }: { p: FurniturePlacement; stroke: string; sw: number; thin: number; px: Px }) {
+  const lay = wardrobeLayout(p);
+  const rect = (r: { x0: number; x1: number; z0: number; z1: number }) => ({ x: r.x0, y: r.z0, width: r.x1 - r.x0, height: r.z1 - r.z0 });
+  const dash = `${px(4)} ${px(3)}`;
+  return (
+    <>
+      {lay.parts.map((r, i) => (
+        <rect key={i} {...rect(r)} fill={p.color} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
+      ))}
+      {lay.parts.length > 1 && <rect {...rect(lay.parts[1])} x={lay.parts[1].x0 + sw} width={lay.parts[1].x1 - lay.parts[1].x0 - 2 * sw} y={lay.parts[1].z0 - sw * 1.5} height={sw * 3} fill={p.color} />}
+      {lay.runs.map((run, ri) => {
+        const L = run.length;
+        const D = run.depth;
+        const zF = -D / 2 + run.carcassDepth;
+        const mid = -D / 2 + run.carcassDepth / 2;
+        return (
+          <g key={ri} transform={`translate(${run.cx} ${run.cz}) rotate(${(-run.yaw * 180) / Math.PI})`}>
+            <line x1={-L / 2 + 4} y1={mid} x2={L / 2 - 4} y2={mid} stroke={STROKE} strokeWidth={thin} strokeDasharray={dash} opacity={0.7} />
+            {run.bays.slice(1).map((b, i) => (
+              <line key={i} x1={b.x0} y1={-D / 2} x2={b.x0} y2={zF} stroke={STROKE} strokeWidth={thin} opacity={0.5} />
+            ))}
+            {run.doors.map((dr) => {
+              if (dr.hinge === "slide") {
+                const z = zF + 1 + dr.track * 2.4;
+                return <line key={dr.index} x1={dr.x0 + dr.slideBy} y1={z} x2={dr.x1 + dr.slideBy} y2={z} stroke={stroke} strokeWidth={px(1.6)} />;
+              }
+              const w = dr.x1 - dr.x0;
+              const hx = dr.hinge === "left" ? dr.x0 : dr.x1;
+              const fx = dr.hinge === "left" ? dr.x1 : dr.x0;
+              // the door drawn open, square to the front, and the arc its edge sweeps
+              return (
+                <g key={dr.index}>
+                  <line x1={hx} y1={zF} x2={hx} y2={zF + w} stroke={stroke} strokeWidth={thin} />
+                  <path d={`M ${fx} ${zF} A ${w} ${w} 0 0 ${dr.hinge === "left" ? 1 : 0} ${hx} ${zF + w}`} fill="none" stroke={STROKE} strokeWidth={thin} strokeDasharray={dash} opacity={0.6} />
+                  <line x1={dr.x0 + 1} y1={zF + 1} x2={dr.x1 - 1} y2={zF + 1} stroke={stroke} strokeWidth={px(2)} strokeLinecap="round" />
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
     </>
   );
 }

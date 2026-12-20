@@ -4,6 +4,7 @@ import { defaultLight } from "../lighting";
 import { plantPresets } from "./plants";
 import { decorPresets } from "./decor";
 import { bathroomPresets } from "./bathroom";
+import { wardrobePresets } from "./wardrobe";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
 
 export interface CategoryMeta {
@@ -127,9 +128,22 @@ export const PRESETS: FurniturePreset[] = [
   { id: "dining-chair", name: "Dining chair", category: "diningChair", widthCm: 45, depthCm: 52, heightCm: 82, color: OAK, accentColor: OAK, params: { seatHeightCm: 46, legs: "tapered" } },
   { id: "bed-double", name: "Double bed (135 × 190)", category: "bed", widthCm: 150, depthCm: 208, heightCm: 105, color: "#c9bda9", accentColor: WHITE, params: { legs: "block" } },
   { id: "bed-king", name: "King bed (150 × 200)", category: "bed", widthCm: 165, depthCm: 218, heightCm: 110, color: "#bdb4a6", accentColor: WHITE, params: { legs: "block" } },
+  { id: "bed-single", name: "Single bed (90 × 190)", category: "bed", widthCm: 100, depthCm: 205, heightCm: 95, color: "#c9bda9", accentColor: "#8aa0b4", params: { legs: "block", headboard: "panel" } },
+  { id: "bed-small-double", name: "Small double bed (120 × 190)", category: "bed", widthCm: 132, depthCm: 205, heightCm: 100, color: "#bfb6a8", accentColor: WHITE, params: { legs: "tapered", headboard: "panel" } },
+  { id: "bed-superking", name: "Super king bed (180 × 200)", category: "bed", widthCm: 198, depthCm: 220, heightCm: 130, color: "#8f8a84", accentColor: WHITE, params: { legs: "block", headboard: "wingback" } },
+  { id: "bed-buttoned", name: "Double bed, buttoned headboard", category: "bed", widthCm: 150, depthCm: 210, heightCm: 125, color: "#7d8a7c", accentColor: "#efe9df", params: { legs: "block", headboard: "buttoned" } },
+  { id: "bed-divan", name: "Divan bed with drawers", category: "bed", widthCm: 137, depthCm: 192, heightCm: 105, color: "#a69c90", accentColor: WHITE, params: { bedBase: "drawers", headboard: "panel" } },
+  { id: "bed-slatted", name: "Oak bed, slatted headboard", category: "bed", widthCm: 158, depthCm: 212, heightCm: 95, color: "#d9cfbf", accentColor: "#e6e1d8", params: { legs: "block", headboard: "slatted" } },
+  { id: "bed-four-poster", name: "Four-poster king bed", category: "bed", widthCm: 168, depthCm: 216, heightCm: 205, color: "#d6cbbb", accentColor: "#efe9df", params: { legs: "block", headboard: "fourPoster" } },
   { id: "bedside", name: "Bedside table", category: "bedsideTable", widthCm: 45, depthCm: 40, heightCm: 55, color: OAK, accentColor: BLACK, params: { fronts: "drawers", sections: 1, legs: "tapered" } },
-  { id: "wardrobe", name: "Double wardrobe", category: "wardrobe", widthCm: 100, depthCm: 60, heightCm: 200, color: WHITE, accentColor: BLACK, params: { fronts: "doors", sections: 2, legs: "plinth" } },
+  { id: "bedside-2", name: "Bedside table, two drawers", category: "bedsideTable", widthCm: 48, depthCm: 40, heightCm: 58, color: WHITE, accentColor: "#b8934f", params: { fronts: "drawers", sections: 1, legs: "plinth" } },
+  { id: "bedside-open", name: "Bedside table with open shelf", category: "bedsideTable", widthCm: 45, depthCm: 38, heightCm: 52, color: WALNUT, accentColor: BLACK, params: { fronts: "open", sections: 1, legs: "metal" } },
+  ...wardrobePresets(),
   { id: "chest", name: "Chest of drawers", category: "chestOfDrawers", widthCm: 80, depthCm: 45, heightCm: 90, color: OAK, accentColor: BLACK, params: { fronts: "drawers", sections: 2, legs: "plinth" } },
+  { id: "chest-tallboy", name: "Tallboy (tall chest of drawers)", category: "chestOfDrawers", widthCm: 50, depthCm: 45, heightCm: 125, color: WHITE, accentColor: BLACK, params: { fronts: "drawers", sections: 1, legs: "plinth" } },
+  { id: "chest-wide", name: "Wide chest of drawers", category: "chestOfDrawers", widthCm: 120, depthCm: 45, heightCm: 80, color: OAK, accentColor: BLACK, params: { fronts: "drawers", sections: 2, legs: "tapered" } },
+  { id: "blanket-box", name: "Blanket box for the end of the bed", category: "bench", widthCm: 110, depthCm: 42, heightCm: 46, color: "#cdbfa9", accentColor: WALNUT, params: { legs: "block", upholstered: true } },
+  { id: "dressing-stool", name: "Dressing table stool", category: "footstool", widthCm: 45, depthCm: 35, heightCm: 46, color: "#d8c3b8", accentColor: "#b8934f", params: { legs: "metal", upholstered: true } },
   { id: "rug-large", name: "Rug 200 × 290", category: "rug", widthCm: 290, depthCm: 200, heightCm: 1.5, color: "#d8cbb6", accentColor: "#a8957a", params: { shape: "rect" } },
   { id: "rug-medium", name: "Rug 160 × 230", category: "rug", widthCm: 230, depthCm: 160, heightCm: 1.5, color: "#c7b9a3", accentColor: "#8e7c65", params: { shape: "rect" } },
   { id: "rug-round", name: "Round rug Ø200", category: "rug", widthCm: 200, depthCm: 200, heightCm: 1.5, color: "#d9d2c4", accentColor: "#b3a58f", params: { shape: "round" } },

@@ -11,7 +11,9 @@ export default function Page() {
   const [cat] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("cat") ?? "plant" : "plant"));
   const list = PRESETS.filter((p) => (cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
-  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : 60;
+  // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
+  const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
+  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : 60;
   const k = gap / 130;
   const rows = Math.ceil(list.length / cols);
   return (
@@ -22,7 +24,8 @@ export default function Page() {
         <group scale={0.01}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4000, 4000]} /><meshStandardMaterial color="#e8e2d8" /></mesh>
           {list.map((pre, i) => {
-            const pl = { ...placementFromPreset(pre, { lengthCm: 500, widthCm: 500, ceilingHeightCm: 240, furniture: [] }), id: pre.id };
+            const base = placementFromPreset(pre, { lengthCm: 500, widthCm: 500, ceilingHeightCm: 240, furniture: [] });
+            const pl = { ...base, id: pre.id, params: open ? { ...base.params, doorsOpen: true } : base.params };
             const x = ((i % cols) - (cols - 1) / 2) * gap;
             const z = (Math.floor(i / cols) - (rows - 1) / 2) * gap;
             const y = pl.params.hanging || (cat === "plant" && pl.elevationCm > 0) ? 40 : 0;

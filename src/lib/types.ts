@@ -437,8 +437,8 @@ export interface ProceduralParams {
   appliance?: ApplianceKind;
   /** Fitted kitchen units: an oven, fridge or other appliance built in. */
   builtIn?: KitchenBuiltIn;
-  /** Cabinet handles: bar, knob, or none (handleless). */
-  handle?: "bar" | "knob" | "none";
+  /** Cabinet and wardrobe handles (kitchen units use bar, knob or none). */
+  handle?: DoorHandle;
   /** Sinks: bowls. */
   bowls?: 1 | 2;
   /** Media walls: the TV the recess is cut for (inches), 0 for no TV recess. */
@@ -494,7 +494,28 @@ export interface ProceduralParams {
   showerScreen?: boolean;
   /** Baths and showers: the end with the taps and shower, or the side with the glass, as you face it. */
   fittingSide?: "left" | "right";
+  /** Wardrobes: doors that swing open, doors that slide, or no doors (an open clothes rail). Corner wardrobes set `corner`. */
+  wardrobeDoors?: "hinged" | "sliding" | "open";
+  /** Wardrobes: the look of every door, and doors (numbered from 0, left to right) that are mirrors whatever the style. */
+  doorStyle?: DoorStyle;
+  mirrorDoors?: number[];
+  /** Wardrobes: show the doors open, with the rail and shelves inside. */
+  doorsOpen?: boolean;
+  /** Wardrobes: drawers below the doors (0 to 3). */
+  drawers?: number;
+  /** Wardrobes: a moulded cornice round the top. */
+  cornice?: boolean;
+  /** Corner wardrobes: depth of each arm of the L (cm). */
+  armDepthCm?: number;
+  /** Beds: the headboard, and what the mattress sits on. */
+  headboard?: "panel" | "buttoned" | "wingback" | "slatted" | "fourPoster" | "none";
+  bedBase?: "frame" | "divan" | "drawers";
 }
+
+/** Wardrobe door looks. */
+export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror";
+/** Door and drawer handles: a short bar, a long bar, a knob, a ring pull, a cup pull, an edge pull along the top, or none (push to open). */
+export type DoorHandle = "bar" | "long" | "knob" | "ring" | "cup" | "edge" | "none";
 
 export type BasinKind = "pedestal" | "vanity" | "wallVanity" | "cloakroom";
 export type ToiletKind = "closeCoupled" | "backToWall" | "wallHung";
