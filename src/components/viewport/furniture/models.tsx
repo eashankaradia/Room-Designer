@@ -15,6 +15,7 @@ import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
+import { WardrobeModel } from "./WardrobeModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
@@ -350,21 +351,106 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
-  const legH = 8;
-  const frameTop = Math.min(32, h * 0.3);
-  const head = 8;
+  const style = p.params.headboard ?? "panel";
+  const base = p.params.bedBase ?? "frame";
+  const posts = style === "fourPoster";
+  const legH = base === "frame" ? 8 : 3;
+  const frameTop = Math.min(base === "frame" ? 32 : 40, h * 0.35);
+  const head = style === "none" ? 2 : style === "wingback" ? 10 : 8;
   const mattressT = 22;
-  const mw = w - 12;
-  const md = d - head - 10;
-  const mz0 = -d / 2 + head + 2;
+  const mw = w - (base === "frame" ? 12 : 2);
+  const md = d - head - (base === "frame" ? 10 : 2);
+  const mz0 = -d / 2 + head + (base === "frame" ? 2 : 0);
   const mTop = frameTop + mattressT;
   const pillows = w >= 120 ? 2 : 1;
   const pw = (mw - 10) / pillows;
+  // the headboard's height: a four-poster's posts are the full height, its headboard lower
+  const headTop = posts ? Math.min(h, mTop + 60) : h;
+  const postR = 3;
+  // wooden headboards and posts are oak, so the accent stays the bedding
+  const wood = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#9b7350", roughness: 0.55 }), []);
+  React.useEffect(() => () => wood.dispose(), [wood]);
+  let headboard: React.ReactNode = null;
+  if (style === "panel" || style === "fourPoster") {
+    headboard = <B x0={-w / 2} x1={w / 2} y0={legH} y1={headTop} z0={-d / 2} z1={-d / 2 + head} m={posts ? wood : m.fabric} r={3} />;
+  } else if (style === "buttoned") {
+    const cols = Math.max(3, Math.round(w / 18));
+    const rows = Math.max(2, Math.round((h - mTop) / 16));
+    headboard = (
+      <group>
+        <B x0={-w / 2} x1={w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={m.fabric} r={4} />
+        {Array.from({ length: rows }, (_, r) =>
+          Array.from({ length: cols - (r % 2) }, (_, c) => (
+            <mesh key={`${r}-${c}`} position={[-w / 2 + (w / cols) * (c + 0.5 + (r % 2) * 0.5), mTop + 8 + r * ((h - mTop - 14) / Math.max(1, rows - 1)), -d / 2 + head + 0.2]} material={m.accentFabric}>
+              <sphereGeometry args={[1, 8, 6]} />
+            </mesh>
+          )),
+        )}
+      </group>
+    );
+  } else if (style === "wingback") {
+    headboard = (
+      <group>
+        <B x0={-w / 2 + 8} x1={w / 2 - 8} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={m.fabric} r={4} />
+        {[-1, 1].map((sgn) => (
+          <B key={sgn} x0={sgn < 0 ? -w / 2 : w / 2 - 9} x1={sgn < 0 ? -w / 2 + 9 : w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head + 14} m={m.fabric} r={4} />
+        ))}
+      </group>
+    );
+  } else if (style === "slatted") {
+    const n = Math.max(4, Math.round(w / 12));
+    const sw = w / n;
+    headboard = (
+      <group>
+        <B x0={-w / 2} x1={w / 2} y0={h - 6} y1={h} z0={-d / 2} z1={-d / 2 + head} m={wood} />
+        {Array.from({ length: n }, (_, i) => (
+          <B key={i} x0={-w / 2 + i * sw + 1.5} x1={-w / 2 + (i + 1) * sw - 1.5} y0={legH} y1={h - 6} z0={-d / 2 + 1} z1={-d / 2 + head - 1} m={wood} />
+        ))}
+      </group>
+    );
+  }
   return (
     <group>
-      <Legs w={w} d={d} h={legH} style={p.params.legs ?? "block"} m={m.accent} inset={6} size={6} />
-      <B x0={-w / 2} x1={w / 2} y0={legH} y1={frameTop} z0={-d / 2 + head} z1={d / 2} m={m.fabric} r={3} />
-      <B x0={-w / 2} x1={w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={m.fabric} r={3} />
+      {base === "frame" && <Legs w={w} d={d} h={legH} style={p.params.legs ?? "block"} m={m.accent} inset={6} size={6} />}
+      {base === "frame" ? (
+        <B x0={-w / 2} x1={w / 2} y0={legH} y1={frameTop} z0={-d / 2 + head} z1={d / 2} m={m.fabric} r={3} />
+      ) : (
+        <group>
+          {/* divan: a fabric box on castors, maybe with drawers along the sides */}
+          <B x0={-w / 2} x1={w / 2} y0={legH} y1={frameTop} z0={-d / 2 + head} z1={d / 2} m={m.fabric} r={2} />
+          {base === "drawers" &&
+            [-1, 1].flatMap((sgn) =>
+              [0, 1].map((k) => {
+                const z0 = -d / 2 + head + 20 + k * ((d - head - 30) / 2);
+                const z1 = z0 + (d - head - 30) / 2 - 4;
+                const x = sgn * (w / 2 + 0.3);
+                return (
+                  <group key={`${sgn}${k}`}>
+                    <B x0={x - 0.4} x1={x + 0.4} y0={legH + 4} y1={frameTop - 4} z0={z0} z1={z1} m={m.accentFabric} />
+                    <B x0={x + sgn * 0.4 - 0.5} x1={x + sgn * 0.4 + 0.5} y0={(legH + frameTop) / 2 - 0.6} y1={(legH + frameTop) / 2 + 0.6} z0={(z0 + z1) / 2 - 6} z1={(z0 + z1) / 2 + 6} m={m.metal} />
+                  </group>
+                );
+              }),
+            )}
+        </group>
+      )}
+      {headboard}
+      {posts && (
+        <group>
+          {[-w / 2 + postR, w / 2 - postR].flatMap((x) =>
+            [-d / 2 + postR, d / 2 - postR].map((z) => (
+              <mesh key={`${x}${z}`} position={[x, h / 2, z]} material={wood} castShadow>
+                <cylinderGeometry args={[postR * 0.8, postR, h, 12]} />
+              </mesh>
+            )),
+          )}
+          {/* the canopy frame */}
+          <B x0={-w / 2} x1={w / 2} y0={h - 4} y1={h} z0={-d / 2} z1={-d / 2 + 4} m={wood} />
+          <B x0={-w / 2} x1={w / 2} y0={h - 4} y1={h} z0={d / 2 - 4} z1={d / 2} m={wood} />
+          <B x0={-w / 2} x1={-w / 2 + 4} y0={h - 4} y1={h} z0={-d / 2} z1={d / 2} m={wood} />
+          <B x0={w / 2 - 4} x1={w / 2} y0={h - 4} y1={h} z0={-d / 2} z1={d / 2} m={wood} />
+        </group>
+      )}
       <B x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={m.white} r={5} />
       {/* duvet over the lower two thirds */}
       <B x0={-mw / 2 - 3} x1={mw / 2 + 3} y0={frameTop + 6} y1={mTop + 4} z0={mz0 + md * 0.32} z1={mz0 + md + 3} m={m.accent} r={4} />
@@ -980,9 +1066,10 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "tvUnit":
     case "sideboard":
     case "bedsideTable":
-    case "wardrobe":
     case "chestOfDrawers":
       return <Cabinet p={p} m={m} />;
+    case "wardrobe":
+      return <WardrobeModel p={p} m={m} />;
     case "bed":
       return <Bed p={p} m={m} />;
     case "rug":
@@ -1322,7 +1409,8 @@ function KitchenUnit({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const d = p.depthCm;
   const h = p.heightCm;
   const kind = p.category;
-  const handle = p.params.handle ?? "bar";
+  const chosen = p.params.handle ?? "bar";
+  const handle = chosen === "knob" || chosen === "none" ? chosen : "bar";
   const built = p.params.builtIn ?? "none";
   const fronts = p.params.fronts ?? (kind === "kitchenBase" ? "mixed" : "doors");
   const sections = Math.max(1, Math.round(p.params.sections ?? (w > 70 ? 2 : 1)));

@@ -96,7 +96,7 @@ import { placeProduct } from "../products/ProductLibraryPanel";
 import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
 import { lightOf } from "@/lib/lighting";
-import type { FurniturePlacement, Room } from "@/lib/types";
+import type { FurnitureCategory, FurniturePlacement, Room } from "@/lib/types";
 import { LoadingSign } from "../viewport/LoadingSign";
 import { SafeBoundary } from "../ui/SafeBoundary";
 
@@ -864,7 +864,7 @@ function AddFurnitureMenu() {
           <YourProducts query={query} />
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
-          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c) && (q || !isBathroom(c) || c === "bathroomSink")).map((c) => !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
+          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed")))).map((c) => !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
               {presets
@@ -898,6 +898,52 @@ function AddFurnitureMenu() {
 
 /** Submenus open beside the Add menu; on a phone there is no room, so they slide over it instead. */
 const subOffset = () => (typeof window !== "undefined" && window.innerWidth < 640 ? -200 : 4);
+
+const BEDROOM: FurnitureCategory[] = ["bed", "bedsideTable", "wardrobe", "chestOfDrawers", "dressingTable"];
+
+/** Beds, bedside tables, wardrobes, chests and dressing tables: one row in the Add menu opens them, grouped. */
+function BedroomSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
+  const extra = new Set(["blanket-box", "dressing-stool"]);
+  const items = FURNITURE_PRESETS.filter((p) => BEDROOM.includes(p.category) || extra.has(p.id));
+  const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
+  const groups: Array<[string, (p: (typeof items)[number]) => boolean]> = [
+    ...BEDROOM.map((c) => [CATEGORY_META[c].plural, (p: (typeof items)[number]) => p.category === c && !extra.has(p.id)] as [string, (p: (typeof items)[number]) => boolean]),
+    ["Stools and blanket boxes", (p) => extra.has(p.id)],
+  ];
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Bedroom</DropdownMenu.Label>
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger className={row} data-testid="add-bedroom">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+            <FurnitureIcon category="bed" className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">Beds, wardrobes and drawers</span>
+          <span className="text-[11px] tabular-nums text-muted">{items.length}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-muted" />
+        </DropdownMenu.SubTrigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.SubContent sideOffset={subOffset()} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+            {groups.map(([label, test]) => (
+              <DropdownMenu.Group key={label}>
+                <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{label}</DropdownMenu.Label>
+                {items.filter(test).map((p) => (
+                  <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+                      <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                    <span className="text-[11px] tabular-nums text-muted">{p.widthCm}×{p.depthCm}</span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Group>
+            ))}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Sub>
+    </DropdownMenu.Group>
+  );
+}
 
 /** Sinks, toilets, baths and showers: one row in the Add menu opens them, grouped. */
 function BathroomSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
@@ -1301,6 +1347,14 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     );
   }
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
+  if (item.category === "wardrobe" && item.params.wardrobeDoors !== "open") {
+    const open = !!item.params.doorsOpen;
+    return (
+      <IconButton label={open ? "Close the doors" : "Open the doors"} active={open} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, doorsOpen: !open } })} data-testid="wardrobe-doors">
+        {open ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
+      </IconButton>
+    );
+  }
   if (item.category !== "lighting") return null;
   const light = lightOf(item);
   return (

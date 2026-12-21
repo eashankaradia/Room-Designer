@@ -17,6 +17,7 @@ import { PutOnSelect } from "./PutOn";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { ArtPicker } from "./ArtPicker";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
+import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
@@ -489,7 +490,30 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
       </Row>,
     );
   }
-  if (["tvUnit", "sideboard", "bedsideTable", "wardrobe", "chestOfDrawers"].includes(f.category)) {
+  if (f.category === "wardrobe") rows.push(...wardrobeRows(f, setParams, locked));
+  if (f.category === "bed") {
+    rows.push(
+      <Row key="headboard" label="Headboard">
+        <Select<NonNullable<ProceduralParams["headboard"]>>
+          ariaLabel="Headboard"
+          value={p.headboard ?? "panel"}
+          onChange={guard((headboard) => setParams({ headboard }))}
+          options={[
+            { value: "panel", label: "Upholstered panel" },
+            { value: "buttoned", label: "Buttoned" },
+            { value: "wingback", label: "Wingback" },
+            { value: "slatted", label: "Wooden slats" },
+            { value: "fourPoster", label: "Four-poster" },
+            { value: "none", label: "No headboard" },
+          ]}
+        />
+      </Row>,
+      <Row key="bedBase" label="Bed base">
+        <Segmented ariaLabel="Bed base" value={p.bedBase ?? "frame"} onChange={guard((bedBase) => setParams({ bedBase }))} options={[{ value: "frame", label: "On legs" }, { value: "divan", label: "Divan" }, { value: "drawers", label: "Divan, drawers" }]} />
+      </Row>,
+    );
+  }
+  if (["tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category)) {
     rows.push(
       <Row key="fronts" label="Fronts">
         <Segmented ariaLabel="Fronts" value={p.fronts ?? "doors"} onChange={guard((fronts) => setParams({ fronts }))} options={[{ value: "doors", label: "Doors" }, { value: "drawers", label: "Drawers" }, { value: "mixed", label: "Mixed" }, { value: "open", label: "Open" }]} />
@@ -752,7 +776,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
       </Row>,
     );
   }
-  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "wardrobe", "chestOfDrawers", "bed"].includes(f.category)) {
+  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category) || (f.category === "bed" && (p.bedBase ?? "frame") === "frame") || (f.category === "wardrobe" && p.wardrobeDoors !== "open")) {
     rows.push(
       <Row key="legs" label="Base">
         <Segmented ariaLabel="Base" value={p.legs ?? "block"} onChange={guard((legs) => setParams({ legs }))} options={[{ value: "tapered", label: "Tapered" }, { value: "block", label: "Block" }, { value: "metal", label: "Metal" }, { value: "plinth", label: "Plinth" }]} />
@@ -980,4 +1004,100 @@ function PersonSection({ room, person, set, locked }: { room: Room; person: Furn
       </div>
     </Section>
   );
+}
+
+/**
+ * Wardrobe options: the type (picking one takes its usual size), corner side
+ * and arm depth, doors and their look, which doors are mirrors, handles,
+ * drawers, cornice, and doors shown open.
+ */
+function wardrobeRows(f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm">, setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void, locked: boolean): React.ReactNode[] {
+  const p = f.params;
+  const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
+  const typeKey = wardrobeTypeKey(f);
+  const lay = wardrobeLayout(f);
+  const doors = lay.runs.flatMap((r) => r.doors);
+  const rows: React.ReactNode[] = [];
+  const pickType = (k: string) => {
+    const t = WARDROBE_TYPES.find(([v]) => v === k)?.[1];
+    if (!t) return;
+    const sliding = t.params.wardrobeDoors === "sliding";
+    setParams({ ...t.params, sections: sliding ? 2 : t.params.corner && t.params.corner !== "none" ? undefined : 2, mirrorDoors: undefined, doorsOpen: false, drawers: sliding ? undefined : p.drawers }, { widthCm: t.widthCm, depthCm: t.depthCm, heightCm: t.heightCm });
+  };
+  rows.push(
+    <Row key="wtype" label="Type">
+      <Segmented<string> ariaLabel="Wardrobe type" value={typeKey} onChange={guard(pickType)} options={WARDROBE_TYPES.map(([v, t]) => ({ value: v, label: t.label }))} />
+    </Row>,
+  );
+  if (typeKey === "open") {
+    rows.push(<p key="wnote" className="text-[11px] text-muted">{WARDROBE_TYPES.find(([v]) => v === "open")![1].note}</p>);
+    return rows;
+  }
+  if (typeKey === "corner") {
+    rows.push(
+      <Row key="wcorner" label="Turns">
+        <Segmented ariaLabel="Corner side" value={p.corner === "left" ? "left" : "right"} onChange={guard((corner: "left" | "right") => setParams({ corner, mirrorDoors: undefined }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+      </Row>,
+      <NumberField key="warm" label="Depth of each side" hint="front to back" value={p.armDepthCm ?? 60} min={30} max={Math.min(f.widthCm, f.depthCm) - 20} disabled={locked} onCommit={(armDepthCm) => setParams({ armDepthCm })} />,
+    );
+  } else {
+    const sliding = typeKey === "sliding";
+    const counts = sliding ? ["2", "3", "4"] : ["1", "2", "3", "4", "5", "6"];
+    rows.push(
+      <Row key="wdoors" label="Doors">
+        <Segmented<string> ariaLabel="Doors" value={String(doors.length)} onChange={guard((v: string) => setParams({ sections: Number(v), mirrorDoors: (p.mirrorDoors ?? []).filter((i) => i < Number(v)) }))} options={counts.map((v) => ({ value: v, label: v }))} />
+      </Row>,
+    );
+  }
+  rows.push(
+    <Row key="wstyle" label="Door style">
+      <Select ariaLabel="Door style" value={p.doorStyle ?? "flat"} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={DOOR_STYLES} />
+    </Row>,
+  );
+  if ((p.doorStyle ?? "flat") !== "mirror") {
+    const mirrors = new Set(p.mirrorDoors ?? []);
+    rows.push(
+      <div key="wmirrors">
+        <FieldLabel hint="tap a door">Mirror doors</FieldLabel>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Mirror doors">
+          {doors.map((dr) => {
+            const on = mirrors.has(dr.index);
+            return (
+              <button
+                key={dr.index}
+                aria-pressed={on}
+                disabled={locked}
+                onClick={() => {
+                  const next = new Set(mirrors);
+                  if (on) next.delete(dr.index);
+                  else next.add(dr.index);
+                  setParams({ mirrorDoors: [...next].sort((a, b) => a - b) });
+                }}
+                className={cx("h-7 rounded-md border px-2 text-[11.5px] font-medium", on ? "border-ink bg-ink text-canvas" : "border-line text-ink-soft hover:border-line-strong", locked && "cursor-not-allowed opacity-40")}
+              >
+                Door {dr.index + 1}
+              </button>
+            );
+          })}
+        </div>
+      </div>,
+    );
+  }
+  rows.push(
+    <Row key="whandle" label="Handles">
+      <Select ariaLabel="Handles" value={lay.handle} onChange={guard((handle) => setParams({ handle }))} options={HANDLES} />
+    </Row>,
+  );
+  if (lay.doors === "hinged")
+    rows.push(
+      <Row key="wdrawers" label="Drawers below">
+        <Segmented<string> ariaLabel="Drawers below" value={String(lay.drawerCount)} onChange={guard((v: string) => setParams({ drawers: Number(v) }))} options={["0", "1", "2", "3"].map((v) => ({ value: v, label: v === "0" ? "None" : v }))} />
+      </Row>,
+    );
+  rows.push(
+    <Switch key="wcornice" label="Cornice" description="A moulding round the top" checked={!!p.cornice} disabled={locked} onChange={(cornice) => setParams({ cornice })} />,
+    <Switch key="wopen" label="Show doors open" description={lay.doors === "sliding" ? "The first door slides behind the next, so you can see inside." : "Doors swing open, so you can see the rail and shelves inside."} checked={!!p.doorsOpen} onChange={(doorsOpen) => setParams({ doorsOpen })} />,
+    <p key="wnote" className="text-[11px] text-muted">Doors are numbered from the left{typeKey === "corner" ? ", then along the side" : ""}. Main colour is the wardrobe, accent the handles and legs.</p>,
+  );
+  return rows;
 }

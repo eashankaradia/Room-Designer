@@ -3,6 +3,7 @@ import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./s
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { wallFrame, wallToPlan } from "./room";
+import { wardrobeLayout } from "../furniture/wardrobe";
 import { sofaLayout } from "../furniture/sofa";
 
 /**
@@ -61,6 +62,10 @@ export function footprintParts(p: ShapeInput): Polygon[] {
   if ((p.category === "sofa" || p.category === "armchair") && p.params) {
     const lay = sofaLayout(p);
     if (lay.parts.length > 1 || lay.openParts.length) return [...lay.parts, ...lay.openParts].map((r) => localRectToPlan(p, r));
+  }
+  if (p.category === "wardrobe" && p.params && (p.params.corner === "left" || p.params.corner === "right")) {
+    const lay = wardrobeLayout(p);
+    if (lay.parts.length > 1) return lay.parts.map((r) => localRectToPlan(p, r));
   }
   return [footprint(p)];
 }
