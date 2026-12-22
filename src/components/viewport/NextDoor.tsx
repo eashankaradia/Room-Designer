@@ -16,9 +16,11 @@ import { surfaceM2 } from "@/lib/geometry/shape";
 import { useUIStore } from "@/lib/store/uiStore";
 import { HouseRoomContext, RoomRootContext } from "./houseContext";
 import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
-import { SHADOW_ONLY_LAYER } from "./RealisticDaylight";
+import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RoomScene, wallHidden } from "./RoomScene";
-import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours } from "./Viewport3D";
+import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours, realisticExposure } from "./Viewport3D";
+import { isGarden } from "@/lib/garden/boundaries";
+import { OutdoorLighting, outdoorState, seenFromInside } from "./garden/OutdoorLight";
 import { useDoorways } from "./useDoorways";
 
 /**
@@ -33,21 +35,30 @@ import { useDoorways } from "./useDoorways";
  */
 export function NextDoor({ room }: { room: Room }) {
   const doorways = useDoorways(room);
-  const realistic = useUIStore((s) => s.settings.realisticLighting);
+  // out in a garden the light is always worked out for real
+  const realistic = useUIStore((s) => s.settings.realisticLighting) || isGarden(room);
   const sky = useUIStore((s) => s.settings.sky);
   // the doorways are rebuilt when the camera is swapped (a new view), or they keep drawing the old camera's view
   const cameraKey = useThree((s) => s.camera.uuid);
   const setup = React.useMemo(() => daylightSetup(room, room.lighting, sky), [room, sky]);
   const here = React.useMemo(() => roomGlow(room, room.lighting, setup), [room, setup]);
+  const views = React.useMemo(() => {
+    // every opening onto the garden in one wall shares one drawing of it, or each window would draw the whole garden again
+    const by = new Map<string, Doorway[]>();
+    for (const d of doorways) {
+      if (!d.seeThrough) continue;
+      const key = isGarden(d.next) ? `${d.next.id}:${d.feature.wall}` : d.feature.id;
+      by.set(key, [...(by.get(key) ?? []), d]);
+    }
+    return [...by].map(([key, ways]) => ({ key, ways }));
+  }, [doorways]);
   if (!doorways.length) return null;
   return (
     <group name="next-door">
-      {doorways.map((d) => (
-        <React.Fragment key={d.feature.id}>
-          {d.seeThrough && <Doorway key={cameraKey} room={room} d={d} realistic={realistic} setup={setup} here={here} />}
-          {realistic && d.transmission > 0 && d.glow.luminance > 0 && <DoorwayGlow room={room} d={d} />}
-        </React.Fragment>
+      {views.map((v) => (
+        <Doorway key={`${v.key}:${cameraKey}`} room={room} d={v.ways[0]} openings={v.ways} realistic={realistic} setup={setup} here={here} />
       ))}
+      {realistic && doorways.map((d) => d.transmission > 0 && d.glow.luminance > 0 && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
     </group>
   );
 }
@@ -67,11 +78,21 @@ function DoorwayGlow({ room, d }: { room: Room; d: Doorway }) {
 
 const noop = () => {};
 
-/** One doorway: a pane in the door's opening that shows the next room, seen from wherever the camera is. */
-function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; realistic: boolean; setup: DaylightSetup; here: RoomGlow }) {
+/** One doorway (or several onto the same garden): a pane in each opening that shows what's beyond, seen from wherever the camera is. */
+function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d: Doorway; openings: Doorway[]; realistic: boolean; setup: DaylightSetup; here: RoomGlow }) {
   const f = wallFrame(room, d.feature.wall);
   const t = room.wallThicknessCm;
-  const { x0, x1, y0, y1 } = d.rect;
+  const rects = JSON.stringify(openings.map((o) => o.rect));
+  const panes = React.useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const rs: Doorway["rect"][] = JSON.parse(rects);
+    g.setAttribute("position", new THREE.Float32BufferAttribute(rs.flatMap((r) => [r.x0, r.y0, 0, r.x1, r.y0, 0, r.x1, r.y1, 0, r.x0, r.y1, 0]), 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(rs.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 1]), 2));
+    g.setIndex(rs.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)));
+    g.computeVertexNormals();
+    return g;
+  }, [rects]);
+  React.useEffect(() => () => panes.dispose(), [panes]);
   const ref = React.useRef<THREE.Mesh>(null);
   const root = React.useContext(RoomRootContext);
   const wall = d.feature.wall;
@@ -82,21 +103,25 @@ function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; 
   const next = React.useMemo(() => ({ ...d.next, lighting: d.lighting }), [d.next, d.lighting]);
   const house = React.useMemo(() => ({ onOpen: noop, lit: true, viewFrom: room.id }), [room.id]);
   const lighting = React.useMemo(() => ({ room: d.lighting, shadowIds: new Set<string>() }), [d.lighting]);
+  const sky = useUIStore((s) => s.settings.sky);
   const daylight = Math.min(1, d.lighting.daylight);
   const outdoor = outdoorColours(daylight);
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
       {/* at the far face of the wall, so the door's lining, leaf and glass are drawn in front of it */}
-      <mesh ref={ref} name="doorway" position={[(x0 + x1) / 2, (y0 + y1) / 2, -t + 0.05]} raycast={() => null}>
-        <planeGeometry args={[x1 - x0, y1 - y0]} />
+      <mesh ref={ref} name="doorway" geometry={panes} position={[0, 0, -t + 0.05]} raycast={() => null}>
         <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
           <color attach="background" args={[outdoor.background]} />
-          <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
+          {!isGarden(next) && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
             <circleGeometry args={[80, 64]} />
             {realistic ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
-          </mesh>
+          </mesh>}
           <group position={[d.place.x / CM_PER_UNIT, 0, d.place.z / CM_PER_UNIT]} rotation={[0, (d.place.turnDeg * Math.PI) / 180, 0]}>
-            <NextRoomLighting next={next} d={d} realistic={realistic} setup={setup} here={here} />
+            {isGarden(next) ? (
+              <OutdoorLighting room={next} sky={sky} expose={false} scale={seenFromInside(outdoorState(next, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
+            ) : (
+              <NextRoomLighting next={next} d={d} realistic={realistic} setup={setup} here={here} outside={isGarden(room) ? outdoorState(room, sky).groundLux : 0} />
+            )}
             <HouseRoomContext.Provider value={house}>
               <LightingContext.Provider value={lighting}>
                 <RoomScene room={next} />
@@ -113,9 +138,11 @@ function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; 
  * Light for the next room's own scene (inside its turned group): the same sun
  * as here, its even bounced light, and our light coming through the doorway
  * the other way. Unlike the room's own lighting it leaves the renderer's
- * exposure alone: the eye is adjusted to the room you're standing in.
+ * exposure alone: the eye is adjusted to the room you're standing in. From a
+ * bright garden (`outside`, lux) a room would be a black hole, as it is in a
+ * photo; an eye makes more of it, so it is lifted part of the way.
  */
-function NextRoomLighting({ next, d, realistic, setup, here }: { next: Room; d: Doorway; realistic: boolean; setup: DaylightSetup; here: RoomGlow }) {
+function NextRoomLighting({ next, d, realistic, setup, here, outside }: { next: Room; d: Doorway; realistic: boolean; setup: DaylightSetup; here: RoomGlow; outside: number }) {
   const L = next.lighting;
   const span = Math.max(next.lengthCm, next.widthCm) / CM_PER_UNIT;
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
@@ -130,7 +157,8 @@ function NextRoomLighting({ next, d, realistic, setup, here }: { next: Room; d: 
   const through = d.transmission;
   const intoNext = (Math.PI * here.luminance * doorwayM2(d) * through * REFLECTANCE) / (surfaceM2(next) * (1 - REFLECTANCE));
   const bounce = daylightBounce(next, local) + bounceLux(next, emittersOf(next, L)) + intoNext;
-  const sunIntensity = realistic ? Math.min(local.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE : 2.2 * L.daylight * Math.sqrt(Math.max(0.05, Math.sin((L.sunElevationDeg * Math.PI) / 180)));
+  const lift = Math.min(40, Math.max(1, (outside * 0.13) / Math.max(1, bounce)));
+  const sunIntensity = realistic ? Math.min(local.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE * lift : 2.2 * L.daylight * Math.sqrt(Math.max(0.05, Math.sin((L.sunElevationDeg * Math.PI) / 180)));
   React.useLayoutEffect(() => {
     const l = lightRef.current;
     if (!l) return;
@@ -153,7 +181,7 @@ function NextRoomLighting({ next, d, realistic, setup, here }: { next: Room; d: 
   const day = Math.min(1, L.daylight);
   const skyC = new THREE.Color("#2a3346").lerp(new THREE.Color("#fff8ee"), day);
   const groundC = new THREE.Color("#3a3530").lerp(new THREE.Color("#e2d6c4"), day);
-  const ambient = bounce * CANDELA_TO_SCENE;
+  const ambient = bounce * CANDELA_TO_SCENE * lift;
   return (
     <>
       <object3D ref={targetRef} />

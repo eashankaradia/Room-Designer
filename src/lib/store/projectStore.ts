@@ -10,7 +10,8 @@ import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
-import type { ArchitecturalFeature, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import { createGarden, type GardenInput } from "../garden/garden";
+import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
@@ -50,6 +51,10 @@ export interface ProjectState {
   setHouseLocked: (projectId: string, locked: boolean) => void;
 
   addRoom: (input: RoomInput) => string;
+  /** Add a garden beside the house, with its fences and its door to the house joined up. */
+  addGarden: (input: GardenInput) => string;
+  /** What stands along the sides of a garden: one side, or every side but the house's (wall = null). */
+  setBoundary: (roomId: string, wall: WallId | null, boundary: Boundary) => void;
   updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
   duplicateRoom: (id: string) => string | null;
   deleteRoom: (id: string) => void;
@@ -250,6 +255,23 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: [...s.rooms, room], activeRoomId: room.id }));
           return room.id;
         },
+        addGarden: (input) => {
+          const projectId = get().ensureProject();
+          const home = get().rooms.filter((r) => r.projectId === projectId);
+          const room = createGarden(projectId, input, home);
+          // patio doors on that side of the house get their other side straight away
+          set((s) => ({ rooms: reconcileSharedDoors([...s.rooms, room], projectId), activeRoomId: room.id }));
+          return room.id;
+        },
+        setBoundary: (roomId, wall, boundary) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => {
+              if (wall) return { ...r, boundaries: { ...(r.boundaries ?? {}), [wall]: boundary } };
+              // every side at once: only the house wall stays as it is
+              const kept = Object.fromEntries(Object.entries(r.boundaries ?? {}).filter(([, b]) => b?.style === "house"));
+              return { ...r, boundary, boundaries: kept };
+            }),
+          })),
         setRoomShape: (roomId, shape) =>
           set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => (shape ? SE.withShape(r, shape) : { ...r, shape: undefined })), roomId) })),
         splitWall: (roomId, wall, atCm) => {

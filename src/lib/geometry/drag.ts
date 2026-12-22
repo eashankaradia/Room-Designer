@@ -2,9 +2,10 @@ import type { FurniturePlacement, Room } from "../types";
 import { distToSegment, wallsOf, type ShapeRoom } from "./shape";
 import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
+import { hangsOnFence, isOverhead } from "../garden/items";
 import { nearestSeat } from "../furniture/people";
 import { needsSupport, restHeight } from "./rest";
-import { footprint, footprintParts, isAccessory, partsOverlap, round, snapPosition, surfaceHeight, type SnapResult } from "./furniture";
+import { holdsThings, footprint, footprintParts, isAccessory, partsOverlap, round, snapPosition, surfaceHeight, type SnapResult } from "./furniture";
 
 /**
  * Where a piece goes while it is dragged (3D view and plan share this).
@@ -34,6 +35,7 @@ const PIECE_PX = 12;
 export function isWallPiece(p: Pick<FurniturePlacement, "category" | "params">) {
   if (p.category === "tv") return p.params.tvMount === "wall";
   if (p.category === "lighting") return p.params.lamp === "wall";
+  if (hangsOnFence(p)) return true;
   const meta = CATEGORY_META[p.category];
   return !!meta.wallMounted && p.params.mount !== "leaning";
 }
@@ -111,14 +113,14 @@ function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, o
 }
 
 const sameLayer = (p: FurniturePlacement, others: FurniturePlacement[]) =>
-  others.filter((o) => !CATEGORY_META[o.category].underlay === !CATEGORY_META[p.category].underlay && !isWallPiece(o) && o.category !== "lighting");
+  others.filter((o) => !CATEGORY_META[o.category].underlay === !CATEGORY_META[p.category].underlay && !isWallPiece(o) && !isOverhead(o) && o.category !== "lighting");
 
 /** The tallest piece whose footprint is under the dragged piece's centre. */
 function pieceUnder(p: FurniturePlacement, others: FurniturePlacement[]) {
   let best: FurniturePlacement | null = null;
   const dot = [footprint({ xCm: p.xCm, zCm: p.zCm, widthCm: 2, depthCm: 2, rotationDeg: 0 })];
   for (const o of others) {
-    if (CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || isWallPiece(o) || isTopPiece(o)) continue;
+    if (CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || isWallPiece(o) || isTopPiece(o) || !holdsThings(o)) continue;
     if (o.heightCm > 150) continue;
     if (!partsOverlap(footprintParts(o), dot)) continue;
     if (!best || o.elevationCm + o.heightCm > best.elevationCm + best.heightCm) best = o;

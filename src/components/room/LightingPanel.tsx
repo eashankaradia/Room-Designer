@@ -2,7 +2,7 @@
 
 import { RoomContextBar } from "./RoomContextBar";
 import { DoorSwitches } from "../lighting/DoorSwitches";
-import { CompassSection, CurtainControls, RealisticLightingSection, SunTimeSection } from "../lighting/Daylight";
+import { CompassSection, CurtainControls, RealisticLightingSection, SunTimeSection, WeatherSwitch } from "../lighting/Daylight";
 
 import * as React from "react";
 import { Lightbulb, LightbulbOff, Plus } from "lucide-react";
@@ -12,7 +12,8 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { LAMP_META, LIGHTING_PRESETS, PRESET_ORDER, applyPreset, describeKelvin, editLighting, effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
 import type { RoomLighting } from "@/lib/types";
 import { useAddFurniture } from "../furniture/useAddFurniture";
-import { PRESETS } from "@/lib/furniture/catalog";
+import { presetsFor } from "@/lib/furniture/catalog";
+import { isGarden } from "@/lib/garden/boundaries";
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -26,16 +27,15 @@ export function LightingPanel() {
   const add = useAddFurniture();
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create or open a room to light it.</p>;
   const L = room.lighting;
+  const garden = isGarden(room);
   const edit = (patch: Partial<Omit<RoomLighting, "preset">>) => setLighting(room.id, editLighting(L, patch));
   const lights = room.furniture.filter((f) => f.category === "lighting");
-  const lightPresets = PRESETS.filter((p) => p.category === "lighting");
+  const lightPresets = presetsFor(garden).filter((p) => p.category === "lighting");
 
   return (
     <div>
       <RoomContextBar what="Lighting" />
-      <Section title="How it looks">
-        <RealisticLightingSection room={room} />
-      </Section>
+      <Section title={garden ? "Weather" : "How it looks"}>{garden ? <WeatherSwitch /> : <RealisticLightingSection room={room} />}</Section>
       <Section title="Sunlight">
         <SunTimeSection room={room} compact />
         <details className="mt-3 rounded-lg border border-line px-3 py-2">
@@ -49,10 +49,12 @@ export function LightingPanel() {
         </details>
       </Section>
 
-      <Section title="Which way the room faces">
+      <Section title={garden ? "Which way the garden faces" : "Which way the room faces"}>
         <CompassSection room={room} />
       </Section>
 
+      {!garden && (
+        <>
       <Section title="Curtains and blinds">
         <CurtainControls room={room} />
       </Section>
@@ -95,6 +97,8 @@ export function LightingPanel() {
           )}
         </div>
       </Section>
+        </>
+      )}
 
       <Section title="Light fittings" action={<Badge>{lights.length}</Badge>}>
         {lights.length === 0 ? (

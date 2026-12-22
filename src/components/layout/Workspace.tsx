@@ -4,7 +4,7 @@ import * as React from "react";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import dynamic from "next/dynamic";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import {
+import { Fence, Check,
   Box as BoxIcon,
   Camera,
   ImagePlus,
@@ -62,6 +62,8 @@ import { turnRound } from "@/lib/furniture/flip";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
+import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { GARDEN_BY_KIND, GARDEN_GROUPS, type GardenGroup } from "@/lib/garden/items";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { SlideAlongWall } from "../furniture/SlideAlongWall";
@@ -82,6 +84,8 @@ import {
   CATEGORY_META,
   CATEGORY_ORDER,
   FURNITURE_PRESETS,
+  presetsFor,
+  type FurniturePreset,
   ARCHITECTURE_PRESETS,
   typeName,
 } from "@/lib/furniture/catalog";
@@ -216,13 +220,15 @@ export function Workspace() {
       {viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-3">
-            {/* the views, the add buttons and the switches all on one line */}
-            <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2" data-testid="toolbar-row">
-              <ViewSwitcher />
-              <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
-                {!designLocked && <AddFurnitureMenu />}
-                {!isViewOnly() && <AddFeatureMenu />}
-                <DisplayControls />
+            {/* the views, the add buttons and the switches all on one line; names show where this row (not the window) has room */}
+            <div className="@container">
+              <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2" data-testid="toolbar-row">
+                <ViewSwitcher />
+                <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2" data-testid="add-buttons">
+                  {!designLocked && <AddFurnitureMenu />}
+                  {!isViewOnly() && (isGarden(room) ? <GardenSidesMenu /> : <AddFeatureMenu />)}
+                  <DisplayControls />
+                </div>
               </div>
             </div>
             <MoreTools />
@@ -377,8 +383,8 @@ function ViewSwitcher() {
               )}
             >
               <Icon className="h-3.5 w-3.5" strokeWidth={1.9} />
-              {/* the view you're in is always named, even on a phone */}
-              <span className={active ? "inline" : "hidden lg:inline"}>{v.label}</span>
+              {/* the view you're in is named wherever the toolbar has room for it on one line */}
+              <span className={active ? "hidden @min-[460px]:inline" : "hidden @min-[650px]:inline"}>{v.label}</span>
             </button>
           </Tooltip>
         );
@@ -434,7 +440,7 @@ function MoreTools() {
     <div className="flex justify-end">
       <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
         <LookFromMenu />
-        {!viewOnly && <ToolButton label="Shape the walls" text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
+        {!viewOnly && <ToolButton label={isGarden(room) ? "Shape the garden" : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
         {is3D && !viewOnly && <MockupButton />}
         <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
         {!viewOnly && <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />}
@@ -665,7 +671,8 @@ export function useAddFeature() {
   const addFeature = useProjectStore((s) => s.addFeature);
   const select = useUIStore((s) => s.select);
   const selection = useUIStore((s) => s.selection);
-  const firstWall = room ? wallIds(room)[0] : "north";
+  // in a garden, start with a side that isn't the house
+  const firstWall = room ? ((isGarden(room) && wallIds(room).find((w) => isFenceSide(room, w))) || wallIds(room)[0]) : "north";
   const targetWall: WallId =
     selection?.kind === "wall"
       ? selection.wall
@@ -732,6 +739,61 @@ function OpeningsBar() {
   );
 }
 
+/** What goes on the sides of a garden: a gate in a fence, doors in the house wall, or a different fence. */
+function GardenSidesMenu() {
+  const room = useActiveRoom()!;
+  const { add, addGlazing, targetWall, targetName } = useAddFeature();
+  const setBoundary = useProjectStore((s) => s.setBoundary);
+  const b = boundaryOf(room, targetWall);
+  const house = b.style === "house";
+  const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
+  const door = (label: string, onSelect: () => void) => (
+    <DropdownMenu.Item onSelect={onSelect} className={row}>
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+        <FeatureIcon type="door" className="h-3.5 w-3.5" />
+      </span>
+      <span className="text-[12.5px] font-medium text-ink">{label}</span>
+    </DropdownMenu.Item>
+  );
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button aria-label="Fences, walls and gates" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink sm:px-3.5 shadow-soft hover:border-line-strong">
+          <Fence className="h-4 w-4" /> <span className="hidden @min-[520px]:inline">Fences</span>
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          <DropdownMenu.Item onSelect={() => useUIStore.getState().setPlanTool("shape")} className={row}>
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+              <PenLine className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-[12.5px] font-medium text-ink">Draw where the fences go…</span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">{targetName}</DropdownMenu.Label>
+          {house ? (
+            <>
+              {door("Back door", () => add("door"))}
+              {door("French doors", () => addGlazing("frenchDoors"))}
+              {door("Sliding doors", () => addGlazing("slidingDoors"))}
+            </>
+          ) : (
+            b.style !== "open" && door("Add a gate", () => add("door"))
+          )}
+          {BOUNDARIES.filter((d) => d.id !== "house").map((d) => (
+            <DropdownMenu.Item key={d.id} onSelect={() => setBoundary(room.id, targetWall, boundaryIn(d.id, b))} className={row}>
+              <span className="h-6 w-6 shrink-0 rounded-md border border-black/10" style={{ background: d.group === "None" ? "transparent" : d.color }} />
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{d.name}</span>
+              {b.style === d.id && <Check className="h-3.5 w-3.5 text-accent" />}
+            </DropdownMenu.Item>
+          ))}
+          <p className="px-2 pb-1.5 pt-1 text-[11px] text-muted">Tap another side first to change that one.</p>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 function AddFeatureMenu({ compact }: { compact?: boolean }) {
   const { add, addGlazing, targetName } = useAddFeature();
   const addPiece = useAddFurniture();
@@ -744,7 +806,7 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
           </Button>
         ) : (
           <button aria-label="Add architecture" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 border border-line bg-surface text-[13px] font-medium text-ink sm:px-3.5 shadow-soft hover:border-line-strong">
-            <DoorOpen className="h-4 w-4" /> <span className="hidden sm:inline">Architecture</span>
+            <DoorOpen className="h-4 w-4" /> <span className="hidden @min-[520px]:inline">Architecture</span>
           </button>
         )}
       </DropdownMenu.Trigger>
@@ -807,7 +869,9 @@ function AddFurnitureMenu() {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const q = query.trim().toLowerCase();
-  const presets = q ? FURNITURE_PRESETS.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural}`.toLowerCase().includes(w))) : FURNITURE_PRESETS;
+  const garden = isGarden(useActiveRoom());
+  const all = presetsFor(garden);
+  const presets = q ? all.filter((p) => q.split(/\s+/).every((w) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural}`.toLowerCase().includes(w))) : all;
   const itemClass = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (
     <DropdownMenu.Root
@@ -819,7 +883,7 @@ function AddFurnitureMenu() {
     >
       <DropdownMenu.Trigger asChild>
         <button aria-label="Add furniture or a product" className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 sm:h-10 bg-ink text-[13px] font-medium text-canvas shadow-soft sm:px-3.5 hover:bg-ink-soft">
-          <Plus className="h-4 w-4" /> Add
+          <Plus className="h-4 w-4" /> <span className="hidden @min-[346px]:inline">Add</span>
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -833,7 +897,7 @@ function AddFurnitureMenu() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
                 aria-label="Search products and furniture"
-                placeholder="Search your products and furniture"
+                placeholder={garden ? "Search your products and garden things" : "Search your products and furniture"}
                 value={query}
                 autoFocus={typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches}
                 onChange={(e) => setQuery(e.target.value)}
@@ -853,18 +917,19 @@ function AddFurnitureMenu() {
                 </span>
                 <span className="text-[12.5px] font-medium text-ink">Import a product from a link…</span>
               </DropdownMenu.Item>
-              <DropdownMenu.Item onSelect={() => useUIStore.getState().setKitchenDialog(true)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
+              {!garden && <DropdownMenu.Item onSelect={() => useUIStore.getState().setKitchenDialog(true)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-panel">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
                   <FurnitureIcon category="kitchenBase" className="h-3.5 w-3.5" />
                 </span>
                 <span className="text-[12.5px] font-medium text-ink">Fit a kitchen…</span>
-              </DropdownMenu.Item>
+              </DropdownMenu.Item>}
             </>
           )}
           <YourProducts query={query} />
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
-          {CATEGORY_ORDER.filter((c) => presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed")))).map((c) => !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
+          {garden && !q && <GardenMenu onAdd={add} />}
+          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed")))).map((c) => !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
               {presets
@@ -984,6 +1049,63 @@ function BathroomSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[numb
   );
 }
 
+/** What you can put in a garden: a row for each kind of thing, which opens its list. */
+function GardenMenu({ onAdd }: { onAdd: (p: FurniturePreset) => void }) {
+  const all = presetsFor(true);
+  const areas = all.filter((p) => p.category === "gardenArea");
+  const walls = all.filter((p) => p.category === "gardenWall");
+  const people = all.filter((p) => p.category === "person");
+  const rest = all.filter((p) => p.category === "cushion" || p.category === "other");
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Garden</DropdownMenu.Label>
+      <PresetSubmenu label="Patios, paths and beds" items={areas} onAdd={onAdd} testId="add-garden-areas" />
+      <PresetSubmenu label="Walls and fences" items={walls} onAdd={onAdd} testId="add-garden-walls" note="A length of wall or fence to put anywhere. For the edges of the garden, tap a side." />
+      {(Object.keys(GARDEN_GROUPS) as GardenGroup[]).map((g) => (
+        <PresetSubmenu key={g} label={GARDEN_GROUPS[g]} items={all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g)} onAdd={onAdd} testId={`add-garden-${g}`} />
+      ))}
+      <PresetSubmenu label="Garden lights" items={all.filter((p) => p.category === "lighting")} onAdd={onAdd} testId="add-garden-lights" />
+      <PlantSubmenu onAdd={onAdd} title="Plants in pots" />
+      <PresetSubmenu label="People" items={people} onAdd={onAdd} testId="add-garden-people" />
+      {rest.length > 0 && <PresetSubmenu label="Other" items={rest} onAdd={onAdd} testId="add-garden-other" />}
+    </DropdownMenu.Group>
+  );
+}
+
+/** One row in the Add menu that opens a list of pieces. */
+function PresetSubmenu({ label, items, onAdd, testId, note }: { label: string; items: FurniturePreset[]; onAdd: (p: FurniturePreset) => void; testId: string; note?: string }) {
+  const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
+  const icon = (p: FurniturePreset) => (
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
+      <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+    </span>
+  );
+  return (
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger className={row} data-testid={testId}>
+        {icon(items[0])}
+        <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{label}</span>
+        <span className="text-[11px] tabular-nums text-muted">{items.length}</span>
+        <ChevronRight className="h-3.5 w-3.5 text-muted" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent sideOffset={subOffset()} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          {note && <p className="px-2 pb-1 pt-1.5 text-[11px] text-muted">{note}</p>}
+          {items.map((p) => (
+            <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
+              {icon(p)}
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+              <span className="text-[11px] tabular-nums text-muted">
+                {p.widthCm}×{p.depthCm}
+              </span>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  );
+}
+
 /** Home items (record player, books, vases...): one row in the Add menu opens them, grouped. */
 function DecorSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
   const items = FURNITURE_PRESETS.filter((p) => p.category === "decoration");
@@ -1026,19 +1148,19 @@ function DecorSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]
 }
 
 /** Plants are many: one row in the Add menu opens them, grouped by plant. */
-function PlantSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
+function PlantSubmenu({ onAdd, title }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void; title?: string }) {
   const plants = FURNITURE_PRESETS.filter((p) => p.category === "plant");
   const groups = [...new Set(plants.map((p) => p.params.plantSpecies ?? "generic"))];
   const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (
     <DropdownMenu.Group>
-      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Plants</DropdownMenu.Label>
+      {!title && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Plants</DropdownMenu.Label>}
       <DropdownMenu.Sub>
         <DropdownMenu.SubTrigger className={row} data-testid="add-plants">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
             <FurnitureIcon category="plant" className="h-3.5 w-3.5" />
           </span>
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">Choose a plant</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{title ?? "Choose a plant"}</span>
           <span className="text-[11px] tabular-nums text-muted">{plants.length}</span>
           <ChevronRight className="h-3.5 w-3.5 text-muted" />
         </DropdownMenu.SubTrigger>

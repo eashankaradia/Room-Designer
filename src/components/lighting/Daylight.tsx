@@ -14,6 +14,7 @@ import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, season
 import { editLighting } from "@/lib/lighting";
 import type { ArchitecturalFeature, Room, Season, WallId, WindowDressing } from "@/lib/types";
 import { wallName, wallsOf } from "@/lib/geometry/shape";
+import { isGarden } from "@/lib/garden/boundaries";
 
 type Glazed = Extract<ArchitecturalFeature, { type: "window" | "bayWindow" }>;
 export const glazedOf = (room: Room) => room.features.filter((f): f is Glazed => f.type === "window" || f.type === "bayWindow");
@@ -30,7 +31,7 @@ export function CompassSection({ room }: { room: Room }) {
   return (
     <div className="space-y-2.5" data-testid="compass">
       <Select<WallId>
-        label="Wall to set"
+        label={isGarden(room) ? "Side to set" : "Wall to set"}
         value={mainWall}
         onChange={(w) => set(w, wallBearing(room.compass, w, room))}
         options={walls.map((w) => ({ value: w.id, label: `${wallName(room, w.id)}${windowWalls.has(w.id) ? " · has a window" : ""}` }))}
@@ -39,8 +40,8 @@ export function CompassSection({ room }: { room: Room }) {
       <p className="text-[11.5px] text-ink-soft">
         {walls.map((w) => `${wallName(room, w.id)} ${compassPoint(wallBearing(room.compass, w.id, room))}`).join(" · ")}
       </p>
-      {!room.compass && <p className="text-[11px] text-muted">Not set yet, so the top of the plan is taken as north. Check the bearing with your phone&apos;s compass, standing at the window looking out.</p>}
-      {room.compass && <p className="text-[11px] text-muted">Plan top faces {Math.round(planUpBearing(room.compass, room))}° ({compassPoint(planUpBearing(room.compass, room))}). The sun now comes in from the right side.</p>}
+      {!room.compass && <p className="text-[11px] text-muted">Not set yet, so the top of the plan is taken as north. Check the bearing with your phone&apos;s compass, {isGarden(room) ? "standing in the garden facing that side." : "standing at the window looking out."}</p>}
+      {room.compass && <p className="text-[11px] text-muted">Plan top faces {Math.round(planUpBearing(room.compass, room))}° ({compassPoint(planUpBearing(room.compass, room))}). The sun now {isGarden(room) ? "is where it should be." : "comes in from the right side."}</p>}
     </div>
   );
 }
@@ -62,6 +63,7 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
     void up;
     setLighting(room.id, editLighting(room.lighting, { ...sun, sunTime: { season, hour } }));
   };
+  const garden = isGarden(room);
   const sun = seasonalSun(current.season, current.hour);
   const facing = room.compass ? glazedOf(room).map((w) => wallBearing(room.compass, w.wall, room)) : [];
   const sunIn = room.lighting.sunTime && sun.up && facing.some((b) => Math.abs(((sun.sunAzimuthDeg - b + 540) % 360) - 180) < 75);
@@ -105,10 +107,10 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
       {room.lighting.sunTime ? (
         <p className="text-[11.5px] text-ink-soft">
           {sun.up ? `Sun in the ${compassPoint(sun.sunAzimuthDeg)}, ${sun.sunElevationDeg}° up.` : "The sun has set."}
-          {room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : compact ? " Set which way the room faces under More lighting settings for the sun to come in on the right side." : " Set which way the room faces below for the sun to come in on the right side."}
+          {garden ? (room.compass ? "" : " Set which way the garden faces to put the sun and shadows in the right place.") : room.compass ? (sunIn ? " It shines in through your windows now." : sun.up ? " It isn't shining straight in through your windows now." : "") : compact ? " Set which way the room faces under More lighting settings for the sun to come in on the right side." : " Set which way the room faces below for the sun to come in on the right side."}
         </p>
       ) : (
-        <p className="text-[11.5px] text-muted">Pick a season or move the time to light the room as it would be then.</p>
+        <p className="text-[11.5px] text-muted">Pick a season or a time to light the {garden ? "garden" : "room"} as it would be then.</p>
       )}
     </div>
   );
@@ -205,6 +207,23 @@ export function daylightOnly(room: Room, sky: "sunny" | "overcast") {
   return { typical: all.length ? all[Math.floor(all.length / 2)] : 0, darkest: all.length ? all[0] : 0 };
 }
 
+/** Sunny or cloudy. */
+export function WeatherSwitch() {
+  const sky = useUIStore((s) => s.settings.sky);
+  const updateSettings = useUIStore((s) => s.updateSettings);
+  return (
+    <Segmented<"sunny" | "overcast">
+      ariaLabel="Weather"
+      value={sky}
+      onChange={(v) => updateSettings({ sky: v })}
+      options={[
+        { value: "sunny", label: "Sunny" },
+        { value: "overcast", label: "Cloudy" },
+      ]}
+    />
+  );
+}
+
 /**
  * Realistic lighting on or off. On, the room is only as bright as its
  * daylight and the lights that are on, so you can see how dark it would be.
@@ -228,15 +247,7 @@ export function RealisticLightingSection({ room }: { room: Room }) {
       />
       {realistic && (
         <>
-          <Segmented<"sunny" | "overcast">
-            ariaLabel="Weather"
-            value={sky}
-            onChange={(v) => updateSettings({ sky: v })}
-            options={[
-              { value: "sunny", label: "Sunny" },
-              { value: "overcast", label: "Cloudy" },
-            ]}
-          />
+          <WeatherSwitch />
           {lights.length > 0 && (
             <div className="grid grid-cols-2 gap-1.5">
               <Button size="sm" onClick={() => switchLights(room.id, null, false)} className={cx(onCount === 0 && "border-ink")}>

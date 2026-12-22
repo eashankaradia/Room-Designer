@@ -12,6 +12,8 @@ import { formatArea } from "@/lib/units";
 import { designSummary, money } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
 import { CreateRoomDialog } from "../room/RoomForm";
+import { CreateGardenDialog } from "../garden/GardenForm";
+import { Trees } from "lucide-react";
 import type { Room } from "@/lib/types";
 import { HouseholdInviteBanner } from "../household/HouseholdSection";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
@@ -31,6 +33,7 @@ export function HomePage() {
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const ui = useUIStore.getState();
   const [creating, setCreating] = React.useState(false);
+  const [creatingGarden, setCreatingGarden] = React.useState(false);
   const household = useHousehold();
   const viewOnly = isViewOnly();
   if (!project) return null;
@@ -72,6 +75,9 @@ export function HomePage() {
             )}
             {!viewOnly && (
               <>
+                <Button onClick={() => setCreatingGarden(true)}>
+                  <Trees className="h-4 w-4" /> Add a garden
+                </Button>
                 <Button onClick={() => setCreating(true)}>
                   <Plus className="h-4 w-4" /> Add a room
                 </Button>
@@ -141,6 +147,7 @@ export function HomePage() {
           </section>
         )}
       </div>
+      {!viewOnly && <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />}
       {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={(v) => { setCreating(v); }} />}
     </div>
   );

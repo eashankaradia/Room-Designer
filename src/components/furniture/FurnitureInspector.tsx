@@ -7,7 +7,7 @@ import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS } from "@/lib/furniture/catalog";
+import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
@@ -29,6 +29,10 @@ import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/vie
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
 import { isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport } from "@/lib/geometry/rest";
+import { BOUNDARIES, boundaryDef, boundaryIn } from "@/lib/garden/boundaries";
+import { ColourChips } from "../garden/BoundaryPicker";
+import { groundOptions } from "../garden/GardenForm";
+import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
@@ -53,6 +57,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const roomColours = React.useMemo(() => [...new Set(room.furniture.filter((o) => o.id !== f.id && o.category !== "person").flatMap((o) => [o.color.toLowerCase(), o.accentColor.toLowerCase()]))], [room.furniture, f.id]);
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
+  const outdoor = OUTDOOR_CATEGORIES.has(f.category);
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
@@ -135,20 +140,21 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
-          {f.modelKind !== "manufacturer" && (
+          {f.modelKind !== "manufacturer" && !outdoor && (
             <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
             }} />
           )}
-          <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />
-          {f.modelKind !== "manufacturer" && (
+          {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+          {f.category !== "gardenArea" && <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
+          {f.modelKind !== "manufacturer" && !outdoor && (
             <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
-          <ColorField label={accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />
+          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
@@ -347,6 +353,8 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "plant") return "Foliage";
   if (c === "mirror" || c === "wallArt") return "Frame";
   if (c === "lighting") return "Shade";
+  if (c === "garden") return "Main colour";
+  if (c === "gardenWall") return "Colour";
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory) {
@@ -357,6 +365,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (c === "lighting") return "Base & stand";
   if (c === "curtains") return "Pole";
   if (isBathroom(c)) return "Taps & fittings";
+  if (c === "garden") return "Second colour";
   return "Legs, handles & frame";
 }
 
@@ -364,6 +373,30 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
+  if (f.category === "gardenArea") {
+    if (p.area !== "flowerBed" && p.area !== "pond")
+      rows.push(<Select<FloorMaterialId> key="ground" label="Made of" value={p.ground ?? "sandstone-paving"} disabled={locked} onChange={(ground) => setParams({ ground })} options={groundOptions} />);
+    if (p.area !== "steppingStones")
+      rows.push(
+        <Row key="shape" label="Shape">
+          <Segmented ariaLabel="Shape" value={p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect") => setParams({ shape }))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Round" }]} />
+        </Row>,
+      );
+  }
+  if (f.category === "gardenWall")
+    rows.push(
+      <Select<BoundaryStyle>
+        key="style"
+        label="Kind"
+        value={p.boundary ?? "closeboard"}
+        disabled={locked}
+        onChange={(boundary) => {
+          const def = boundaryDef(boundary);
+          setParams({ boundary }, { depthCm: def.thicknessCm, heightCm: boundaryIn(boundary, { style: p.boundary ?? "closeboard", heightCm: f.heightCm, color: "" }).heightCm, color: def.color, accentColor: def.color, name: def.name });
+        }}
+        options={BOUNDARIES.filter((b) => b.freestanding).map((b) => ({ value: b.id, label: b.name, group: b.group, swatch: b.color }))}
+      />,
+    );
   if (f.category === "sofa" || f.category === "armchair") {
     const corner = f.category === "sofa" ? p.corner ?? "none" : "none";
     const lay = sofaLayout({ ...f, widthCm: "widthCm" in f ? (f as FurniturePlacement).widthCm : 200 } as FurniturePlacement);

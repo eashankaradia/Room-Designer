@@ -28,7 +28,48 @@ export type FloorMaterialId =
   | "carpet-grey"
   | "stone-tile"
   | "porcelain-tile"
-  | "polished-concrete";
+  | "polished-concrete"
+  // outdoors (gardens and garden areas)
+  | "lawn"
+  | "meadow"
+  | "artificial-grass"
+  | "sandstone-paving"
+  | "porcelain-paving"
+  | "slate-paving"
+  | "block-paving"
+  | "deck-softwood"
+  | "deck-composite"
+  | "gravel"
+  | "bark"
+  | "soil";
+
+/* ---------------------------------- Gardens --------------------------------- */
+
+/**
+ * What stands along one side of a garden (see lib/garden/boundaries.ts).
+ * "house" is the back wall of the house, with doors and windows like a room's
+ * wall; "open" is nothing at all.
+ */
+export type BoundaryStyle =
+  | "closeboard"
+  | "lapPanel"
+  | "slatted"
+  | "picket"
+  | "postRail"
+  | "trellis"
+  | "railings"
+  | "brick"
+  | "rendered"
+  | "stone"
+  | "hedge"
+  | "house"
+  | "open";
+
+export interface Boundary {
+  style: BoundaryStyle;
+  heightCm: number;
+  color: string;
+}
 
 /* ------------------------------ Finishes (Phase 4) ------------------------------ */
 
@@ -209,6 +250,8 @@ export interface DoorFeature extends FeatureBase {
   glazing?: DoorGlazing;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
   leadsOutside?: boolean;
+  /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
+  toGarden?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
@@ -374,6 +417,9 @@ export type FurnitureCategory =
   | "shower"
   | "mediaWall"
   | "staircase"
+  | "garden"
+  | "gardenArea"
+  | "gardenWall"
   | "other";
 
 /**
@@ -421,7 +467,7 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "bollard" | "lantern" | "festoon" | "firePit";
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. */
   mount?: "wall" | "leaning";
   /** TVs: screen diagonal in inches (16:9), on a stand or wall bracket, and whether it is switched on. */
@@ -510,7 +556,74 @@ export interface ProceduralParams {
   /** Beds: the headboard, and what the mattress sits on. */
   headboard?: "panel" | "buttoned" | "wingback" | "slatted" | "fourPoster" | "none";
   bedBase?: "frame" | "divan" | "drawers";
+  /** Garden items: what the thing is (see lib/garden/items.ts). */
+  garden?: GardenKind;
+  /** Garden areas: what the ground is made of (a patio's paving, a deck's boards). */
+  ground?: FloorMaterialId;
+  /** Garden areas: planted up (flower beds) or water (ponds) rather than plain ground. */
+  area?: GardenAreaKind;
+  /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
+  boundary?: BoundaryStyle;
 }
+
+export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
+
+/** Things that go in a garden: one entry each in lib/garden/items.ts. */
+export type GardenKind =
+  // trees and planting
+  | "tree"
+  | "birch"
+  | "appleTree"
+  | "acer"
+  | "conifer"
+  | "shrub"
+  | "hydrangea"
+  | "lavender"
+  | "topiaryBall"
+  | "tallGrass"
+  | "flowers"
+  | "raisedBed"
+  | "planter"
+  // seating and eating
+  | "outdoorSofa"
+  | "outdoorChair"
+  | "lounger"
+  | "diningSet"
+  | "bistroSet"
+  | "gardenBench"
+  | "parasol"
+  | "swingSeat"
+  // buildings
+  | "shed"
+  | "greenhouse"
+  | "summerHouse"
+  | "pergola"
+  | "arch"
+  // cooking and warmth
+  | "bbq"
+  | "kettleBbq"
+  | "pizzaOven"
+  // play and water
+  | "hotTub"
+  | "trampoline"
+  | "swingSet"
+  | "slide"
+  | "sandpit"
+  | "birdBath"
+  | "fountain"
+  // useful things
+  | "washingLine"
+  | "waterButt"
+  | "wheelieBin"
+  | "compostBin"
+  | "bicycle"
+  // tech
+  | "robotMower"
+  | "gardenSpeaker"
+  | "securityCamera"
+  | "evCharger"
+  | "heatPump"
+  | "solarPanel";
 
 /** Wardrobe door looks. */
 export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror";
@@ -538,7 +651,15 @@ export type DecorKind =
   | "bowl"
   | "clock"
   | "throw"
-  | "basket";
+  | "basket"
+  | "gamesConsole"
+  | "soundbar"
+  | "router"
+  | "smartDisplay"
+  | "projector"
+  | "robotVacuum"
+  | "airPurifier"
+  | "towerFan";
 
 export type PlantSpecies =
   | "fiddleLeafFig"
@@ -674,6 +795,9 @@ export interface DesignContent {
   skirtingColor: string;
   skirtingProfile: SkirtingProfile;
   lighting: RoomLighting;
+  /** Gardens: what stands along each side. A side without an entry follows `boundary`. */
+  boundary?: Boundary;
+  boundaries?: Partial<Record<WallId, Boundary>>;
 }
 
 export interface RoomDesign extends DesignContent {
@@ -724,6 +848,8 @@ export interface Room {
   id: string;
   projectId: string;
   name: string;
+  /** A garden: open to the sky, lit by the sun, with fences and walls along its sides. Missing means an ordinary room. */
+  kind?: "garden";
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are
@@ -748,6 +874,8 @@ export interface Room {
   skirtingColor: string;
   skirtingProfile: SkirtingProfile;
   lighting: RoomLighting;
+  boundary?: Boundary;
+  boundaries?: Partial<Record<WallId, Boundary>>;
   views: SavedView[];
   features: ArchitecturalFeature[];
   furniture: FurniturePlacement[];

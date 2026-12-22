@@ -1,10 +1,10 @@
 "use client";
 
 import { planUpBearing } from "@/lib/daylight";
-import { areaCm2, outerCorners, outline } from "@/lib/geometry/shape";
+import { areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import * as React from "react";
 import * as THREE from "three";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
 import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Lock, Plus, RotateCw, SquareDashed, Unlock } from "lucide-react";
@@ -15,17 +15,22 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, snapRoom, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
 import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
-import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
+import { GardenSymbol } from "../plan/GardenSymbol";
 import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
 import { RoomScene } from "../viewport/RoomScene";
 import { visiblePointerEvents } from "../viewport/pickVisible";
-import { Lighting, outdoorColours } from "../viewport/Viewport3D";
+import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
 import { HouseRoomContext } from "../viewport/houseContext";
 import { CreateRoomDialog } from "../room/RoomForm";
+import { CreateGardenDialog } from "../garden/GardenForm";
+import { Trees } from "lucide-react";
+import { floorMaterial } from "@/lib/materials/floors";
+import { boundaryDef, boundaryOf, isGarden } from "@/lib/garden/boundaries";
 
 /** The whole home: every room laid out on a plan, or all of them together in 3D. */
 export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
@@ -37,6 +42,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const levels = React.useMemo(() => [...new Set([0, ...rooms.map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
   const [level, setLevel] = React.useState(0);
   const [creating, setCreating] = React.useState(false);
+  const [creatingGarden, setCreatingGarden] = React.useState(false);
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const setActiveRoom = useProjectStore((s) => s.setActiveRoom);
   const setViewMode = useUIStore((s) => s.setViewMode);
@@ -57,28 +63,35 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       ) : (
         <House3D rooms={rooms} onOpen={open} />
       )}
-      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
-        {switcher}
-        <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
-          <Segmented<"plan" | "3d"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }]} />
-        </div>
-        {mode === "plan" && (
+      <div className="@container pointer-events-none absolute inset-x-3 top-3">
+        <div className="flex flex-wrap items-start gap-2">
+          {switcher}
           <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
-            <Segmented<string>
-              ariaLabel="Storey"
-              value={String(level)}
-              onChange={(v) => setLevel(Number(v))}
-              options={[...new Set([...levels, Math.max(...levels) + 1])].map((l) => ({ value: String(l), label: l === Math.max(...levels) + 1 ? "+ Floor" : levelName(l) }))}
-            />
+            <Segmented<"plan" | "3d"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }]} />
           </div>
-        )}
-        <div className="pointer-events-auto ml-auto flex items-center gap-2">
-          {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
-          {!viewOnly && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" /> Add room
-            </Button>
+          {mode === "plan" && (
+            <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
+              <Segmented<string>
+                ariaLabel="Storey"
+                value={String(level)}
+                onChange={(v) => setLevel(Number(v))}
+                options={[...new Set([...levels, Math.max(...levels) + 1])].map((l) => ({ value: String(l), label: l === Math.max(...levels) + 1 ? "+ Floor" : levelName(l) }))}
+              />
+            </div>
           )}
+          <div className="pointer-events-auto ml-auto flex items-center gap-2">
+            {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
+            {!viewOnly && (
+              <Button onClick={() => setCreatingGarden(true)}>
+                <Trees className="h-4 w-4" /> Garden
+              </Button>
+            )}
+            {!viewOnly && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="h-4 w-4" /> Add room
+              </Button>
+            )}
+          </div>
         </div>
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
@@ -93,6 +106,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
         )}
       </div>
       {mode === "plan" && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
+      {!viewOnly && <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />}
       {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={setCreating} />}
     </div>
   );
@@ -246,8 +260,16 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
   const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
   return (
     <>
-      <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />
-      <polygon points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#f4ead9" : "#efe8dc"} />
+      {!isGarden(room) && <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />}
+      <polygon points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")} fill={isGarden(room) ? floorMaterial(room.floorMaterial).swatch : active ? "#f4ead9" : "#efe8dc"} fillOpacity={isGarden(room) ? 0.5 : 1} />
+      {isGarden(room) &&
+        wallsOf(room).map((w) => {
+          const b = boundaryOf(room, w.id);
+          if (b.style === "open") return null;
+          const thick = b.style === "house" ? t : Math.max(6, boundaryDef(b.style).thicknessCm);
+          const at = (p: { x: number; z: number }) => ({ x: p.x - (w.normal.x * thick) / 2, z: p.z - (w.normal.z * thick) / 2 });
+          return <line key={w.id} x1={at(w.a).x} y1={at(w.a).z} x2={at(w.b).x} y2={at(w.b).z} stroke={b.style === "house" ? "#5b524a" : b.color} strokeWidth={thick} strokeLinecap="square" />;
+        })}
       {room.features
         .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
         .map((f) => {
@@ -256,8 +278,11 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -t / 2);
           return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={t * 0.8} />;
         })}
-      {items.map((f) =>
-        footprintParts(f).map((poly, i) => (
+      {items.map((f) => OUTDOOR_CATEGORIES.has(f.category) ? (
+          <g key={f.id} transform={`translate(${f.xCm} ${f.zCm}) rotate(${f.rotationDeg})`}>
+            <GardenSymbol p={f} stroke="#6f6152" sw={1.5} thin={1} />
+          </g>
+        ) : footprintParts(f).map((poly, i) => (
           <polygon key={`${f.id}-${i}`} points={poly.map((p) => `${p.x},${p.z}`).join(" ")} fill={f.color} fillOpacity={CATEGORY_META[f.category].underlay ? 0.4 : 0.85} stroke="#6f6152" strokeWidth={1.5} />
         )),
       )}
@@ -333,9 +358,36 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
 
 /* --------------------------------- House 3D --------------------------------- */
 
+/**
+ * The house is a still picture until someone turns it (the controls ask for
+ * those frames themselves), so it is drawn while it settles after opening or a
+ * change, then only now and then in case a picture or model has just loaded.
+ */
+function DrawWhenNeeded() {
+  const invalidate = useThree((s) => s.invalidate);
+  React.useEffect(() => {
+    let left = 24;
+    const wake = () => void (left = Math.max(left, 8));
+    const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake)];
+    let n = 0;
+    const id = setInterval(() => {
+      n += 1;
+      if (left > 0 || n % 15 === 0) invalidate();
+      if (left > 0) left -= 1;
+    }, 130);
+    return () => {
+      clearInterval(id);
+      offs.forEach((off) => off());
+    };
+  }, [invalidate]);
+  return null;
+}
+
 export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
-  const daylight = React.useMemo(() => defaultRoomLighting(), []);
-  const outdoor = outdoorColours(daylight.daylight);
+  // the house stands in the garden's light, so its time of day shows here too
+  const gardenLight = rooms.find((r) => isGarden(r))?.lighting;
+  const daylight = React.useMemo(() => gardenLight ?? defaultRoomLighting(), [gardenLight]);
+  const sky = useUIStore((s) => s.settings.sky);
   const b = houseBounds(rooms);
   const storeys = storeyHeights(rooms);
   const cx = (b.x0 + b.x1) / 2 / CM_PER_UNIT;
@@ -346,22 +398,20 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
   const oriented = rooms.find((r) => r.compass);
   const houseUp = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : null;
   const sunRoom = React.useMemo(
-    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
+    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], furniture: [], compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp],
   );
   const shadows = useUIStore((s) => s.settings.shadows);
   const { canvasKey, watch } = useContextRecovery();
   return (
-    <Canvas key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
-      <color attach="background" args={[outdoor.background]} />
+    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
+      <color attach="background" args={["#cfdbe4"]} />
+      <DrawWhenNeeded />
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
+      {/* the whole house stands outside, in the sun and under the sky */}
       <group position={[cx, 0, cz]}>
-        <Lighting room={sunRoom} />
+        <OutdoorLighting room={sunRoom} sky={sky} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.215, cz]} receiveShadow>
-        <circleGeometry args={[span * 1.5 + 20, 64]} />
-        <meshStandardMaterial color={outdoor.ground} roughness={1} />
-      </mesh>
       {rooms.map((r) => {
         const rect = houseRect(r);
         const y = (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;

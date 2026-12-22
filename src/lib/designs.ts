@@ -21,6 +21,8 @@ export function contentOf(room: Pick<Room, keyof DesignContent>): DesignContent 
     skirtingColor: room.skirtingColor,
     skirtingProfile: room.skirtingProfile,
     lighting: room.lighting,
+    ...(room.boundary ? { boundary: room.boundary } : {}),
+    ...(room.boundaries ? { boundaries: room.boundaries } : {}),
   });
 }
 
@@ -36,6 +38,8 @@ function withContent(room: Room, c: DesignContent): Room {
     skirtingColor: x.skirtingColor,
     skirtingProfile: x.skirtingProfile,
     lighting: x.lighting,
+    ...(room.boundary || x.boundary ? { boundary: x.boundary } : {}),
+    ...(room.boundaries || x.boundaries ? { boundaries: x.boundaries } : {}),
   };
 }
 
@@ -353,7 +357,7 @@ export function setDesignLock(room: Room, id: string, locked: boolean, me: strin
 }
 
 const DESIGN_FIELDS = ["name", "description", "mockups", "isBase", "lockedBy", "createdBy"] as const;
-const CONTENT_FIELDS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting"];
+const CONTENT_FIELDS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting", "boundary", "boundaries"];
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** A design's content as it stands in a room: the room's own when it's on screen. */

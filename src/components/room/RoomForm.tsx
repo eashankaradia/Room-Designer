@@ -4,7 +4,7 @@ import * as React from "react";
 import { Button, ColorField, Dialog, FieldLabel, Select, TextInput, cx } from "@/components/ui";
 import { templateShape } from "@/lib/geometry/shape";
 import { DEFAULT_ROOM_INPUT, ROOM_LIMITS, validateRoomInput, type RoomInput } from "@/lib/defaults";
-import { FLOOR_MATERIALS } from "@/lib/materials/floors";
+import { floorsFor } from "@/lib/materials/floors";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import type { FloorMaterialId } from "@/lib/types";
@@ -45,7 +45,7 @@ function ShapeGlyph({ id }: { id: StartShape }) {
   );
 }
 
-export const floorOptions = FLOOR_MATERIALS.map((m) => ({ value: m.id, label: m.name, swatch: m.swatch, group: m.group }));
+export const floorOptions = floorsFor(false).map((m) => ({ value: m.id, label: m.name, swatch: m.swatch, group: m.group }));
 
 /** Room creation form: exact interior dimensions in centimetres. */
 export function RoomForm({ onCreated, compact }: { onCreated?: () => void; compact?: boolean }) {

@@ -1,5 +1,10 @@
 "use client";
 
+import { AreaModel } from "../garden/AreaModel";
+import { buildBoundary } from "../garden/buildBoundary";
+import { buildItem } from "../garden/buildItem";
+import { KitModel } from "../garden/KitModel";
+import { OutdoorLamp } from "../garden/OutdoorLamp";
 import { PersonBody } from "./Person";
 
 import * as React from "react";
@@ -726,6 +731,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   const shadeR = Math.min(w, d) / 2;
   const bulbAt = (y: number): [number, number, number] => [0, y, 0];
 
+  if (kind === "bollard" || kind === "lantern" || kind === "festoon" || kind === "firePit") return <OutdoorLamp p={p} light={(at) => <Bulb p={p} kind="point" at={at} />} />;
   if (kind === "spot") {
     const r = Math.min(w, d) / 2;
     return (
@@ -1120,6 +1126,16 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <MediaWall p={p} m={m} />;
     case "staircase":
       return <Staircase p={p} m={m} />;
+    case "garden":
+      return <KitModel id={JSON.stringify([p.params.garden, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor])} build={() => buildItem(p)} />;
+    case "gardenArea":
+      return <AreaModel p={p} />;
+    case "gardenWall":
+      return (
+        <group position={[-p.widthCm / 2, 0, p.depthCm / 2]}>
+          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color])} build={() => buildBoundary({ style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
+        </group>
+      );
     case "worktop":
       return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={0.3} />;
     default:

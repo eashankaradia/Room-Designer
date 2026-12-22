@@ -12,6 +12,7 @@ import { featureDepth, openingRect, wallFrame, wallToPlan, type Rect, type WallF
 import { floorRuns } from "@/lib/geometry/walls";
 import { floorMaterial } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
+import { boundaryDef, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
 import { useUIStore } from "@/lib/store/uiStore";
 import { wallColor } from "../viewport/materials";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -298,6 +299,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const selectedFeature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
   const selectedWall: WallId | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
   const floorDef = floorMaterial(room.floorMaterial);
+  const garden = isGarden(room);
   /** How far beyond the interior face a wall's construction reaches (walls, bays, deep recesses). */
   const outward = (side: WallId) =>
     Math.max(
@@ -344,7 +346,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       <polygon
         points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")}
         fill={floorDef.swatch}
-        fillOpacity={room.floorPlan ? 0.25 : 0.32}
+        fillOpacity={room.floorPlan ? 0.25 : garden ? 0.5 : 0.32}
         data-select="room"
         className="cursor-pointer"
       />
@@ -365,11 +367,14 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       ))}
 
       {/* walls with gaps at openings */}
-      {cornerPostQuads(room, t).map(({ quad: q }, i) => (
+      {!garden && cornerPostQuads(room, t).map(({ quad: q }, i) => (
         <polygon key={`post${i}`} points={q.map((p) => `${p.x},${p.z}`).join(" ")} fill="url(#wall-hatch)" stroke="#2a2724" strokeWidth={px(1)} pointerEvents="none" />
       ))}
       {wallsOf(room).map(({ id: side }) => {
         const frame = wallFrame(room, side);
+        const fence = isFenceSide(room, side) ? boundaryOf(room, side) : null;
+        const open = fence?.style === "open";
+        const thick = fence ? Math.max(8, boundaryDef(fence.style).thicknessCm) : t;
         const ext = 0;
         const openings = room.features.filter((f) => f.wall === side).map(openingRect).filter((r): r is Rect => !!r);
         const runs = floorRuns(-ext, frame.length + ext, openings, Infinity);
@@ -378,14 +383,15 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
             {runs.map(([a, b], i) => (
               <polygon
                 key={i}
-                points={quad(frame, a, b, 0, -t)}
-                fill="url(#wall-hatch)"
-                stroke={selectedWall === side && !selectedFeature ? "#b07a3e" : "#2a2724"}
+                points={quad(frame, a, b, 0, -thick)}
+                fill={open ? "transparent" : fence ? fence.color : "url(#wall-hatch)"}
+                strokeDasharray={open ? `${px(6)} ${px(5)}` : undefined}
+                stroke={selectedWall === side && !selectedFeature ? "#b07a3e" : open ? "#8b8175" : "#2a2724"}
                 strokeWidth={px(selectedWall === side && !selectedFeature ? 2.5 : 1)}
               />
             ))}
             {/* paint colour strip on the interior face */}
-            <polygon points={quad(frame, 0, frame.length, 0, Math.min(3, px(4)))} fill={wallColor(room, side)} stroke="none" opacity={0.9} pointerEvents="none" />
+            {!fence && <polygon points={quad(frame, 0, frame.length, 0, Math.min(3, px(4)))} fill={wallColor(room, side)} stroke="none" opacity={0.9} pointerEvents="none" />}
           </g>
         );
       })}

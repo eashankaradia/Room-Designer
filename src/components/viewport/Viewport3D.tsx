@@ -12,13 +12,15 @@ import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
+import { isGarden } from "@/lib/garden/boundaries";
+import { OutdoorLighting, ViewOutside } from "./garden/OutdoorLight";
 import { visiblePointerEvents } from "./pickVisible";
 import { OUTDOOR_GROUND } from "./lightingContext";
 import { LightingContext } from "./lightingContext";
 import { CANDELA_TO_SCENE, effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
 import { GLASS_T, daylightBounce, daylightSetup } from "@/lib/realisticLight";
 import { bounceLux, emittersOf } from "@/lib/lightMap";
-import { SHADOW_ONLY_LAYER } from "./RealisticDaylight";
+import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
@@ -68,6 +70,8 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const shadowIds = useShadowIds(room, rendering ? "high" : settings.quality);
   const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
   const outdoor = outdoorColours(room.lighting.daylight);
+  const garden = isGarden(room);
+  const walking = useUIStore((s) => s.viewMode === "walk");
   const { canvasKey, watch } = useContextRecovery();
   return (
     <>
@@ -89,18 +93,20 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       <color attach="background" args={[outdoor.background]} />
       <Handles />
       <FirstFrames />
-      {rendering && <RenderJob scale={render.scale} />}
+      {rendering && <RenderJob scale={render.scale} outdoors={garden} />}
       <Cameras room={room} />
-      <Lighting room={room} realistic={settings.realisticLighting} />
+      {garden ? <OutdoorLighting room={room} sky={settings.sky} /> : <Lighting room={room} realistic={settings.realisticLighting} />}
+      {/* standing in a room, the windows look out on a real sky; from above, a plain backdrop keeps the plan clear */}
+      {!garden && walking && <ViewOutside room={room} sky={settings.sky} />}
       <LightingContext.Provider value={lighting}>
         <RoomScene room={room} />
       </LightingContext.Provider>
-      <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow={!settings.realisticLighting}>
+      {!garden && !walking && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow={!settings.realisticLighting}>
         <circleGeometry args={[80, 64]} />
         {/* realistic lighting exposes for indoors, so the sunlit ground outside would glare white */}
         {settings.realisticLighting ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
-      </mesh>
-      {settings.showGrid && outdoor.grid && (
+      </mesh>}
+      {settings.showGrid && outdoor.grid && !garden && !walking && (
         <Grid
           position={[0, -0.009, 0]}
           infiniteGrid
@@ -149,7 +155,7 @@ function Handles() {
  * Mounted only while a render is running, because its post-processing takes
  * over the render loop.
  */
-function RenderJob({ scale }: { scale: number }) {
+function RenderJob({ scale, outdoors }: { scale: number; outdoors: boolean }) {
   const gl = useThree((s) => s.gl);
   const setDpr = useThree((s) => s.setDpr);
   const finishRender = useUIStore((s) => s.finishRender);
@@ -180,7 +186,7 @@ function RenderJob({ scale }: { scale: number }) {
   return (
     <EffectComposer multisampling={4}>
       <N8AO aoRadius={0.6} distanceFalloff={0.6} intensity={2.2} quality={scale > 1 ? "high" : "ultra"} halfRes={false} />
-      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <ToneMapping mode={outdoors ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   );
 }
@@ -492,9 +498,12 @@ function WalkControls({ room }: { room: Room }) {
   const yaw = React.useRef(0);
   const pitch = React.useRef(0);
 
+  const applied = React.useRef<{ request: number; view: SavedView } | null>(null);
   React.useEffect(() => {
-    const pending = useUIStore.getState().pendingView;
+    // like Framer: the same view again when only the camera was swapped for the walking one
+    const pending = useUIStore.getState().pendingView ?? (applied.current?.request === frameRequest ? applied.current.view : null);
     if (pending && pending.mode === "walk") {
+      applied.current = { request: frameRequest, view: pending };
       camera.position.set(...pending.position);
       const dx = pending.target[0] - pending.position[0];
       const dy = pending.target[1] - pending.position[1];

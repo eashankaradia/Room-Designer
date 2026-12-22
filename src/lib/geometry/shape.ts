@@ -1,3 +1,4 @@
+import { boundaryOf, isGarden } from "../garden/boundaries";
 import { nanoid } from "nanoid";
 import type { Room, RoomShape, WallId } from "../types";
 
@@ -12,7 +13,7 @@ export interface Pt {
   z: number;
 }
 
-export type ShapeRoom = Pick<Room, "lengthCm" | "widthCm"> & Partial<Pick<Room, "shape" | "wallNames">>;
+export type ShapeRoom = Pick<Room, "lengthCm" | "widthCm"> & Partial<Pick<Room, "shape" | "wallNames" | "kind" | "boundary" | "boundaries">>;
 
 export const RECT_IDS = ["north", "east", "south", "west"] as const;
 
@@ -106,6 +107,17 @@ export function defaultWallNames(room: ShapeRoom): Record<WallId, string> {
   for (const w of walls) counts.set(facing(w), (counts.get(facing(w)) ?? 0) + 1);
   const seen = new Map<string, number>();
   const out: Record<WallId, string> = {};
+  // a garden has sides, and where it meets the house, the house's wall
+  if (isGarden(room)) {
+    const house = walls.filter((w) => boundaryOf(room, w.id).style === "house");
+    for (const w of walls) {
+      const f = facing(w);
+      const n = (seen.get(f) ?? 0) + 1;
+      seen.set(f, n);
+      out[w.id] = house.includes(w) ? (house.length > 1 ? `House wall ${house.indexOf(w) + 1}` : "House wall") : counts.get(f)! > 1 ? `${f} side ${n}` : `${f} side`;
+    }
+    return out;
+  }
   for (const w of walls) {
     const f = facing(w);
     const n = (seen.get(f) ?? 0) + 1;

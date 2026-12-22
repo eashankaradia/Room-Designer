@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import type { FurniturePlacement, Room } from "@/lib/types";
-import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
+import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
@@ -172,6 +173,11 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       );
       break;
     }
+    case "garden":
+    case "gardenArea":
+    case "gardenWall":
+      body = <GardenSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
+      break;
     case "worktop":
       body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
       break;
@@ -230,7 +236,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>

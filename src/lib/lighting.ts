@@ -124,6 +124,10 @@ export const LAMP_META: Record<LampKind, { label: string; overhead: boolean; lum
   table: { label: "Table lamp", overhead: false, lumens: 450, kelvin: 2700 },
   floor: { label: "Floor lamp", overhead: false, lumens: 800, kelvin: 2700 },
   strip: { label: "LED strip", overhead: false, lumens: 600, kelvin: 3000, tiltDeg: 0 },
+  bollard: { label: "Path light", overhead: false, lumens: 350, kelvin: 2900 },
+  lantern: { label: "Lantern", overhead: false, lumens: 160, kelvin: 2200 },
+  festoon: { label: "Festoon lights", overhead: false, lumens: 700, kelvin: 2300 },
+  firePit: { label: "Fire pit", overhead: false, lumens: 900, kelvin: 1900 },
 };
 
 export function defaultLight(lamp: LampKind | undefined): LightSettings {

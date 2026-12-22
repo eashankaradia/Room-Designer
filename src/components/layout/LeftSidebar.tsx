@@ -25,6 +25,8 @@ import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { DesignsPanel } from "../designs/DesignsPanel";
 import { CreateRoomDialog } from "../room/RoomForm";
+import { CreateGardenDialog } from "../garden/GardenForm";
+import { Trees } from "lucide-react";
 import { LightingPanel } from "../room/LightingPanel";
 import { MaterialsPanel } from "../room/MaterialsPanel";
 import { ReferencesPanel } from "../reference/ReferencesPanel";
@@ -327,6 +329,7 @@ function RoomsPanel() {
   const { setActiveRoom, duplicateRoom, deleteRoom } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const requestFrame = useUIStore((s) => s.requestFrame);
+  const [creatingGarden, setCreatingGarden] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
 
@@ -334,9 +337,14 @@ function RoomsPanel() {
     <div className="p-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="label-caps">Rooms</h2>
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus className="h-3.5 w-3.5" /> New room
-        </Button>
+        <div className="flex gap-1.5">
+          <Button size="sm" onClick={() => setCreatingGarden(true)}>
+            <Trees className="h-3.5 w-3.5" /> Garden
+          </Button>
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="h-3.5 w-3.5" /> New room
+          </Button>
+        </div>
       </div>
       {rooms.length === 0 ? (
         <p className="rounded-xl border border-dashed border-line-strong px-3 py-6 text-center text-[12.5px] text-muted">
@@ -378,6 +386,7 @@ function RoomsPanel() {
         </ul>
       )}
       <CreateRoomDialog open={creating} onOpenChange={setCreating} />
+      <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />
       <ConfirmDialog
         open={!!confirmDelete}
         onOpenChange={(v) => !v && setConfirmDelete(null)}

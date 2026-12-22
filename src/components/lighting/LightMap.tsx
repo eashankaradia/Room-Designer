@@ -15,7 +15,8 @@ import { daylightLux } from "@/lib/daylight";
 import { daylightField } from "@/lib/realisticLight";
 import { DoorSwitches } from "./DoorSwitches";
 import { useDoorwayGlow } from "../viewport/useDoorways";
-import { CurtainControls, RealisticLightingSection, SunTimeSection } from "./Daylight";
+import { isGarden } from "@/lib/garden/boundaries";
+import { CurtainControls, RealisticLightingSection, SunTimeSection, WeatherSwitch } from "./Daylight";
 
 /** The light map for the room as it is now, recomputed only when lights or the room's size change. */
 export function useLightMap(room: Room, heightCm: number): LightMap {
@@ -183,6 +184,7 @@ function Figure({ label, lux }: { label: string; lux: number }) {
 
 /** One place to switch every light in the room, with what each one adds. */
 export function LightSwitches({ room }: { room: Room }) {
+  const garden = isGarden(room);
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
@@ -214,13 +216,13 @@ export function LightSwitches({ room }: { room: Room }) {
 
   return (
     <div ref={ref} className="relative">
-      <IconButton label="Lights and curtains" active={open || lm.show} onClick={toggle}>
+      <IconButton label={garden ? "Sun and lights" : "Lights and curtains"} active={open || lm.show} onClick={toggle}>
         <Lightbulb className={cx("h-4 w-4", onCount > 0 && "text-accent")} />
       </IconButton>
       {open && pos && createPortal(
         <div ref={panelRef} style={pos} className="fixed z-50 overflow-y-auto overflow-x-hidden rounded-xl border border-line bg-surface p-3 text-left shadow-float" role="dialog" aria-label="Lights and curtains">
           <div className="mb-3 border-b border-line pb-3">
-            <RealisticLightingSection room={room} />
+            {garden ? <WeatherSwitch /> : <RealisticLightingSection room={room} />}
           </div>
           <div className="mb-3 border-b border-line pb-3">
             <p className="mb-2 text-[12.5px] font-semibold text-ink">Season and time of day</p>
@@ -270,10 +272,12 @@ export function LightSwitches({ room }: { room: Room }) {
               ))}
             </ul>
           )}
+          {!garden && (
           <div className="mt-2 border-t border-line pt-2">
             <p className="mb-1 text-[12px] font-semibold text-ink">Curtains and blinds</p>
             <CurtainControls room={room} quick />
           </div>
+          )}
           <div className="mt-2 border-t border-line pt-2">
             <p className="mb-1 text-[12px] font-semibold text-ink">Doors</p>
             <DoorSwitches room={room} />
@@ -292,10 +296,12 @@ export function LightSwitches({ room }: { room: Room }) {
               </Button>
             </div>
           )}
+          {!garden && (
           <div className="mt-2 border-t border-line pt-2">
             <Switch label="Light map" description="Colour the room by how much light lands where" checked={lm.show} onChange={(show) => setLightMap({ show })} />
           </div>
-          {room.lighting.daylight > 0.3 && onCount > 0 && !realisticOn && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick Evening or Night above to see your lights on their own.</p>}
+          )}
+          {room.lighting.daylight > 0.3 && onCount > 0 && !realisticOn && !garden && <p className="mt-1 text-[11px] text-muted">It&apos;s daytime in this room. Pick Evening or Night above to see your lights on their own.</p>}
         </div>,
         document.body,
       )}

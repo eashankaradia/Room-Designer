@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { FloorMaterialId } from "../types";
 import { herringbonePlanks, mulberry32 } from "./patterns";
+import { GROUND_MATERIALS } from "./grounds";
 
 /**
  * Procedural, seamlessly-repeating floor textures drawn to a known real-world size.
@@ -12,7 +13,7 @@ import { herringbonePlanks, mulberry32 } from "./patterns";
 export interface FloorMaterialDef {
   id: FloorMaterialId;
   name: string;
-  group: "Wood" | "Carpet" | "Stone & tile";
+  group: "Wood" | "Carpet" | "Stone & tile" | "Garden";
   swatch: string;
   tileCm: number;
   roughness: number;
@@ -248,7 +249,11 @@ export const FLOOR_MATERIALS: FloorMaterialDef[] = [
       }
     },
   },
+  ...GROUND_MATERIALS,
 ];
+
+/** The floors to offer: gardens have ground, rooms have floors. */
+export const floorsFor = (garden: boolean) => FLOOR_MATERIALS.filter((m) => (m.group === "Garden") === garden);
 
 export const floorMaterial = (id: FloorMaterialId): FloorMaterialDef =>
   FLOOR_MATERIALS.find((m) => m.id === id) ?? FLOOR_MATERIALS[0];

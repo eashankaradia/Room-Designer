@@ -53,6 +53,7 @@ function houseWalls(room: Room): HouseWall[] {
 export function withoutShare<T extends ArchitecturalFeature>(f: T): T {
   const copy = { ...f };
   delete copy.sharedId;
+  if (copy.type === "door") delete copy.toGarden;
   return copy;
 }
 
@@ -199,6 +200,16 @@ export function reconcileSharedDoors(rooms: Room[], projectId: string, opts: Rec
     setFeatures(t.roomId, (fs) => fs.map((x) => (x.id === f.id ? { ...x, sharedId } : x)));
     replace(side.room.id, mirrorDoor({ ...f, sharedId }, side, sharedId, there));
   }
+
+  // 3. Doors onto a garden are marked on both sides, so their glass keeps letting daylight into the room.
+  const gardenDoors = new Set<string>();
+  for (const r of inHome) if (r.kind === "garden") for (const f of feats.get(r.id)!) if (f.sharedId) gardenDoors.add(f.sharedId);
+  for (const r of inHome)
+    for (const f of feats.get(r.id)!) {
+      if (f.type !== "door" || !!f.toGarden === !!(f.sharedId && gardenDoors.has(f.sharedId))) continue;
+      const { toGarden, ...rest } = f;
+      replace(r.id, toGarden ? rest : { ...f, toGarden: true });
+    }
 
   if (!changed.size) return rooms;
   return rooms.map((r) => (changed.has(r.id) ? { ...r, features: feats.get(r.id)!, updatedAt: now } : r));

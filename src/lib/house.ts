@@ -7,7 +7,7 @@ import type { HousePlacement, Room } from "./types";
  * above) and a storey. Rooms never change size or shape here.
  */
 
-type R = Pick<Room, "lengthCm" | "widthCm" | "wallThicknessCm" | "ceilingHeightCm"> & { house: HousePlacement };
+type R = Pick<Room, "lengthCm" | "widthCm" | "wallThicknessCm" | "ceilingHeightCm"> & Partial<Pick<Room, "kind">> & { house: HousePlacement };
 
 /** Interior size as laid out in the house (turned a quarter turn swaps length and width). */
 export function houseSize(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Pick<HousePlacement, "rotationDeg"> }) {
@@ -42,7 +42,8 @@ export function svgTransform(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Ho
 }
 
 /** Height of one storey: the tallest ceiling on the floor below plus a 30 cm floor build-up. */
-export function storeyHeights(rooms: R[]) {
+export function storeyHeights(all: R[]) {
+  const rooms = all.filter((r) => r.kind !== "garden");
   const levels = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
   const base = new Map<number, number>();
   let y = 0;

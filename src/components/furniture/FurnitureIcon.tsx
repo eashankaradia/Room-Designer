@@ -1,6 +1,10 @@
 import { PanelsLeftRight, StairsArrowUpRight, Armchair as _A, BookOpen, Briefcase, Footprints, Laptop, Microwave, MonitorSmartphone, Square, RectangleEllipsis, Refrigerator, Trash2, WashingMachine, Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
 import { Bath, ShowerHead, Toilet, Droplet } from "lucide-react";
 import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, Flame, Apple, Clock, ShoppingBasket, Layers } from "lucide-react";
+import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
+import { GARDEN_BY_KIND, type GardenGroup } from "@/lib/garden/items";
+import { boundaryDef } from "@/lib/garden/boundaries";
+import type { GardenKind } from "@/lib/types";
 import type { FurnitureCategory, ProceduralParams } from "@/lib/types";
 
 const ICONS: Record<FurnitureCategory, React.ElementType> = {
@@ -48,7 +52,48 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   shower: ShowerHead,
   mediaWall: PanelsLeftRight,
   staircase: StairsArrowUpRight,
+  garden: Trees,
+  gardenArea: LayoutGrid,
+  gardenWall: Fence,
   other: Box,
+};
+
+/** Garden items show their group's icon unless they have one of their own. */
+const GARDEN_GROUP_ICONS: Record<GardenGroup, React.ElementType> = {
+  plants: Leaf,
+  seating: Armchair,
+  cooking: FlameKindling,
+  structures: Warehouse,
+  play: ToyBrick,
+  useful: Box,
+  tech: PlugZap,
+};
+const GARDEN_ICONS: Partial<Record<GardenKind, React.ElementType>> = {
+  tree: TreeDeciduous,
+  birch: TreeDeciduous,
+  appleTree: TreeDeciduous,
+  acer: TreeDeciduous,
+  conifer: TreePine,
+  hydrangea: Flower,
+  lavender: Flower,
+  flowers: Flower2,
+  diningSet: Table,
+  bistroSet: Table,
+  parasol: Umbrella,
+  pizzaOven: Pizza,
+  hotTub: Waves,
+  birdBath: Droplets,
+  fountain: Droplets,
+  washingLine: Wind,
+  waterButt: Cylinder,
+  wheelieBin: Trash2,
+  compostBin: Trash2,
+  bicycle: Bike,
+  robotMower: Bot,
+  gardenSpeaker: Volume2,
+  securityCamera: Camera,
+  heatPump: Fan,
+  solarPanel: SolarPanel,
 };
 
 const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.ElementType>> = {
@@ -67,6 +112,14 @@ const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.
   clock: Clock,
   throw: Layers,
   basket: ShoppingBasket,
+  gamesConsole: Gamepad2,
+  soundbar: SoundBar,
+  router: Router,
+  smartDisplay: Tablet,
+  projector: Projector,
+  robotVacuum: Bot,
+  airPurifier: AirVent,
+  towerFan: Fan,
 };
 
 export function FurnitureIcon({ category, params, className }: { category: FurnitureCategory; params?: ProceduralParams; className?: string }) {
@@ -80,5 +133,15 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "appliance" && (params?.appliance === "hob" || params?.appliance === "sink" || params?.appliance === "extractor")) Icon = Square;
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;
+  if (category === "garden" && params?.garden) Icon = GARDEN_ICONS[params.garden] ?? GARDEN_GROUP_ICONS[GARDEN_BY_KIND[params.garden]?.group] ?? Icon;
+  if (category === "gardenArea" && params?.area === "pond") Icon = Waves;
+  if (category === "gardenArea" && params?.area === "flowerBed") Icon = Flower2;
+  if (category === "gardenWall" && params?.boundary) {
+    const group = boundaryDef(params.boundary).group;
+    if (group === "Walls") Icon = BrickWall;
+    if (group === "Hedges") Icon = Leaf;
+  }
+  if (category === "lighting" && params?.lamp === "firePit") Icon = FlameKindling;
+  if (category === "lighting" && (params?.lamp === "bollard" || params?.lamp === "lantern" || params?.lamp === "festoon")) Icon = Sun;
   return <Icon className={className} strokeWidth={1.75} />;
 }

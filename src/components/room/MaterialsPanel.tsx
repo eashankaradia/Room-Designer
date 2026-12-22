@@ -7,7 +7,8 @@ import { RotateCcw, Save, Trash2 } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, Section, Segmented, TextInput, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { FLOOR_MATERIALS, type FloorMaterialDef } from "@/lib/materials/floors";
+import { isGarden } from "@/lib/garden/boundaries";
+import { FLOOR_MATERIALS, floorsFor, type FloorMaterialDef } from "@/lib/materials/floors";
 import { finishLabel, patternOf, resolveWallFinish } from "@/lib/materials/walls";
 import { type BayWindowFeature, type MaterialScheme, type SkirtingProfile, type WallFinish, type WallId, type WindowFeature } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
@@ -69,24 +70,28 @@ export function MaterialsPanel() {
   const select = useUIStore((s) => s.select);
   const [openWall, setOpenWall] = React.useState<WallId | null>(null);
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create or open a room to edit its finishes.</p>;
-  const groups = Array.from(new Set(FLOOR_MATERIALS.map((m) => m.group)));
+  const garden = isGarden(room);
+  const floors = floorsFor(garden);
+  const groups = Array.from(new Set(floors.map((m) => m.group)));
   const windows = room.features.filter((f): f is WindowFeature | BayWindowFeature => f.type === "window" || f.type === "bayWindow");
   return (
     <div>
       <RoomContextBar what="Finishes" />
-      <SchemesSection roomId={room.id} />
-      <Section title="Flooring">
+      {!garden && <SchemesSection roomId={room.id} />}
+      <Section title={garden ? "Ground" : "Flooring"}>
         {groups.map((g) => (
           <div key={g} className="mb-3 last:mb-0">
             <p className="mb-1.5 text-[11.5px] text-muted">{g}</p>
             <div className="grid grid-cols-3 gap-2">
-              {FLOOR_MATERIALS.filter((m) => m.group === g).map((m) => (
+              {floors.filter((m) => m.group === g).map((m) => (
                 <MaterialTile key={m.id} def={m} active={room.floorMaterial === m.id} onClick={() => updateRoom(room.id, { floorMaterial: m.id })} />
               ))}
             </div>
           </div>
         ))}
       </Section>
+      {!garden && (
+        <>
       <Section title="Walls">
         <p className="mb-2.5 text-[11.5px] text-muted">Every wall, unless it has its own finish below.</p>
         <WallFinishEditor finish={room.wallFinish} ceilingCm={room.ceilingHeightCm} onChange={(f) => setWallFinish(room.id, null, f)} />
@@ -164,6 +169,8 @@ export function MaterialsPanel() {
           </div>
         )}
       </Section>
+        </>
+      )}
     </div>
   );
 }
