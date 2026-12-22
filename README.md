@@ -48,6 +48,24 @@ npm test            # unit tests: geometry, units, validation, texture tiling
 npm run test:e2e    # browser smoke test against a running server on :3000 (needs Chrome; set CHROME_PATH if it isn't /usr/bin/google-chrome)
 ```
 
+## Adding things to choose from
+
+Each kind of thing is one list. Add an entry and the Add menu, search, properties panel, plan and saving follow.
+
+| To add | Edit | Draw it in |
+| --- | --- | --- |
+| An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
+| Something for the garden | `src/lib/garden/items.ts` (`GARDEN_ITEMS`) | `src/components/viewport/garden/buildItem.ts` |
+| A patio, bed, path or pond | `src/lib/garden/items.ts` (`GARDEN_AREAS`) | nothing, unless it needs a new shape (`AreaModel.tsx`) |
+| A fence, wall or hedge | `src/lib/garden/boundaries.ts` (`BOUNDARIES`) | `src/components/viewport/garden/buildBoundary.ts` |
+| A ground covering | `src/lib/materials/grounds.ts` | the same entry |
+
+See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall` or
+`?cat=decoration`.
+
+A garden is a room with `kind: "garden"`. Outdoors the sun is one light with real shadows, placed by the date, the time and
+the way the garden faces (`src/lib/garden/outdoorLight.ts`).
+
 ## What Phase 1 does
 
 - **Rooms from real measurements.** Length, width, ceiling height, wall thickness and skirting height in

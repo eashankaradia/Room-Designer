@@ -10,14 +10,8 @@ import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
 import { apertures, daylightSetup, uncoveredRect, windowLuminance, type Aperture } from "@/lib/realisticLight";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useProjectStore } from "@/lib/store/projectStore";
+import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { useHouseRoom } from "./houseContext";
-
-/**
- * Layer only the sun's shadow camera sees. The shell below is drawn into the
- * sun's shadow map and nowhere else, so it never shows, can't be clicked and
- * doesn't get in the way of the cut-away walls.
- */
-export const SHADOW_ONLY_LAYER = 2;
 
 // both sides go into the shadow map: by default only back faces do, which would put the
 // ceiling's shadow at its underside and leave the cut tops of the walls in the sun

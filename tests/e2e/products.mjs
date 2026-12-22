@@ -214,7 +214,7 @@ check(pin.note === "Love the shelving" && pin.roomId === s.rooms[0].id && s.room
 await shot("08-inspiration-pin");
 await dialog().getByRole("button", { name: "Close" }).click();
 await page.getByRole("button", { name: "Board" }).click();
-await dialog().getByRole("heading", { name: "Whole home" }).waitFor();
+await dialog().getByRole("button", { name: "Whole home" }).first().waitFor();
 await shot("09-inspiration-board");
 await dialog().getByRole("button", { name: "Close" }).click();
 

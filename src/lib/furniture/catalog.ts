@@ -5,6 +5,8 @@ import { plantPresets } from "./plants";
 import { decorPresets } from "./decor";
 import { bathroomPresets } from "./bathroom";
 import { wardrobePresets } from "./wardrobe";
+import { gardenPresets, hangsOnFence } from "../garden/items";
+import { boundaryPresets } from "../garden/boundaries";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
 
 export interface CategoryMeta {
@@ -66,6 +68,9 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   shower: { label: "Shower", plural: "Showers" },
   mediaWall: { label: "Media wall", plural: "Media walls" },
   staircase: { label: "Staircase", plural: "Staircases", needsCirculation: true },
+  garden: { label: "Garden item", plural: "Garden items" },
+  gardenArea: { label: "Garden area", plural: "Garden areas", underlay: true },
+  gardenWall: { label: "Garden wall or fence", plural: "Garden walls and fences" },
   other: { label: "Other", plural: "Other" },
 };
 
@@ -222,6 +227,13 @@ export const PRESETS: FurniturePreset[] = [
   { id: "stairs-straight", name: "Straight staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "straight", stairWidthCm: 90, openRisers: false, banister: "right" } },
   { id: "stairs-turn", name: "Staircase turning at a landing", category: "staircase", widthCm: 190, depthCm: 230, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "turnLeft", stairWidthCm: 90, openRisers: false, banister: "right" } },
   { id: "stairs-open", name: "Open-tread staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#9b7350", accentColor: "#2b2a28", params: { stairShape: "straight", stairWidthCm: 90, openRisers: true, banister: "both" } },
+  ...gardenPresets(),
+  ...boundaryPresets(),
+  { id: "garden-light-festoon", name: "Festoon lights on poles", category: "lighting", widthCm: 400, depthCm: 12, heightCm: 240, color: "#2b2c2d", accentColor: "#ffdf9e", params: { lamp: "festoon" } },
+  { id: "garden-light-bollard", name: "Path light", category: "lighting", widthCm: 12, depthCm: 12, heightCm: 60, color: "#2b2c2d", accentColor: "#fff1d6", params: { lamp: "bollard" } },
+  { id: "garden-light-lantern", name: "Lantern", category: "lighting", widthCm: 20, depthCm: 20, heightCm: 38, color: "#2b2c2d", accentColor: "#ffd9a0", params: { lamp: "lantern" } },
+  { id: "garden-light-wall", name: "Outdoor wall light", category: "lighting", widthCm: 14, depthCm: 16, heightCm: 26, elevationCm: 165, color: "#2b2c2d", accentColor: "#fff1d6", params: { lamp: "wall" } },
+  { id: "garden-light-fire", name: "Fire pit", category: "lighting", widthCm: 80, depthCm: 80, heightCm: 38, color: "#4a4643", accentColor: "#ff9a3c", params: { lamp: "firePit", shape: "round" } },
   { id: "person-standing", name: "Person standing", category: "person", widthCm: 50, depthCm: 30, heightCm: 175, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand" } },
   { id: "person-walking", name: "Person walking", category: "person", widthCm: 50, depthCm: 30, heightCm: 170, color: "#a0705a", accentColor: "#2f3640", params: { pose: "walk" } },
   { id: "person-child", name: "Child", category: "person", widthCm: 36, depthCm: 22, heightCm: 120, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "stand" } },
@@ -237,7 +249,7 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   // hanging plants hang from the ceiling on their ropes
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   const meta = CATEGORY_META[preset.category];
-  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || preset.params.tvMount === "wall";
+  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || preset.params.tvMount === "wall" || hangsOnFence(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
   // wall-mounted pieces start against the north wall, facing into the room; ceiling lights start in the middle
   const spot = onWall
@@ -300,8 +312,8 @@ function freeSpot(preset: FurniturePreset, room: Pick<Room, "lengthCm" | "widthC
 
 /** Furniture dimension limits; values outside are rejected, never clamped. */
 export const FURNITURE_LIMITS = {
-  widthCm: { min: 1, max: 1000 },
-  depthCm: { min: 0.5, max: 1000 },
+  widthCm: { min: 1, max: 3000 },
+  depthCm: { min: 0.5, max: 3000 },
   heightCm: { min: 0.5, max: 500 },
 } as const;
 
@@ -311,8 +323,18 @@ export function typeName(category: FurnitureCategory): string {
   return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l;
 }
 
+/** Kinds of piece that only belong in a garden. */
+export const OUTDOOR_CATEGORIES: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["garden", "gardenArea", "gardenWall"]);
+
 /** Categories that are part of the building, so they're added from the Architecture menu, not the furniture lists. */
 export const ARCHITECTURE_CATEGORIES: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["staircase"]);
 /** The generic pieces offered as furniture (architecture pieces are in the Architecture menu). */
-export const FURNITURE_PRESETS = PRESETS.filter((p) => !ARCHITECTURE_CATEGORIES.has(p.category));
+const isGardenPreset = (p: FurniturePreset) => OUTDOOR_CATEGORIES.has(p.category) || p.id.startsWith("garden-");
+export const FURNITURE_PRESETS = PRESETS.filter((p) => !ARCHITECTURE_CATEGORIES.has(p.category) && !isGardenPreset(p));
+/** Everything made for outdoors: offered in gardens. */
+export const GARDEN_PRESETS = PRESETS.filter(isGardenPreset);
+/** Indoor kinds of piece that are at home in a garden too. */
+const OUTDOORS_TOO: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["plant", "person", "cushion", "other"]);
+/** The generic pieces to offer in a room or a garden. */
+export const presetsFor = (garden: boolean): FurniturePreset[] => (garden ? [...GARDEN_PRESETS, ...FURNITURE_PRESETS.filter((p) => OUTDOORS_TOO.has(p.category))] : FURNITURE_PRESETS);
 export const ARCHITECTURE_PRESETS = PRESETS.filter((p) => ARCHITECTURE_CATEGORIES.has(p.category));

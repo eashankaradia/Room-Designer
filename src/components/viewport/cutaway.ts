@@ -1,5 +1,8 @@
 import type * as THREE from "three";
 
+/** Layer only the sun's shadow camera sees: things on it cast shadows but are never drawn or clicked. */
+export const SHADOW_ONLY_LAYER = 2;
+
 /**
  * Walls (and everything on them) that are cut away or hidden by hand are only
  * hidden from the camera: a mirror still sees them. Code that hides an object
@@ -62,4 +65,16 @@ export function withCutawayShown(draw: () => void) {
     for (const o of shown) o.visible = false;
     for (const o of unstubbed) o.visible = true;
   }
+}
+
+/**
+ * Hide something from view but leave its shadow: outdoors, a fence you look
+ * over still shades the lawn behind it.
+ */
+export function hideButKeepShadow(obj: THREE.Object3D | null, isHidden: boolean) {
+  if (!obj) return;
+  // nothing to do while it's in view and was already
+  if (!isHidden && !obj.userData.shadowOnly) return;
+  obj.userData.shadowOnly = isHidden;
+  obj.traverse((o) => o.layers.set(isHidden ? SHADOW_ONLY_LAYER : 0));
 }

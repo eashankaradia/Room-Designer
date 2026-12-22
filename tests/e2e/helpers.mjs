@@ -69,3 +69,27 @@ export async function openPieceDetails(page) {
   if ((await fold.getAttribute("data-open")) !== "true") await fold.getByRole("button", { name: /^Position, options and more/ }).click();
   await page.waitForTimeout(150);
 }
+
+/** A home with one room, "Kitchen", that has French doors and a window in its south wall. */
+export async function kitchenHome(page, base) {
+  await page.goto(base);
+  await page.getByRole("heading", { name: "Start with a real room." }).waitFor();
+  await page.getByLabel("Room name").fill("Kitchen");
+  await page.getByRole("button", { name: "Create room" }).click();
+  await page.getByRole("button", { name: "Next: doors and windows" }).click();
+  await page.getByRole("button", { name: "Next: furniture" }).click();
+  await page.locator("canvas").waitFor();
+  // French doors and a window in the south wall
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+    const r = raw.state.rooms[0];
+    const frame = { type: "window", wall: "south", sillDepthCm: 0, frameColor: "#3a3d3f", paneRows: 1 };
+    r.features = [
+      { ...frame, id: "fd", label: "French doors", style: "frenchDoors", offsetCm: 60, elevationCm: 0, widthCm: 180, heightCm: 210, paneColumns: 2 },
+      { ...frame, id: "w1", label: "Window", offsetCm: 300, elevationCm: 95, widthCm: 110, heightCm: 110, paneColumns: 2, sillDepthCm: 4 },
+    ];
+    localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+  });
+  await page.reload();
+  await page.locator("canvas").waitFor();
+}

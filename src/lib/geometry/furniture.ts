@@ -2,6 +2,8 @@ import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../
 import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./shape";
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
+import { isGarden } from "../garden/boundaries";
+import { gardenTop, isOverhead } from "../garden/items";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { sofaLayout } from "../furniture/sofa";
@@ -363,10 +365,13 @@ export function analyseLayout(room: Room): SpatialIssue[] {
   const issues: SpatialIssue[] = [];
   const items = room.furniture;
   const polys = new Map(items.map((p) => [p.id, footprintParts(p)]));
+  const garden = isGarden(room);
 
   for (const p of items) {
     // people are there to judge scale, not furniture to check
     if (p.category === "person") continue;
+    // branches and parasols may reach over a fence and hang above a path
+    if (isOverhead(p)) continue;
     const poly = polys.get(p.id)!;
     const meta = CATEGORY_META[p.category];
 
@@ -375,10 +380,10 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     const shortest = Math.min(p.widthCm, p.depthCm);
     const roomLong = Math.max(room.lengthCm, room.widthCm);
     const roomShort = Math.min(room.lengthCm, room.widthCm);
-    if (longest > roomLong || shortest > roomShort || p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1) {
-      issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this room (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
+    if (longest > roomLong || shortest > roomShort || (!garden && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
+      issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${garden ? "garden" : "room"} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
     } else if (outsideRoom(poly, room)) {
-      issues.push({ ids: [p.id], severity: "error", kind: "outside", message: `${p.name} extends into a wall.` });
+      issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the garden.` : `${p.name} extends into a wall.` });
     }
 
     for (const f of room.features) {
@@ -428,6 +433,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       // curtains hang against the wall; furniture in front of them is normal
       if (a.category === "curtains" || b.category === "curtains") continue;
       if (a.category === "person" || b.category === "person") continue;
+      // paths cross lawns, and you sit under a parasol or a tree
+      if (a.category === "gardenArea" || b.category === "gardenArea" || isOverhead(a) || isOverhead(b)) continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;
@@ -455,7 +462,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
 export function isAccessory(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
   if (p.category === "cushion" || p.category === "decoration" || p.category === "laptop" || p.category === "monitor") return true;
   if (p.category === "plant") return p.heightCm < 70;
-  if (p.category === "lighting") return p.params.lamp === "table";
+  if (p.category === "lighting") return p.params.lamp === "table" || p.params.lamp === "lantern";
   if (p.category === "appliance") return ["microwave", "coffeeMachine", "kettle", "toaster", "hob", "sink"].includes(p.params.appliance ?? "");
   return false;
 }
@@ -480,14 +487,19 @@ export function surfaceHeight(o: FurniturePlacement): number {
   const seat = o.params.seatHeightCm;
   if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
   if (o.category === "dressingTable" && o.params.withMirror !== false) return Math.min(o.heightCm, 76);
+  if (o.category === "garden") return gardenTop(o) ?? o.heightCm;
   return o.heightCm;
 }
+
+/** Garden things mostly have nothing to stand things on (a tree, a shed); tables do. */
+export const holdsThings = (o: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean =>
+  o.category !== "gardenWall" && !(o.category === "garden" && gardenTop(o) === null);
 
 export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);
   let best = { heightCm: 0, name: null as string | null, category: null as FurniturePlacement["category"] | null };
   for (const o of room.furniture) {
-    if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || o.category === "person") continue;
+    if (o.id === p.id || CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || o.category === "person" || !holdsThings(o)) continue;
     const top = o.elevationCm + surfaceHeight(o);
     if (top > best.heightCm && partsOverlap(mine, footprintParts(o))) best = { heightCm: top, name: o.name, category: o.category };
   }

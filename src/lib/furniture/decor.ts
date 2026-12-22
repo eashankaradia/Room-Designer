@@ -8,9 +8,10 @@ import type { DecorKind, ProceduralParams } from "../types";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "music" | "books" | "decor" | "soft";
+export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
+  tech: "Tech",
   music: "Music",
   books: "Books and photos",
   decor: "Vases, candles and clocks",
@@ -29,8 +30,21 @@ export interface DecorPreset {
   round?: boolean;
 }
 
-/** In the order the Add menu lists them. */
+/**
+ * In the order the Add menu lists them. To add a home item: add its id to
+ * DecorKind in types.ts, one line here, and its model to DecorModel.tsx
+ * (TypeScript points at the model if it's missing). An icon and a name hint
+ * for imported products are optional.
+ */
 export const DECOR: DecorPreset[] = [
+  { kind: "gamesConsole", name: "Games console and controller", group: "tech", widthCm: 40, depthCm: 26, heightCm: 10, color: "#eceae6", accentColor: "#1c1c1e" },
+  { kind: "soundbar", name: "Soundbar", group: "tech", widthCm: 100, depthCm: 12, heightCm: 7, color: "#232325", accentColor: "#3b3b3d" },
+  { kind: "router", name: "Wi-Fi router", group: "tech", widthCm: 24, depthCm: 7, heightCm: 17, color: "#f1f0ec", accentColor: "#2f9e5f" },
+  { kind: "smartDisplay", name: "Smart display", group: "tech", widthCm: 21, depthCm: 11, heightCm: 14, color: "#3f4144", accentColor: "#9db8c9" },
+  { kind: "projector", name: "Projector", group: "tech", widthCm: 30, depthCm: 24, heightCm: 11, color: "#efeeea", accentColor: "#26272a" },
+  { kind: "robotVacuum", name: "Robot vacuum on its dock", group: "tech", widthCm: 38, depthCm: 48, heightCm: 42, color: "#f0efeb", accentColor: "#26272a" },
+  { kind: "airPurifier", name: "Air purifier", group: "tech", widthCm: 27, depthCm: 27, heightCm: 54, color: "#f1f0ec", accentColor: "#c7c4bc", round: true },
+  { kind: "towerFan", name: "Tower fan", group: "tech", widthCm: 28, depthCm: 28, heightCm: 100, color: "#e9e8e4", accentColor: "#6f7276", round: true },
   // turntable with its dust lid closed (Audio-Technica / Pro-Ject sized)
   { kind: "recordPlayer", name: "Record player", group: "music", widthCm: 42, depthCm: 35, heightCm: 14, color: "#6b4a33", accentColor: "#1d1c1b" },
   // a 12" LP sleeve is 31.4 cm square
@@ -72,6 +86,14 @@ export function decorPresets() {
 }
 
 const NAME_HINTS: Array<[RegExp, DecorKind]> = [
+  [/playstation|\bps5\b|xbox|nintendo|games? console/i, "gamesConsole"],
+  [/sound ?bar/i, "soundbar"],
+  [/router|mesh wi-?fi/i, "router"],
+  [/echo show|nest hub|smart display/i, "smartDisplay"],
+  [/projector/i, "projector"],
+  [/robot vac|roomba|robot hoover/i, "robotVacuum"],
+  [/air purifier/i, "airPurifier"],
+  [/tower fan|\bfan\b/i, "towerFan"],
   [/record player|turntable|vinyl player/i, "recordPlayer"],
   [/vinyl|records?\b|\blp\b/i, "records"],
   [/smart speaker|echo|homepod|nest (audio|mini)|sonos (one|era)/i, "smartSpeaker"],

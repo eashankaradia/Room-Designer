@@ -25,6 +25,11 @@ import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { openWallFlat } from "./openWallFlat";
+import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
+import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
+import { hideButKeepShadow } from "./cutaway";
 
 /**
  * The room is modelled in centimetres inside a group scaled by 1/100, so the
@@ -33,6 +38,51 @@ import { openWallFlat } from "./openWallFlat";
  * centre sits at the scene origin.
  */
 export function RoomScene({ room }: { room: Room }) {
+  return isGarden(room) ? <GardenScene room={room} /> : <IndoorScene room={room} />;
+}
+
+/** A garden: ground, sky above, and fences, walls and hedges round it; a side against the house is a real wall with its doors and windows. */
+function GardenScene({ room }: { room: Room }) {
+  const rooms = useProjectStore((s) => s.rooms);
+  const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
+  const mats = useRoomMaterials(room);
+  const uiSelect = useUIStore((s) => s.select);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const house = useHouseRoom();
+  const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
+  const rootRef = React.useRef<THREE.Group>(null);
+  // in the whole-house view the rooms themselves are the house wall
+  const whole = !!house && !house.lit;
+  return (
+    <RoomRootContext.Provider value={rootRef}>
+    <SceneRoomContext.Provider value={room}>
+    <SelectContext.Provider value={select}>
+    <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
+      <GardenGround room={room} onSelect={() => select({ kind: "room" })} />
+      {wallsOf(room).map((w) =>
+        isFenceSide(room, w.id) ? (
+          <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
+        ) : whole ? null : (
+          <React.Fragment key={w.id}>
+            <Wall room={shown} side={w.id} mats={mats} />
+            <Eaves room={shown} side={w.id} hidden={wallHidden} />
+          </React.Fragment>
+        ),
+      )}
+      {!house && <FloorPlanUnderlay room={room} />}
+      {!house && <NextDoor room={room} />}
+      <FurnitureLayer room={room} />
+      {!house && <SelectionBox room={room} />}
+      {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
+    </group>
+    </SelectContext.Provider>
+    </SceneRoomContext.Provider>
+    </RoomRootContext.Provider>
+  );
+}
+
+function IndoorScene({ room }: { room: Room }) {
   const showLightMap = useUIStore((s) => s.lightMap.show);
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const mats = useRoomMaterials(room);
@@ -75,6 +125,7 @@ export function RoomScene({ room }: { room: Room }) {
 const SelectContext = React.createContext<(s: Parameters<ReturnType<typeof useUIStore.getState>["select"]>[0]) => void>(() => {});
 
 const _cam = new THREE.Vector3();
+const _dir = new THREE.Vector3();
 /** Camera position in the room's plan coordinates (cm), wherever the room sits in the scene. */
 function cameraInRoom(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Pick<Room, "lengthCm" | "widthCm">) {
   const g = root?.current;
@@ -152,8 +203,26 @@ export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Gro
   if (!auto) return false;
   const w = wallsOf(room).find((x) => x.id === side);
   if (!w) return false;
+  // you look over a garden fence from above; from low down it would be all you see
+  if (isFenceSide(room, side) && camera.getWorldDirection(_dir).y < -0.47) return false;
   const c = cameraInRoom(camera, root, room);
   return (c.x - w.a.x) * w.normal.x + (c.z - w.a.z) * w.normal.z < 0;
+}
+
+/** The two faces of a post that touch the walls' ends (they meet at the room's corner) take the wall's paint, material 2, so no brick shows through the joint. */
+function paintInnerFaces(g: THREE.BufferGeometry, corner: { x: number; z: number }) {
+  const at = g.getAttribute("position");
+  const sides = g.groups.find((x) => x.materialIndex === 1);
+  if (!sides) return;
+  const lids = g.groups.filter((x) => x !== sides);
+  g.clearGroups();
+  for (const l of lids) g.addGroup(l.start, l.count, l.materialIndex);
+  // each side is one flat face of two triangles
+  for (let i = sides.start; i < sides.start + sides.count; i += 6) {
+    let inner = false;
+    for (let k = i; k < i + 6; k++) if (Math.hypot(at.getX(k) - corner.x, at.getZ(k) - corner.z) < 0.01) inner = true;
+    g.addGroup(i, 6, inner ? 2 : 1);
+  }
 }
 
 /**
@@ -168,6 +237,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
     return cornerPostQuads(room, t).map(({ quad, walls }) => {
       const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: H, bevelEnabled: false });
       g.rotateX(-Math.PI / 2);
+      paintInnerFaces(g, quad[0]);
       return { g, walls };
     });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -186,7 +256,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <group>
       {posts.map((p, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior]} castShadow receiveShadow />
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -214,14 +284,16 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
   const stubRef = React.useRef<THREE.Group>(null);
   const root = React.useContext(RoomRootContext);
   const house = useHouseRoom();
+  const garden = isGarden(room);
 
   // Cut-away: hide the wall when the camera is on its outer side (dollhouse view).
   useFrame(({ camera }) => {
     const hidden = wallHidden(camera, root, room, side, !!house);
-    if (fullRef.current) fullRef.current.visible = !hidden;
+    if (garden) hideButKeepShadow(fullRef.current, hidden);
+    else if (fullRef.current) fullRef.current.visible = !hidden;
     if (stubRef.current) stubRef.current.visible = hidden;
     // mirrors still see a cut-away wall
-    markCutaway(fullRef.current, hidden);
+    if (!garden) markCutaway(fullRef.current, hidden);
     markStub(stubRef.current, hidden);
   });
   React.useEffect(() => {
@@ -244,8 +316,9 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
     [wm.split, frame.length, openingKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const solidMaterial = (r: Rect, face: THREE.Material) => [
-    Math.abs(r.x1 - frame.length) < 0.01 ? mats.exterior : face,
-    Math.abs(r.x0) < 0.01 ? mats.exterior : face,
+    // the ends meet the next wall: the same finish, so no brick shows in the corner
+    face,
+    face,
     r.y1 >= H - 0.01 ? mats.section : face,
     face,
     face,
@@ -274,7 +347,8 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
         {room.skirtingHeightCm > 0 &&
           runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
         {features.map((f) => (
-          <group key={f.id} onClick={clickHandler(() => select({ kind: "feature", id: f.id }))}>
+          <group key={f.id} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
+            {f.id.startsWith(SEEN_WINDOW) && <DarkInside f={f} t={t} />}
             <FeatureMesh feature={f} room={room} mats={mats} />
           </group>
         ))}
@@ -286,6 +360,16 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
         ))}
       </group>
     </group>
+  );
+}
+
+/** Behind a window seen from the garden: the unlit inside of the house. */
+function DarkInside({ f, t }: { f: ArchitecturalFeature; t: number }) {
+  return (
+    <mesh position={[f.offsetCm + f.widthCm / 2, f.elevationCm + f.heightCm / 2, -t - 0.2]} raycast={() => null}>
+      <planeGeometry args={[f.widthCm, f.heightCm]} />
+      <meshStandardMaterial color="#20262a" roughness={1} envMapIntensity={0.5} />
+    </mesh>
   );
 }
 
@@ -345,7 +429,7 @@ function SelectionBox({ room }: { room: Room }) {
     if (feature) b = featureBounds(feature, room);
     else {
       const len = wallFrame(room, wallSel).length;
-      b = { x0: 0, x1: len, y0: 0, y1: room.ceilingHeightCm, z0: -room.wallThicknessCm, z1: 0 };
+      b = { x0: 0, x1: len, y0: 0, y1: Math.max(2, sideHeight(room, wallSel)), z0: -room.wallThicknessCm, z1: 0 };
     }
     const pad = 1;
     const box = new THREE.BoxGeometry(b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, b.z1 - b.z0 + pad * 2);
@@ -360,7 +444,7 @@ function SelectionBox({ room }: { room: Room }) {
   return (
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
       <lineSegments geometry={geometry} renderOrder={10}>
-        <lineBasicMaterial color={feature ? "#b07a3e" : "#8f8173"} depthTest={false} transparent opacity={0.95} />
+        <lineBasicMaterial toneMapped={false} color={feature ? "#b07a3e" : "#8f8173"} depthTest={false} transparent opacity={0.95} />
       </lineSegments>
     </group>
   );
@@ -392,7 +476,7 @@ function RoomDimensions({ room, hidden }: { room: Room; hidden: boolean }) {
             {Math.round(w.length * 10) / 10} cm
           </Label>
         ))}
-        <Label hidden={hidden} position={[corner.x + 22 * (walls[0].dir.x + walls[0].normal.x), room.ceilingHeightCm / 2, corner.z + 22 * (walls[0].dir.z + walls[0].normal.z)]}>↕ {room.ceilingHeightCm} cm</Label>
+        {!isGarden(room) && <Label hidden={hidden} position={[corner.x + 22 * (walls[0].dir.x + walls[0].normal.x), room.ceilingHeightCm / 2, corner.z + 22 * (walls[0].dir.z + walls[0].normal.z)]}>↕ {room.ceilingHeightCm} cm</Label>}
       </group>
     );
   }
@@ -400,7 +484,7 @@ function RoomDimensions({ room, hidden }: { room: Room; hidden: boolean }) {
     <group>
       <Label hidden={hidden} position={[L / 2, y, 22]}>{L} cm</Label>
       <Label hidden={hidden} position={[L - 22, y, W / 2]}>{W} cm</Label>
-      <Label hidden={hidden} position={[22, room.ceilingHeightCm / 2, 22]}>↕ {room.ceilingHeightCm} cm</Label>
+      {!isGarden(room) && <Label hidden={hidden} position={[22, room.ceilingHeightCm / 2, 22]}>↕ {room.ceilingHeightCm} cm</Label>}
     </group>
   );
 }

@@ -4,6 +4,7 @@ import { isSurface, restingTop } from "../furniture/placeOn";
 import { stairLayout } from "../furniture/stairs";
 import { footprint, footprintParts, partsOverlap, type Polygon } from "./furniture";
 import { isWallPiece } from "./drag";
+import { groundUnder } from "../garden/ground";
 
 /**
  * Keeping pieces resting on something. Unless floating is switched on in
@@ -23,8 +24,8 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 /** Does this piece have to stand on something? */
 export function needsSupport(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
   if (isWallPiece(p)) return false;
-  if (p.category === "curtains" || p.category === "person") return false;
-  if (p.category === "lighting") return p.params.lamp === "table" || p.params.lamp === "floor";
+  if (p.category === "curtains" || p.category === "person" || p.category === "gardenArea") return false;
+  if (p.category === "lighting") return ["table", "floor", "bollard", "lantern", "festoon", "firePit"].includes(p.params.lamp ?? "");
   if (p.category === "appliance" && p.params.appliance === "extractor") return false;
   if (p.params.hanging) return false;
   return true;
@@ -86,11 +87,12 @@ export function supportsUnder(p: FurniturePlacement, others: FurniturePlacement[
 /**
  * The height `p` comes to rest at, where it is now. With `climb`, it climbs
  * onto the highest low piece under its centre; otherwise it stays at or drops
- * below its current height. 0 is the floor.
+ * below its current height. 0 is the floor; in a garden, decking and patios
+ * are the ground wherever they are laid.
  */
 export function restHeight(p: FurniturePlacement, others: FurniturePlacement[], opts: { climb?: boolean } = {}): number {
   if (!needsSupport(p)) return p.elevationCm;
-  let best = 0;
+  let best = groundUnder(p, others);
   for (const s of supportsUnder(p, others)) {
     const ok = s.top <= p.elevationCm + 1.5 || (opts.climb && s.underCentre && s.climbable);
     // something can't rest on a piece that is standing on it
@@ -173,6 +175,18 @@ export function moveResting(furniture: FurniturePlacement[], id: string, patch: 
     const h = restHeight(cur, out.filter((o) => o.id !== r.id));
     if (h !== cur.elevationCm) out = out.map((f) => (f.id === r.id ? { ...f, elevationCm: h } : f));
   }
+  return stayOnGround(furniture, out, next);
+}
+
+/** After a patio or deck is moved or changed, whatever was standing on the ground stands on the ground as it is now. */
+function stayOnGround(before: FurniturePlacement[], after: FurniturePlacement[], area: Pick<FurniturePlacement, "category">): FurniturePlacement[] {
+  if (area.category !== "gardenArea") return after;
+  let out = after;
+  for (const f of before) {
+    if (!needsSupport(f) || Math.abs(f.elevationCm - groundUnder(f, before)) > 1) continue;
+    const g = groundUnder(f, out);
+    if (Math.abs(g - f.elevationCm) > 0.05) out = moveResting(out, f.id, { elevationCm: g });
+  }
   return out;
 }
 
@@ -181,6 +195,7 @@ export function removeResting(furniture: FurniturePlacement[], id: string): Furn
   const old = furniture.find((f) => f.id === id);
   let out = furniture.filter((f) => f.id !== id);
   if (!old) return out;
+  if (old.category === "gardenArea") return stayOnGround(furniture, out, old);
   // drop the things right on top first, then anything on them follows
   const queue = directRiders(old, furniture);
   for (let i = 0; i < queue.length && i < 200; i++) {

@@ -47,6 +47,14 @@ export function bulbHeightCm(p: FurniturePlacement): number {
       return p.elevationCm + h / 2;
     case "table":
       return p.elevationCm + h * 0.7;
+    case "bollard":
+      return p.elevationCm + h * 0.9;
+    case "lantern":
+      return p.elevationCm + h * 0.4;
+    case "festoon":
+      return p.elevationCm + h * 0.88;
+    case "firePit":
+      return p.elevationCm + h + 14;
     default:
       return p.elevationCm + h - Math.min(35, h * 0.22) / 2;
   }

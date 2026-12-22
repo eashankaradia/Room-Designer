@@ -68,7 +68,7 @@ export function apertures(room: Pick<Room, "features">): Aperture[] {
       out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
     } else if (f.type === "bayWindow") {
       out.push({ featureId: f.id, kind: "bay", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
-    } else if (f.type === "door" && f.leadsOutside && !f.sharedId && f.glazing && f.glazing !== "none") {
+    } else if (f.type === "door" && ((f.leadsOutside && !f.sharedId) || f.toGarden) && f.glazing && f.glazing !== "none") {
       // only a front or back door lets daylight in; a door into the rest of the house doesn't
       // leaves as the 3D model builds them: inside the lining, split evenly
       const lining = 3;

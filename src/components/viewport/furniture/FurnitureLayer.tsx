@@ -297,7 +297,7 @@ function Segment({ a, b, y, color, dashed }: { a: { x: number; z: number }; b: {
   return (
     // @ts-expect-error: R3F's <line> is THREE.Line, not the SVG element
     <line ref={ref} geometry={geometry} renderOrder={11} raycast={() => null}>
-      {dashed ? <lineDashedMaterial color={color} dashSize={6} gapSize={4} depthTest={false} transparent /> : <lineBasicMaterial color={color} depthTest={false} transparent />}
+      {dashed ? <lineDashedMaterial toneMapped={false} color={color} dashSize={6} gapSize={4} depthTest={false} transparent /> : <lineBasicMaterial toneMapped={false} color={color} depthTest={false} transparent />}
     </line>
   );
 }
@@ -320,7 +320,7 @@ function Line3({ a, b, color }: { a: [number, number, number]; b: [number, numbe
   return (
     // @ts-expect-error: R3F's <line> is THREE.Line, not the SVG element
     <line geometry={geometry} renderOrder={11} raycast={() => null}>
-      <lineBasicMaterial color={color} depthTest={false} transparent />
+      <lineBasicMaterial toneMapped={false} color={color} depthTest={false} transparent />
     </line>
   );
 }

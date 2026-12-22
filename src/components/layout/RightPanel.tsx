@@ -1,5 +1,7 @@
 "use client";
 
+import { isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { GardenInspector, GardenSideInspector } from "../garden/GardenPanel";
 import { openWallFlat } from "../viewport/openWallFlat";
 import * as React from "react";
 import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, ScanEye, Trash2, Unlock, X } from "lucide-react";
@@ -48,12 +50,15 @@ export function RightPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const selection = useUIStore((s) => s.selection);
   const warnings = React.useMemo(() => (room ? validateFeatures(room) : []), [room]);
 
+  const garden = isGarden(room);
   let content: React.ReactNode = null;
   if (room) {
     const feature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
     const item = selection?.kind === "furniture" ? room.furniture.find((p) => p.id === selection.id) : undefined;
     if (item) content = <FurnitureInspector room={room} item={item} />;
     else if (feature) content = <FeatureInspector room={room} feature={feature} warnings={warnings.filter((w) => w.featureId === feature.id)} />;
+    else if (garden && selection?.kind === "wall") content = <GardenSideInspector room={room} wall={selection.wall} warn={severities(warnings)} />;
+    else if (garden) content = <GardenInspector room={room} warn={severities(warnings)} />;
     else if (selection?.kind === "wall") content = <WallInspector room={room} wall={selection.wall} warnings={warnings} />;
     else content = <RoomInspector room={room} warnings={warnings} />;
   }
@@ -83,14 +88,14 @@ export function RightPanel({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-export function PanelHeader({ eyebrow, title, onBack, children }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; children?: React.ReactNode }) {
+export function PanelHeader({ eyebrow, title, onBack, backLabel = "Room", children }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; backLabel?: string; children?: React.ReactNode }) {
   return (
     <div className="border-b border-line px-4 pb-4 pt-4">
       <div className="flex items-center gap-1 text-[11.5px] text-muted">
         {onBack && (
           <>
             <button onClick={onBack} className="hover:text-ink">
-              Room
+              {backLabel}
             </button>
             <ChevronRight className="h-3 w-3" />
           </>
@@ -128,9 +133,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
   const setSidebarSection = useUIStore((s) => s.openSection);
   const setPlanTool = useUIStore((s) => s.setPlanTool);
   const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
-  const [confirmDelete, setConfirmDelete] = React.useState(false);
-  const featureWarn = new Map<string, FeatureWarning["severity"]>();
-  for (const w of warnings) if (featureWarn.get(w.featureId) !== "error") featureWarn.set(w.featureId, w.severity);
+  const featureWarn = severities(warnings);
 
   return (
     <div>
@@ -204,29 +207,47 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
         </div>
       </Section>
       <DismissedChecks room={room} />
+      <DeleteRoom room={room} />
+    </div>
+  );
+}
+
+/** The worst warning for each door, window or gate. */
+function severities(warnings: FeatureWarning[]) {
+  const out = new Map<string, FeatureWarning["severity"]>();
+  for (const w of warnings) if (out.get(w.featureId) !== "error") out.set(w.featureId, w.severity);
+  return out;
+}
+
+export function DeleteRoom({ room }: { room: Room }) {
+  const select = useUIStore((s) => s.select);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const what = isGarden(room) ? "garden" : "room";
+  return (
+    <>
       <Section>
         <Button variant="danger" size="sm" className="w-full" onClick={() => setConfirmDelete(true)}>
-          <Trash2 className="h-3.5 w-3.5" /> Delete this room
+          <Trash2 className="h-3.5 w-3.5" /> Delete this {what}
         </Button>
       </Section>
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete ${room.name}?`}
-        body="This removes the room, its designs and its architecture. You can undo straight after with Ctrl+Z."
-        confirmLabel="Delete room"
+        body={`This removes the ${what}, its designs and its architecture. You can undo straight after with Ctrl+Z.`}
+        confirmLabel={`Delete ${what}`}
         onConfirm={() => {
           setConfirmDelete(false);
           select(null);
           useProjectStore.getState().deleteRoom(room.id);
         }}
       />
-    </div>
+    </>
   );
 }
 
 /** Suggestions you've dismissed, folded away at the bottom of the room's details, each one restorable. */
-function DismissedChecks({ room }: { room: Room }) {
+export function DismissedChecks({ room }: { room: Room }) {
   const [open, setOpen] = React.useState(false);
   const all = React.useMemo(() => analyseLayout(room), [room]);
   const dismissed = all.filter((i) => room.dismissedChecks?.includes(issueKey(i)));
@@ -261,7 +282,7 @@ function DismissedChecks({ room }: { room: Room }) {
   );
 }
 
-function FurnitureSummary({ room }: { room: Room }) {
+export function FurnitureSummary({ room }: { room: Room }) {
   const select = useUIStore((s) => s.select);
   const all = React.useMemo(() => analyseLayout(room), [room]);
   const issues = all.filter((i) => !room.dismissedChecks?.includes(issueKey(i)));
@@ -273,7 +294,7 @@ function FurnitureSummary({ room }: { room: Room }) {
   return (
     <>
       <Section
-        title="Furniture"
+        title={isGarden(room) ? "In the garden" : "Furniture"}
         action={
           <span className="flex items-center gap-1.5">
             {room.furniture.length > 0 && (
@@ -291,7 +312,7 @@ function FurnitureSummary({ room }: { room: Room }) {
       >
         {room.furniture.length === 0 ? (
           <p className="text-[12px] text-muted">
-            No furniture yet. Use <b className="font-medium text-ink">Add</b> above the room.
+            {isGarden(room) ? "Nothing here yet" : "No furniture yet"}. Use <b className="font-medium text-ink">Add</b> above the {isGarden(room) ? "garden" : "room"}.
           </p>
         ) : (
           <ul className="space-y-1">
@@ -371,7 +392,7 @@ export function NameInput({ id, value, onCommit, disabled, placeholder, ariaLabe
   );
 }
 
-function FeatureList({ features, warn }: { features: ArchitecturalFeature[]; warn: Map<string, FeatureWarning["severity"]> }) {
+export function FeatureList({ features, warn }: { features: ArchitecturalFeature[]; warn: Map<string, FeatureWarning["severity"]> }) {
   const select = useUIStore((s) => s.select);
   return (
     <ul className="space-y-1">
@@ -518,11 +539,12 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
   const meta = FEATURE_META[f.type];
   const glazedDoor = f.type === "window" && !!f.style && f.style !== "window";
   const elevationLabel = (f.type === "window" && !glazedDoor) || f.type === "bayWindow" ? "Sill height" : "Height from floor";
+  const gate = f.type === "door" && isFenceSide(room, f.wall);
   const nextDoor = useProjectStore((st) => sharedWith(st.rooms, room.id, f));
 
   return (
     <div>
-      <PanelHeader eyebrow={f.type === "window" && f.style && f.style !== "window" ? GLAZING_META[f.style].label : meta.label} title={f.label} onBack={() => select({ kind: "room" })}>
+      <PanelHeader eyebrow={f.type === "window" && f.style && f.style !== "window" ? GLAZING_META[f.style].label : gate ? "Gate" : meta.label} title={f.label} onBack={() => select({ kind: "room" })} backLabel={isGarden(room) ? "Garden" : "Room"}>
         <IconButton label={locked ? "Unlock" : "Lock in position"} active={locked} onClick={() => set({ locked: !locked })}>
           {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
         </IconButton>
@@ -659,10 +681,11 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
 
 function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: (p: Partial<ArchitecturalFeature>) => void; locked: boolean; room: Room }) {
   const s = set as (p: Record<string, unknown>) => void;
+  const gate = isFenceSide(room, f.wall);
   switch (f.type) {
     case "door":
       return (
-        <Section title="Door">
+        <Section title={gate ? "Gate" : "Door"}>
           <div className="space-y-3">
             <Row label="Leaves">
               <Segmented ariaLabel="Leaves" value={String(f.leaves) as "1" | "2"} onChange={(v) => !locked && s({ leaves: Number(v) })} options={[{ value: "1", label: "Single" }, { value: "2", label: "Double" }]} />
@@ -673,8 +696,9 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
               </Row>
             )}
             <Row label="Opens">
-              <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: "Into room" }, { value: "outward", label: "Outward" }]} />
+              <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: isGarden(room) ? "Into garden" : "Into room" }, { value: "outward", label: "Outward" }]} />
             </Row>
+            {!gate && (
             <div>
               <p className="mb-1.5 text-[12px] text-ink-soft">Glass in the door</p>
               <Segmented
@@ -690,7 +714,8 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
                 ]}
               />
             </div>
-            {!f.sharedId && (
+            )}
+            {!f.sharedId && !isGarden(room) && (
               <Switch
                 label="Leads outside"
                 description={f.leadsOutside ? "A front or back door: daylight comes in through its glass" : "Off: it opens into the rest of the house"}
@@ -700,7 +725,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
               />
             )}
             <Slider label="Shown open" value={f.openAngleDeg} min={0} max={110} step={5} format={(v) => `${v}°`} onChange={(v) => !locked && s({ openAngleDeg: v })} />
-            <ColorField label="Door colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+            <ColorField label={gate ? "Gate colour" : "Door colour"} value={f.color} disabled={locked} onChange={(color) => s({ color })} />
           </div>
         </Section>
       );

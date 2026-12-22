@@ -461,7 +461,7 @@ function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
         return (
           <group key={i} position={[a[0], 0, a[1]]} rotation={[0, rot, 0]}>
             {/* knee wall below the sill: wall-coloured inside */}
-            <Box x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} material={[mats.exterior, mats.exterior, mats.skirting, mats.exterior, mats.walls[f.wall].lower, mats.exterior]} />
+            <Box uvCm x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} material={[mats.exterior, mats.exterior, mats.skirting, mats.exterior, mats.walls[f.wall].lower, mats.exterior]} />
             <Box x0={-1} x1={len + 1} y0={sill} y1={sill + 2.5} z0={-tb} z1={4} material={mats.skirting} />
             <GlazedFrame x0={0} x1={len} y0={sill + 2.5} y1={top} zCentre={-tb / 2} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={len > 110 ? 2 : 1} rows={1} />
           </group>

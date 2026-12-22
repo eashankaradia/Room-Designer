@@ -1,3 +1,4 @@
+import { boundaryOf, isGarden } from "./garden/boundaries";
 import { migrateRoomV5 } from "./designs";
 import { nanoid } from "nanoid";
 import type {
@@ -150,7 +151,7 @@ export function createGlazing(
 export function createFeature(
   type: FeatureType,
   wall: WallId,
-  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features"> & Partial<Pick<Room, "shape">>,
+  room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features"> & Partial<Pick<Room, "shape" | "kind" | "boundary" | "boundaries">>,
 ): ArchitecturalFeature {
   const len = wallLength(room, wall);
   const H = room.ceilingHeightCm;
@@ -161,6 +162,16 @@ export function createFeature(
 
   switch (type) {
     case "door": {
+      // in a fence or garden wall, a door is a gate as tall as the fence
+      if (isGarden(room) && boundaryOf(room, wall).style !== "house") {
+        const b = boundaryOf(room, wall);
+        const w = Math.min(100, len);
+        const wood = !["brick", "rendered", "stone", "hedge"].includes(b.style);
+        return {
+          id, type, label: `Gate ${count}`, wall, widthCm: w, heightCm: b.heightCm, offsetCm: centred(w),
+          elevationCm: 0, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: wood ? b.color : "#8a6a4a",
+        };
+      }
       const w = Math.min(76, len);
       return {
         id, type, label, wall, widthCm: w, heightCm: Math.min(198, H - 5), offsetCm: Math.min(15, Math.max(0, len - w)),

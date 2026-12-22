@@ -12,7 +12,7 @@ export function useDoorways(room: Room): Doorway[] {
   const rooms = useProjectStore((s) => s.rooms);
   const sky = useUIStore((s) => s.settings.sky);
   return React.useMemo(() => {
-    if (!room.features.some((f) => f.sharedId)) return [];
+    if (!room.features.some((f) => f.sharedId || f.type === "window")) return [];
     return doorwaysOf(room, rooms, daylightSetup(room, room.lighting, sky));
   }, [room, rooms, sky]);
 }

@@ -1,5 +1,5 @@
 import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
-import { footprint, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
+import { footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
 import { sofaLayout } from "./sofa";
 
 /**
@@ -20,11 +20,12 @@ export function sitsOnThings(p: Pick<FurniturePlacement, "category" | "params" |
   return false;
 }
 
-const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "staircase", "officeChair", "diningChair", "barStool", "shower"]);
+const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall"]);
 
 /** Can things be put on this piece? */
 export function isSurface(o: FurniturePlacement): boolean {
   if (NOT_SURFACES.has(o.category)) return false;
+  if (!holdsThings(o)) return false;
   if (o.category === "appliance") return ["washer", "dryer", "dishwasher"].includes(o.params.appliance ?? "");
   return true;
 }

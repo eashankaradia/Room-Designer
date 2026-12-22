@@ -1,9 +1,11 @@
 import type { ArchitecturalFeature, DoorFeature, Room, RoomLighting, WindowFeature } from "./types";
 import type { Rect } from "./geometry/room";
 import { houseRect } from "./house";
-import { isShareable } from "./sharedDoors";
-import { DOOR_GLASS, GLASS_T, REFLECTANCE, apertures, daylightBounce, type DaylightSetup } from "./realisticLight";
+import { isShareable, otherSide } from "./sharedDoors";
+import { DOOR_GLASS, GLASS_T, REFLECTANCE, SKY_VERTICAL, apertures, daylightBounce, type DaylightSetup } from "./realisticLight";
 import { bounceLux, emittersOf } from "./lightMap";
+import { isGarden } from "./garden/boundaries";
+import { NIGHT_LUX, lampLux } from "./garden/outdoorLight";
 import { surfaceM2 } from "./geometry/shape";
 import { lightOf } from "./lighting";
 
@@ -122,6 +124,12 @@ export interface RoomGlow {
 
 /** How bright a room looks from its doorway: the even light in it, as luminance. */
 export function roomGlow(room: Room, lighting: RoomLighting, setup: DaylightSetup | null): RoomGlow {
+  if (isGarden(room)) {
+    // outdoors there's no ceiling to bounce light: what you see is the sky and the lit ground
+    const lamps = lampLux(room.furniture, lighting, (room.lengthCm * room.widthCm) / 10000) * 0.3;
+    const day = setup ? SKY_VERTICAL * Math.max(setup.skyLux, NIGHT_LUX) : 0;
+    return { luminance: (day + lamps) / Math.PI, kelvin: day > lamps ? 6000 : 2500 };
+  }
   const day = setup ? daylightBounce(room, setup, apertures(room)) : 0;
   const emitters = emittersOf(room, lighting);
   const lamps = bounceLux(room, emitters);
@@ -173,8 +181,36 @@ export function doorwaysOf(room: Room, rooms: Room[], setup: DaylightSetup | nul
       next,
       lighting,
       rect: openingOf(f),
-      transmission: doorTransmission(f),
+      // the glass of a door to the garden already counts as a window; only the open part is extra
+      transmission: isGarden(next) ? doorOpening(f).open * (1 - GLASS_T * doorOpening(f).glass) : doorTransmission(f),
       seeThrough: seeThrough(f),
+      glow: roomGlow(next, lighting, setup && setupFor(setup, place.turnDeg)),
+      place,
+    });
+  }
+  return isGarden(room) ? out : [...out, ...windowsOntoGarden(room, rooms, setup)];
+}
+
+/** Windows that look onto a garden of this home: you see the garden through them. Their daylight is already counted as a window's. */
+function windowsOntoGarden(room: Room, rooms: Room[], setup: DaylightSetup | null): Doorway[] {
+  const gardens = rooms.filter((r) => r.projectId === room.projectId && isGarden(r));
+  if (!gardens.length) return [];
+  const out: Doorway[] = [];
+  for (const f of room.features) {
+    if (f.type !== "window" || f.sharedId) continue;
+    const side = otherSide(room, f, gardens);
+    if (!side) continue;
+    const next = side.room;
+    const place = placeNextTo(room, next);
+    const lighting = sameMoment(next.lighting, room.lighting);
+    out.push({
+      feature: f,
+      twin: { ...f, wall: side.wall, offsetCm: side.offsetCm },
+      next,
+      lighting,
+      rect: openingOf(f),
+      transmission: 0,
+      seeThrough: true,
       glow: roomGlow(next, lighting, setup && setupFor(setup, place.turnDeg)),
       place,
     });

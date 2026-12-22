@@ -4,6 +4,7 @@ import { CATEGORY_META } from "../furniture/catalog";
 import { FLOOR_MATERIALS } from "../materials/floors";
 import { finishLabel, resolveWallFinish } from "../materials/walls";
 import { wallName, wallsOf } from "../geometry/shape";
+import { boundaryDef, boundaryOf, isGarden } from "../garden/boundaries";
 
 /**
  * The words sent with the 3D view when asking an AI for a realistic picture.
@@ -51,7 +52,29 @@ function describePiece(p: FurniturePlacement): string {
 
 const TIME_WORDS: Record<number, string> = { 8: "soft morning daylight", 12: "bright midday daylight", 16: "warm afternoon daylight", 19: "golden evening light", 22: "night, lit by the room's lamps" };
 
+/** The same for a garden: an outdoor photograph, with its fences and ground instead of walls and floor. */
+function gardenPrompt(room: Room, angle: string, photos: number): string {
+  const ground = FLOOR_MATERIALS.find((f) => f.id === room.floorMaterial)?.name.toLowerCase() ?? "lawn";
+  const sides = [...new Set(wallsOf(room).map((w) => boundaryOf(room, w.id)).filter((b) => b.style !== "open").map((b) => (b.style === "house" ? "the brick back wall of the house" : `${colourName(b.color)} ${boundaryDef(b.style).name.toLowerCase()} ${b.heightCm} cm high`)))];
+  const pieces = room.furniture.filter((f) => f.category !== "person").slice(0, 30).map((p) => `${p.name.toLowerCase()} in ${colourName(p.color)}, ${Math.round(p.widthCm)}×${Math.round(p.depthCm)}×${Math.round(p.heightCm)} cm`);
+  const t = room.lighting.sunTime;
+  return [
+    photos
+      ? `Image 1 is a 3D render of a garden. ${photos === 1 ? "Image 2 is a real photo" : `Images 2 to ${photos + 1} are real photos`} of the same garden. Turn image 1 into a photorealistic photograph: take real materials and light from the photos, but the camera angle, layout and contents only from image 1.`
+      : "Turn this 3D render into a photorealistic photograph of the same garden.",
+    "Keep exactly the same camera angle, fences, walls, doors, proportions and every plant and object in exactly the same place, size and shape. Do not add, remove or move anything.",
+    "Replace the 3D surfaces with real grass, foliage, timber, brick and stone, and keep the direction of the sun and shadows. Shot on a full-frame camera, 24 mm lens, garden design magazine style.",
+    `Garden: ${room.name}, ${Math.round(room.lengthCm)} × ${Math.round(room.widthCm)} cm. View: ${angle}.`,
+    `Ground: ${ground}. Round it: ${sides.join("; ") || "nothing"}.`,
+    pieces.length ? `In it: ${pieces.join("; ")}.` : "",
+    `Light: ${t ? `${t.hour === 22 ? "night, lit by the garden lights" : (TIME_WORDS[t.hour] ?? "natural daylight")} in ${t.season}` : "natural daylight"}.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function mockupPrompt(room: Room, angle: string, photos = 0): string {
+  if (isGarden(room)) return gardenPrompt(room, angle, photos);
   const floor = FLOOR_MATERIALS.find((f) => f.id === room.floorMaterial)?.name ?? "wood";
   const walls = wallsOf(room);
   const wallBits = [...new Set(walls.map((w) => finishLabel(resolveWallFinish(room, w.id)) + " " + colourName(resolveWallFinish(room, w.id).color)))];

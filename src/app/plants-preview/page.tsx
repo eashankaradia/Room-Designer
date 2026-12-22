@@ -4,25 +4,41 @@ import { Canvas } from "@react-three/fiber";
 import { FurnitureModel } from "@/components/viewport/furniture/models";
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { isBathroom } from "@/lib/furniture/bathroom";
+import { GARDEN_BY_KIND } from "@/lib/garden/items";
+import { DEFAULT_GARDEN, createGarden } from "@/lib/garden/garden";
+import { OutdoorLighting } from "@/components/viewport/garden/OutdoorLight";
+
+const PREVIEW_GARDEN = createGarden("preview", DEFAULT_GARDEN, []);
 
 export default function Page() {
   const [filter] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("only") ?? "" : ""));
   // ?cat=decoration shows the home items instead of the plants; ?cat=bathroom the sinks, toilets, baths and showers
   const [cat] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("cat") ?? "plant" : "plant"));
-  const list = PRESETS.filter((p) => (cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter));
+  // ?cat=garden, gardenArea or gardenWall shows the garden pieces (one group of items with &group=plants), under a real sky
+  const [group] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("group") ?? "" : ""));
+  const outdoors = cat.startsWith("garden");
+  const list = PRESETS.filter((p) => (cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden && GARDEN_BY_KIND[p.params.garden].group === group)));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
-  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : 60;
+  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
+  // big things: come in as close as their row allows
+  const near = outdoors ? 0.62 : 1;
   const rows = Math.ceil(list.length / cols);
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#eee" }}>
-      <Canvas shadows camera={{ position: [0, (3.2 + rows * 0.4) * k, (2 + rows * 1.6) * k], fov: 40 }} onCreated={({ camera }) => camera.lookAt(0, 0.4 * k * k, -0.2 * k)}>
-        <hemisphereLight args={["#ffffff", "#b8a990", 1.4]} />
-        <directionalLight position={[3, 6, 4]} intensity={2.2} castShadow />
+      <Canvas shadows camera={{ position: [0, (3.2 + rows * 0.4) * k * near, (2 + rows * 1.6) * k * near], fov: 40 }} onCreated={({ camera }) => camera.lookAt(0, outdoors ? 0.5 : 0.4 * k * k, -0.2 * k)}>
+        {outdoors ? (
+          <OutdoorLighting room={PREVIEW_GARDEN} sky="sunny" spanM={(cols * gap) / 100} />
+        ) : (
+          <>
+            <hemisphereLight args={["#ffffff", "#b8a990", 1.4]} />
+            <directionalLight position={[3, 6, 4]} intensity={2.2} castShadow />
+          </>
+        )}
         <group scale={0.01}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4000, 4000]} /><meshStandardMaterial color="#e8e2d8" /></mesh>
+          {!outdoors && <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4000, 4000]} /><meshStandardMaterial color="#e8e2d8" /></mesh>}
           {list.map((pre, i) => {
             const base = placementFromPreset(pre, { lengthCm: 500, widthCm: 500, ceilingHeightCm: 240, furniture: [] });
             const pl = { ...base, id: pre.id, params: open ? { ...base.params, doorsOpen: true } : base.params };

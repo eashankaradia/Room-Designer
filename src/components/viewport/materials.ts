@@ -128,7 +128,8 @@ export function useRoomMaterials(room: Room): RoomMaterials {
   const mats = React.useMemo(() => {
     return {
       section: new THREE.MeshStandardMaterial({ color: "#5a534c", roughness: 1 }),
-      exterior: new THREE.MeshStandardMaterial({ color: "#e4ddd2", roughness: 0.95 }),
+      // outside, a house is brick (true size: wall faces carry their size in cm)
+      exterior: finishMaterial({ kind: "decorative", color: "#a4553c", decorative: "brick" }, 240),
       skirting: new THREE.MeshStandardMaterial({ color: room.skirtingColor, roughness: 0.45 }),
       ceiling: new THREE.MeshStandardMaterial({ color: room.ceilingColor, roughness: 0.95, side: THREE.FrontSide }),
       glass: new THREE.MeshPhysicalMaterial({

@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, PenLine, Trash2, Undo2, X } from "lucide-react";
 import { Button, cx } from "@/components/ui";
 import type { Room } from "@/lib/types";
+import { isGarden } from "@/lib/garden/boundaries";
 import { isValidOutline, outline, shapeOf, templateShape } from "@/lib/geometry/shape";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -57,6 +58,7 @@ function ReshapeBar({ room }: { room: Room }) {
   const setTool = useUIStore((s) => s.setPlanTool);
   const setCorner = useUIStore((s) => s.setShapeCorner);
   const corners = shapeOf(room).points.length;
+  const garden = isGarden(room);
   const inSetup = useUIStore((s) => s.setup?.roomId === room.id);
   const setSetup = useUIStore((s) => s.setSetup);
   const applyTemplate = (t: Template) => {
@@ -67,8 +69,8 @@ function ReshapeBar({ room }: { room: Room }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[12.5px] leading-snug text-ink-soft">
-        <span className="font-semibold text-ink">Shape the walls.</span> Drag a corner or a wall to move it. Tap <b>+</b> on a wall to add a corner there. Tap a wall in the
-        panel to type its exact length.
+        <span className="font-semibold text-ink">Shape the {garden ? "garden" : "walls"}.</span> Drag a corner or a {garden ? "side" : "wall"} to move it. Tap <b>+</b> on a {garden ? "side" : "wall"} to add a corner there. Tap a{" "}
+        {garden ? "side" : "wall"} in the panel to type its exact length.
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[12px] text-ink-faint">Start from</span>
@@ -80,7 +82,7 @@ function ReshapeBar({ room }: { room: Room }) {
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button size="sm" onClick={() => setTool("draw")}>
-          <PenLine className="h-3.5 w-3.5" /> Draw the walls
+          <PenLine className="h-3.5 w-3.5" /> {garden ? "Draw the fences" : "Draw the walls"}
         </Button>
         {corner != null && corner < corners && (
           <Button size="sm" variant="danger" disabled={corners <= 3} onClick={() => (useProjectStore.getState().removeCorner(room.id, corner), setCorner(null))}>
@@ -115,9 +117,11 @@ function DrawBar({ room }: { room: Room }) {
   const [len, setLen] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const valid = isValidOutline(points);
+  const garden = isGarden(room);
+  const side = garden ? "side" : "wall";
   const typed = Number(len.replace(",", "."));
   const add = (dx: number, dz: number) => {
-    if (!(typed > 0)) return setError("Type the wall's length first.");
+    if (!(typed > 0)) return setError(`Type the ${side}'s length first.`);
     // typed walls start from the room's top-left corner when nothing is drawn yet
     const start = points[points.length - 1] ?? (() => {
       const o = outline(room)[0];
@@ -129,20 +133,20 @@ function DrawBar({ room }: { room: Room }) {
     setError(null);
   };
   const finish = () => {
-    if (!finishDrawing(room.id, points)) setError("The walls cross or a wall is too short. Undo a corner and try again.");
+    if (!finishDrawing(room.id, points)) setError(`The ${side}s cross or a ${side} is too short. Undo a corner and try again.`);
   };
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[12.5px] leading-snug text-ink-soft">
-        <span className="font-semibold text-ink">Draw the walls.</span> Tap each corner of the room in turn, then tap the first corner to close it. Or type each wall&rsquo;s length and pick
-        which way it goes. Doors and windows move to the nearest new wall.
+        <span className="font-semibold text-ink">Draw the {garden ? "fences" : "walls"}.</span> Tap each corner of the {garden ? "garden" : "room"} in turn, then tap the first corner to close it. Or type each {side}&rsquo;s length and pick
+        which way it goes. {garden ? "Gates" : "Doors and windows"} move to the nearest new {side}.
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <label className="flex items-center gap-1.5 text-[12.5px] text-ink-soft">
-          Next wall
+          Next {side}
           <input
             inputMode="decimal"
-            aria-label="Next wall length"
+            aria-label={`Next ${side} length`}
             value={len}
             onChange={(e) => setLen(e.target.value)}
             className="h-8 w-20 rounded-lg border border-line bg-white px-2 text-[13px] text-ink"
