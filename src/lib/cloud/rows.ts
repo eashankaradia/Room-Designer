@@ -1,3 +1,4 @@
+import { DEFAULT_PROJECT_NAME } from "../defaults";
 import type { InspirationPin, MaterialScheme, Product, Project, Room } from "@/lib/types";
 
 /** The saved document: the same slices the browser keeps in localStorage. */
@@ -82,13 +83,29 @@ export function mergeFirst(local: Doc, cloud: Doc): Doc {
     const ids = new Set(c.map((x) => x.id));
     return [...c, ...l.filter((x) => !ids.has(x.id))];
   };
+  // The empty home the app starts a new device with isn't work to keep: the account has homes already.
+  const homes = cloud.projects.length ? local.projects.filter((p) => !isBlankHome(p, local)) : local.projects;
   return {
-    projects: union(cloud.projects, local.projects),
+    projects: union(cloud.projects, homes),
     rooms: union(cloud.rooms, local.rooms),
     products: union(cloud.products, local.products),
     schemes: union(cloud.schemes, local.schemes),
     inspiration: union(cloud.inspiration, local.inspiration),
   };
+}
+
+/** A home nobody has touched: still called what the app called it, with no rooms or pins in it. */
+export const isBlankHome = (p: Project, doc: Doc): boolean =>
+  p.name === DEFAULT_PROJECT_NAME && !doc.rooms.some((r) => r.projectId === p.id) && !doc.inspiration.some((i) => i.projectId === p.id);
+
+/**
+ * The home to open once the account has loaded: the one that was open, unless that is
+ * a blank home and another has rooms, which is the one the person came for.
+ */
+export function homeToOpen(doc: Doc, activeProjectId: string | null): string | null {
+  const active = doc.projects.find((p) => p.id === activeProjectId);
+  if (active && !isBlankHome(active, doc)) return active.id;
+  return doc.projects.find((p) => doc.rooms.some((r) => r.projectId === p.id))?.id ?? active?.id ?? doc.projects[0]?.id ?? null;
 }
 
 export function isEmpty(doc: Doc): boolean {

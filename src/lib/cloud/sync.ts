@@ -5,7 +5,7 @@ import { get as idbGet, keys as idbKeys, set as idbSet } from "idb-keyval";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
 import { mergeRow, stable } from "./merge";
-import { TABLES, diff, emptySnapshot, fromRows, isEmpty, mergeFirst, snapshot, type Doc, type Snapshot, type Table } from "./rows";
+import { TABLES, diff, emptySnapshot, fromRows, homeToOpen, isEmpty, mergeFirst, snapshot, type Doc, type Snapshot, type Table } from "./rows";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { setCurrentUserId } from "./me";
 import { switchDesign } from "@/lib/designs";
@@ -250,6 +250,10 @@ async function firstSync() {
   const merged = isEmpty(cloud) ? local : mergeFirst(local, cloud);
   pushed = snapshot(cloud);
   apply(merged);
+  // don't leave someone signing in on a new device in the empty home it started with
+  const store = useProjectStore.getState();
+  const open = homeToOpen(merged, store.activeProjectId);
+  if (open && open !== store.activeProjectId) store.setActiveProject(open);
   ready = true;
   await pushNow();
   await loadHousehold();

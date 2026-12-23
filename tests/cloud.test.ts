@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diff, emptySnapshot, isEmpty, mergeFirst, snapshot, type Doc } from "../src/lib/cloud/rows";
+import { diff, emptySnapshot, homeToOpen, isEmpty, mergeFirst, snapshot, type Doc } from "../src/lib/cloud/rows";
 
 const doc = (over: Partial<Doc> = {}): Doc => ({ projects: [], rooms: [], products: [], schemes: [], inspiration: [], ...over });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,5 +27,32 @@ describe("cloud rows", () => {
     const m = mergeFirst(local, cloud);
     expect(m.rooms.map((r) => r.name)).toEqual(["From phone", "r9"]);
     expect(isEmpty(doc())).toBe(true);
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const home = (id: string, name: string): any => ({ id, name });
+
+  it("signing in on a new device drops the empty home it started with and opens the real one", () => {
+    const cloud = doc({ projects: [home("h0", "Flat"), home("h1", "43 Example Road")], rooms: [room("r1")] });
+    const m = mergeFirst(doc({ projects: [home("new", "My Home")] }), cloud);
+    expect(m.projects.map((p) => p.id)).toEqual(["h0", "h1"]);
+    expect(homeToOpen(m, "new")).toBe("h1");
+  });
+
+  it("keeps a home made on this device if it was named or has a room, and stays on it", () => {
+    const cloud = doc({ projects: [home("h1", "43 Example Road")], rooms: [room("r1")] });
+    const named = mergeFirst(doc({ projects: [home("n", "Cottage")] }), cloud);
+    expect(named.projects.map((p) => p.id)).toEqual(["h1", "n"]);
+    expect(homeToOpen(named, "n")).toBe("n");
+    const used = mergeFirst(doc({ projects: [home("u", "My Home")], rooms: [{ ...room("r2"), projectId: "u" }] }), cloud);
+    expect(used.projects.map((p) => p.id)).toEqual(["h1", "u"]);
+    expect(homeToOpen(used, "u")).toBe("u");
+  });
+
+  it("an empty home already saved to the account no longer hides the one with rooms", () => {
+    const d = doc({ projects: [home("e", "My Home"), home("h1", "43 Example Road")], rooms: [room("r1")] });
+    expect(homeToOpen(d, "e")).toBe("h1");
+    expect(homeToOpen(doc({ projects: [home("e", "My Home")] }), "e")).toBe("e");
+    expect(homeToOpen(doc(), null)).toBeNull();
   });
 });

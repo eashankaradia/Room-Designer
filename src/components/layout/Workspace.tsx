@@ -48,7 +48,9 @@ import { Fence, Check,
   DoorClosed,
   Shuffle,
   Image as ImageIcon,
+  House as HouseIcon,
 } from "lucide-react";
+import { openHome } from "../home/HomePage";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
@@ -1740,6 +1742,11 @@ function EmptyState() {
   const projectName = useProjectStore(
     (s) => s.projects.find((p) => p.id === s.activeProjectId)?.name,
   );
+  const projects = useProjectStore((s) => s.projects);
+  const rooms = useProjectStore((s) => s.rooms);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  // the home view needs a room, so this is the way back to homes that have some
+  const others = projects.filter((p) => p.id !== activeProjectId && rooms.some((r) => r.projectId === p.id));
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-5xl flex-col items-center justify-center gap-10 px-6 py-10 lg:flex-row lg:items-center">
@@ -1753,6 +1760,18 @@ function EmptyState() {
             accurate 3D model to add doors, windows, radiators and other fixed
             features to, then walk around it at eye level.
           </p>
+          {others.length > 0 && (
+            <div className="mt-5" data-testid="other-homes">
+              <p className="mb-2 text-[13px] text-ink-soft">Or open a home you already have:</p>
+              <div className="flex flex-wrap gap-2">
+                {others.map((p) => (
+                  <Button key={p.id} onClick={() => openHome(p.id)}>
+                    <HouseIcon className="h-3.5 w-3.5" /> {p.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
           <ul className="mt-6 space-y-2 text-[13px] text-ink-soft">
             <li className="flex gap-2">
               <span className="text-accent">—</span> Every dimension is stored
