@@ -168,6 +168,8 @@ const lockGuard = (set: Setter, get: () => ProjectState): Setter => (partial) =>
     if (!Object.keys(patch).length) return;
     return set(patch);
   }
+  // what a visitor may do stays on their screen, so the owner's design lock has nothing to protect
+  if (isViewOnly()) return set(patch);
   if (!patch.rooms || patch.rooms === prev.rooms) return set(patch);
   const kept = D.keepLockedRooms(prev.rooms, patch.rooms, currentUserId());
   if (kept.refused) onLockRefused?.();
