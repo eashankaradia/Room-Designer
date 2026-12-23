@@ -250,6 +250,57 @@ await eashan.keyboard.press("Escape");
 await eashan.waitForTimeout(1500);
 check(tables.rd_rooms.length === 2, "both rooms saved to the account");
 
+/* ------------------------------ a second device ------------------------------ */
+// a new browser starts with an empty home; signing in must open the home that has rooms
+const signInOn = async (page) => {
+  await page.goto(base);
+  await page.getByRole("heading", { name: "Start with a real room." }).waitFor();
+  await page.getByTestId("profile-button").click();
+  await page.getByTestId("profile").waitFor();
+  await page.locator("#cloud-email").fill("eashan@x.com");
+  await page.locator("#cloud-password").fill("password1");
+  await page.getByTestId("profile").getByRole("button", { name: "Sign in" }).click();
+  await page.getByTestId("cloud-signed-in").waitFor();
+  await page.getByText(/saved to your account/i).first().waitFor({ timeout: 20000 });
+  await page.keyboard.press("Escape");
+};
+const homesBefore = tables.rd_homes.length;
+const laptop = await person("Laptop");
+await signInOn(laptop);
+await laptop.getByTestId("home-room").first().waitFor();
+check(await laptop.getByTestId("home-room").count() === 2, "signing in on another device opens the home with both rooms");
+check(tables.rd_homes.length === homesBefore, "and doesn't add an empty home to the account");
+// a device already left in an empty home that was saved to the account: opening the app again puts it right
+const blank = { id: "blank-home", name: "My Home", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+tables.rd_homes.push({ id: blank.id, owner_id: "u-eashan", name: blank.name, data: blank });
+await laptop.evaluate((b) => {
+  const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+  raw.state.projects.push(b);
+  raw.state.activeProjectId = b.id;
+  raw.state.activeRoomId = null;
+  localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+}, blank);
+await laptop.reload();
+await laptop.getByTestId("home-room").first().waitFor();
+check(await laptop.getByTestId("home-room").count() === 2, "a device stuck on an empty home opens the real one next time");
+// an empty home still has a way to the others
+await laptop.evaluate(() => {
+  const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+  raw.state.projects.push({ ...raw.state.projects[0], id: "cottage", name: "Cottage" });
+  raw.state.activeProjectId = "cottage";
+  raw.state.activeRoomId = null;
+  localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+});
+await laptop.reload();
+await laptop.getByTestId("other-homes").waitFor();
+await laptop.waitForTimeout(1500);
+await laptop.screenshot({ path: `${out}/10-empty-home.png` });
+await laptop.getByTestId("other-homes").getByRole("button").first().click();
+await laptop.getByTestId("home-room").first().waitFor();
+check(await laptop.getByTestId("home-room").count() === 2, "an empty home offers the homes that have rooms");
+await laptop.context().close();
+tables.rd_homes = tables.rd_homes.filter((h) => h.id !== blank.id && h.id !== "cottage");
+
 // a link to one room (from the top bar)
 await eashan.getByTestId("share-button").click();
 await eashan.getByTestId("share-dialog").waitFor();
@@ -336,6 +387,9 @@ check(writes.length === 0, `the visitor's page never writes to the account (${wr
 const visitorSaved = await visitor.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("room-designer:") && k !== "room-designer:auth"));
 check(visitorSaved.length === 0, `nothing is saved in the visitor's browser (${visitorSaved.join(", ") || "none"})`);
 
+// done with the visitor: its 3D views would slow the phone's to a crawl when drawn in software
+await visitor.context().close();
+
 // a room link opens straight into that room, on a phone
 const phone = await person("Phone", { width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 await phone.goto(roomUrl);
@@ -346,7 +400,7 @@ await phone.waitForTimeout(2500);
 await phone.screenshot({ path: `${out}/07-phone-room-link.png` });
 // the lighting works there too, though the design is locked
 await phone.goto(homeUrl);
-await phone.getByTestId("home-room").filter({ hasText: "Living room" }).tap();
+await phone.getByTestId("home-room").filter({ hasText: "Living room" }).tap({ timeout: 90000 });
 await phone.locator('[data-testid="toolbar-row"]').waitFor();
 await phone.getByRole("button", { name: "Lights and curtains" }).tap();
 const phonePanel = phone.getByRole("dialog", { name: "Lights and curtains" });
