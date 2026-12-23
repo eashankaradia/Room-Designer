@@ -270,6 +270,11 @@ const win = lrRow.data.features.find((f) => f.type === "window");
 check(!!win, "the living room has a window");
 win.dressing = { kind: "curtains", color: "#d8cbb8", length: "floor", closedPct: 0, extendCm: 15, hardwareColor: "#2f2a25" };
 
+// and Eashan has locked every design in it: visitors can still switch the lights on their own screen
+check(lrRow.data.designs.length > 0, "the living room has a design to lock");
+for (const d of lrRow.data.designs) d.lockedBy = "u-eashan";
+const savedRoom = JSON.stringify(lrRow.data);
+
 /* ------------------------------ the visitor ------------------------------ */
 const visitor = await person("Visitor");
 await visitor.goto(homeUrl);
@@ -339,6 +344,31 @@ await phone.locator('[data-testid="toolbar-row"]').waitFor();
 check(await phone.getByTestId("home-page").count() === 0, "a room link opens straight into the room");
 await phone.waitForTimeout(2500);
 await phone.screenshot({ path: `${out}/07-phone-room-link.png` });
+// the lighting works there too, though the design is locked
+await phone.goto(homeUrl);
+await phone.getByTestId("home-room").filter({ hasText: "Living room" }).tap();
+await phone.locator('[data-testid="toolbar-row"]').waitFor();
+await phone.getByRole("button", { name: "Lights and curtains" }).tap();
+const phonePanel = phone.getByRole("dialog", { name: "Lights and curtains" });
+await phonePanel.waitFor();
+const evening = phonePanel.getByRole("radio", { name: "Evening" });
+await evening.tap();
+await phone.waitForTimeout(500);
+check(await evening.getAttribute("aria-checked") === "true", "on a phone, a visitor can pick the time of day");
+const phoneLamp = phonePanel.getByRole("switch", { name: /lamp/i }).first();
+const lampWas = await phoneLamp.getAttribute("aria-checked");
+await phoneLamp.tap();
+await phone.waitForTimeout(500);
+check(await phoneLamp.getAttribute("aria-checked") !== lampWas, "and switch a light");
+await phonePanel.getByRole("button", { name: "All off" }).tap();
+await phone.waitForTimeout(500);
+check(await phoneLamp.getAttribute("aria-checked") === "false", "and turn every light off");
+await phone.screenshot({ path: `${out}/08-phone-lights-off.png` });
+await phonePanel.getByRole("button", { name: "All on" }).tap();
+await phone.waitForTimeout(500);
+check(await phoneLamp.getAttribute("aria-checked") === "true", "and on again");
+await phone.screenshot({ path: `${out}/09-phone-lights-on.png` });
+check(JSON.stringify(lrRow.data) === savedRoom && writes.length === 0, "none of it changes Eashan's saved room");
 
 // turning a link off stops it
 await eashan.getByTestId("share-button").click();
