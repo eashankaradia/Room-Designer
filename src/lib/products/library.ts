@@ -3,7 +3,8 @@ import type { FurnitureCategory, FurniturePlacement, Product, Room } from "../ty
 import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalog";
 import type { ExtractionResult } from "./extract";
 import { guessDecor } from "../furniture/decor";
-import { DRESSING_BY_KIND, dressingDef, guessDressing } from "../furniture/dressing";
+import { DRESSING_BY_KIND, guessDressing } from "../furniture/dressing";
+import { HOUSEHOLD_BY_KIND, guessHousehold, pieceTraits } from "../furniture/household";
 import { nearestPlantSize, plantPatch, plantSpeciesFromName } from "../furniture/plants";
 
 export const proxiedImage = (url: string) => `/api/proxy/image?url=${encodeURIComponent(url)}`;
@@ -76,6 +77,13 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
     params.mount = def.wallAtCm ? "wall" : undefined;
     params.shape = def.round ? "round" : undefined;
   }
+  const household = category === "household" ? guessHousehold(r.name ?? "") : undefined;
+  if (household) {
+    const def = HOUSEHOLD_BY_KIND[household];
+    params.household = household;
+    params.mount = def.wallAtCm ? "wall" : undefined;
+    params.shape = def.round ? "round" : undefined;
+  }
   return {
     ...d,
     ...(species ? { color: plantPatch(species, "medium").color } : {}),
@@ -132,7 +140,7 @@ export function placementFromProduct(product: Product, room: Pick<Room, "lengthC
       widthCm: product.widthCm,
       depthCm: product.depthCm,
       heightCm: product.heightCm,
-      elevationCm: product.category === "mirrorCabinet" ? 120 : product.category === "shelf" || (product.category === "cabinet" && product.params.mount === "wall") ? 130 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : dressingDef(product)?.wallAtCm ?? 0,
+      elevationCm: product.category === "mirrorCabinet" ? 120 : product.category === "shelf" || (product.category === "cabinet" && product.params.mount === "wall") ? 130 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : pieceTraits(product)?.wallAtCm ?? 0,
       color: product.color,
       accentColor: product.accentColor,
       params: product.params,

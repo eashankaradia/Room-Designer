@@ -391,6 +391,7 @@ export type FurnitureCategory =
   | "bookcase"
   | "cabinet"
   | "dressingRoom"
+  | "household"
   | "kitchenBase"
   | "kitchenWall"
   | "kitchenTall"
@@ -553,6 +554,8 @@ export interface ProceduralParams {
   hanging?: boolean;
   /** Home items (decoration): what the thing is. Left out, a plain vase. */
   decor?: DecorKind;
+  /** Things for every room of the house (household): what the piece is. */
+  household?: HouseholdKind;
   /** Bathroom pieces: which kind (see lib/furniture/bathroom.ts). */
   basin?: BasinKind;
   toilet?: ToiletKind;
@@ -716,7 +719,94 @@ export type DecorKind =
   | "makeupBrushes"
   | "makeupOrganiser"
   | "vanityMirror"
-  | "hairDryer";
+  | "hairDryer"
+  // kitchen worktop
+  | "standMixer"
+  | "airFryer"
+  | "blender"
+  | "knifeBlock"
+  | "utensils"
+  | "choppingBoards"
+  | "breadBin"
+  | "kitchenRoll"
+  | "dishRack"
+  | "casserole"
+  | "teaTray"
+  | "wineGlasses"
+  | "placeSetting"
+  | "cakeStand"
+  // bathroom
+  | "towels"
+  | "soapSet"
+  | "bathroomScales"
+  | "toiletBrush"
+  // desk
+  | "printer"
+  | "keyboardMouse"
+  | "deskTidy"
+  | "globe"
+  | "sewingMachine"
+  // pets, games and Christmas
+  | "fishTank"
+  | "petBowls"
+  | "chessSet"
+  | "presents";
+
+/** Bigger things for every room of the house: see lib/furniture/household.ts. */
+export type HouseholdKind =
+  // living room
+  | "woodStove"
+  | "fireSurround"
+  | "drinksTrolley"
+  | "consoleTable"
+  | "nestTables"
+  | "rockingChair"
+  | "beanbag"
+  | "roomDivider"
+  // music and games
+  | "piano"
+  | "guitar"
+  | "poolTable"
+  | "dartboard"
+  // children
+  | "cot"
+  | "changingUnit"
+  | "highChair"
+  | "pram"
+  | "bunkBed"
+  | "toyStorage"
+  | "kidsTable"
+  | "teepee"
+  | "rockingHorse"
+  | "dollsHouse"
+  // fitness
+  | "treadmill"
+  | "exerciseBike"
+  | "dumbbellRack"
+  | "gymBall"
+  // pets
+  | "dogBed"
+  | "catTree"
+  // kitchen and bathroom
+  | "kitchenTrolley"
+  | "wineRack"
+  | "towelRail"
+  | "toiletRollStand"
+  // laundry and cleaning
+  | "clothesAirer"
+  | "stickVacuum"
+  | "mopBucket"
+  | "stepladder"
+  // home office
+  | "filingCabinet"
+  // hallway and walls
+  | "umbrellaStand"
+  | "keyHooks"
+  | "wallClock"
+  | "noticeboard"
+  // Christmas
+  | "christmasTree"
+  | "wreath";
 
 /** Things that furnish a dressing room: see lib/furniture/dressing.ts. */
 export type DressingKind =
