@@ -1,4 +1,4 @@
-import type { Room } from "./types";
+import type { FurniturePlacement, Room } from "./types";
 import { wallFrame } from "./geometry/room";
 import { bounceLux, emittersOf, type Emitter } from "./lightMap";
 import { apertures, daylightBounce, daylightSetup, GLASS_T, inSunThrough, windowLuminance, type SkyKind } from "./realisticLight";
@@ -73,11 +73,25 @@ export interface MirrorGlowResult {
   diffuseLuminance: number;
   /** Colour of the diffuse part. */
   diffuseRgb: [number, number, number];
-  /** The bright things it reflects, strongest first, at most MAX_IMAGES. */
+  /** The bright things it reflects, strongest first; any left out are in the diffuse part. */
   images: MirrorImage[];
 }
 
 export const MAX_IMAGES = 4;
+/** And at most this many between all the mirrors of a room: every light is worked out for every pixel. */
+const ROOM_IMAGES = 6;
+
+/** Mirrors on these pieces: hung ones, mirrored doors, a dressing table's. */
+export function mirrorCount(furniture: Pick<FurniturePlacement, "category" | "params">[]): number {
+  return furniture.reduce((n, f) => {
+    if (f.category === "mirror") return n + 1;
+    if (f.category === "mirrorCabinet") return n + Math.max(1, f.params.sections ?? 1);
+    if (f.category === "dressingTable") return n + (f.params.withMirror !== false ? 1 : 0);
+    return n + (f.params.mirrorDoors?.length ?? 0);
+  }, 0);
+}
+/** How many bright things each of a room's mirrors throws back as lights of their own. */
+export const imagesEach = (mirrors: number) => Math.min(MAX_IMAGES, Math.max(1, Math.floor(ROOM_IMAGES / Math.max(1, mirrors))));
 /** How far behind the glass the sun's reflection is placed, cm (far enough that its beam is nearly parallel). */
 const SUN_IMAGE_CM = 1500;
 
@@ -129,7 +143,7 @@ function mix(acc: [number, number, number], kelvin: number, weight: number) {
   acc[2] += b * weight;
 }
 
-export function mirrorGlow(room: Room, sky: SkyKind, p: MirrorPose): MirrorGlowResult {
+export function mirrorGlow(room: Room, sky: SkyKind, p: MirrorPose, most = MAX_IMAGES): MirrorGlowResult {
   const L = room.lighting;
   const setup = daylightSetup(room, L, sky);
   const aps = apertures(room);
@@ -203,13 +217,20 @@ export function mirrorGlow(room: Room, sky: SkyKind, p: MirrorPose): MirrorGlowR
   };
   // strongest first, by the light they put back at the mirror's distance
   images.sort((a, b) => b.candela / dist2(b, p) - a.candela / dist2(a, p));
+  // too many to shine one by one: the weakest join the even glow, so no light goes missing
+  let rest = 0;
+  for (const i of images.splice(most)) {
+    const v = i.candela / dist2(i, p) / MIRROR_REFLECTANCE;
+    rest += v;
+    mix(diffuse, i.kelvin, v);
+  }
   return {
     lux,
     luminance: (MIRROR_REFLECTANCE * lux) / Math.PI,
     rgb: norm(colour),
-    diffuseLuminance: (MIRROR_REFLECTANCE * (dayBounce + lampBounce)) / Math.PI,
+    diffuseLuminance: (MIRROR_REFLECTANCE * (dayBounce + lampBounce + rest)) / Math.PI,
     diffuseRgb: norm(diffuse),
-    images: images.slice(0, MAX_IMAGES),
+    images,
   };
 }
 

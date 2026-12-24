@@ -6,6 +6,8 @@ import { useFrame, useThree, type RootState } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { stirMirrors } from "./mirrorPlan";
+import { useViewProgress } from "./progress";
 
 /*
  * Keeping the 3D view light on a phone. Three things used to make it stick:
@@ -23,7 +25,7 @@ const SETTLE_FRAMES = 6;
 const BACKSTOP_MS = 2000;
 
 /** Draw at least `n` more frames (React Three Fiber's own invalidate(n) adds up, so a drag would leave a long tail). */
-function drawFrames(state: RootState, n: number) {
+export function drawFrames(state: RootState, n: number) {
   const left = state.internal.frames;
   state.invalidate();
   state.internal.frames = Math.max(left, n);
@@ -37,7 +39,10 @@ export function DrawOnChange({ paused = false }: { paused?: boolean }) {
   const get = useThree((s) => s.get);
   React.useEffect(() => {
     if (paused) return;
-    const wake = () => drawFrames(get(), SETTLE_FRAMES);
+    const wake = () => {
+      stirMirrors();
+      drawFrames(get(), SETTLE_FRAMES);
+    };
     wake();
     const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake), useProgress.subscribe(wake)];
     const id = setInterval(() => get().invalidate(), BACKSTOP_MS);
@@ -60,7 +65,10 @@ export function DrawOnChange({ paused = false }: { paused?: boolean }) {
 
 let shadowStamp = 0;
 /** Something that casts a shadow moved or went out of view outside React (a wall cut away, a person walking). */
-export const touchShadows = () => void (shadowStamp += 1);
+export function touchShadows() {
+  shadowStamp += 1;
+  stirMirrors();
+}
 
 /**
  * Draw a light's shadows again only while something changes (and now and then,
@@ -124,7 +132,25 @@ export function shaderSignature(gl: THREE.WebGLRenderer, scene: THREE.Scene): st
   return JSON.stringify([lights, materials, reflects > 0, scene.environment?.uuid ?? null, gl.toneMapping, gl.shadowMap.enabled]);
 }
 
-const programsReady = (gl: THREE.WebGLRenderer) => (gl.info.programs ?? []).every((p) => (p as unknown as { isReady?: () => boolean }).isReady?.() ?? true);
+/** How many shaders of this canvas the graphics chip has finished, out of how many. */
+function programsDone(gl: THREE.WebGLRenderer): [number, number] {
+  const all = gl.info.programs ?? [];
+  return [all.filter((p) => (p as unknown as { isReady?: () => boolean }).isReady?.() ?? true).length, all.length];
+}
+
+/** Some of a scene's objects, for gl.compile to go through; their lights come from the whole scene. */
+class Batch extends THREE.Object3D {
+  constructor(private readonly items: THREE.Object3D[]) {
+    super();
+  }
+  override traverse(f: (o: THREE.Object3D) => void) {
+    this.items.forEach(f);
+  }
+  override traverseVisible() {}
+}
+/** Objects handed over at once, and how long to go on for in one frame. */
+const BATCH = 12;
+const BUILD_MS = 12;
 
 /**
  * The scenes of each canvas (the room, and what is seen through its doors) that
@@ -148,33 +174,77 @@ class ShaderGate {
   /** Drawing into a texture (a mirror, a doorway) needs its own version of each shader; any target selects it. */
   private target: THREE.WebGLRenderTarget | null = null;
 
-  /** Can this scene be drawn now without stalling? Starts building what it lacks. */
+  /** Objects whose shaders haven't been asked for yet: into a texture, or for the screen. */
+  private todo: { into: "screen" | "texture"; items: THREE.Object3D[] }[] = [];
+  private asked = 0;
+  private toAsk = 0;
+  /** Shaders that were finished before this wait began. */
+  private had = 0;
+
+  /**
+   * Can this scene be drawn now without stalling? Starts building what it
+   * lacks, a little in each frame: asking for it all at once froze the page.
+   */
   ready(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, into: "screen" | "texture"): boolean {
     this.gl = gl;
     const queue = waiting(gl);
     const now = shaderSignature(gl, scene);
     if (now !== this.signature) {
-      const reflects = into === "screen" && now.includes(",true,");
-      const before = gl.getRenderTarget();
-      if (into === "texture" || reflects) {
-        gl.setRenderTarget((this.target ??= new THREE.WebGLRenderTarget(1, 1)));
-        gl.compile(scene, camera);
-      }
-      if (into === "screen") {
-        gl.setRenderTarget(null);
-        gl.compile(scene, camera);
-      }
-      gl.setRenderTarget(before);
       this.signature = now;
-      if (!queue.has(this)) this.since = performance.now();
+      const items: THREE.Object3D[] = [];
+      scene.traverse((o) => void ((o as THREE.Mesh).material && items.push(o)));
+      const reflects = into === "screen" && now.includes(",true,");
+      this.todo = [];
+      if (into === "texture" || reflects) this.todo.push({ into: "texture", items });
+      if (into === "screen") this.todo.push({ into: "screen", items });
+      this.asked = 0;
+      if (!items.length) this.todo = [];
+      this.toAsk = items.length * this.todo.length;
+      if (!queue.has(this)) {
+        this.since = performance.now();
+        this.had = programsDone(gl)[0];
+      }
       queue.add(this);
-      const ctx = gl.getContext() as WebGL2RenderingContext;
-      if (this.fence) ctx.deleteSync(this.fence);
-      this.fence = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      ctx.flush();
     }
-    if (queue.has(this) && ((this.passed(gl) && programsReady(gl)) || performance.now() - this.since > MAX_WAIT_MS)) queue.delete(this);
+    if (!queue.has(this)) return true;
+    if (this.todo.length) {
+      this.ask(gl, scene, camera);
+      if (!this.todo.length) this.raiseFence(gl);
+    }
+    const [done, total] = programsDone(gl);
+    const late = performance.now() - this.since > MAX_WAIT_MS;
+    if (!this.todo.length && ((this.passed(gl) && done === total) || late)) queue.delete(this);
     return !queue.has(this);
+  }
+
+  /** How far it has got, 0 to 1: asking for the shaders is the first fifth, the graphics chip finishing them the rest. */
+  progress(): number {
+    if (!this.gl) return 0;
+    const [done, total] = programsDone(this.gl);
+    const built = total > this.had ? Math.max(0, done - this.had) / (total - this.had) : 1;
+    return 0.2 * (this.toAsk ? this.asked / this.toAsk : 1) + (this.todo.length ? 0 : 0.8 * built);
+  }
+
+  private ask(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    const until = performance.now() + BUILD_MS;
+    const before = gl.getRenderTarget();
+    while (this.todo.length && performance.now() < until) {
+      const { into, items } = this.todo[0];
+      gl.setRenderTarget(into === "screen" ? null : (this.target ??= new THREE.WebGLRenderTarget(1, 1)));
+      const from = this.asked % items.length;
+      const some = items.slice(from, from + BATCH);
+      gl.compile(new Batch(some), camera, scene);
+      this.asked += some.length;
+      if (from + some.length >= items.length) this.todo.shift();
+    }
+    gl.setRenderTarget(before);
+  }
+
+  private raiseFence(gl: THREE.WebGLRenderer) {
+    const ctx = gl.getContext() as WebGL2RenderingContext;
+    if (this.fence) ctx.deleteSync(this.fence);
+    this.fence = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    ctx.flush();
   }
 
   private passed(gl: THREE.WebGLRenderer) {
@@ -188,6 +258,7 @@ class ShaderGate {
 
   dispose() {
     if (this.gl) waiting(this.gl).delete(this);
+    this.todo = [];
     this.target?.dispose();
     this.target = null;
   }
@@ -200,7 +271,13 @@ class ShaderGate {
  */
 export function SmoothRender({ onDrawn }: { onDrawn?: () => void }) {
   const [gate] = React.useState(() => new ShaderGate());
-  React.useEffect(() => () => gate.dispose(), [gate]);
+  React.useEffect(
+    () => () => {
+      gate.dispose();
+      useViewProgress.getState().setShaders(null);
+    },
+    [gate],
+  );
   const seen = React.useRef(0);
   const clear = React.useRef(false);
   // first in the frame, so the doorways know whether to draw
@@ -210,7 +287,17 @@ export function SmoothRender({ onDrawn }: { onDrawn?: () => void }) {
     if (seen.current < 2) seen.current += 1;
   }, -1);
   useFrame(({ gl, scene, camera, invalidate }) => {
-    if (!clear.current || waiting(gl).size > 0) return invalidate();
+    const queue = waiting(gl);
+    const { shaders, setShaders } = useViewProgress.getState();
+    if (!clear.current || queue.size > 0) {
+      if (queue.size > 0) {
+        const all = [...queue];
+        // never backwards: more work can turn up while waiting
+        setShaders(Math.max(shaders ?? 0, all.reduce((n, g) => n + g.progress(), 0) / all.length));
+      }
+      return invalidate();
+    }
+    if (shaders !== null) setShaders(null);
     gl.render(scene, camera);
     onDrawn?.();
   }, 1);

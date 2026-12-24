@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, MeshPortalMaterial } from "@react-three/drei";
+import { MeshPortalMaterial } from "@react-three/drei";
 import type { Room } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { wallFrame } from "@/lib/geometry/room";
@@ -18,6 +18,7 @@ import { HouseRoomContext, RoomRootContext } from "./houseContext";
 import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RoomScene, wallHidden } from "./RoomScene";
+import { Studio } from "./Studio";
 import { SmoothPortal, useSettledShadows } from "./redraw";
 import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours, realisticExposure } from "./Viewport3D";
 import { isGarden } from "@/lib/garden/boundaries";
@@ -218,10 +219,7 @@ function NextRoomLighting({ next, d, realistic, setup, here, outside }: { next: 
           </group>
         </group>
       )}
-      <Environment resolution={64} frames={1} environmentIntensity={realistic ? Math.min(0.5, ambient / 12) : 0.08 + 0.92 * day}>
-        <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
-        <Lightformer form="circle" intensity={2} color="#ffffff" position={[0, 12, 0]} scale={[8, 8, 1]} rotation-x={Math.PI / 2} />
-      </Environment>
+      <Studio next intensity={realistic ? Math.min(0.5, ambient / 12) : 0.08 + 0.92 * day} />
     </>
   );
 }
