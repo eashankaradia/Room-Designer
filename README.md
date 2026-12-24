@@ -158,7 +158,7 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
   The plan, the 3D model and the collision footprint come from one layout, so they always agree, and the
   floor inside an L is free.
 - **New pieces**: TVs from 32" to 98" on the wall or on a stand (screen on or off), leaning floor mirrors,
-  bar stools, side tables and bathroom mirror cabinets. "Onto…" sets a piece on the unit below it.
+  arched mirrors, bar stools, side tables and bathroom mirror cabinets. "Onto…" sets a piece on the unit below it.
 - **On-screen toolbar** for the selected piece: light or TV switch, lock, duplicate, delete, gizmos.
 - **Views**: realistic 3D, dollhouse, top, eye-level walk and 2D plan; save camera views per room.
 - **Render**: a still at 1–3× resolution with ambient occlusion and shadows from the brightest

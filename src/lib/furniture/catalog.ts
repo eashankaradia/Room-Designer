@@ -166,6 +166,8 @@ export const PRESETS: FurniturePreset[] = [
   { id: "tv-55-stand", name: "55\" TV on stand", category: "tv", ...tvSize(55, "stand"), color: "#111111", accentColor: "#2b2826", params: { screenInches: 55, tvMount: "stand", tvOn: false } },
   { id: "tv-65-wall", name: "65\" TV, wall-mounted", category: "tv", ...tvSize(65, "wall"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvOn: false } },
   { id: "mirror", name: "Wall mirror", category: "mirror", widthCm: 70, depthCm: 3, heightCm: 110, elevationCm: 100, color: "#c9b48d", accentColor: "#c9b48d", params: { shape: "rect" } },
+  { id: "mirror-arch", name: "Arched mirror", category: "mirror", widthCm: 60, depthCm: 3, heightCm: 90, elevationCm: 110, color: "#b8934f", accentColor: "#b8934f", params: { shape: "arch" } },
+  { id: "mirror-arch-leaning", name: "Arched floor mirror", category: "mirror", widthCm: 80, depthCm: 25, heightCm: 180, color: "#2b2826", accentColor: "#2b2826", params: { shape: "arch", mount: "leaning" } },
   { id: "art-print", name: "Framed print (50 × 70)", category: "wallArt", widthCm: 52, depthCm: 3, heightCm: 72, elevationCm: 120, color: "#1f1d1b", accentColor: "#f7f5f0", params: { artDesign: "abstract", artFrame: "thin", artMount: true } },
   { id: "art-landscape", name: "Landscape print (70 × 50)", category: "wallArt", widthCm: 72, depthCm: 3, heightCm: 52, elevationCm: 130, color: "#c9a77c", accentColor: "#f7f5f0", params: { artDesign: "landscape", artFrame: "thin", artMount: false } },
   { id: "art-canvas", name: "Large canvas (120 × 80)", category: "wallArt", widthCm: 120, depthCm: 4, heightCm: 80, elevationCm: 115, color: "#f2efe9", accentColor: "#f7f5f0", params: { artDesign: "coastal", artFrame: "canvas" } },

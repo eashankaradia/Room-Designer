@@ -59,6 +59,7 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   const params = { ...d.params };
   if (r.dimensions.seatHeightCm && (category === "sofa" || category === "armchair")) params.seatHeightCm = r.dimensions.seatHeightCm;
   if (r.dimensions.diameterCm && (category === "coffeeTable" || category === "diningTable" || category === "rug" || category === "mirror" || category === "bedsideTable" || category === "sideTable")) params.shape = "round";
+  if (category === "mirror" && /\barch(ed)?\b/i.test(r.name ?? "")) params.shape = "arch";
   if (category === "sofa" && /chaise|corner/i.test(r.name ?? "")) params.chaise = /left/i.test(r.name ?? "") ? "left" : "right";
   // a named plant ("Faux Fiddle Leaf Fig") gets that plant's model, at the size nearest its height
   const species = category === "plant" ? plantSpeciesFromName(r.name) : null;
