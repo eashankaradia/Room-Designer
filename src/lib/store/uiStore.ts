@@ -116,6 +116,8 @@ interface UIState {
   pendingView: SavedView | null;
   /** Looking straight at one wall, flat (orthographic), to arrange the things on it; `back` is the view to return to. */
   wallFlat: { wall: WallId; back: SavedView | null } | null;
+  /** A wall just clicked in 3D: offer to look at it flat, rather than going there on a stray click. */
+  askWall: WallId | null;
   /** High-quality still render: `scale` multiplies the on-screen resolution. */
   render: { status: "idle" | "rendering" | "done"; scale: number; url?: string; width?: number; height?: number };
 
@@ -147,6 +149,9 @@ interface UIState {
   setProductDialog: (d: UIState["productDialog"]) => void;
   setShoppingList: (l: UIState["shoppingList"]) => void;
   select: (s: Selection) => void;
+  /** Select a clicked wall and offer the flat view of it. */
+  offerWallView: (wall: WallId) => void;
+  dismissWallOffer: () => void;
   setSidebarSection: (s: SidebarSection) => void;
   setSidebarOpen: (v: boolean) => void;
   /** Show a sidebar panel from a button elsewhere (opens the drawer on a phone). */
@@ -219,10 +224,11 @@ export const useUIStore = create<UIState>()(
       frameRequest: 0,
       pendingView: null,
       wallFlat: null,
+      askWall: null,
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, wallFlat: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
+        set((s) => ({ viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setSetup: (roomId, step, draw) =>
@@ -272,7 +278,9 @@ export const useUIStore = create<UIState>()(
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       setProductDialog: (productDialog) => set({ productDialog }),
       setShoppingList: (shoppingList) => set({ shoppingList }),
-      select: (selection) => set({ selection }),
+      select: (selection) => set({ selection, askWall: null }),
+      offerWallView: (wall) => set({ selection: { kind: "wall", wall }, askWall: wall }),
+      dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
       // the drawer only exists below the lg breakpoint; a wide screen always shows the sidebar
@@ -285,6 +293,7 @@ export const useUIStore = create<UIState>()(
       goToView: (v) =>
         set((s) => ({
           wallFlat: null,
+          askWall: null,
           pendingView: v,
           viewMode: v.mode,
           projection: v.projection,
@@ -295,6 +304,7 @@ export const useUIStore = create<UIState>()(
       openWallView: (wall, view, back) =>
         set((s) => {
           return {
+            askWall: null,
             wallFlat: { wall, back: s.wallFlat ? s.wallFlat.back : back },
             selection: s.selection?.kind === "furniture" ? s.selection : { kind: "wall", wall },
             pendingView: view,

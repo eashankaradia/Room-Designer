@@ -242,6 +242,7 @@ export function Workspace() {
             <div className="flex flex-col items-start gap-2">
               <LockedDesignBar room={room} />
               <FlatWallBar room={room} />
+              <WallViewPrompt room={room} />
               {!designLocked && <FurnitureTools />}
               <WindowTools room={room} />
               <CommentOnThis room={room} />
@@ -331,6 +332,26 @@ function FlatWallBar({ room }: { room: NonNullable<ReturnType<typeof useActiveRo
       </Button>
     </Floating>
     </div>
+  );
+}
+
+/** A wall was clicked in 3D: ask before turning the view to face it, so a stray click never moves the camera. */
+function WallViewPrompt({ room }: { room: Room }) {
+  const wall = useUIStore((s) => (s.selection?.kind === "wall" && s.selection.wall === s.askWall ? s.askWall : null));
+  const dismiss = useUIStore((s) => s.dismissWallOffer);
+  if (!wall || !wallIds(room).includes(wall)) return null;
+  return (
+    <Floating className="flex max-w-full items-center gap-1" data-testid="wall-view-prompt" role="group" aria-label="Look at this wall?">
+      <span className="min-w-0 truncate px-2 text-[12.5px] text-ink">
+        Look straight at the <b className="font-semibold">{wallName(room, wall)}</b>?
+      </span>
+      <Button size="sm" variant="primary" className="shrink-0" onClick={() => void openWallFlat(room, wall)}>
+        View wall
+      </Button>
+      <IconButton label="Not now" className="shrink-0" onClick={dismiss}>
+        <X className="h-4 w-4" />
+      </IconButton>
+    </Floating>
   );
 }
 

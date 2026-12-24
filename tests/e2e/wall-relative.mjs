@@ -114,14 +114,45 @@ await shot("w4-next-wall");
 await page.getByRole("button", { name: "Done" }).click();
 check((await page.getByTestId("flat-wall-bar").count()) === 0, "Done leaves the flat view");
 
-// clicking a wall in 3D goes flat (default 3D view: the north wall is at the back, upper middle)
-await toView(page, "orbit");
-await page.waitForTimeout(1500);
-const cb = await page.locator("canvas").boundingBox();
-await page.mouse.click(cb.x + cb.width * 0.62, cb.y + cb.height * 0.3);
-await page.getByTestId("flat-wall-bar").waitFor({ timeout: 5000 });
-check(true, "clicking a wall turns it flat");
-await page.waitForTimeout(1500);
-await shot("w5-clicked-wall");
+// clicking a wall in 3D asks first, and only goes flat on a yes (on a computer, then at phone size)
+const barCount = () => page.getByTestId("flat-wall-bar").count();
+const ask = page.getByTestId("wall-view-prompt");
+for (const [name, size] of [["desktop", null], ["phone", { width: 390, height: 844 }]]) {
+  if (size) await page.setViewportSize(size);
+  await toView(page, "orbit");
+  await page.waitForTimeout(1500);
+  const cb = await page.locator("canvas").boundingBox();
+  // default 3D view: the north wall is at the back, upper middle
+  const clickWall = async () => {
+    for (const [x, y] of size ? [[0.62, 0.42], [0.62, 0.38], [0.7, 0.42], [0.5, 0.36], [0.75, 0.46]] : [[0.62, 0.3]]) {
+      await page.mouse.click(cb.x + cb.width * x, cb.y + cb.height * y);
+      await page.waitForTimeout(400);
+      if (await ask.count()) return;
+    }
+  };
+  await clickWall();
+  await ask.waitFor({ timeout: 5000 });
+  await page.waitForTimeout(1000);
+  check((await barCount()) === 0, `${name}: clicking a wall asks and leaves the view alone`);
+  const p = await ask.boundingBox();
+  check(p.x >= cb.x && p.x + p.width <= cb.x + cb.width, `${name}: the prompt fits the view`);
+  await shot(`w5-prompt-${name}`);
+  await ask.getByRole("button", { name: "Not now" }).click();
+  check((await ask.count()) === 0 && (await barCount()) === 0, `${name}: Not now closes it and stays put`);
+  await clickWall();
+  await ask.waitFor({ timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  check((await ask.count()) === 0 && (await barCount()) === 0, `${name}: so does Escape`);
+  await clickWall();
+  await ask.getByRole("button", { name: "View wall" }).click();
+  await page.getByTestId("flat-wall-bar").waitFor({ timeout: 5000 });
+  check((await ask.count()) === 0, `${name}: View wall turns it flat`);
+  await page.waitForTimeout(1500);
+  await shot(`w6-flat-${name}`);
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.waitForTimeout(300);
+  check((await barCount()) === 0 && (await ask.count()) === 0, `${name}: Done comes back without asking again`);
+}
 check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 await browser.close();
