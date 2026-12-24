@@ -6,10 +6,10 @@ import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as Map
 import { Badge, Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { activeDesign, designContent } from "@/lib/designs";
+import { activeDesign } from "@/lib/designs";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { formatArea } from "@/lib/units";
-import { designSummary, money } from "../designs/DesignsPanel";
+import { designSummary, money, moneyAll } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { CreateGardenDialog } from "../garden/GardenForm";
@@ -40,7 +40,7 @@ export function HomePage() {
 
   const rooms = allRooms.filter((r) => r.projectId === project.id && (viewOnly || household.show(household.ownerOf(r.id))));
   const lastRoom = rooms.find((r) => r.id === activeRoomId) ?? [...rooms].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  const summaries = rooms.map((r) => designSummary(designContent(r, r.activeDesignId)!, products));
+  const summaries = rooms.map((r) => designSummary(r, r.activeDesignId, products));
   const recentProducts = products.filter((p) => household.show(household.ownerOf(p.id))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
 
   const openRoom = (id: string) => {
@@ -262,7 +262,7 @@ function RoomTile({ room, summary, onOpen, owner }: { room: Room; summary: Retur
           {room.designs.length > 1 && `${design?.name}: `}
           {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
           {summary.fresh > 0 && `, ${summary.fresh} new`}
-          {summary.currency && summary.total > 0 && ` (${money(summary.total, summary.currency)})`}
+          {summary.totals.length > 0 && ` (${moneyAll(summary.totals)})`}
         </p>
       </div>
     </button>
