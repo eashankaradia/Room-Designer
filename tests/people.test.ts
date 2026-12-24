@@ -151,3 +151,71 @@ describe("people in a room", () => {
     expect(crowd.floor.free(crowd.people[0])).toBe(true);
   });
 });
+
+describe("chairs that are tucked in", () => {
+  // a desk against the north wall with an office chair under it, and a table with four chairs
+  const study = (people: FurniturePlacement[], extra: FurniturePlacement[] = []): FloorRoom => ({
+    lengthCm: 600,
+    widthCm: 500,
+    features: [],
+    furniture: [
+      piece("desk", 140, 30, { id: "desk" }),
+      piece("office-chair", 140, 70, { id: "office", rotationDeg: 180 }),
+      piece("dining-rect", 420, 300, { id: "table" }),
+      piece("dining-chair", 380, 245, { id: "c1" }),
+      piece("dining-chair", 460, 245, { id: "c2" }),
+      piece("dining-chair", 380, 355, { id: "c3", rotationDeg: 180 }),
+      piece("dining-chair", 460, 355, { id: "c4", rotationDeg: 180 }),
+      ...extra,
+      ...people,
+    ],
+  });
+
+  it("are pulled out to sit down, drawn up, and tucked in again afterwards", () => {
+    for (const seed of [1, 2, 3]) {
+      const room = study([girl(250, 150), guy(250, 420)]);
+      const crowd = new Crowd(room, seeded(seed));
+      const seats = new Map(crowd.places.seats.map((s) => [s.id, s]));
+      expect([...seats.values()].map((s) => s.pieceId).sort()).toEqual(["c1", "c2", "c3", "c4", "office"]);
+      const used = new Set<string>();
+      const acts = new Set<Act>();
+      let last = new Map<string, { x: number; z: number }>();
+      let alone = 0;
+      for (let i = 0; i < 20 * 60 * 8; i++) {
+        crowd.step(1 / 20);
+        for (const p of crowd.people) {
+          acts.add(p.act);
+          const s = p.seat ? seats.get(p.seat) : undefined;
+          if (p.sit === 1 && s?.chair) {
+            used.add(s.pieceId);
+            // on the chair, wherever that is, and never inside the table
+            const by = crowd.slides.get(s.pieceId) ?? { x: 0, z: 0 };
+            expect(Math.hypot(p.x - s.xCm - by.x, p.z - s.zCm - by.z)).toBeLessThan(0.01);
+          }
+        }
+        for (const [id, by] of crowd.slides) {
+          const was = last.get(id) ?? { x: 0, z: 0 };
+          expect(Math.hypot(by.x - was.x, by.z - was.z)).toBeLessThan(8);
+          if (!crowd.people.some((p) => p.moved.includes(id))) alone++;
+        }
+        last = new Map(crowd.slides);
+      }
+      expect(alone).toBe(0); // no chair is left standing out
+      expect(used).toContain("office");
+      expect(used.size).toBeGreaterThan(2);
+      expect(acts).toContain("haul");
+      expect(acts).toContain("work");
+    }
+  });
+
+  it("sit someone who was put on one clear of the desk, and go back when they are taken off", () => {
+    const sitter = piece("person-standing", 140, 70, { id: "sitter", rotationDeg: 180, params: { pose: "sit", sitCm: 48 } });
+    const crowd = new Crowd(study([sitter]), seeded(1));
+    // desk's front edge is at 60
+    expect(crowd.get("sitter")!.z).toBeGreaterThanOrEqual(78);
+    expect(crowd.slides.get("office")).toEqual(crowd.slides.get("sitter"));
+    crowd.hold({ ...sitter, xCm: 250, zCm: 200, params: { pose: "stand" } }, false);
+    expect(crowd.slides.size).toBe(0);
+  });
+});
+

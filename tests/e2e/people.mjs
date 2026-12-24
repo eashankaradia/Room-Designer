@@ -1,20 +1,20 @@
 // People live in the room: Girl and Guy come from the Add menu, their height is set in feet and inches,
 // and they walk, sit, look in mirrors, open doors and talk without anything being saved or rebuilt.
-// Usage: node tests/e2e/people.mjs [baseUrl] [shotsDir] [desktop|add|phone]
+// Usage: node tests/e2e/people.mjs [baseUrl] [shotsDir] [desktop|chairs|add|phone]
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.argv[3] ?? "/tmp";
 const which = process.argv[4];
-const furnished = JSON.parse(readFileSync(new URL("./fixtures/people-room.json", import.meta.url), "utf8"));
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/opt/pw-browsers/chromium", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"] });
 const check = (c, m) => {
   if (!c) throw new Error("FAILED: " + m);
   console.log("ok -", m);
 };
 
-async function open(options, ui) {
+async function open(options, ui, room = "people-room") {
   const page = await browser.newPage(options);
   page.setDefaultTimeout(120000);
   page.on("pageerror", (e) => console.log("page error:", e.message));
@@ -57,7 +57,7 @@ async function open(options, ui) {
       saved.state.settings = { ...saved.state.settings, ...settings };
       localStorage.setItem("room-designer:ui", JSON.stringify(saved));
     },
-    [furnished, ui],
+    [fixture(room), ui],
   );
   await page.reload();
   await page.locator("canvas").waitFor();
@@ -98,6 +98,26 @@ async function desktop() {
   await until(page, "talking", (c) => c.people.some((p) => p.act === "talk" && p.sit === 0 && p.actFor > 1));
   await until(page, "sofa", (c) => c.people.every((p) => p.sit === 1) && Math.abs(c.people[0].z - c.people[1].z) < 5);
   check((await saved(page)) === before, "nothing people do is saved to the room");
+}
+
+/** Chairs tucked under a desk and a table: pulled out, sat on, drawn up and tucked in again. */
+async function chairs() {
+  const page = await open({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 }, { viewMode: "orbit", settings: { showDimensions: false } }, "people-study");
+  const before = await saved(page);
+  await page.mouse.move(610, 470);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, -120);
+    await page.waitForTimeout(150);
+  }
+  const shaders = () => page.evaluate(() => window.__gpu.shaders);
+  const at = await shaders();
+  await until(page, "chair-pull", (c) => c.people.some((p) => p.seat?.startsWith("office") && p.act === "haul" && Math.hypot(c.slides.get("office")?.x ?? 0, c.slides.get("office")?.z ?? 0) > 25));
+  await until(page, "chair-between", (c) => c.people.some((p) => p.seat?.startsWith("office") && p.sit > 0.3 && p.sit < 0.7));
+  await until(page, "chair-desk", (c) => c.people.some((p) => p.act === "work" && p.actFor > 2));
+  await until(page, "chair-table", (c) => c.people.every((p) => p.sit === 1 && p.actFor > 1 && /^c\d/.test(p.seat ?? "")));
+  await until(page, "chair-tucked", (c) => c.slides.size === 0);
+  check((await shaders()) === at, "moving chairs rebuilds nothing");
+  check((await saved(page)) === before, "and the chairs stay where they were put in the design");
 }
 
 /** Girl and Guy from the Add menu, and their height in feet and inches. */
@@ -150,5 +170,5 @@ async function phone() {
   check((await shaders()) === at, `nothing is rebuilt while people move about (${(await shaders()) - at} shaders)`);
 }
 
-for (const [name, run] of Object.entries({ desktop, add, phone })) if (!which || which === name) await run();
+for (const [name, run] of Object.entries({ desktop, chairs, add, phone })) if (!which || which === name) await run();
 await browser.close();

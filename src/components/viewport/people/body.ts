@@ -321,6 +321,23 @@ export class Body {
           s.headPitch += 0.2;
         }
         break;
+      case "work":
+        // hands on the desk, typing or writing
+        if (hold) {
+          put("r", hold.x - 0.055 + 0.006 * Math.sin(t * 5.3), hold.y + 0.03 + 0.005 * Math.sin(t * 9.1), hold.z - 0.03, 0.35);
+          put("l", hold.x + 0.055, hold.y + 0.03 + 0.005 * Math.sin(t * 7.7 + 1), hold.z - 0.03 + 0.006 * Math.sin(t * 4.1), 0.35);
+          s.lean += 0.05;
+          s.curl = 0.35;
+        }
+        break;
+      case "haul":
+        if (hold) {
+          put("r", hold.x - 0.08, hold.y + 0.01, hold.z - 0.03, 0.25);
+          put("l", hold.x + 0.08, hold.y + 0.01, hold.z - 0.03, 0.25);
+          s.lean += 0.1 + 0.5 * Math.max(0, 0.55 - hold.y);
+          s.curl = 0.7;
+        }
+        break;
       case "read":
         put("r", -0.05, 0.655, 0.165, 0.35);
         put("l", 0.055, 0.655, 0.17, 0.35);
