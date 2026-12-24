@@ -1,6 +1,7 @@
-import type { FurniturePlacement, SpaceContents, StoredThing } from "../types";
+import type { DecorKind, FurniturePlacement, SpaceContents, StoredThing } from "../types";
 import { cabinetLayout, archRise } from "./cabinets";
 import { dressingDef, dressingShelving, hasDressingShelves } from "./dressing";
+import { householdDef } from "./household";
 import { bookcaseKind, isShelving, rowNames, shelvingLayout, type ShelfSpace } from "./shelving";
 import { STUFF_BY_KIND, type StuffPlace } from "./stuff";
 import { BOARD, drawerIsOpen, isHollow, isKitchenUnit, isUnit, shelvesIn, unitLayout } from "./units";
@@ -197,10 +198,36 @@ function closedSpaces(p: Piece): StorageSpace[] {
       if (kind === "laundryBasket") return [part("left", "Left side", "shelf", 0, h, -w / 2, 0), part("right", "Right side", "shelf", 0, h, 0, w / 2)];
       return [];
     }
+    case "household":
+      switch (householdDef(p)?.kind) {
+        case "filingCabinet":
+          return stack(Math.max(2, Math.round(h / 34)), 3, h - 2);
+        case "changingUnit":
+          return [...stack(3, 7, h - 12)].flatMap((s) => [
+            { ...s, key: `${s.key}l`, name: `Left, ${s.name.toLowerCase()}`, x1: 0 },
+            { ...s, key: `${s.key}r`, name: `Right, ${s.name.toLowerCase()}`, x0: 0 },
+          ]);
+        case "toyStorage": {
+          const rows = Math.max(2, Math.round(h / 31));
+          return Array.from({ length: rows }, (_, r) => rows - 1 - r).flatMap((r) => [0, 1, 2].map((c) => part(`b${r}c${c}`, join(across(c, 3), upwards(r, rows, "box")), "drawer", 4 + ((h - 4) * r) / rows, 4 + ((h - 4) * (r + 1)) / rows, -w / 2 + (w * c) / 3, -w / 2 + (w * (c + 1)) / 3)));
+        }
+        case "kitchenTrolley":
+        case "drinksTrolley":
+          return [part("top", "Top", "shelf", h * 0.6, h), part("bottom", "Bottom shelf", "shelf", 0, h * 0.5)];
+        case "wineRack":
+          return [part("inside", "Bottles")];
+        default:
+          return [];
+      }
+    case "decoration":
+      return p.params.decor && KEEPS_THINGS.includes(p.params.decor) ? [part("inside", "Inside")] : [];
     default:
       return [];
   }
 }
+
+/** Home items that things are kept in: they get a label. */
+const KEEPS_THINGS: DecorKind[] = ["basket", "hatBoxes", "shoeBoxes", "jewelleryBox", "watchBox"];
 
 /** Every part of a piece that something can be kept in, top left first. Empty for things that aren't storage. */
 export function storageSpaces(p: Piece): StorageSpace[] {
@@ -271,4 +298,10 @@ export function withContents(p: Pick<Piece, "params">, key: string, patch: Parti
 export const strays = (p: Piece): string[] => {
   const keys = new Set([WHOLE, ...storageSpaces(p).map((s) => s.key)]);
   return Object.keys(p.params.contents ?? {}).filter((k) => !keys.has(k) && labelFor(p, k));
+};
+
+/** What the button that opens it says it opens. */
+export const opens = (p: Piece): "doors" | "drawers" | "flaps" => {
+  if (p.category === "cabinet") return p.params.cabinet === "shoe" ? "flaps" : cabinetLayout(p).doors.length ? "doors" : "drawers";
+  return isUnit(p) && !unitLayout(p).cells.some((c) => c.kind === "door") ? "drawers" : "doors";
 };

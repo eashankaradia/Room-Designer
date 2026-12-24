@@ -19,6 +19,7 @@ import { hasDressingShelves } from "@/lib/furniture/dressing";
 import { hasInside, standingIn, takenRows } from "@/lib/geometry/shelves";
 import { isShelving } from "@/lib/furniture/shelving";
 import { Standing } from "./storage/Contents";
+import { StorageTags } from "./storage/StorageTags";
 import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
@@ -327,6 +328,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
             </Standing.Provider>
           </TakenRows.Provider>
         </SafeBoundary>
+        {!house && <StorageTags p={p} selected={selected} />}
         </group>
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}

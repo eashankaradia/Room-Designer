@@ -74,7 +74,12 @@ export function DressingModel({ p, m, accessory }: { p: FurniturePlacement; m: D
     const built = buildDressing(piece, new Set(taken ? taken.split(",").map(Number) : []));
     return isDrawnExact(piece) ? built : fill(built, w, d, h);
   }, [accessory, category, dressing, filled, taken, w, d, h]);
-  return <Parts parts={parts} m={m} />;
+  return (
+    <group>
+      <Parts parts={parts} m={m} />
+      {!accessory && <Contents p={p} />}
+    </group>
+  );
 }
 
 /** What a recipe built, in the piece's own materials and the shared ones. */
@@ -86,7 +91,6 @@ export function Parts({ parts, m }: { parts: Built; m: DressingMats }) {
       {parts.map((q) => (
         <mesh key={q.mat} geometry={q.geometry} material={OWN.has(q.mat) ? m[q.mat as keyof DressingMats] : common[q.mat as Shared]} castShadow={q.shadow} receiveShadow={q.mat !== "mirror" && q.mat !== "glow"} />
       ))}
-      {!accessory && <Contents p={p} />}
     </group>
   );
 }

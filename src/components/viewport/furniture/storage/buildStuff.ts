@@ -19,7 +19,6 @@ export interface Slot {
   clear: number;
 }
 
-/** Between two sizes, a little different each time. */
 type Paint = (i: number) => string;
 
 /** Evenly spaced places for things `w` wide: at least one if it can be squeezed in, no more than `most`. */

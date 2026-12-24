@@ -45,7 +45,10 @@ export function SceneLabel({ position, children, style, zIndex = 20 }: { positio
   useFrame(() => {
     if (!group.current) return;
     group.current.getWorldPosition(v);
-    const behind = v.clone().sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3())) < 0;
+    // something out of view (cut away with its wall) takes its label with it
+    let shown = true;
+    for (let o: THREE.Object3D | null = group.current; o && shown; o = o.parent) shown = o.visible;
+    const behind = !shown || v.clone().sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3())) < 0;
     v.project(camera);
     const x = ((v.x + 1) / 2) * size.width;
     const y = ((1 - v.y) / 2) * size.height;

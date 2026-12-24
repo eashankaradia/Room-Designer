@@ -44,6 +44,8 @@ import { Fence, Check,
   ScanEye,
   DoorOpen,
   DoorClosed,
+  PackageOpen,
+  Tag,
   Shuffle,
   Image as ImageIcon,
   House as HouseIcon,
@@ -53,6 +55,8 @@ import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Toolt
 import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
+import { canOpen, opens, storageSpaces } from "@/lib/furniture/storage";
+import { StoragePanel } from "../furniture/StorageSection";
 import { freePanel } from "@/lib/furniture/tvPanel";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
@@ -89,7 +93,6 @@ import {
 } from "@/lib/furniture/catalog";
 import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
-import { hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
@@ -236,6 +239,7 @@ export function Workspace() {
           <BottomBar />
           <PhotoReference />
           <CommentsPanel room={room} />
+          {!designLocked && <StoragePanel room={room} />}
           {showLightMap && (
             <div className="pointer-events-none absolute bottom-16 left-3 z-10">
               <LightMapLegend room={room} />
@@ -468,6 +472,15 @@ function MoreTools() {
           off={!ui.settings.showDimensions}
           onClick={() => ui.updateSettings({ showDimensions: !ui.settings.showDimensions })}
         />
+        {room.furniture.some((f) => f.params.contents) && (
+          <ToolButton
+            label={ui.settings.showStorageLabels ? "Hide the storage labels" : "Show what's in every cupboard"}
+            text="Storage labels"
+            icon={Tag}
+            active={ui.settings.showStorageLabels}
+            onClick={() => ui.updateSettings({ showStorageLabels: !ui.settings.showStorageLabels })}
+          />
+        )}
         {room.furniture.some((f) => f.category === "person") && (
           <ToolButton label={ui.showPeople ? "Hide people" : "Show people"} text="People" icon={PersonStanding} active={!ui.showPeople} off={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)} />
         )}
@@ -1104,6 +1117,8 @@ function PieceMoreMenu({ locked, snapping, onLock, onTurn, onDuplicate, onSnap }
 function QuickToggles({ item }: { item: FurniturePlacement }) {
   const room = useActiveRoom()!;
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const storageOpen = useUIStore((s) => s.storageOpen);
+  const setStorageOpen = useUIStore((s) => s.setStorageOpen);
   if (item.category === "tv") {
     const on = !!item.params.tvOn;
     const wall = item.params.tvMount === "wall";
@@ -1139,12 +1154,26 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     );
   }
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
-  if ((item.category === "wardrobe" && item.params.wardrobeDoors !== "open") || (item.category === "cabinet" && item.modelKind !== "manufacturer" && hasCabinetDoors(item))) {
+  if (storageSpaces(item).length) {
     const open = !!item.params.doorsOpen;
     return (
-      <IconButton label={open ? "Close the doors" : "Open the doors"} active={open} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, doorsOpen: !open } })} data-testid="wardrobe-doors">
-        {open ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
-      </IconButton>
+      <>
+        {canOpen(item) && (
+          <IconButton label={open ? `Close the ${opens(item)}` : `Open the ${opens(item)}`} active={open} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, doorsOpen: !open } })} data-testid="wardrobe-doors">
+            {open ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
+          </IconButton>
+        )}
+        <button
+          type="button"
+          onClick={() => setStorageOpen(!storageOpen)}
+          aria-pressed={storageOpen}
+          title="Choose what's kept in it, and label it"
+          className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium", storageOpen ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
+          data-testid="whats-inside"
+        >
+          <PackageOpen className="h-4 w-4" /> Inside
+        </button>
+      </>
     );
   }
   if (!isLight(item)) return null;
