@@ -20,6 +20,7 @@ import { ShoppingListDialog } from "../shopping/ShoppingListDialog";
 import { ShareDialog } from "../share/ShareDialog";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { openShare } from "@/lib/share/shares";
+import { brightRoom, startVisitorView } from "@/lib/share/visitorStart";
 import type { Project } from "@/lib/types";
 
 export function AppShell() {
@@ -208,6 +209,7 @@ function useSharedLink(viewOnly: boolean): SharedState {
   React.useEffect(() => {
     if (!viewOnly) return;
     let live = true;
+    let stop = () => {};
     openShare()
       .then((c) => {
         if (!live) return;
@@ -216,8 +218,9 @@ function useSharedLink(viewOnly: boolean): SharedState {
         const now = new Date().toISOString();
         const projects: Project[] = c.homes.length ? c.homes : [{ id: room.projectId, name: c.name || "Home", createdAt: now, updatedAt: now }];
         // straight into the store, past the read-only guard; nothing here is saved
-        useProjectStore.setState({ projects, rooms: c.rooms, products: c.products, schemes: [], inspiration: [], activeProjectId: room.projectId, activeRoomId: room.id });
+        useProjectStore.setState({ projects, rooms: c.rooms.map(brightRoom), products: c.products, schemes: [], inspiration: [], activeProjectId: room.projectId, activeRoomId: room.id });
         useProjectStore.temporal.getState().clear();
+        stop = startVisitorView();
         const ui = useUIStore.getState();
         ui.setViewMode("dollhouse");
         ui.setPage(c.kind === "home" ? "home" : "editor");
@@ -227,6 +230,7 @@ function useSharedLink(viewOnly: boolean): SharedState {
       .catch(() => live && setState("error"));
     return () => {
       live = false;
+      stop();
     };
   }, [viewOnly]);
   return viewOnly ? state : "ready";
