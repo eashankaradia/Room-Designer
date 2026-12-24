@@ -12,6 +12,10 @@ export interface Seat {
   zCm: number;
   rotationDeg: number;
   seatCm: number;
+  /** From the person's centre to the front edge of the seat, where the knees bend. */
+  frontCm: number;
+  /** Has a soft back to lean on. */
+  soft: boolean;
 }
 
 const norm = (d: number) => ((Math.round(d) % 360) + 360) % 360;
@@ -31,18 +35,18 @@ export function seatsIn(room: Pick<Room, "furniture">): Seat[] {
         const c = toPlan(f, (s.rect.x0 + s.rect.x1) / 2, (s.rect.z0 + s.rect.z1) / 2);
         // a corner return's seats face along the sofa: toward -X ("left") or +X
         const turn = s.facing === "towardLeft" ? 90 : s.facing === "towardRight" ? -90 : 0;
-        out.push({ pieceId: f.id, xCm: c.x, zCm: c.z, rotationDeg: norm(f.rotationDeg + turn), seatCm: f.elevationCm + lay.seatHeight });
+        out.push({ pieceId: f.id, xCm: c.x, zCm: c.z, rotationDeg: norm(f.rotationDeg + turn), seatCm: f.elevationCm + lay.seatHeight, frontCm: (turn ? s.rect.x1 - s.rect.x0 : s.rect.z1 - s.rect.z0) / 2, soft: true });
       }
     } else if (f.category === "diningChair" || f.category === "barStool") {
       const seat = f.params.seatHeightCm ?? (f.category === "barStool" ? 65 : 46);
-      out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + seat });
+      out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + seat, frontCm: Math.min(28, f.depthCm / 2), soft: false });
     } else if (dressingDef(f)?.group === "seating") {
       const seat = dressingDef(f)?.seatCm;
-      out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + (seat ? Math.min(seat, f.heightCm * 0.7) : f.heightCm) });
+      out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + (seat ? Math.min(seat, f.heightCm * 0.7) : f.heightCm), frontCm: Math.min(28, f.depthCm / 2), soft: false });
     } else if (f.category === "bed") {
       // sit on the foot of the bed, facing out
       const c = toPlan(f, 0, f.depthCm / 2 - 25);
-      out.push({ pieceId: f.id, xCm: c.x, zCm: c.z, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + Math.min(55, f.heightCm * 0.5) });
+      out.push({ pieceId: f.id, xCm: c.x, zCm: c.z, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + Math.min(55, f.heightCm * 0.5), frontCm: 25, soft: false });
     }
   }
   return out;

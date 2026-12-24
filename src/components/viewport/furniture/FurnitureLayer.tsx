@@ -20,7 +20,8 @@ import { takenRows } from "@/lib/geometry/shelves";
 import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
-import { Walker } from "./Person";
+import { Walker } from "../people/Person";
+import { CrowdLife } from "../people/crowd";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
 import { cutAway, forgetCutaway } from "../cutaway";
@@ -73,10 +74,13 @@ export function FurnitureLayer({ room }: { room: Room }) {
   // looking at a wall flat: only what's on that wall, so nothing in the room stands in the way
   const flatWall = React.useMemo(() => (flatId && !house ? (wallById(room, flatId) ?? null) : null), [flatId, house, room]);
   if (!show) return null;
+  // a wall seen flat has nobody walking in front of it
+  const people = showPeople && !flatWall;
   return (
+    <CrowdLife room={room} show={people}>
     <group>
       {live.furniture
-        .filter((p) => showPeople || p.category !== "person")
+        .filter((p) => people || p.category !== "person")
         .filter((p) => !flatWall || onWallForFlat(room, flatWall, p))
         .map((p) => (
           <Piece key={p.id} p={p} room={room} />
@@ -86,6 +90,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
       {!house && <Measurements room={live} hidden={!!flatWall} />}
       {!house && <FlatGaps room={live} wall={flatWall} />}
     </group>
+    </CrowdLife>
   );
 }
 
@@ -271,7 +276,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   };
 
   if (p.category === "person" && p.params.pose === "walk" && !selected) {
-    return <Walker p={p} room={room} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
+    return <Walker p={p} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
   }
 
   // no box drawn round pieces: the toolbar and the move arrows show what is selected

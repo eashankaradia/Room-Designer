@@ -259,9 +259,11 @@ export const PRESETS: FurniturePreset[] = [
   { id: "garden-light-lantern", name: "Lantern", category: "lighting", widthCm: 20, depthCm: 20, heightCm: 38, color: "#2b2c2d", accentColor: "#ffd9a0", params: { lamp: "lantern" } },
   { id: "garden-light-wall", name: "Outdoor wall light", category: "lighting", widthCm: 14, depthCm: 16, heightCm: 26, elevationCm: 165, color: "#2b2c2d", accentColor: "#fff1d6", params: { lamp: "wall" } },
   { id: "garden-light-fire", name: "Fire pit", category: "lighting", widthCm: 80, depthCm: 80, heightCm: 38, color: "#4a4643", accentColor: "#ff9a3c", params: { lamp: "firePit", shape: "round" } },
-  { id: "person-standing", name: "Person standing", category: "person", widthCm: 50, depthCm: 30, heightCm: 175, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand" } },
-  { id: "person-walking", name: "Person walking", category: "person", widthCm: 50, depthCm: 30, heightCm: 170, color: "#a0705a", accentColor: "#2f3640", params: { pose: "walk" } },
-  { id: "person-child", name: "Child", category: "person", widthCm: 36, depthCm: 22, heightCm: 120, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "stand" } },
+  { id: "person-girl", name: "Girl", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#b7685c", accentColor: "#36465c", params: { pose: "walk", figure: "girl" } },
+  { id: "person-walking", name: "Guy", category: "person", widthCm: 51, depthCm: 30, heightCm: 177.8, color: "#5f7f8f", accentColor: "#3a3d44", params: { pose: "walk", figure: "guy" } },
+  { id: "person-girl-standing", name: "Girl standing still", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#6f8a6b", accentColor: "#2f3640", params: { pose: "stand", figure: "girl" } },
+  { id: "person-standing", name: "Guy standing still", category: "person", widthCm: 51, depthCm: 30, heightCm: 177.8, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand", figure: "guy" } },
+  { id: "person-child", name: "Child", category: "person", widthCm: 34, depthCm: 20, heightCm: 119.4, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "walk", figure: "girl" } },
 ];
 
 /** Bulb settings for a new light: its kind's, with what its design changes. */

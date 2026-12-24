@@ -6,6 +6,9 @@ import type { DoorHandle, DoorStyle, FurniturePlacement } from "@/lib/types";
 import { DOOR_T, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
 import { MirrorGlass } from "./MirrorGlass";
 import { surfaceMaterial } from "../surfaceMaterials";
+import { SceneRoomContext } from "../houseContext";
+import { hasWalkers } from "../people/crowd";
+import { useLiveOpen } from "../people/liveOpen";
 
 /**
  * Wardrobes, built from wardrobeLayout: one or two runs of carcass (a corner
@@ -56,19 +59,41 @@ export type Extras = ReturnType<typeof useExtras>;
 export function WardrobeModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
   const lay = wardrobeLayout(p);
   const x = useExtras();
+  // people walking about may open a door: the inside is there for them, out of sight until they do
+  const walkers = hasWalkers(React.useContext(SceneRoomContext));
+  const opened = lay.doors === "hinged" && !lay.showInside && walkers;
+  const [inside] = React.useState(() => new Set<THREE.Group>());
+  const [ajar] = React.useState(() => new Set<number>());
+  const onSwing = React.useCallback(
+    (door: number, open: boolean) => {
+      if (open) ajar.add(door);
+      else ajar.delete(door);
+      inside.forEach((g) => void (g.visible = ajar.size > 0));
+    },
+    [inside, ajar],
+  );
   if (lay.doors === "open") return <ClothesRail p={p} m={m} x={x} />;
   return (
     <group>
       {lay.runs.map((run, i) => (
         <group key={i} position={[run.cx, 0, run.cz]} rotation={[0, run.yaw, 0]}>
-          <Run run={run} lay={lay} p={p} m={m} x={x} />
+          <Run run={run} lay={lay} p={p} m={m} x={x} opened={opened ? inside : null} onSwing={onSwing} />
         </group>
       ))}
     </group>
   );
 }
 
-function Run({ run, lay, p, m, x }: { run: WardrobeRun; lay: WardrobeLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras }) {
+function Run({ run, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; lay: WardrobeLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras; opened: Set<THREE.Group> | null; onSwing: (door: number, open: boolean) => void }) {
+  const insideRef = React.useCallback(
+    (g: THREE.Group | null) => {
+      if (!g || !opened) return;
+      g.visible = false;
+      opened.add(g);
+      return () => void opened.delete(g);
+    },
+    [opened],
+  );
   const L = run.length;
   const D = run.depth;
   const h = p.heightCm;
@@ -99,8 +124,8 @@ function Run({ run, lay, p, m, x }: { run: WardrobeRun; lay: WardrobeLayout; p: 
           <Box x0={-L / 2 - 0.7} x1={L / 2 + 0.7} y0={top} y1={h - lay.corniceH * 0.45} z0={zB} z1={D / 2 + 0.7} m={m.main} />
         </>
       )}
-      {lay.showInside && (
-        <group>
+      {(lay.showInside || opened) && (
+        <group ref={insideRef}>
           {/* light lining inside, so the clothes read against it */}
           <Box x0={-L / 2 + t} x1={L / 2 - t} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zB + t + 0.2} m={m.white} cast={false} />
           {dividers.map((dx, i) => (
@@ -134,7 +159,7 @@ function Run({ run, lay, p, m, x }: { run: WardrobeRun; lay: WardrobeLayout; p: 
         </>
       )}
       {run.doors.map((dr) => (
-        <Door key={dr.index} dr={dr} zF={zF} y0={sliding ? lay.doorY0 + 1 : lay.doorY0} y1={sliding ? top - 3 : top} lay={lay} m={m} x={x} />
+        <Door key={dr.index} dr={dr} id={`${p.id}:${dr.index}`} onSwing={onSwing} zF={zF} y0={sliding ? lay.doorY0 + 1 : lay.doorY0} y1={sliding ? top - 3 : top} lay={lay} m={m} x={x} />
       ))}
     </group>
   );
@@ -214,9 +239,16 @@ function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true }: { x0: n
 }
 
 /** One door, hinged (swinging out about its hinge edge) or sliding on its track. */
-function Door({ dr, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; zF: number; y0: number; y1: number; lay: WardrobeLayout; m: WardrobeMats; x: Extras }) {
+function Door({ dr, id, onSwing, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; id: string; onSwing: (door: number, open: boolean) => void; zF: number; y0: number; y1: number; lay: WardrobeLayout; m: WardrobeMats; x: Extras }) {
   const dw = dr.x1 - dr.x0;
   const dh = y1 - y0;
+  const left = dr.hinge === "left";
+  const swung = React.useRef<THREE.Group>(null);
+  const at = (open: number) => ((left ? -1 : 1) * open * OPEN_DEG * Math.PI) / 180;
+  useLiveOpen(id, (open) => {
+    if (swung.current) swung.current.rotation.y = at(open ?? (dr.open ? 1 : 0));
+    onSwing(dr.index, !!open);
+  });
   if (dr.hinge === "slide") {
     const z = zF + 0.2 + dr.track * 2.6;
     const handleSide: "left" | "right" = dr.index % 2 === 0 ? "left" : "right";
@@ -226,10 +258,8 @@ function Door({ dr, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; zF: number; y0:
       </group>
     );
   }
-  const left = dr.hinge === "left";
-  const angle = dr.open ? ((left ? -1 : 1) * OPEN_DEG * Math.PI) / 180 : 0;
   return (
-    <group position={[left ? dr.x0 : dr.x1, y0, zF]} rotation={[0, angle, 0]}>
+    <group ref={swung} position={[left ? dr.x0 : dr.x1, y0, zF]} rotation={[0, at(dr.open ? 1 : 0), 0]}>
       <group position={[left ? dw / 2 : -dw / 2, 0, 0]}>
         <Leaf w={dw - 0.4} h={dh - 0.4} style={dr.style} handle={lay.handle} handleSide={left ? "right" : "left"} handleY={Math.max(12, Math.min(dh - 12, 105 - y0))} m={m} x={x} />
       </group>
