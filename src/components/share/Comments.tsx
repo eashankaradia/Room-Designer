@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useThree } from "@react-three/fiber";
 import { MessageSquare, MessageSquarePlus, Trash2, X } from "lucide-react";
 import { Button, IconButton, TextInput, cx, inputBase } from "@/components/ui";
 import { SceneLabel } from "../viewport/SceneLabel";
@@ -211,6 +212,9 @@ export function CommentPins({ room }: { room: Room }) {
   const open = useCommentStore((s) => s.open && s.available);
   const comments = useCommentStore((s) => s.comments);
   const pins = React.useMemo(() => (open ? commentPins(room, comments) : []), [open, room, comments]);
+  // the view rests when nothing changes: draw once more so new pins go straight to their place
+  const invalidate = useThree((s) => s.invalidate);
+  React.useEffect(() => invalidate(), [pins, invalidate]);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <>
