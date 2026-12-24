@@ -67,6 +67,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   bath: { label: "Bath", plural: "Baths" },
   shower: { label: "Shower", plural: "Showers" },
   mediaWall: { label: "Media wall", plural: "Media walls" },
+  tvPanel: { label: "TV panel", plural: "TV panels", wallMounted: true },
   staircase: { label: "Staircase", plural: "Staircases", needsCirculation: true },
   garden: { label: "Garden item", plural: "Garden items" },
   gardenArea: { label: "Garden area", plural: "Garden areas", underlay: true },
@@ -102,6 +103,7 @@ export interface FurniturePreset {
   color: string;
   accentColor: string;
   params: ProceduralParams;
+  finish?: FurniturePlacement["finish"];
 }
 
 const OAK = "#b58d62";
@@ -226,6 +228,11 @@ export const PRESETS: FurniturePreset[] = [
   { id: "media-wall-fire", name: "Media wall with fire and TV recess", category: "mediaWall", widthCm: 300, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#26221f", params: { recessInches: 65, fire: true, sideShelves: false, led: true } },
   { id: "media-wall-shelves", name: "Media wall with side shelves", category: "mediaWall", widthCm: 320, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#8a6a4d", params: { recessInches: 65, fire: false, sideShelves: true, led: true } },
   { id: "media-wall-full", name: "Media wall with fire and shelves", category: "mediaWall", widthCm: 360, depthCm: 40, heightCm: 240, color: "#3b3936", accentColor: "#8a6a4d", params: { recessInches: 75, fire: true, sideShelves: true, led: true } },
+  { id: "tv-panel-slats", name: "Slatted TV panel, oak", category: "tvPanel", widthCm: 220, depthCm: 4, heightCm: 160, elevationCm: 40, color: "#c19a6b", accentColor: "#25211e", finish: { main: "oak" }, params: { panelStyle: "slats", panelGlow: "warm" } },
+  { id: "tv-panel-fluted", name: "Fluted TV panel, walnut", category: "tvPanel", widthCm: 220, depthCm: 4, heightCm: 160, elevationCm: 40, color: "#6b4630", accentColor: "#1f1b19", finish: { main: "walnut" }, params: { panelStyle: "fluted", panelGlow: "off" } },
+  { id: "tv-panel-marble", name: "Marble TV panel", category: "tvPanel", widthCm: 240, depthCm: 3, heightCm: 180, elevationCm: 30, color: "#efebe5", accentColor: "#b8934f", finish: { main: "marble" }, params: { panelStyle: "slabs", panelGlow: "warm" } },
+  { id: "tv-panel-shaker", name: "Panelled TV backboard, painted", category: "tvPanel", widthCm: 240, depthCm: 4, heightCm: 180, elevationCm: 30, color: "#9aa38a", accentColor: "#5f6853", params: { panelStyle: "shaker", panelWide: true, panelGlow: "off" } },
+  { id: "tv-panel-padded", name: "Padded TV panel, bouclé", category: "tvPanel", widthCm: 220, depthCm: 6, heightCm: 150, elevationCm: 40, color: "#e6dccb", accentColor: "#8d7f6b", finish: { main: "boucle" }, params: { panelStyle: "padded", panelGlow: "off" } },
   { id: "stairs-straight", name: "Straight staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "straight", stairWidthCm: 90, openRisers: false, banister: "right" } },
   { id: "stairs-turn", name: "Staircase turning at a landing", category: "staircase", widthCm: 190, depthCm: 230, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "turnLeft", stairWidthCm: 90, openRisers: false, banister: "right" } },
   { id: "stairs-open", name: "Open-tread staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#9b7350", accentColor: "#2b2a28", params: { stairShape: "straight", stairWidthCm: 90, openRisers: true, banister: "both" } },
@@ -274,6 +281,7 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
     color: preset.color,
     accentColor: preset.accentColor,
     params: { ...preset.params },
+    ...(preset.finish ? { finish: { ...preset.finish } } : {}),
     ...(preset.category === "lighting" ? { light: defaultLight(lamp) } : {}),
   };
 }

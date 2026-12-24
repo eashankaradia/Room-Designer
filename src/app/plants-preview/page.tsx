@@ -21,7 +21,7 @@ export default function Page() {
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
-  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;

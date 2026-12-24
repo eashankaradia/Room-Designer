@@ -3,6 +3,7 @@
 import { ARCHITECTURE_CATEGORIES, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
 import { isSurface, placeOn, sitsOnThings } from "@/lib/furniture/placeOn";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
+import { isTvPanel, placeNewPanel } from "@/lib/furniture/tvPanel";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { isTopPiece } from "@/lib/geometry/drag";
@@ -21,6 +22,8 @@ export function useAddFurniture() {
     }
     // small things (a record player, a lamp, books) added while a cabinet, table or shelf is selected go straight on top of it
     const sel = useUIStore.getState().selection;
+    // a TV panel goes behind the wall TV (the selected one first), or above the TV unit
+    if (isTvPanel(item)) item = placeNewPanel(item, room, sel?.kind === "furniture" ? sel.id : undefined);
     const target = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
     if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
     // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
@@ -33,5 +36,6 @@ export function useAddFurniture() {
     ui.setShowFurniture(true);
     ui.setGizmo("move");
     ui.select({ kind: "furniture", id: item.id });
+    return item.id;
   };
 }
