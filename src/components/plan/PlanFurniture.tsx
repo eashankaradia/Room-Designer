@@ -6,6 +6,7 @@ import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { stairLayout } from "@/lib/furniture/stairs";
+import { hasBack, isSeating, seatingLook } from "@/lib/furniture/seating";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
@@ -138,8 +139,11 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       );
       break;
     }
+    case "diningChair":
+      body = p.params.seating ? <SeatingSymbol p={p} fill={fill} stroke={stroke} sw={sw} thin={thin} /> : <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      break;
     case "barStool":
-      body = <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      body = p.params.seating ? <SeatingSymbol p={p} fill={fill} stroke={stroke} sw={sw} thin={thin} /> : <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} />;
       break;
     case "coffeeTable":
     case "diningTable":
@@ -293,7 +297,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && !isSeating(p) && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -320,6 +324,31 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         </text>
       )}
     </g>
+  );
+}
+
+/** A chair or stool from above: its seat, with its back behind it. */
+function SeatingSymbol({ p, fill, stroke, sw, thin }: { p: FurniturePlacement; fill: string; stroke: string; sw: number; thin: number }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const look = seatingLook(p);
+  const back = hasBack(p);
+  const t = Math.min(back ? 6 : 0, d * 0.15);
+  const wraps = ["curved", "tub", "wishbone", "shell"].includes(look.kind);
+  const round = look.kind === "round" || look.kind === "tub";
+  const inX = look.kind === "tub" || look.arms ? t : 0;
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent" />
+      <rect x={-w / 2 + inX} y={-d / 2 + t} width={w - 2 * inX} height={d - t} rx={round ? Math.min(w - 2 * inX, d - t) / 2 : 6} fill={fill} stroke={stroke} strokeWidth={sw} />
+      {back &&
+        (wraps ? (
+          <path d={`M ${-w / 2 + t / 2} ${look.kind === "tub" ? d * 0.15 : -d * 0.12} Q ${-w / 2 + t / 2} ${-d / 2 + t / 2} 0 ${-d / 2 + t / 2} Q ${w / 2 - t / 2} ${-d / 2 + t / 2} ${w / 2 - t / 2} ${look.kind === "tub" ? d * 0.15 : -d * 0.12}`} fill="none" stroke={stroke} strokeWidth={t * 0.8} strokeOpacity={0.55} strokeLinecap="round" />
+        ) : (
+          <rect x={-w / 2 + inX} y={-d / 2} width={w - 2 * inX} height={t} rx={2} fill={look.back === "fabric" ? fill : p.accentColor} stroke={stroke} strokeWidth={sw} />
+        ))}
+      {look.arms && [-1, 1].map((s) => <rect key={s} x={s < 0 ? -w / 2 : w / 2 - t} y={-d / 2 + t} width={t} height={d * 0.6} rx={2} fill={p.accentColor} stroke={stroke} strokeWidth={thin} />)}
+    </>
   );
 }
 

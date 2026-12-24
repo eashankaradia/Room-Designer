@@ -7,6 +7,7 @@ import { gardenTop, isOverhead } from "../garden/items";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { isShelving, shelvingLayout } from "../furniture/shelving";
+import { isSeating, seatTop as seatingTop } from "../furniture/seating";
 import { pieceTraits } from "../furniture/household";
 import { dressingTop } from "../furniture/dressingTable";
 import { fitsOnShelf } from "./shelves";
@@ -491,6 +492,7 @@ export function interiorWalls(room: ShapeRoom) {
  */
 /** Height of the surface things rest on: the seat of a chair or sofa, the top of a dressing table below its mirror. */
 export function surfaceHeight(o: FurniturePlacement): number {
+  if (isSeating(o)) return seatingTop(o);
   const seat = o.params.seatHeightCm;
   if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
   const seatTop = pieceTraits(o)?.seatCm;

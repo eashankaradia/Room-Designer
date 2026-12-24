@@ -7,6 +7,7 @@ import { decorPresets } from "./decor";
 import { bathroomPresets } from "./bathroom";
 import { wardrobePresets } from "./wardrobe";
 import { shelvingPresets } from "./shelving";
+import { seatingPresets } from "./seating";
 import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
 import { householdPresets } from "./household";
@@ -38,7 +39,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   sideboard: { label: "Sideboard", plural: "Sideboards", needsCirculation: true },
   diningTable: { label: "Dining table", plural: "Dining tables", needsCirculation: true },
   diningChair: { label: "Dining chair", plural: "Dining chairs" },
-  barStool: { label: "Bar stool", plural: "Bar stools" },
+  barStool: { label: "Stool", plural: "Bar stools" },
   bed: { label: "Bed", plural: "Beds", needsCirculation: true },
   bedsideTable: { label: "Bedside table", plural: "Bedside tables" },
   wardrobe: { label: "Wardrobe", plural: "Wardrobes", needsCirculation: true },
@@ -143,6 +144,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "dining-rect", name: "Dining table (6 seats)", category: "diningTable", widthCm: 180, depthCm: 90, heightCm: 75, color: OAK, accentColor: OAK, params: { shape: "rect", legs: "block" } },
   { id: "dining-round", name: "Round dining table", category: "diningTable", widthCm: 120, depthCm: 120, heightCm: 75, color: WHITE, accentColor: OAK, params: { shape: "round", legs: "block" } },
   { id: "dining-chair", name: "Dining chair", category: "diningChair", widthCm: 45, depthCm: 52, heightCm: 82, color: OAK, accentColor: OAK, params: { seatHeightCm: 46, legs: "tapered" } },
+  ...seatingPresets("diningChair"),
   { id: "bed-double", name: "Double bed (135 × 190)", category: "bed", widthCm: 150, depthCm: 208, heightCm: 105, color: "#c9bda9", accentColor: WHITE, params: { legs: "block" } },
   { id: "bed-king", name: "King bed (150 × 200)", category: "bed", widthCm: 165, depthCm: 218, heightCm: 110, color: "#bdb4a6", accentColor: WHITE, params: { legs: "block" } },
   { id: "bed-single", name: "Single bed (90 × 190)", category: "bed", widthCm: 100, depthCm: 205, heightCm: 95, color: "#c9bda9", accentColor: "#8aa0b4", params: { legs: "block", headboard: "panel" } },
@@ -184,6 +186,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "mirror-cabinet", name: "Bathroom mirror cabinet", category: "mirrorCabinet", widthCm: 60, depthCm: 15, heightCm: 70, elevationCm: 120, color: "#f4f2ee", accentColor: "#c0c0c0", params: { sections: 2 } },
   { id: "side-table", name: "Side table", category: "sideTable", widthCm: 45, depthCm: 45, heightCm: 52, color: OAK, accentColor: BLACK, params: { shape: "round", legs: "tapered" } },
   { id: "bar-stool", name: "Bar stool", category: "barStool", widthCm: 40, depthCm: 40, heightCm: 75, color: "#8a6a4c", accentColor: BLACK, params: { seatHeightCm: 75 } },
+  ...seatingPresets("barStool"),
   { id: "tv-55-stand", name: "55\" TV on stand", category: "tv", ...tvSize(55, "stand"), color: "#111111", accentColor: "#2b2826", params: { screenInches: 55, tvMount: "stand", tvOn: false } },
   { id: "tv-65-wall", name: "65\" TV, wall-mounted", category: "tv", ...tvSize(65, "wall"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvOn: false } },
   { id: "mirror", name: "Wall mirror", category: "mirror", widthCm: 70, depthCm: 3, heightCm: 110, elevationCm: 100, color: "#c9b48d", accentColor: "#c9b48d", params: { shape: "rect" } },
