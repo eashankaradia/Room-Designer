@@ -27,6 +27,7 @@ import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
+import { DressingModel } from "./dressing/DressingModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
@@ -1024,6 +1025,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <ShelvingModel p={p} m={m} />;
     case "cabinet":
       return <CabinetModel p={p} m={m} />;
+    case "dressingRoom":
+      return <DressingModel p={p} m={m} />;
     case "bed":
       return <Bed p={p} m={m} />;
     case "rug":

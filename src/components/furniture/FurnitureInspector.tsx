@@ -21,6 +21,7 @@ import { ArtPicker } from "./ArtPicker";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
+import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
 import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
@@ -28,7 +29,7 @@ import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { CabinetKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { CabinetKind, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -538,6 +539,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }
   if (f.category === "wardrobe") rows.push(...wardrobeRows(f, setParams, locked));
   if (f.category === "shelf" || f.category === "bookcase") rows.push(...shelvingRows(f, setParams, locked));
   if (f.category === "cabinet") rows.push(...cabinetRows(f, setParams, locked));
+  if (f.category === "dressingRoom") rows.push(...dressingRows(f, setParams, locked));
   if (f.category === "bed") {
     rows.push(
       <Row key="headboard" label="Headboard">
@@ -1243,6 +1245,32 @@ function shelvingRows(f: ShapeInput, setParams: SetParams, locked: boolean): Rea
     <Switch key="sfill" label="Show books on it" description="Books and ornaments, to see how it looks in use. Leave it off to put your own things on." checked={!!p.filled} disabled={locked} onChange={(filled) => setParams({ filled })} />,
     <p key="snote" className="text-[11px] text-muted">{type.note}</p>,
   );
+  return rows;
+}
+
+/** Dressing room pieces: what is inside a walk-in unit, and whether clothes and shoes are shown. */
+function dressingRows(f: ShapeInput, setParams: SetParams, locked: boolean): React.ReactNode[] {
+  const def = dressingDef(f);
+  if (!def) return [];
+  const rows: React.ReactNode[] = [];
+  if (def.group === "walkIn")
+    rows.push(
+      <Row key="dkind" label="Inside">
+        <Select<DressingKind>
+          ariaLabel="Inside the unit"
+          value={def.kind}
+          onChange={(kind) => {
+            // the unit keeps its size, so a fitted run stays lined up
+            const to = WALK_IN_UNITS.find((u) => u.kind === kind);
+            if (!to || locked) return;
+            setParams({ dressing: kind }, (f as Partial<FurniturePlacement>).name === def.name ? { name: to.name } : {});
+          }}
+          options={WALK_IN_UNITS.map((u) => ({ value: u.kind, label: u.name.replace(/^Walk-in unit, ./, (s) => s.slice(-1).toUpperCase()) }))}
+        />
+      </Row>,
+    );
+  if (def.fills) rows.push(<Switch key="dfill" label="Show clothes and shoes" description="Turn it off to see the piece empty, or to put your own things in it." checked={f.params.filled !== false} disabled={locked} onChange={(filled) => setParams({ filled })} />);
+  rows.push(<p key="dnote" className="text-[11px] text-muted">{def.note}</p>);
   return rows;
 }
 

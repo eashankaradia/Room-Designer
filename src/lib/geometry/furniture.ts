@@ -7,6 +7,7 @@ import { gardenTop, isOverhead } from "../garden/items";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { isShelving, shelvingLayout } from "../furniture/shelving";
+import { dressingDef } from "../furniture/dressing";
 import { fitsOnShelf } from "./shelves";
 import { sofaLayout } from "../furniture/sofa";
 
@@ -452,7 +453,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
         issues.push({ ids: [a.id, b.id], severity: "error", kind: "collision", message: `${a.name} and ${b.name} overlap.` });
         continue;
       }
-      if (ma.needsCirculation && mb.needsCirculation && a.params.mount !== "wall" && b.params.mount !== "wall") {
+      if ((ma.needsCirculation || dressingDef(a)?.big) && (mb.needsCirculation || dressingDef(b)?.big) && a.params.mount !== "wall" && b.params.mount !== "wall") {
         const gap = partsGap(pa, pb).distance;
         if (gap > 1 && gap < WALKWAY_CM) {
           issues.push({ ids: [a.id, b.id], severity: "info", kind: "walkway", message: `${Math.round(gap)} cm between ${a.name} and ${b.name}; about ${WALKWAY_CM} cm is comfortable for walking past.` });
@@ -491,6 +492,8 @@ export function interiorWalls(room: ShapeRoom) {
 export function surfaceHeight(o: FurniturePlacement): number {
   const seat = o.params.seatHeightCm;
   if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
+  const seatTop = dressingDef(o)?.seatCm;
+  if (seatTop) return Math.min(seatTop, o.heightCm * 0.7);
   if (o.category === "dressingTable" && o.params.withMirror !== false) return Math.min(o.heightCm, 76);
   if (o.category === "garden") return gardenTop(o) ?? o.heightCm;
   if (isShelving(o)) return Math.max(...shelvingLayout(o).spaces.map((s) => s.y));
@@ -499,7 +502,7 @@ export function surfaceHeight(o: FurniturePlacement): number {
 
 /** Garden things mostly have nothing to stand things on (a tree, a shed); tables do. */
 export const holdsThings = (o: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean =>
-  o.category !== "gardenWall" && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
+  o.category !== "gardenWall" && !dressingDef(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
 
 export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);

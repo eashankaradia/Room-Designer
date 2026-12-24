@@ -2,6 +2,7 @@ import { LampWallDown, AlignHorizontalJustifyCenter, PanelsLeftRight, StairsArro
 import { Bath, ShowerHead, Toilet, Droplet } from "lucide-react";
 import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, Flame, Apple, Clock, ShoppingBasket, Layers } from "lucide-react";
 import { AlignVerticalSpaceAround, DoorClosed } from "lucide-react";
+import { Brush, Gem, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
 import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
 import { GARDEN_BY_KIND, type GardenGroup } from "@/lib/garden/items";
 import { boundaryDef } from "@/lib/garden/boundaries";
@@ -26,6 +27,7 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   shelf: AlignVerticalSpaceAround,
   bookcase: Library,
   cabinet: DoorClosed,
+  dressingRoom: Shirt,
   kitchenBase: Columns2,
   kitchenWall: Columns2,
   kitchenTall: Refrigerator,
@@ -125,6 +127,40 @@ const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.
   robotVacuum: Bot,
   airPurifier: AirVent,
   towerFan: Fan,
+  heels: Footprints,
+  trainers: Footprints,
+  ankleBoots: Footprints,
+  handbag: Handbag,
+  hat: HatGlasses,
+  hatBoxes: Package,
+  shoeBoxes: Package,
+  suitcases: Luggage,
+  foldedClothes: Shirt,
+  jewelleryBox: Gem,
+  necklaceStand: Gem,
+  watchBox: Watch,
+  perfume: SprayCan,
+  makeupBrushes: Brush,
+  makeupOrganiser: Brush,
+  vanityMirror: Frame,
+  hairDryer: Wind,
+};
+
+const DRESSING_ICONS: Partial<Record<NonNullable<ProceduralParams["dressing"]>, React.ElementType>> = {
+  unitShelves: AlignVerticalSpaceAround,
+  unitDrawers: Archive,
+  unitShoes: Footprints,
+  island: Archive,
+  pegRail: Handbag,
+  shoeRack: Footprints,
+  jewelleryCabinet: Gem,
+  chaise: Sofa,
+  ottoman: RectangleEllipsis,
+  vanityChair: Armchair,
+  dressForm: PersonStanding,
+  laundryBasket: ShoppingBasket,
+  steamer: Wind,
+  ironingBoard: Table,
 };
 
 export function FurnitureIcon({ category, params, className }: { category: FurnitureCategory; params?: ProceduralParams; className?: string }) {
@@ -138,6 +174,7 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "appliance" && params?.appliance === "fridgeFreezer") Icon = Refrigerator;
   if (category === "appliance" && (params?.appliance === "hob" || params?.appliance === "sink" || params?.appliance === "extractor")) Icon = Square;
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
+  if (category === "dressingRoom" && params?.dressing) Icon = DRESSING_ICONS[params.dressing] ?? Icon;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;
   if (category === "garden" && params?.garden) Icon = GARDEN_ICONS[params.garden] ?? GARDEN_GROUP_ICONS[GARDEN_BY_KIND[params.garden]?.group] ?? Icon;
   if (category === "gardenArea" && params?.area === "pond") Icon = Waves;

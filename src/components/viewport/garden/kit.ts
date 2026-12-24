@@ -30,8 +30,8 @@ export interface PartOpts {
 
 const VARY: Partial<Record<MatName, number>> = { wood: 0.16, stone: 0.12, fabric: 0.02 };
 
-export class Kit {
-  private parts = new Map<string, { mat: MatName; color?: string; geos: THREE.BufferGeometry[] }>();
+export class Kit<M extends string = MatName> {
+  private parts = new Map<string, { mat: M; color?: string; geos: THREE.BufferGeometry[] }>();
   private rand: () => number;
   private foliage: BuiltPart[] = [];
 
@@ -47,7 +47,7 @@ export class Kit {
   }
 
   /** Add a finished geometry (with uv in cm), coloured. */
-  add(mat: MatName, color: string, g: THREE.BufferGeometry, vary = VARY[mat] ?? 0) {
+  add(mat: M, color: string, g: THREE.BufferGeometry, vary = VARY[mat as MatName] ?? 0) {
     let geo = g.index ? g.toNonIndexed() : g;
     if (geo !== g) g.dispose();
     for (const name of Object.keys(geo.attributes)) if (!["position", "normal", "uv", "color"].includes(name)) geo.deleteAttribute(name);
@@ -70,7 +70,7 @@ export class Kit {
   }
 
   /** A box from its extents. */
-  box(mat: MatName, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, o: PartOpts = {}) {
+  box(mat: M, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, o: PartOpts = {}) {
     const w = Math.abs(x1 - x0);
     const h = Math.abs(y1 - y0);
     const d = Math.abs(z1 - z0);
@@ -85,7 +85,7 @@ export class Kit {
   }
 
   /** A box between two points: a rail, a leg, a brace. `w` across, `t` thick. */
-  beam(mat: MatName, color: string, a: V3, b: V3, w: number, t: number, o: { vary?: number } = {}) {
+  beam(mat: M, color: string, a: V3, b: V3, w: number, t: number, o: { vary?: number } = {}) {
     const va = new THREE.Vector3(...a);
     const vb = new THREE.Vector3(...b);
     const len = va.distanceTo(vb);
@@ -97,7 +97,7 @@ export class Kit {
   }
 
   /** A round bar, pole or cone between two points. */
-  rod(mat: MatName, color: string, a: V3, b: V3, r0: number, r1 = r0, seg = 12, o: { vary?: number; open?: boolean } = {}) {
+  rod(mat: M, color: string, a: V3, b: V3, r0: number, r1 = r0, seg = 12, o: { vary?: number; open?: boolean } = {}) {
     const va = new THREE.Vector3(...a);
     const vb = new THREE.Vector3(...b);
     const len = va.distanceTo(vb);
@@ -116,11 +116,11 @@ export class Kit {
   }
 
   /** A disc or drum standing on (x, y, z). */
-  drum(mat: MatName, color: string, at: V3, r: number, h: number, seg = 32, rTop = r, o: { vary?: number; open?: boolean } = {}) {
+  drum(mat: M, color: string, at: V3, r: number, h: number, seg = 32, rTop = r, o: { vary?: number; open?: boolean } = {}) {
     return this.rod(mat, color, at, [at[0], at[1] + h, at[2]], r, rTop, seg, o);
   }
 
-  ball(mat: MatName, color: string, at: V3, r: number | V3, seg = 16, o: PartOpts & { half?: boolean } = {}) {
+  ball(mat: M, color: string, at: V3, r: number | V3, seg = 16, o: PartOpts & { half?: boolean } = {}) {
     const g = new THREE.SphereGeometry(1, seg, Math.max(6, Math.round(seg * 0.7)), 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI);
     const s: V3 = typeof r === "number" ? [r, r, r] : r;
     g.scale(...s);
@@ -130,7 +130,7 @@ export class Kit {
     return this.add(mat, color, g, o.vary);
   }
 
-  ring(mat: MatName, color: string, at: V3, r: number, tube: number, o: PartOpts & { seg?: number; arc?: number; tubeSeg?: number } = {}) {
+  ring(mat: M, color: string, at: V3, r: number, tube: number, o: PartOpts & { seg?: number; arc?: number; tubeSeg?: number } = {}) {
     const g = new THREE.TorusGeometry(r, tube, o.tubeSeg ?? 8, o.seg ?? 32, o.arc ?? Math.PI * 2);
     scaleUv(g, Math.PI * 2 * r, Math.PI * 2 * tube);
     place(g, at, o.rot);
@@ -138,7 +138,7 @@ export class Kit {
   }
 
   /** A shape turned about the upright axis, from its outline [radius, height]. */
-  turned(mat: MatName, color: string, at: V3, outline: [number, number][], seg = 28, o: PartOpts = {}) {
+  turned(mat: M, color: string, at: V3, outline: [number, number][], seg = 28, o: PartOpts = {}) {
     const g = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), seg);
     const rMax = Math.max(...outline.map(([r]) => r));
     scaleUv(g, Math.PI * 2 * rMax, outline[outline.length - 1][1] - outline[0][1]);
@@ -147,7 +147,7 @@ export class Kit {
   }
 
   /** A soft-edged cushion or moulded block. */
-  pad(mat: MatName, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, r = 4, o: PartOpts = {}) {
+  pad(mat: M, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, r = 4, o: PartOpts = {}) {
     const w = x1 - x0;
     const h = y1 - y0;
     const d = z1 - z0;
@@ -159,7 +159,7 @@ export class Kit {
   }
 
   /** A flat panel through points (in order round its edge), seen from both sides. */
-  panel(mat: MatName, color: string, pts: V3[], o: { vary?: number } = {}) {
+  panel(mat: M, color: string, pts: V3[], o: { vary?: number } = {}) {
     const pos: number[] = [];
     const uv: number[] = [];
     const v = pts.map((p) => new THREE.Vector3(...p));
@@ -180,7 +180,7 @@ export class Kit {
   }
 
   /** Take in everything another kit holds, moved into place. */
-  absorb(other: Kit, m: THREE.Matrix4) {
+  absorb(other: Kit<M>, m: THREE.Matrix4) {
     for (const [key, { mat, color, geos }] of other.parts) {
       const slot = this.parts.get(key) ?? { mat, color, geos: [] };
       for (const g of geos) slot.geos.push(g.applyMatrix4(m));
@@ -197,17 +197,21 @@ export class Kit {
     return this;
   }
 
-  /** Everything built, one merged geometry per material. */
-  build(): BuiltPart[] {
-    const out: BuiltPart[] = this.foliage.splice(0);
+  /** Everything made of parts, merged into one geometry per material name. */
+  merged(): Array<{ geometry: THREE.BufferGeometry; mat: M; color?: string; shadow: boolean }> {
+    const out: Array<{ geometry: THREE.BufferGeometry; mat: M; color?: string; shadow: boolean }> = [];
     for (const { mat, color, geos } of this.parts.values()) {
       const geometry = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
-      if (!geometry) continue;
-      out.push({ geometry, material: matFor(mat, color), shadow: mat !== "glass" && mat !== "water" && mat !== "glow" });
+      if (geometry) out.push({ geometry, mat, color, shadow: mat !== "glass" && mat !== "water" && mat !== "glow" });
     }
     this.parts.clear();
     return out;
+  }
+
+  /** Everything built, one merged geometry per material, in the outdoor materials. */
+  build(this: Kit): BuiltPart[] {
+    return [...this.foliage.splice(0), ...this.merged().map(({ geometry, mat, color, shadow }) => ({ geometry, material: matFor(mat, color), shadow }))];
   }
 }
 

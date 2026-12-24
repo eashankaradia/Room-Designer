@@ -1,5 +1,6 @@
 import type { BookcaseKind, FurnitureCategory, FurniturePlacement, ProceduralParams, ShelfKind } from "../types";
 import type { LRect } from "./sofa";
+import { dressingShelving, hasDressingShelves } from "./dressing";
 
 /**
  * Shelves that go up on a wall, and bookcases that stand on the floor. The 3D
@@ -65,7 +66,8 @@ export const BOOKCASE_KINDS: Record<BookcaseKind, ShelvingType> = {
   cupboard: { label: "With cupboard", note: "Open shelves above, a cupboard below.", counts: [1, 6] },
 };
 
-export const isShelving = (p: { category: FurnitureCategory }): boolean => p.category === "shelf" || p.category === "bookcase";
+/** Pieces with shelves things can stand on: wall shelves, bookcases, and a dressing room's walk-in units and shoe rack. */
+export const isShelving = (p: Pick<FurniturePlacement, "category" | "params">): boolean => p.category === "shelf" || p.category === "bookcase" || hasDressingShelves(p);
 
 export function shelfKind(p: Pick<Input, "params" | "heightCm">): ShelfKind {
   return p.params.shelf ?? (p.heightCm <= 15 ? "floating" : "tiered");
@@ -95,6 +97,7 @@ export function cubeColumns(p: Pick<Input, "params" | "widthCm">): number {
 }
 
 export function shelvingLayout(p: Input): ShelvingLayout {
+  if (p.category === "dressingRoom") return dressingShelving(p);
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;

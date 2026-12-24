@@ -1,4 +1,5 @@
 import type { FurniturePlacement, Room } from "../types";
+import { dressingDef } from "./dressing";
 import { sofaLayout } from "./sofa";
 
 /**
@@ -35,6 +36,9 @@ export function seatsIn(room: Pick<Room, "furniture">): Seat[] {
     } else if (f.category === "diningChair" || f.category === "barStool") {
       const seat = f.params.seatHeightCm ?? (f.category === "barStool" ? 65 : 46);
       out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + seat });
+    } else if (dressingDef(f)?.group === "seating") {
+      const seat = dressingDef(f)?.seatCm;
+      out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + (seat ? Math.min(seat, f.heightCm * 0.7) : f.heightCm) });
     } else if (f.category === "bed") {
       // sit on the foot of the bed, facing out
       const c = toPlan(f, 0, f.depthCm / 2 - 25);

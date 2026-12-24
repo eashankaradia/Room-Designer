@@ -99,6 +99,7 @@ import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "@/lib/furniture/decor";
 import { BATHROOM_CATEGORIES, isBathroom } from "@/lib/furniture/bathroom";
 import { hasCabinetDoors } from "@/lib/furniture/cabinets";
+import { dressingGroups } from "@/lib/furniture/dressing";
 import { productMatches } from "@/lib/products/library";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { placeProduct } from "../products/ProductLibraryPanel";
@@ -937,7 +938,12 @@ function AddFurnitureMenu() {
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
           {garden && !q && <GardenMenu onAdd={add} />}
-          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed") && c !== "bookcase" && c !== "cabinet"))).map((c) => !q && c === "shelf" ? <StorageSubmenus key={c} onAdd={add} /> : !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "lighting" ? (
+          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed") && c !== "bookcase" && c !== "cabinet"))).map((c) => !q && c === "dressingRoom" ? (
+            <DropdownMenu.Group key={c}>
+              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Dressing room</DropdownMenu.Label>
+              <PresetSubmenu label="Furniture, shoes, bags and jewellery" groups={dressingGroups(presets)} onAdd={add} testId="add-dressing-room" note="To stand something on a shelf or table, tap that piece first, then add it." />
+            </DropdownMenu.Group>
+          ) : !q && c === "shelf" ? <StorageSubmenus key={c} onAdd={add} /> : !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "lighting" ? (
             <DropdownMenu.Group key={c}>
               <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Lighting</DropdownMenu.Label>
               <PresetSubmenu label="Lamps, ceiling, wall and picture lights" groups={lightGroups(presets)} onAdd={add} testId="add-lighting" />
@@ -1139,8 +1145,9 @@ function PresetSubmenu({ label, groups, items = groups?.flatMap((g) => g.items) 
 
 /** Home items (record player, books, vases...): one row in the Add menu opens them, grouped. */
 function DecorSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
-  const items = FURNITURE_PRESETS.filter((p) => p.category === "decoration");
-  const groupOf = (p: (typeof items)[number]) => (p.params.decor ? DECOR_BY_KIND[p.params.decor]?.group : undefined) ?? "decor";
+  const groupOf = (p: FurniturePreset) => (p.params.decor ? DECOR_BY_KIND[p.params.decor]?.group : undefined) ?? "decor";
+  // shoes, bags and jewellery are in the Dressing room list
+  const items = FURNITURE_PRESETS.filter((p) => p.category === "decoration" && groupOf(p) !== "dressing");
   const groups = (Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => items.some((p) => groupOf(p) === g));
   const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   return (

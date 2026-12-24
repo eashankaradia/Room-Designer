@@ -3,6 +3,7 @@ import type { FurnitureCategory, FurniturePlacement, Product, Room } from "../ty
 import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalog";
 import type { ExtractionResult } from "./extract";
 import { guessDecor } from "../furniture/decor";
+import { DRESSING_BY_KIND, dressingDef, guessDressing } from "../furniture/dressing";
 import { nearestPlantSize, plantPatch, plantSpeciesFromName } from "../furniture/plants";
 
 export const proxiedImage = (url: string) => `/api/proxy/image?url=${encodeURIComponent(url)}`;
@@ -67,6 +68,14 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   // a named home item ("Pro-Ject turntable") gets that item's model
   const decor = category === "decoration" ? guessDecor(r.name ?? "") : undefined;
   if (decor) params.decor = decor;
+  // a named dressing room piece ("Valet stand") gets that piece's model
+  const dressing = category === "dressingRoom" ? guessDressing(r.name ?? "") : undefined;
+  if (dressing) {
+    const def = DRESSING_BY_KIND[dressing];
+    params.dressing = dressing;
+    params.mount = def.wallAtCm ? "wall" : undefined;
+    params.shape = def.round ? "round" : undefined;
+  }
   return {
     ...d,
     ...(species ? { color: plantPatch(species, "medium").color } : {}),
@@ -123,7 +132,7 @@ export function placementFromProduct(product: Product, room: Pick<Room, "lengthC
       widthCm: product.widthCm,
       depthCm: product.depthCm,
       heightCm: product.heightCm,
-      elevationCm: product.category === "mirrorCabinet" ? 120 : product.category === "shelf" || (product.category === "cabinet" && product.params.mount === "wall") ? 130 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : 0,
+      elevationCm: product.category === "mirrorCabinet" ? 120 : product.category === "shelf" || (product.category === "cabinet" && product.params.mount === "wall") ? 130 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : dressingDef(product)?.wallAtCm ?? 0,
       color: product.color,
       accentColor: product.accentColor,
       params: product.params,
