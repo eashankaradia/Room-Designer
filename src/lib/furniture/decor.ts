@@ -8,7 +8,7 @@ import type { DecorKind, ProceduralParams } from "../types";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft";
+export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft" | "dressing";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
   tech: "Tech",
@@ -16,6 +16,7 @@ export const DECOR_GROUPS: Record<DecorGroup, string> = {
   books: "Books and photos",
   decor: "Vases, candles and clocks",
   soft: "Throws and baskets",
+  dressing: "Clothes, jewellery and make-up",
 };
 
 export interface DecorPreset {
@@ -62,6 +63,24 @@ export const DECOR: DecorPreset[] = [
   { kind: "clock", name: "Mantel clock", group: "decor", widthCm: 22, depthCm: 7, heightCm: 22, color: "#2d2a27", accentColor: "#f4f1ea" },
   { kind: "throw", name: "Folded throw", group: "soft", widthCm: 45, depthCm: 32, heightCm: 8, color: "#b88a6a", accentColor: "#efe6d6" },
   { kind: "basket", name: "Storage basket", group: "soft", widthCm: 40, depthCm: 40, heightCm: 35, color: "#c2a06c", accentColor: "#8b6a43", round: true },
+  // clothes and accessories: listed under Dressing room in the Add menu (lib/furniture/dressing.ts)
+  { kind: "heels", name: "High-heeled shoes", group: "dressing", widthCm: 19, depthCm: 23, heightCm: 14, color: "#8e2f36", accentColor: "#d9b98a" },
+  { kind: "trainers", name: "Trainers (shoes)", group: "dressing", widthCm: 23, depthCm: 30, heightCm: 12, color: "#f1efea", accentColor: "#5d7f6d" },
+  { kind: "ankleBoots", name: "Ankle boots (shoes)", group: "dressing", widthCm: 22, depthCm: 28, heightCm: 22, color: "#7a4a2c", accentColor: "#2d2a27" },
+  { kind: "handbag", name: "Handbag", group: "dressing", widthCm: 32, depthCm: 14, heightCm: 34, color: "#a8683f", accentColor: "#c9a24a" },
+  { kind: "hat", name: "Wide-brimmed hat", group: "dressing", widthCm: 38, depthCm: 36, heightCm: 13, color: "#c9b190", accentColor: "#2d2a27" },
+  { kind: "hatBoxes", name: "Hat boxes", group: "dressing", widthCm: 38, depthCm: 38, heightCm: 42, color: "#d9b7ae", accentColor: "#2d2a27", round: true },
+  { kind: "shoeBoxes", name: "Stack of shoe boxes", group: "dressing", widthCm: 34, depthCm: 22, heightCm: 39, color: "#e4ddd0", accentColor: "#2f4858" },
+  { kind: "suitcases", name: "Stack of suitcases", group: "dressing", widthCm: 66, depthCm: 42, heightCm: 50, color: "#8a5a3a", accentColor: "#c9a24a" },
+  { kind: "foldedClothes", name: "Folded jumpers", group: "dressing", widthCm: 34, depthCm: 28, heightCm: 24, color: "#cbbba3", accentColor: "#5d6f86" },
+  { kind: "jewelleryBox", name: "Jewellery box", group: "dressing", widthCm: 25, depthCm: 19, heightCm: 20, color: "#e6cfc8", accentColor: "#c9a24a" },
+  { kind: "necklaceStand", name: "Necklace stand", group: "dressing", widthCm: 21, depthCm: 13, heightCm: 30, color: "#efe9dc", accentColor: "#c9a24a" },
+  { kind: "watchBox", name: "Watch box", group: "dressing", widthCm: 30, depthCm: 20, heightCm: 9, color: "#3b2a20", accentColor: "#c9a24a" },
+  { kind: "perfume", name: "Perfume bottles on a tray", group: "dressing", widthCm: 28, depthCm: 18, heightCm: 16, color: "#e3b8a4", accentColor: "#c9a24a" },
+  { kind: "makeupBrushes", name: "Make-up brushes in a pot", group: "dressing", widthCm: 11, depthCm: 11, heightCm: 22, color: "#f1ece4", accentColor: "#c9a24a", round: true },
+  { kind: "makeupOrganiser", name: "Make-up organiser", group: "dressing", widthCm: 27, depthCm: 17, heightCm: 24, color: "#b5524f", accentColor: "#c9a24a" },
+  { kind: "vanityMirror", name: "Table mirror with bulbs", group: "dressing", widthCm: 50, depthCm: 14, heightCm: 54, color: "#f4f2ee", accentColor: "#c9a24a" },
+  { kind: "hairDryer", name: "Hair dryer on its stand", group: "dressing", widthCm: 18, depthCm: 24, heightCm: 28, color: "#d9a7a0", accentColor: "#2d2a27" },
 ];
 
 export const DECOR_BY_KIND = Object.fromEntries(DECOR.map((d) => [d.kind, d])) as Record<DecorKind, DecorPreset>;
@@ -86,6 +105,21 @@ export function decorPresets() {
 }
 
 const NAME_HINTS: Array<[RegExp, DecorKind]> = [
+  [/hat ?box/i, "hatBoxes"],
+  [/shoe ?box/i, "shoeBoxes"],
+  [/suitcase|cabin case|luggage/i, "suitcases"],
+  [/handbag|tote bag|shoulder bag/i, "handbag"],
+  [/trainers|sneakers/i, "trainers"],
+  [/ankle boots?|chelsea boots?/i, "ankleBoots"],
+  [/high heels|stilettos?|court shoes?/i, "heels"],
+  [/watch (box|case)/i, "watchBox"],
+  [/necklace (stand|holder)|jewell?e?ry stand/i, "necklaceStand"],
+  [/jewell?e?ry (box|case)/i, "jewelleryBox"],
+  [/make-?up brush/i, "makeupBrushes"],
+  [/(make-?up|cosmetics?) (organiser|organizer|storage)/i, "makeupOrganiser"],
+  [/perfume|eau de (parfum|toilette)/i, "perfume"],
+  [/hollywood mirror|(make-?up|vanity) mirror/i, "vanityMirror"],
+  [/hair ?dryer/i, "hairDryer"],
   [/playstation|\bps5\b|xbox|nintendo|games? console/i, "gamesConsole"],
   [/sound ?bar/i, "soundbar"],
   [/router|mesh wi-?fi/i, "router"],

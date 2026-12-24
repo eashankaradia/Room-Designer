@@ -390,6 +390,7 @@ export type FurnitureCategory =
   | "shelf"
   | "bookcase"
   | "cabinet"
+  | "dressingRoom"
   | "kitchenBase"
   | "kitchenWall"
   | "kitchenTall"
@@ -578,9 +579,11 @@ export interface ProceduralParams {
   shelf?: ShelfKind;
   bookcase?: BookcaseKind;
   cabinet?: CabinetKind;
+  /** Dressing room pieces: which one (see lib/furniture/dressing.ts). */
+  dressing?: DressingKind;
   /** Shelving: boards on a wall shelf, or spaces one above another in a bookcase. */
   shelves?: number;
-  /** Shelving: shown with books and ornaments on it. */
+  /** Shelving: shown with books and ornaments on it. Dressing room pieces: with clothes and shoes (on unless false). */
   filled?: boolean;
   /** Beds: the headboard, and what the mattress sits on. */
   headboard?: "panel" | "buttoned" | "wingback" | "slatted" | "fourPoster" | "none";
@@ -694,7 +697,48 @@ export type DecorKind =
   | "projector"
   | "robotVacuum"
   | "airPurifier"
-  | "towerFan";
+  | "towerFan"
+  // clothes and accessories
+  | "heels"
+  | "trainers"
+  | "ankleBoots"
+  | "handbag"
+  | "hat"
+  | "hatBoxes"
+  | "shoeBoxes"
+  | "suitcases"
+  | "foldedClothes"
+  // jewellery and make-up
+  | "jewelleryBox"
+  | "necklaceStand"
+  | "watchBox"
+  | "perfume"
+  | "makeupBrushes"
+  | "makeupOrganiser"
+  | "vanityMirror"
+  | "hairDryer";
+
+/** Things that furnish a dressing room: see lib/furniture/dressing.ts. */
+export type DressingKind =
+  | "unitLong"
+  | "unitDouble"
+  | "unitShelves"
+  | "unitDrawers"
+  | "unitShoes"
+  | "island"
+  | "wallRail"
+  | "pegRail"
+  | "shoeRack"
+  | "jewelleryCabinet"
+  | "coatStand"
+  | "chaise"
+  | "ottoman"
+  | "vanityChair"
+  | "valetStand"
+  | "dressForm"
+  | "laundryBasket"
+  | "steamer"
+  | "ironingBoard";
 
 export type PlantSpecies =
   | "fiddleLeafFig"

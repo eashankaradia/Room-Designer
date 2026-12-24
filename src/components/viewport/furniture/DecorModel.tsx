@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
+import { DressingModel } from "./dressing/DressingModel";
 
 /**
  * Home items (category "decoration", params.decor): record player, records,
@@ -692,6 +693,24 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
       return <Throw {...a} />;
     case "basket":
       return <Basket {...a} />;
+    case "heels":
+    case "trainers":
+    case "ankleBoots":
+    case "handbag":
+    case "hat":
+    case "hatBoxes":
+    case "shoeBoxes":
+    case "suitcases":
+    case "foldedClothes":
+    case "jewelleryBox":
+    case "necklaceStand":
+    case "watchBox":
+    case "perfume":
+    case "makeupBrushes":
+    case "makeupOrganiser":
+    case "vanityMirror":
+    case "hairDryer":
+      return <DressingModel p={p} m={m} accessory={p.params.decor} />;
     case "vase":
     case undefined:
       return <Vase w={w} h={h} m={m.main} />;

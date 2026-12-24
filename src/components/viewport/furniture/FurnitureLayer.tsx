@@ -15,6 +15,9 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
 import { standingOn } from "@/lib/furniture/placeOn";
+import { hasDressingShelves } from "@/lib/furniture/dressing";
+import { takenRows } from "@/lib/geometry/shelves";
+import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "./Person";
@@ -110,6 +113,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
   React.useEffect(() => setTarget(ref.current), []);
+
+  const taken = React.useMemo(() => (hasDressingShelves(p) ? takenRows(p, room.furniture) : ""), [p, room.furniture]);
 
   // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
   const root = React.useContext(RoomRootContext);
@@ -295,7 +300,9 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
       >
         {/* one piece that can't be drawn mustn't take the whole room with it */}
         <SafeBoundary name={`Piece ${p.name}`} resetKey={JSON.stringify([p.category, p.modelKind, p.params])} fallback={() => <BrokenPiece p={p} />}>
-          <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+          <TakenRows.Provider value={taken}>
+            <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+          </TakenRows.Provider>
         </SafeBoundary>
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}

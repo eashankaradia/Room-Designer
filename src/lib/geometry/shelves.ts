@@ -26,6 +26,10 @@ export function fitsOnShelf(p: FurniturePlacement, o: FurniturePlacement): boole
   return !!s && p.heightCm <= s.clear + 0.5;
 }
 
+/** Rows of `o` that something in the room stands on, as "0,3". */
+export const takenRows = (o: FurniturePlacement, others: FurniturePlacement[]): string =>
+  [...new Set(others.flatMap((f) => (f.id !== o.id && f.elevationCm > o.elevationCm ? shelfUnder(f, o)?.row ?? [] : [])))].sort((a, b) => a - b).join(",");
+
 /**
  * The shelf height for a small thing dragged to where it is now over `others`:
  * the shelf nearest its own height that it fits on. `climb` lets it get onto
