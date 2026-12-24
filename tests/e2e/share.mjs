@@ -319,7 +319,9 @@ await eashan.keyboard.press("Escape");
 const lrRow = tables.rd_rooms.find((r) => r.data.name === "Living room");
 const win = lrRow.data.features.find((f) => f.type === "window");
 check(!!win, "the living room has a window");
-win.dressing = { kind: "curtains", color: "#d8cbb8", length: "floor", closedPct: 0, extendCm: 15, hardwareColor: "#2f2a25" };
+win.dressing = { kind: "curtains", color: "#d8cbb8", length: "floor", closedPct: 100, extendCm: 15, hardwareColor: "#2f2a25" };
+// closed, and the lamp off: a link opens bright whatever was left like that
+for (const f of lrRow.data.furniture) if (f.category === "lighting") f.light = { on: false, lumens: 800, kelvin: 2700 };
 
 // and Eashan has locked every design in it: visitors can still switch the lights on their own screen
 check(lrRow.data.designs.length > 0, "the living room has a design to lock");
@@ -352,32 +354,36 @@ await visitor.getByRole("button", { name: "Lights and curtains" }).click();
 const panel = visitor.getByRole("dialog", { name: "Lights and curtains" });
 await panel.waitFor();
 check(await panel.getByRole("button", { name: "More lighting settings" }).count() === 0, "the lights panel has no settings link for a visitor");
+check(await panel.getByRole("switch", { name: "Realistic lighting" }).getAttribute("aria-checked") === "true", "a link opens with realistic lighting");
+await visitor.waitForTimeout(3000);
+await visitor.screenshot({ path: `${out}/06a-visitor-start.png` });
 const lampSwitch = panel.getByRole("switch", { name: /lamp/i }).first();
 const before = await lampSwitch.getAttribute("aria-checked");
+check(before === "true", "with the lights on, though Eashan left the lamp off");
 await lampSwitch.click();
 await visitor.waitForTimeout(300);
 check((await lampSwitch.getAttribute("aria-checked")) !== before, `a visitor can switch a light (${before} → ${await lampSwitch.getAttribute("aria-checked")})`);
 const curtain = panel.getByRole("switch", { name: /curtains/i }).first();
-check(await curtain.getAttribute("aria-checked") === "true", "the curtains start open");
+check(await curtain.getAttribute("aria-checked") === "true", "and the curtains open, though Eashan left them closed");
 await curtain.click();
 await visitor.waitForTimeout(300);
 check(await curtain.getAttribute("aria-checked") === "false", "a visitor can close the curtains");
 await visitor.screenshot({ path: `${out}/06b-visitor-lights.png` });
 await visitor.keyboard.press("Escape");
 await visitor.mouse.click(700, 500);
-check(win.dressing.closedPct === 0, "closing them doesn't change Eashan's saved room");
+check(win.dressing.closedPct === 100, "closing them doesn't change Eashan's saved room");
 // measurements can be hidden (and shown again) from More tools
 await visitor.getByTestId("more-tools-toggle").click();
 const ruler = visitor.getByRole("button", { name: /the measurements/ });
 const shown = async () => (await visitor.getByText("240 cm").filter({ visible: true }).count()) > 0;
-check(await shown(), "the measurements show at first");
-await ruler.click();
-await visitor.waitForTimeout(400);
-check(!(await shown()), "Measurements hides them");
+check(!(await shown()), "the measurements are off at first");
 await visitor.screenshot({ path: `${out}/06c-no-measurements.png` });
 await ruler.click();
 await visitor.waitForTimeout(400);
-check(await shown(), "and shows them again");
+check(await shown(), "Measurements shows them");
+await ruler.click();
+await visitor.waitForTimeout(400);
+check(!(await shown()), "and hides them again");
 // try to change things with the keyboard: select all and delete, undo
 await visitor.keyboard.press("Control+z");
 await visitor.keyboard.press("Delete");
