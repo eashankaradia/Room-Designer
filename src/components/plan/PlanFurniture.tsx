@@ -32,7 +32,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   const round = p.params.shape === "round" || p.params.shape === "oval";
   const meta = CATEGORY_META[p.category];
   // lights that are bars, tracks or stand out from a wall: drawn square, with their front marked where they have one
-  const longLight = p.category === "lighting" && (p.params.lamp === "strip" || p.params.lamp === "picture" || ["bar", "row", "track", "swing", "upDown"].includes(p.params.lampStyle ?? ""));
+  const longLight = p.category === "lighting" && (p.params.lamp === "strip" || p.params.lamp === "picture" || ["bar", "row", "track", "swing", "upDown", "ring"].includes(p.params.lampStyle ?? ""));
 
   let body: React.ReactNode;
   switch (p.category) {

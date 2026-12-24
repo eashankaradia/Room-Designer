@@ -20,7 +20,8 @@ import { MirrorGlass } from "./MirrorGlass";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
 import { Bulb, useGlow } from "./Bulb";
-import { PictureLight, StyledLamp } from "./StyledLamp";
+import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
+import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
 import { TvPanelModel } from "./TvPanelModel";
@@ -795,7 +796,7 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-function MirrorBody({ w, h, d, shape, m }: { w: number; h: number; d: number; shape: MirrorShape; m: Mats }) {
+function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: number; shape: MirrorShape; m: Mats; band?: number }) {
   if (shape === "round") {
     return (
       <group>
@@ -810,7 +811,7 @@ function MirrorBody({ w, h, d, shape, m }: { w: number; h: number; d: number; sh
       </group>
     );
   }
-  const f = Math.min(4, w * 0.06);
+  const f = band ?? Math.min(4, w * 0.06);
   return (
     <group>
       {shape === "arch" ? <ArchPanel w={w} h={h} d={d} m={m.main} /> : <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />}
@@ -1113,9 +1114,9 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const dressing = p.category === "dressingTable";
-  const mirror = dressing && p.params.withMirror !== false;
+  const mirror = dressingMirror(p);
   // a dressing table's quoted height includes its mirror
-  const h = mirror ? Math.min(p.heightCm, 76) : p.heightCm;
+  const h = dressingTop(p);
   const top = 2.5;
   const ped = p.params.pedestal ?? "none";
   const pedW = Math.min(42, w * 0.35);
@@ -1155,11 +1156,12 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
       ) : (
         <Legs w={w} d={d} h={h - top - drawerH} style={legStyle === "plinth" ? "block" : legStyle} m={legStyle === "metal" ? m.metal : m.accent} inset={4} size={4} />
       )}
-      {mirror && p.heightCm > h + 10 && (
-        <group position={[0, h, -d / 2 + 4]}>
-          <MirrorBody w={Math.min(w * 0.6, 70)} h={p.heightCm - h - 2} d={2.5} shape="rect" m={m} />
+      {mirror && (
+        <group position={[0, mirror.y, mirror.z]}>
+          <MirrorBody w={mirror.w} h={mirror.h} d={mirror.d} shape="rect" m={m} band={mirror.band} />
         </group>
       )}
+      {hasMirrorLights(p) && <DressingMirrorLights p={p} m={m} />}
     </group>
   );
 }

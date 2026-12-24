@@ -11,6 +11,7 @@ import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, ne
 import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
+import { MIRROR_LIGHTS, hasMirrorLights, setDressingMirror } from "@/lib/furniture/dressingTable";
 import { LIGHT_STYLES, PICTURE_LIGHT_FINISHES, hangsFromCeiling, lightLabel, stylesFor } from "@/lib/furniture/lights";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
@@ -30,7 +31,7 @@ import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { CabinetKind, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { CabinetKind, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -142,7 +143,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             locked={locked}
             onTvMount={(m) => set((m === "wall" ? mountTvOnWall(f, room) : standTv(f, room)).patch)}
             // a light you put up shines, even if the room's lights were dimmed to nothing
-            onPictureLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
+            onNewLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
           />
         )}
       </Section>
@@ -383,7 +384,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onPictureLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -741,7 +742,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }
   if (f.category === "lighting") {
     rows.push(
       <Row key="lamp" label="Type">
-        <Select<NonNullable<ProceduralParams["lamp"]>> ariaLabel="Lamp type" value={p.lamp ?? "floor"} onChange={guard((lamp) => setParams({ lamp, lampStyle: undefined }))} options={(Object.keys(LAMP_META) as Array<NonNullable<ProceduralParams["lamp"]>>).map((k) => ({ value: k, label: LAMP_META[k].label }))} />
+        <Select<NonNullable<ProceduralParams["lamp"]>> ariaLabel="Lamp type" value={p.lamp ?? "floor"} onChange={guard((lamp) => setParams({ lamp, lampStyle: undefined }))} options={(Object.keys(LAMP_META) as Array<NonNullable<ProceduralParams["lamp"]>>).filter((k) => k !== "mirror").map((k) => ({ value: k, label: LAMP_META[k].label }))} />
       </Row>,
     );
     const styles = stylesFor(p.lamp ?? "floor");
@@ -820,6 +821,30 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }
     );
     if (p.mount === "leaning") rows.push(<p key="lean" className="text-[11px] text-muted">The depth sets how far the foot stands from the wall, and so the lean.</p>);
   }
+  if (f.category === "dressingTable") {
+    const withMirror = p.withMirror !== false;
+    rows.push(
+      <Switch key="withMirror" label="Mirror" description="A mirror standing on the table" checked={withMirror} disabled={locked} onChange={(on) => {
+        const next = setDressingMirror(f, on);
+        setParams(next.params, next.extra);
+      }} />,
+    );
+    if (withMirror)
+      rows.push(
+        <Row key="mirrorLights" label="Lights on the mirror">
+          <Segmented<MirrorLights>
+            ariaLabel="Lights on the mirror"
+            value={p.mirrorLights ?? "none"}
+            onChange={guard((mirrorLights: MirrorLights) => {
+              const fresh = mirrorLights !== "none" && !hasMirrorLights(f);
+              setParams({ mirrorLights }, fresh ? { light: { ...(f.light ?? newLight({ mirrorLights })), on: true } } : {});
+              if (fresh) onNewLight?.();
+            })}
+            options={(Object.keys(MIRROR_LIGHTS) as MirrorLights[]).map((v) => ({ value: v, label: MIRROR_LIGHTS[v] }))}
+          />
+        </Row>,
+      );
+  }
   if (f.category === "wallArt") {
     const style = p.artFrame ?? "thin";
     rows.push(
@@ -836,7 +861,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }
     if (style !== "canvas") rows.push(<Switch key="artMount" label="White mount" description="A card border around the picture" checked={!!p.artMount} disabled={locked} onChange={(artMount) => setParams({ artMount })} />);
     rows.push(<Switch key="pictureLight" label="Light above it" description="A picture light fixed over the frame" checked={!!p.pictureLight} disabled={locked} onChange={(pictureLight) => {
       setParams({ pictureLight }, pictureLight && !f.light ? { light: newLight({ pictureLight }) } : {});
-      if (pictureLight) onPictureLight?.();
+      if (pictureLight) onNewLight?.();
     }} />);
     if (p.pictureLight)
       rows.push(

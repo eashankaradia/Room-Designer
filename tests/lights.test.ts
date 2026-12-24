@@ -10,7 +10,8 @@ import { isWallPiece } from "../src/lib/geometry/drag";
 
 const room = { ...createRoom("p", DEFAULT_ROOM_INPUT), lighting: applyPreset("warmEvening") };
 const place = (id: string) => placementFromPreset(PRESETS.find((p) => p.id === id)!, room);
-const lit = PRESETS.filter((p) => isLight(p));
+// a dressing table with a lit mirror is listed with the furniture, not the lights
+const lit = PRESETS.filter((p) => isLight(p) && p.category !== "dressingTable");
 
 describe("light designs", () => {
   it.each(Object.keys(LIGHT_STYLES))("%s gives out exactly its lumens", (style) => {

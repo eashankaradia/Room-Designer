@@ -8,6 +8,7 @@ import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { isShelving, shelvingLayout } from "../furniture/shelving";
 import { pieceTraits } from "../furniture/household";
+import { dressingTop } from "../furniture/dressingTable";
 import { fitsOnShelf } from "./shelves";
 import { sofaLayout } from "../furniture/sofa";
 
@@ -494,7 +495,7 @@ export function surfaceHeight(o: FurniturePlacement): number {
   if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
   const seatTop = pieceTraits(o)?.seatCm;
   if (seatTop) return Math.min(seatTop, o.heightCm * 0.7);
-  if (o.category === "dressingTable" && o.params.withMirror !== false) return Math.min(o.heightCm, 76);
+  if (o.category === "dressingTable") return dressingTop(o);
   if (o.category === "garden") return gardenTop(o) ?? o.heightCm;
   if (isShelving(o)) return Math.max(...shelvingLayout(o).spaces.map((s) => s.y));
   return o.heightCm;

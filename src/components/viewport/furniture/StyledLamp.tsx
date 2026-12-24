@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
-import { PICTURE_LIGHT_FINISHES, headLayout, pictureLightLayout, trackHeads } from "@/lib/furniture/lights";
+import { PICTURE_LIGHT_FINISHES, headLayout, pictureLightLayout, ringLayout, trackHeads } from "@/lib/furniture/lights";
+import { dressingMirror, mirrorBulbs } from "@/lib/furniture/dressingTable";
 import { StyledBulbs, useGlow } from "./Bulb";
 
 type Mats = Record<"main" | "accent" | "metal" | "glow" | "bulb", THREE.MeshStandardMaterial>;
@@ -322,9 +324,53 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         </group>
       );
     }
+    case "ring": {
+      const { y, r, tube } = ringLayout(p);
+      const base = Math.min(d / 2, w * 0.36);
+      return (
+        <group>
+          <Disc at={[0, 0.8, 0]} r={base} top={base * 0.96} h={1.6} m={m.metal} />
+          <Rod a={[0, 1.4, 0]} b={[0, y - r - tube * 0.4, 0]} r={0.7} m={m.metal} />
+          {/* the ring faces the front: a dark back with the lit tube set into it */}
+          <mesh position={[0, y, -tube * 0.35]} scale={[1, 1, 0.8]} material={m.metal} castShadow>
+            <torusGeometry args={[r, tube, 14, 56]} />
+          </mesh>
+          <mesh position={[0, y, tube * 0.2]} scale={[1, 1, 0.8]} material={m.bulb}>
+            <torusGeometry args={[r, tube * 0.86, 14, 56]} />
+          </mesh>
+        </group>
+      );
+    }
     default:
       return null;
   }
+}
+
+/** The lights on a dressing table's mirror (params.mirrorLights), on its frame. One mesh, however many bulbs. */
+export function DressingMirrorLights({ p, m }: { p: FurniturePlacement; m: Pick<Mats, "glow" | "bulb"> }) {
+  useGlow(p, m);
+  const mirror = dressingMirror(p);
+  const key = mirror ? [mirror.w, mirror.h, mirror.band].join() : "";
+  const strips = p.params.mirrorLights === "strips";
+  const geometry = React.useMemo(() => {
+    if (!mirror) return null;
+    const { w, h, band } = mirror;
+    const parts = strips
+      ? [-1, 1].map((s) => new THREE.BoxGeometry(band * 0.5, h - 2 * band, 1.2).translate((s * (w - band)) / 2, h / 2, 0.6))
+      : mirrorBulbs(mirror).map(([x, y]) => new THREE.SphereGeometry(band * 0.36, 16, 12).translate(x, y, band * 0.25));
+    const merged = mergeGeometries(parts);
+    parts.forEach((g) => g.dispose());
+    return merged;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, strips]);
+  React.useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!mirror || !geometry) return null;
+  return (
+    <group>
+      <mesh position={[0, mirror.y, mirror.z + mirror.d / 2]} geometry={geometry} material={m.bulb} />
+      <StyledBulbs p={p} />
+    </group>
+  );
 }
 
 /** The slim tube on its arms: `y` and `z` are the tube's middle, `back` the wall, `foot` where the arms are fixed. */
