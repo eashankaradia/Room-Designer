@@ -16,6 +16,7 @@ import { activeLockedForMe } from "@/lib/designs";
 import { whenLockRefused } from "@/lib/store/projectStore";
 import { ProfileDialog } from "../household/Profile";
 import { useCommentSync } from "../share/Comments";
+import { ShoppingListDialog } from "../shopping/ShoppingListDialog";
 import { ShareDialog } from "../share/ShareDialog";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { openShare } from "@/lib/share/shares";
@@ -90,6 +91,7 @@ export function AppShell() {
           </main>
           {showRight && <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />}
         </div>
+        <ShoppingListDialog />
         <AddProductDialog />
         <ProfileDialog />
         <ShareDialog />

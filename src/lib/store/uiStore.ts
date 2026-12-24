@@ -96,6 +96,8 @@ interface UIState {
   showCeiling: boolean;
   /** The Add Product dialog: adding a new product, or editing one from the library. */
   productDialog: { mode: "new"; placeAfter?: boolean } | { mode: "edit"; id: string } | null;
+  /** The design whose shopping list is open. */
+  shoppingList: { roomId: string; designId: string } | null;
   selection: Selection;
   sidebarSection: SidebarSection;
   /** The piece panel's "Position and more" fold is open. */
@@ -143,6 +145,7 @@ interface UIState {
   showAllWalls: () => void;
   setShowCeiling: (v: boolean) => void;
   setProductDialog: (d: UIState["productDialog"]) => void;
+  setShoppingList: (l: UIState["shoppingList"]) => void;
   select: (s: Selection) => void;
   setSidebarSection: (s: SidebarSection) => void;
   setSidebarOpen: (v: boolean) => void;
@@ -191,6 +194,7 @@ export const useUIStore = create<UIState>()(
       modelErrors: {},
       showCeiling: false,
       productDialog: null,
+      shoppingList: null,
       selection: null,
       sidebarSection: "rooms",
       sidebarOpen: false,
@@ -267,6 +271,7 @@ export const useUIStore = create<UIState>()(
         }),
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       setProductDialog: (productDialog) => set({ productDialog }),
+      setShoppingList: (shoppingList) => set({ shoppingList }),
       select: (selection) => set({ selection }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

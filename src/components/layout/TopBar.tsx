@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useStore } from "zustand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, Home, Share2, RefreshCw, Layers, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, Home, Share2, RefreshCw, Layers, ShoppingBasket, Lock, PanelLeft, PanelRight, Redo2, Undo2 } from "lucide-react";
 import { IconButton, cx } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -126,6 +126,11 @@ function RoomSwitcher() {
           {!isViewOnly() && (
             <DropdownMenu.Item onSelect={() => ui.openSection("designs")} className={item}>
               <Layers className="h-3.5 w-3.5" /> Designs of {room.name}…
+            </DropdownMenu.Item>
+          )}
+          {!isViewOnly() && (
+            <DropdownMenu.Item onSelect={() => ui.setShoppingList({ roomId: room.id, designId: room.activeDesignId })} className={item}>
+              <ShoppingBasket className="h-3.5 w-3.5" /> Shopping list
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item onSelect={() => ui.setPage("home")} className={item}>
