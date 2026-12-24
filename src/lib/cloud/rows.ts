@@ -1,4 +1,5 @@
 import { DEFAULT_PROJECT_NAME } from "../defaults";
+import { stable } from "./merge";
 import type { InspirationPin, MaterialScheme, Product, Project, Room } from "@/lib/types";
 
 /** The saved document: the same slices the browser keeps in localStorage. */
@@ -71,6 +72,30 @@ export function fromRows(rows: Record<Table, { id: string; data: unknown }[]>): 
     products: rows.rd_products.map((r) => r.data as Product),
     schemes: rows.rd_schemes.map((r) => r.data as MaterialScheme),
     inspiration: rows.rd_inspiration.map((r) => r.data as InspirationPin),
+  };
+}
+
+/**
+ * `incoming`, holding on to this device's own object wherever the two say the
+ * same. The account hands objects back with their fields in another order, so
+ * taking its copies as they come looked like every room had changed: the whole
+ * 3D view was built again just after opening the app and on coming back to it.
+ */
+export function keepSame(local: Doc, incoming: Doc): Doc {
+  const list = <T extends { id: string }>(mine: T[], theirs: T[]): T[] => {
+    const by = new Map(mine.map((x) => [x.id, x]));
+    const out = theirs.map((x) => {
+      const m = by.get(x.id);
+      return m && (m === x || stable(m) === stable(x)) ? m : x;
+    });
+    return out.length === mine.length && out.every((x, i) => x === mine[i]) ? mine : out;
+  };
+  return {
+    projects: list(local.projects, incoming.projects),
+    rooms: list(local.rooms, incoming.rooms),
+    products: list(local.products, incoming.products),
+    schemes: list(local.schemes, incoming.schemes),
+    inspiration: list(local.inspiration, incoming.inspiration),
   };
 }
 

@@ -26,6 +26,7 @@ import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
 import { useDoorwayGlow } from "./useDoorways";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
+import { DrawOnChange, SmoothRender, useSettledShadows } from "./redraw";
 
 RectAreaLightUniformsLib.init();
 
@@ -77,8 +78,10 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
     <>
     <Canvas
       key={canvasKey}
-      frameloop={paused ? "never" : "always"}
-      shadows={settings.shadows || rendering ? "soft" : false}
+      // a still room rests: DrawOnChange asks for frames when something changes
+      frameloop={paused ? "never" : rendering ? "always" : "demand"}
+      // "percentage" is what three.js draws for "soft" too, after marking every material as changed, on every edit
+      shadows={settings.shadows || rendering ? "percentage" : false}
       dpr={settings.quality === "high" ? [1, 2] : [1, 1.5]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       events={visiblePointerEvents}
@@ -87,13 +90,15 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       data-testid="viewport-canvas"
       onCreated={({ gl }) => {
         watch(gl.domElement);
+        // asking the graphics chip about each shader makes the page wait for it: only worth it while developing
+        gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
         useViewProgress.getState().setStage("canvas");
       }}
     >
       <color attach="background" args={[outdoor.background]} />
       <Handles />
-      <FirstFrames />
-      {rendering && <RenderJob scale={render.scale} outdoors={garden} />}
+      <DrawOnChange paused={paused} />
+      {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
       <Cameras room={room} />
       {garden ? <OutdoorLighting room={room} sky={settings.sky} /> : <Lighting room={room} realistic={settings.realisticLighting} />}
       {/* standing in a room, the windows look out on a real sky; from above, a plain backdrop keeps the plan clear */}
@@ -126,15 +131,14 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   );
 }
 
-/** Tells the loading badge once the scene has drawn (the first frames compile every shader, which is the slow part). */
-function FirstFrames() {
-  const n = React.useRef(0);
-  useFrame(() => {
-    n.current += 1;
-    if (n.current === 2) useViewProgress.getState().setStage("ready");
-  });
+/** Draws the room, and tells the loading badge once it has (building every shader first is the slow part). */
+function ViewRender() {
+  const onDrawn = React.useCallback(() => {
+    const p = useViewProgress.getState();
+    if (p.stage !== "ready") p.setStage("ready");
+  }, []);
   React.useEffect(() => () => useViewProgress.getState().setStage("script"), []);
-  return null;
+  return <SmoothRender onDrawn={onDrawn} />;
 }
 
 function Handles() {
@@ -268,6 +272,7 @@ function RealisticLighting({ room }: { room: Room }) {
   }, [gl]); // eslint-disable-line react-hooks/exhaustive-deps
   // reflections only as bright as the room itself (passed to Environment, which sets it on the scene)
   const envIntensity = Math.min(0.5, ambient / 12);
+  useSettledShadows(lightRef);
   const mapSize = quality === "high" ? 4096 : 2048;
   const dist = span * 2 + 8;
   const [sx, sy, sz] = setup.sunDir;
@@ -325,6 +330,7 @@ function ViewLighting({ room }: { room: Room }) {
   React.useEffect(() => {
     scene.environmentIntensity = 0.08 + 0.92 * day;
   }, [scene, day]);
+  useSettledShadows(lightRef);
   const mapSize = quality === "high" ? 4096 : 2048;
   // direction towards the sun: azimuth clockwise from plan north (-Z)
   const az = THREE.MathUtils.degToRad(sunPlanAzimuth(L.sunAzimuthDeg, room.compass, room));
@@ -490,7 +496,7 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
  * Shift to move faster. The viewer stays inside the room's interior.
  */
 function WalkControls({ room }: { room: Room }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, invalidate } = useThree();
   const eyeHeight = useUIStore((s) => s.settings.eyeHeightCm) / CM_PER_UNIT;
   const speed = useUIStore((s) => s.settings.walkSpeedCmPerSec) / CM_PER_UNIT;
   const frameRequest = useUIStore((s) => s.frameRequest);
@@ -536,6 +542,7 @@ function WalkControls({ room }: { room: Room }) {
       pitch.current = THREE.MathUtils.clamp(pitch.current + (e.clientY - lastY) * 0.004, -1.35, 1.35);
       lastX = e.clientX;
       lastY = e.clientY;
+      invalidate();
     };
     const up = (e: PointerEvent) => {
       dragging = false;
@@ -549,6 +556,7 @@ function WalkControls({ room }: { room: Room }) {
       if (isTyping()) return;
       if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(e.code)) {
         keys.current.add(e.code);
+        invalidate();
         if (e.code.startsWith("Arrow")) e.preventDefault();
       }
     };
@@ -570,10 +578,11 @@ function WalkControls({ room }: { room: Room }) {
       window.removeEventListener("blur", blur);
       el.style.cursor = "";
     };
-  }, [gl]);
+  }, [gl, invalidate]);
 
   useFrame((_, delta) => {
     const k = keys.current;
+    if (k.size) invalidate();
     const f = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
     const s = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     const v = speed * (k.has("ShiftLeft") || k.has("ShiftRight") ? 2 : 1) * Math.min(delta, 0.1);

@@ -5,7 +5,7 @@ import { get as idbGet, keys as idbKeys, set as idbSet } from "idb-keyval";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
 import { mergeRow, stable } from "./merge";
-import { TABLES, diff, emptySnapshot, fromRows, homeToOpen, isEmpty, mergeFirst, snapshot, type Doc, type Snapshot, type Table } from "./rows";
+import { TABLES, diff, emptySnapshot, fromRows, homeToOpen, isEmpty, keepSame, mergeFirst, snapshot, type Doc, type Snapshot, type Table } from "./rows";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { setCurrentUserId } from "./me";
 import { switchDesign } from "@/lib/designs";
@@ -245,8 +245,9 @@ function schedule() {
 async function firstSync() {
   ready = false;
   setCloud({ status: "syncing", message: null });
-  const cloud = await pullAll();
+  const pulled = await pullAll();
   const local = docOf();
+  const cloud = keepSame(local, pulled);
   const merged = isEmpty(cloud) ? local : mergeFirst(local, cloud);
   pushed = snapshot(cloud);
   apply(merged);
@@ -265,7 +266,8 @@ async function refresh() {
   if (!userId || !ready || timer) return;
   if (diff(pushed, docOf()).count) return pushNow();
   setCloud({ status: "syncing" });
-  const cloud = keepOpenDesigns(await pullAll());
+  const pulled = keepOpenDesigns(await pullAll());
+  const cloud = keepSame(docOf(), pulled);
   pushed = snapshot(cloud);
   if (diff(snapshot(docOf()), cloud).count) apply(cloud);
   setCloud({ status: "saved", lastSavedAt: Date.now(), message: null });

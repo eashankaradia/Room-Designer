@@ -15,5 +15,16 @@ export function drawn(object: THREE.Object3D | null) {
  */
 export function visiblePointerEvents(store: RootStore) {
   const base = createPointerEvents(store);
-  return { ...base, filter: (hits: THREE.Intersection[]) => hits.filter((h) => drawn(h.object)) };
+  const handlers = base.handlers && {
+    ...base.handlers,
+    // Working out what is under the finger means testing the whole room, for every movement. While turning or panning
+    // the view nothing needs it: only a hovering mouse does, or a piece being dragged (which holds the pointer).
+    onPointerMove: (event: Event) => {
+      const e = event as PointerEvent;
+      const turning = e.pointerType === "touch" || e.buttons !== 0;
+      if (turning && !store.getState().internal.capturedMap.has(e.pointerId)) return;
+      base.handlers!.onPointerMove(event);
+    },
+  };
+  return { ...base, handlers, filter: (hits: THREE.Intersection[]) => hits.filter((h) => drawn(h.object)) };
 }
