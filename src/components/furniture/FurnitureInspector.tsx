@@ -9,7 +9,11 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, newLight } from "@/lib/furniture/catalog";
 import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
-import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
+import { surfaceFinish } from "@/lib/materials/surfaces";
+import { scaled } from "@/lib/furniture/looks";
+import { LooksSection, PartsEditor } from "./CustomiseSections";
+import { FinishSelect } from "./FinishSelect";
+import { RUG_PATTERNS, designRows, legRow } from "./designRows";
 import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
 import { MIRROR_LIGHTS, hasMirrorLights, setDressingMirror } from "@/lib/furniture/dressingTable";
 import { LIGHT_STYLES, PICTURE_LIGHT_FINISHES, hangsFromCeiling, lightLabel, stylesFor } from "@/lib/furniture/lights";
@@ -30,7 +34,7 @@ import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { CabinetKind, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { CabinetKind, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -66,6 +70,13 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
   const outdoor = OUTDOOR_CATEGORIES.has(f.category);
+  // a TV's size follows its screen, a staircase's the room's height
+  const sizeable = f.category !== "tv" && f.category !== "staircase" && f.category !== "gardenArea" && f.category !== "gardenWall";
+  const [inProportion, setInProportion] = React.useState(false);
+  const resize = (to: Partial<Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">>) => {
+    const [key, value] = Object.entries(to)[0] as ["widthCm" | "depthCm" | "heightCm", number];
+    set(inProportion && sizeable ? { ...scaled(f, value / f[key]), ...to } : to);
+  };
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
@@ -135,10 +146,17 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       ) : (
       <Section title="Dimensions">
         <div className="grid grid-cols-3 gap-2.5">
-          <NumberField label="Width" value={f.widthCm} disabled={locked} {...FURNITURE_LIMITS.widthCm} validate={positive} onCommit={(widthCm) => set({ widthCm })} />
-          <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => set({ depthCm })} />
-          <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => set({ heightCm })} />
+          <NumberField label="Width" value={f.widthCm} disabled={locked} {...FURNITURE_LIMITS.widthCm} validate={positive} onCommit={(widthCm) => resize({ widthCm })} />
+          <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => resize({ depthCm })} />
+          <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
         </div>
+        {sizeable && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <Button size="sm" disabled={locked} onClick={() => set(scaled(f, 1 / 1.1))}>Smaller</Button>
+            <Button size="sm" disabled={locked} onClick={() => set(scaled(f, 1.1))}>Bigger</Button>
+            <Button size="sm" disabled={locked} aria-pressed={inProportion} variant={inProportion ? "primary" : "secondary"} title="Change one measurement and the other two follow" onClick={() => setInProportion(!inProportion)}>Keep proportions</Button>
+          </div>
+        )}
         {f.modelKind !== "manufacturer" && (
           <ShapeOptions
             f={f}
@@ -153,6 +171,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       )}
 
       {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
+
+      {!outdoor && f.category !== "person" && f.modelKind !== "manufacturer" && <LooksSection room={room} f={f} set={set} locked={locked} />}
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
@@ -171,6 +191,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             }} />
           )}
           {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+          {f.modelKind !== "manufacturer" && <PartsEditor f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
@@ -315,18 +336,6 @@ function PieceDetails({ children }: { children: React.ReactNode }) {
       </button>
       {open && <div className="border-t border-line">{children}</div>}
     </div>
-  );
-}
-
-function FinishSelect({ label, value, onChange, disabled }: { label: string; value: SurfaceFinishId | undefined; onChange: (id: SurfaceFinishId) => void; disabled?: boolean }) {
-  return (
-    <Select<SurfaceFinishId>
-      label={label}
-      value={value ?? "plain"}
-      disabled={disabled}
-      onChange={onChange}
-      options={SURFACE_GROUPS.flatMap((g) => SURFACE_FINISHES.filter((d) => d.group === g).map((d) => ({ value: d.id, label: d.id === "plain" ? "Plain colour" : `${g} · ${d.name}` })))}
-    />
   );
 }
 
@@ -877,18 +886,15 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
           ariaLabel="Rug pattern"
           value={p.rugPattern ?? "border"}
           onChange={guard((rugPattern) => setParams({ rugPattern }))}
-          options={[
-            { value: "plain", label: "Plain" },
-            { value: "border", label: "Bordered" },
-            { value: "stripes", label: "Striped" },
-            { value: "diamond", label: "Diamond" },
-            { value: "abstract", label: "Abstract" },
-          ]}
+          options={RUG_PATTERNS}
         />
       </Row>,
     );
   }
-  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category) || (f.category === "bed" && (p.bedBase ?? "frame") === "frame") || (f.category === "wardrobe" && p.wardrobeDoors !== "open") || (f.category === "cabinet" && p.mount !== "wall")) {
+  rows.push(...designRows(f, setParams, locked));
+  const legs = legRow(f, setParams, locked);
+  if (legs) rows.push(legs);
+  if (f.category === "diningChair" || (f.category === "wardrobe" && p.wardrobeDoors !== "open") || (f.category === "cabinet" && p.mount !== "wall")) {
     rows.push(
       <Row key="legs" label="Base">
         <Segmented ariaLabel="Base" value={p.legs ?? "block"} onChange={guard((legs) => setParams({ legs }))} options={[{ value: "tapered", label: "Tapered" }, { value: "block", label: "Block" }, { value: "metal", label: "Metal" }, { value: "plinth", label: "Plinth" }]} />

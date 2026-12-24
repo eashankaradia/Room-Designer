@@ -1,0 +1,97 @@
+import type { FurniturePlacement, PartId, PartLook, ProceduralParams } from "../types";
+
+/**
+ * The parts of a piece that can have a colour and material of their own, on
+ * top of its main and second colours. A part nobody has touched isn't stored:
+ * it keeps following `follows`, so recolouring the piece still recolours it.
+ *
+ * To add one: list it here, and draw it with `m.part(id, fallback)` in the model.
+ */
+export interface PartDef {
+  id: PartId;
+  label: string;
+  /** What it looks like until it is given its own: the main or second colour, or a fixed colour. */
+  follows: "main" | "accent" | string;
+}
+
+type Input = Pick<FurniturePlacement, "category" | "params">;
+
+const HANDLES: PartDef = { id: "handles", label: "Handles", follows: "accent" };
+const LEGS: PartDef = { id: "legs", label: "Legs", follows: "accent" };
+const legsOf = (p: ProceduralParams, fallback: string) => ((p.legs ?? fallback) === "none" || (p.legs ?? fallback) === "plinth" ? [] : [LEGS]);
+/** Wooden headboards are oak until changed. */
+export const HEADBOARD_OAK = "#9b7350";
+const WOODEN_HEADBOARDS = new Set(["slatted", "fourPoster"]);
+export const LINEN_WHITE = "#f3f0ea";
+
+export function partsOf(f: Input): PartDef[] {
+  const p = f.params;
+  switch (f.category) {
+    case "sofa":
+    case "armchair":
+      return [
+        { id: "cushions", label: "Seat and back", follows: "main" },
+        ...(p.scatter ? [{ id: "scatter", label: "Scatter cushions", follows: "accent" } as PartDef] : []),
+        ...(p.throwOver ? [{ id: "throw", label: "Throw", follows: LINEN_WHITE } as PartDef] : []),
+      ];
+    case "tvUnit":
+    case "sideboard":
+    case "bedsideTable":
+    case "chestOfDrawers":
+      return [
+        ...(p.fronts === "open" ? [] : [{ id: "fronts", label: "Doors and drawers", follows: "main" } as PartDef]),
+        { id: "top", label: "Top", follows: "main" },
+        ...(p.fronts === "open" || p.handle === "none" ? [] : [HANDLES]),
+        ...((p.legs ?? "plinth") === "plinth" ? [{ ...LEGS, label: "Plinth" }] : legsOf(p, "plinth")),
+      ];
+    case "kitchenBase":
+    case "kitchenWall":
+    case "kitchenTall":
+      return p.fronts === "open" ? [] : [{ id: "fronts", label: "Doors and drawers", follows: "main" }];
+    case "coffeeTable":
+      return p.lowerShelf === false || (p.shape ?? "rect") !== "rect" || (p.tableBase ?? "legs") !== "legs" ? [] : [{ id: "shelf", label: "Shelf underneath", follows: "main" }];
+    case "sideTable":
+    case "diningTable":
+      return p.lowerShelf && (p.shape ?? "rect") === "rect" && (p.tableBase ?? "legs") === "legs" ? [{ id: "shelf", label: "Shelf underneath", follows: "main" }] : [];
+    case "bed":
+      return [
+        ...(p.headboard === "none" ? [] : [{ id: "headboard", label: "Headboard", follows: WOODEN_HEADBOARDS.has(p.headboard ?? "") ? HEADBOARD_OAK : p.headboard === "metalBars" ? "accent" : "main" } as PartDef]),
+        { id: "pillows", label: "Pillows and sheet", follows: LINEN_WHITE },
+        ...(p.bedCushions ? [{ id: "scatter", label: "Cushions", follows: "main" } as PartDef] : []),
+        ...(p.bedThrow ? [{ id: "throw", label: "Throw", follows: "main" } as PartDef] : []),
+        ...((p.bedBase ?? "frame") === "frame" ? legsOf(p, "block") : []),
+      ];
+    case "desk":
+    case "dressingTable":
+      return f.category === "dressingTable" || (p.pedestal ?? "none") !== "none" ? [{ id: "fronts", label: "Drawers", follows: "main" }, HANDLES] : [];
+    case "wardrobe":
+      return p.wardrobeDoors === "open" ? [] : [{ ...HANDLES, label: "Handles and rails" }];
+    case "cabinet":
+      return p.handle === "none" ? [] : [{ ...HANDLES, label: "Handles" }];
+    case "bench":
+      return legsOf(p, "block").map((x) => ({ ...x, follows: "main" }));
+    case "officeChair":
+      return [{ id: "back", label: "Back", follows: "main" }];
+    case "bathroomSink":
+      return p.basin === "vanity" || p.basin === "wallVanity" ? [{ id: "basin", label: "Basin", follows: LINEN_WHITE }] : [];
+    default:
+      return [];
+  }
+}
+
+/** What a part looks like now, set or not. */
+export function partLook(f: Pick<FurniturePlacement, "category" | "params" | "color" | "accentColor" | "finish">, def: PartDef): PartLook & { own: boolean } {
+  const own = f.params.parts?.[def.id];
+  if (own) return { ...own, own: true };
+  if (def.follows === "main") return { color: f.color, finish: f.finish?.main, own: false };
+  if (def.follows === "accent") return { color: f.accentColor, finish: f.finish?.accent, own: false };
+  return { color: def.follows, own: false };
+}
+
+/** Give a part its own look, or (null) let it follow the piece again. */
+export function setPart(p: ProceduralParams, id: PartId, look: PartLook | null): Pick<ProceduralParams, "parts"> {
+  const parts = { ...p.parts };
+  if (look) parts[id] = look;
+  else delete parts[id];
+  return { parts: Object.keys(parts).length ? parts : undefined };
+}

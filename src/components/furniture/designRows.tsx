@@ -1,0 +1,178 @@
+"use client";
+
+import * as React from "react";
+import { NumberField, Segmented, Select, Switch } from "@/components/ui";
+import type { FurniturePlacement, LegStyle, ProceduralParams, RugPattern } from "@/lib/types";
+import { Row } from "../layout/RightPanel";
+
+/**
+ * More ways to change how each kind of piece is designed: rows for the piece
+ * panel (and for adding a product), on top of the ones in ShapeOptions.
+ */
+type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">;
+type SetParams = (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void;
+type Options<T> = Array<{ value: T; label: string }>;
+
+const LEGS: Options<LegStyle> = [
+  { value: "tapered", label: "Tapered" },
+  { value: "splayed", label: "Splayed" },
+  { value: "block", label: "Square" },
+  { value: "turned", label: "Turned" },
+  { value: "metal", label: "Slim metal" },
+  { value: "hairpin", label: "Hairpin" },
+  { value: "sled", label: "Sled" },
+];
+
+export const RUG_PATTERNS: Options<RugPattern> = [
+  { value: "plain", label: "Plain" },
+  { value: "border", label: "Bordered" },
+  { value: "stripes", label: "Striped" },
+  { value: "check", label: "Checked" },
+  { value: "chevron", label: "Chevron" },
+  { value: "diamond", label: "Diamond" },
+  { value: "trellis", label: "Trellis" },
+  { value: "medallion", label: "Traditional medallion" },
+  { value: "dots", label: "Spotted" },
+  { value: "fade", label: "Fading into the border colour" },
+  { value: "abstract", label: "Abstract" },
+];
+
+/** Pieces whose legs can be any shape, and what no legs at all is called on them. */
+const LEGGED: Partial<Record<FurniturePlacement["category"], { usual: LegStyle; without?: { value: LegStyle; label: string } }>> = {
+  sofa: { usual: "block", without: { value: "plinth", label: "None, down to the floor" } },
+  armchair: { usual: "block", without: { value: "plinth", label: "None, down to the floor" } },
+  coffeeTable: { usual: "block", without: { value: "plinth", label: "Solid block" } },
+  sideTable: { usual: "block", without: { value: "plinth", label: "Solid block" } },
+  diningTable: { usual: "block" },
+  tvUnit: { usual: "plinth", without: { value: "plinth", label: "Plinth" } },
+  sideboard: { usual: "plinth", without: { value: "plinth", label: "Plinth" } },
+  bedsideTable: { usual: "plinth", without: { value: "plinth", label: "Plinth" } },
+  chestOfDrawers: { usual: "plinth", without: { value: "plinth", label: "Plinth" } },
+  bed: { usual: "block", without: { value: "none", label: "None" } },
+  desk: { usual: "tapered" },
+  dressingTable: { usual: "tapered" },
+  footstool: { usual: "tapered", without: { value: "none", label: "None, down to the floor" } },
+  bench: { usual: "block", without: { value: "plinth", label: "Solid block" } },
+};
+
+export function legRow(f: Input, setParams: SetParams, locked: boolean): React.ReactNode {
+  const def = LEGGED[f.category];
+  const p = f.params;
+  if (!def) return null;
+  if (f.category === "bed" && (p.bedBase ?? "frame") !== "frame") return null;
+  // a desk with drawers each side stands on them
+  if (f.category === "desk" && p.pedestal === "both") return null;
+  const table = isTable(f);
+  if (table && tableBase(f) !== "legs") return null;
+  return (
+    <Row key="legs" label="Legs">
+      <Select<LegStyle> ariaLabel="Legs" value={p.legs ?? def.usual} disabled={locked} onChange={(legs) => setParams({ legs })} options={def.without ? [...LEGS, def.without] : LEGS} />
+    </Row>
+  );
+}
+
+const isTable = (f: Input) => f.category === "coffeeTable" || f.category === "sideTable" || f.category === "diningTable";
+const tableBase = (f: Input) => f.params.tableBase ?? ((f.params.shape ?? "rect") === "rect" ? "legs" : "pedestal");
+
+/** How many, from none up: small whole numbers as buttons. */
+function Count({ label, value, options, onChange }: { label: string; value: number; options: number[]; onChange: (n: number) => void }) {
+  return <Segmented<string> ariaLabel={label} value={String(value)} onChange={(v) => onChange(Number(v))} options={options.map((n) => ({ value: String(n), label: n === 0 ? "None" : String(n) }))} />;
+}
+
+export function designRows(f: Input, setParams: SetParams, locked: boolean): React.ReactNode[] {
+  const p = f.params;
+  const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
+  const rows: React.ReactNode[] = [];
+  const pick = <K extends keyof ProceduralParams>(key: K, label: string, value: NonNullable<ProceduralParams[K]> & string, options: Options<NonNullable<ProceduralParams[K]> & string>) =>
+    rows.push(
+      <Row key={key} label={label}>
+        {options.length > 3 ? (
+          <Select ariaLabel={label} value={value} disabled={locked} onChange={(v) => setParams({ [key]: v })} options={options} />
+        ) : (
+          <Segmented ariaLabel={label} value={value} onChange={guard((v) => setParams({ [key]: v }))} options={options} />
+        )}
+      </Row>,
+    );
+  const toggle = (key: keyof ProceduralParams, label: string, checked: boolean, description?: string) => rows.push(<Switch key={key} label={label} description={description} checked={checked} disabled={locked} onChange={(v) => setParams({ [key]: v })} />);
+  const count = (key: keyof ProceduralParams, label: string, value: number, options: number[]) =>
+    rows.push(
+      <Row key={key} label={label}>
+        <Count label={label} value={value} options={options} onChange={guard((n) => setParams({ [key]: n }))} />
+      </Row>,
+    );
+
+  switch (f.category) {
+    case "sofa":
+    case "armchair":
+      pick("backStyle", "Back", p.backStyle ?? "cushions", [{ value: "cushions", label: "Loose cushions" }, { value: "smooth", label: "Smooth" }, { value: "buttoned", label: "Buttoned" }, { value: "channelled", label: "Channelled" }]);
+      if ((p.arms ?? "both") !== "none") pick("armStyle", "Arm shape", p.armStyle ?? "square", [{ value: "square", label: "Square" }, { value: "round", label: "Rounded" }, { value: "rolled", label: "Rolled" }]);
+      count("scatter", "Scatter cushions", p.scatter ?? 0, f.category === "sofa" ? [0, 1, 2, 3, 4] : [0, 1]);
+      toggle("throwOver", "Throw over it", !!p.throwOver);
+      break;
+    case "coffeeTable":
+    case "sideTable":
+    case "diningTable": {
+      const round = (p.shape ?? "rect") !== "rect";
+      pick("tableBase", "Stands on", tableBase(f), [{ value: "legs", label: "Four legs" }, { value: "pedestal", label: "Pedestal" }, { value: "tulip", label: "Tulip" }, { value: "drum", label: "Drum" }, { value: "trestle", label: "Trestles" }, { value: "cross", label: "Crossed legs" }]);
+      pick("topThickness", "Top", p.topThickness ?? "standard", [{ value: "thin", label: "Thin" }, { value: "standard", label: "Standard" }, { value: "chunky", label: "Chunky" }]);
+      if (!round) pick("corners", "Corners", p.corners ?? "square", [{ value: "square", label: "Square" }, { value: "rounded", label: "Rounded" }]);
+      if (!round && tableBase(f) === "legs" && f.heightCm > 30) toggle("lowerShelf", "Shelf underneath", p.lowerShelf ?? f.category === "coffeeTable");
+      break;
+    }
+    case "bed":
+      count("pillowCount", "Pillows", p.pillowCount ?? (f.widthCm >= 120 ? 2 : 1), f.widthCm >= 120 ? [0, 1, 2, 4] : [0, 1, 2]);
+      toggle("bedCushions", "Cushions on the bed", !!p.bedCushions);
+      toggle("bedThrow", "Throw across the foot", !!p.bedThrow);
+      break;
+    case "tvUnit":
+    case "sideboard":
+    case "bedsideTable":
+    case "chestOfDrawers":
+      pick("topStyle", "Top", p.topStyle ?? "flush", [{ value: "flush", label: "Flush" }, { value: "overhang", label: "Overhanging" }, { value: "thick", label: "Thick" }]);
+      break;
+    case "desk":
+      pick("pedestal", "Drawers", p.pedestal ?? "none", [{ value: "none", label: "None" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both sides" }]);
+      break;
+    case "doormat":
+      pick("rugPattern", "Pattern", p.rugPattern ?? "border", RUG_PATTERNS);
+      pick("shape", "Shape", p.shape ?? "rect", [{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }]);
+      break;
+    case "rug":
+      toggle("shaggy", "Deep, shaggy pile", !!p.shaggy);
+      if ((p.shape ?? "rect") === "rect") toggle("fringe", "Tassels at the ends", !!p.fringe);
+      break;
+    case "curtains":
+      pick("drawn", "Drawn", p.drawn ?? "open", [{ value: "open", label: "Open" }, { value: "half", label: "Half" }, { value: "closed", label: "Closed" }]);
+      toggle("sheer", "Sheer fabric", !!p.sheer, "Thin enough to see through");
+      break;
+    case "mirror":
+      pick("frameWidth", "Frame", p.frameWidth ?? "standard", [{ value: "none", label: "Frameless" }, { value: "slim", label: "Slim" }, { value: "standard", label: "Standard" }, { value: "wide", label: "Wide" }]);
+      break;
+    case "wallArt":
+      if (p.artFrame !== "canvas") pick("frameWidth", "Frame width", p.frameWidth ?? "standard", [{ value: "none", label: "Frameless" }, { value: "slim", label: "Slim" }, { value: "standard", label: "Standard" }, { value: "wide", label: "Wide" }]);
+      break;
+    case "cushion":
+      pick("cushionShape", "Shape", p.cushionShape ?? "square", [{ value: "square", label: "Square" }, { value: "round", label: "Round" }, { value: "bolster", label: "Bolster" }]);
+      toggle("piping", "Piped edge", !!p.piping, "In the second colour");
+      break;
+    case "officeChair":
+      rows.push(<Switch key="chairArms" label="Armrests" checked={(p.arms ?? "both") !== "none"} disabled={locked} onChange={(on) => setParams({ arms: on ? "both" : "none" })} />);
+      toggle("headrest", "Headrest", !!p.headrest);
+      rows.push(<NumberField key="sh" label="Seat height" value={p.seatHeightCm ?? 48} min={30} max={Math.max(31, f.heightCm - 20)} disabled={locked} onCommit={(seatHeightCm) => setParams({ seatHeightCm })} />);
+      break;
+    case "footstool":
+      pick("shape", "Shape", p.shape ?? "rect", [{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }]);
+      toggle("buttoned", "Buttoned top", !!p.buttoned);
+      break;
+    case "bench":
+      toggle("upholstered", "Cushioned seat", !!p.upholstered);
+      break;
+    case "bin":
+      pick("shape", "Shape", p.shape ?? "round", [{ value: "round", label: "Round" }, { value: "rect", label: "Square" }]);
+      break;
+    case "lighting":
+      if (p.lamp === "table" && !p.lampStyle) pick("lampBase", "Base", p.lampBase ?? "ball", [{ value: "ball", label: "Ball" }, { value: "column", label: "Column" }, { value: "bottle", label: "Bottle" }, { value: "cone", label: "Cone" }, { value: "block", label: "Block" }]);
+      break;
+  }
+  return rows;
+}

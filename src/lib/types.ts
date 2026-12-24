@@ -133,9 +133,40 @@ export type SurfaceFinishId =
   | "chrome"
   | "marble"
   | "travertine"
-  | "rattan";
+  | "rattan"
+  // patterned and textured fabrics
+  | "stripe"
+  | "check"
+  | "herringbone"
+  | "corduroy"
+  | "tweed"
+  | "suede"
+  | "quilted"
+  // more woods
+  | "pine"
+  | "teak"
+  | "cherry"
+  | "whitewashed"
+  | "reclaimed"
+  | "bamboo"
+  | "chalkPaint"
+  // more metals
+  | "gold"
+  | "copper"
+  | "steel"
+  | "bronze"
+  // more stone
+  | "blackMarble"
+  | "greenMarble"
+  | "terrazzo"
+  | "concrete"
+  | "slate"
+  // the rest
+  | "wicker"
+  | "tiles"
+  | "clearGlass";
 
-export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract";
+export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
 /* --------------------------------- Lighting --------------------------------- */
 
@@ -444,7 +475,51 @@ export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
 /** Shape options for the procedural generators. Every field is optional. */
+/** Parts of a piece that can have a colour and material of their own (see lib/furniture/parts.ts for which pieces have which). */
+export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin";
+export interface PartLook {
+  color: string;
+  finish?: SurfaceFinishId;
+}
+
+export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
+
 export interface ProceduralParams {
+  /** Parts given their own colour and material. A part left out follows the piece's main or second colour. */
+  parts?: Partial<Record<PartId, PartLook>>;
+  /** Sofas and armchairs: the back (loose cushions unless set), the shape of the arms, scatter cushions, and a throw over the arm or seat. */
+  backStyle?: "cushions" | "smooth" | "buttoned" | "channelled";
+  armStyle?: "square" | "round" | "rolled";
+  scatter?: number;
+  throwOver?: boolean;
+  /** Tables: what holds the top up (left out: legs, or a pedestal under a round top), its thickness, its corners, and a shelf underneath. */
+  tableBase?: "legs" | "pedestal" | "tulip" | "drum" | "trestle" | "cross";
+  topThickness?: "thin" | "standard" | "chunky";
+  corners?: "square" | "rounded";
+  lowerShelf?: boolean;
+  /** Storage: how the top sits on the body. */
+  topStyle?: "flush" | "overhang" | "thick";
+  /** Beds: how many pillows, and cushions and a throw on top. */
+  pillowCount?: number;
+  bedCushions?: boolean;
+  bedThrow?: boolean;
+  /** Mirrors: how wide the frame is. Pictures: the same, with "standard" as each frame's own width. */
+  frameWidth?: "none" | "slim" | "standard" | "wide";
+  /** Rugs: tassels at the short ends, and a deep pile. */
+  fringe?: boolean;
+  shaggy?: boolean;
+  /** Curtains that are pieces of their own: how far they are drawn, and thin see-through fabric. */
+  drawn?: "open" | "half" | "closed";
+  sheer?: boolean;
+  /** Cushions: the shape, and a trimmed edge in the second colour. */
+  cushionShape?: "square" | "round" | "bolster";
+  piping?: boolean;
+  /** Office chairs: a headrest. */
+  headrest?: boolean;
+  /** Footstools: buttons on the top. */
+  buttoned?: boolean;
+  /** Table lamps: the shape of the base. */
+  lampBase?: "ball" | "column" | "bottle" | "cone" | "block";
   /** People: standing, seated (on a sofa, chair or stool) or walking round the room. */
   pose?: "stand" | "sit" | "walk";
   /** People sitting: height of the seat they sit on (cm). */
@@ -498,7 +573,7 @@ export interface ProceduralParams {
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
-  legs?: "tapered" | "block" | "metal" | "plinth" | "none";
+  legs?: LegStyle;
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
   /** Fitted kitchen units: an oven, fridge or other appliance built in. */
@@ -531,7 +606,7 @@ export interface ProceduralParams {
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
-  pedestal?: "none" | "left" | "right";
+  pedestal?: "none" | "left" | "right" | "both";
   /** Dressing tables: a mirror on top. */
   withMirror?: boolean;
   /** Dressing tables: lights on the mirror's frame (their bulb is the piece's `light`). */
@@ -594,7 +669,7 @@ export interface ProceduralParams {
   /** Shelving: shown with books and ornaments on it. Dressing room pieces: with clothes and shoes (on unless false). */
   filled?: boolean;
   /** Beds: the headboard, and what the mattress sits on. */
-  headboard?: "panel" | "buttoned" | "wingback" | "slatted" | "fourPoster" | "none";
+  headboard?: "panel" | "buttoned" | "wingback" | "channelled" | "arched" | "slatted" | "rattan" | "metalBars" | "fourPoster" | "none";
   bedBase?: "frame" | "divan" | "drawers";
   /** Garden items: what the thing is (see lib/garden/items.ts). */
   garden?: GardenKind;
