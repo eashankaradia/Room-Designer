@@ -1,4 +1,5 @@
 import type { FurniturePlacement, LightingPresetId, LightSettings, ProceduralParams, RoomLighting } from "./types";
+import { hasMirrorLights } from "./furniture/dressingTable";
 
 /**
  * Lighting maths with no three.js dependency, so it can be unit-tested.
@@ -125,6 +126,7 @@ export const LAMP_META: Record<LampKind, { label: string; overhead: boolean; lum
   floor: { label: "Floor lamp", overhead: false, lumens: 800, kelvin: 2700 },
   strip: { label: "LED strip", overhead: false, lumens: 600, kelvin: 3000, tiltDeg: 0 },
   picture: { label: "Picture light", overhead: false, lumens: 250, kelvin: 2700 },
+  mirror: { label: "Mirror lights", overhead: false, lumens: 700, kelvin: 3000 },
   bollard: { label: "Path light", overhead: false, lumens: 350, kelvin: 2900 },
   lantern: { label: "Lantern", overhead: false, lumens: 160, kelvin: 2200 },
   festoon: { label: "Festoon lights", overhead: false, lumens: 700, kelvin: 2300 },
@@ -136,11 +138,11 @@ export function defaultLight(lamp: LampKind | undefined): LightSettings {
   return { on: true, lumens: m.lumens, kelvin: m.kelvin, ...(m.beamDeg !== undefined ? { beamDeg: m.beamDeg } : {}), ...(m.tiltDeg !== undefined ? { tiltDeg: m.tiltDeg } : {}) };
 }
 
-/** Does this piece give light: a light fitting, or a picture with its own light above it? */
-export const isLight = (p: Pick<FurniturePlacement, "category" | "params">): boolean => p.category === "lighting" || (p.category === "wallArt" && !!p.params.pictureLight);
+/** Does this piece give light: a light fitting, a picture with its own light above it, or a dressing table with lights on its mirror? */
+export const isLight = (p: Pick<FurniturePlacement, "category" | "params">): boolean => p.category === "lighting" || (p.category === "wallArt" && !!p.params.pictureLight) || hasMirrorLights(p);
 
 /** The kind of light a piece is or carries. */
-export const lampOf = (p: Pick<FurniturePlacement, "params">): LampKind => p.params.lamp ?? (p.params.pictureLight ? "picture" : "floor");
+export const lampOf = (p: Pick<FurniturePlacement, "params">): LampKind => p.params.lamp ?? (p.params.pictureLight ? "picture" : p.params.mirrorLights ? "mirror" : "floor");
 
 export const lightOf = (p: Pick<FurniturePlacement, "light" | "params">): LightSettings => p.light ?? defaultLight(lampOf(p));
 

@@ -3,6 +3,7 @@ import { PLANT_SPECIES } from "../furniture/plants";
 import { CATEGORY_META } from "../furniture/catalog";
 import { PICTURE_LIGHT_FINISHES, lightLabel } from "../furniture/lights";
 import { LAMP_META, lampOf } from "../lighting";
+import { hasMirrorLights } from "../furniture/dressingTable";
 import { FLOOR_MATERIALS } from "../materials/floors";
 import { finishLabel, resolveWallFinish } from "../materials/walls";
 import { wallName, wallsOf } from "../geometry/shape";
@@ -49,7 +50,7 @@ function describePiece(p: FurniturePlacement): string {
   // a product's own name usually says what it is better than its type does
   const what = p.productId && p.name ? `${p.name} (${type})` : `${colourName(p.color)} ${type}`;
   const accent = p.accentColor && p.accentColor !== p.color ? `, ${colourName(p.accentColor)} details` : "";
-  const lit = p.category === "wallArt" && p.params.pictureLight ? `, with a ${PICTURE_LIGHT_FINISHES[p.params.pictureLightFinish ?? "brass"].label.toLowerCase()} picture light above it` : "";
+  const lit = p.category === "wallArt" && p.params.pictureLight ? `, with a ${PICTURE_LIGHT_FINISHES[p.params.pictureLightFinish ?? "brass"].label.toLowerCase()} picture light above it` : p.category !== "dressingTable" ? "" : p.params.withMirror === false ? ", with no mirror" : hasMirrorLights(p) ? `, with ${p.params.mirrorLights === "strips" ? "light strips down the sides" : "round light bulbs around the frame"} of its mirror` : ", with a mirror on top";
   return `${what}${accent}${lit}, ${size}`;
 }
 

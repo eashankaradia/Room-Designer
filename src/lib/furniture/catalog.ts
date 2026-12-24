@@ -198,6 +198,8 @@ export const PRESETS: FurniturePreset[] = [
   { id: "desk-drawers", name: "Desk with drawers", category: "desk", widthCm: 140, depthCm: 70, heightCm: 75, color: WHITE, accentColor: OAK, params: { legs: "block", pedestal: "right" } },
   { id: "office-chair", name: "Office chair", category: "officeChair", widthCm: 64, depthCm: 64, heightCm: 110, color: "#3b3d42", accentColor: BLACK, params: { seatHeightCm: 48 } },
   { id: "dressing-table", name: "Dressing table with mirror", category: "dressingTable", widthCm: 110, depthCm: 45, heightCm: 140, color: WHITE, accentColor: "#c9b48d", params: { legs: "tapered", pedestal: "none", withMirror: true } },
+  { id: "dressing-table-lights", name: "Dressing table with lit mirror", category: "dressingTable", widthCm: 110, depthCm: 45, heightCm: 140, color: WHITE, accentColor: "#c9b48d", params: { legs: "tapered", pedestal: "none", withMirror: true, mirrorLights: "bulbs" } },
+  { id: "dressing-table-plain", name: "Dressing table without mirror", category: "dressingTable", widthCm: 110, depthCm: 45, heightCm: 76, color: WHITE, accentColor: "#c9b48d", params: { legs: "tapered", pedestal: "none", withMirror: false } },
   { id: "footstool", name: "Footstool", category: "footstool", widthCm: 70, depthCm: 50, heightCm: 42, color: OATMEAL, accentColor: WALNUT, params: { legs: "tapered", upholstered: true } },
   { id: "pouffe", name: "Round pouffe", category: "footstool", widthCm: 50, depthCm: 50, heightCm: 40, color: "#a4927d", accentColor: "#a4927d", params: { shape: "round", legs: "none", upholstered: true } },
   { id: "bench-dining", name: "Dining bench", category: "bench", widthCm: 150, depthCm: 38, heightCm: 46, color: OAK, accentColor: OAK, params: { legs: "block", upholstered: false } },

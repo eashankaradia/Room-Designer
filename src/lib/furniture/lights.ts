@@ -1,6 +1,7 @@
 import type { FurniturePlacement, LightStyle, PictureLightFinish, ProceduralParams } from "../types";
 import type { FurniturePreset } from "./catalog";
 import type { LampKind } from "../lighting";
+import { dressingMirror, hasMirrorLights } from "./dressingTable";
 
 /**
  * Light fittings beyond the plain ones, and pictures with their own light.
@@ -44,6 +45,7 @@ export const LIGHT_STYLES: Record<LightStyle, LightStyleDef> = {
   reading: { lamp: "floor", label: "Reading floor lamp", widthCm: 26, depthCm: 50, heightCm: 140, color: BLACK, accentColor: BRASS, lumens: 450 },
   desk: { lamp: "table", label: "Desk lamp", widthCm: 18, depthCm: 45, heightCm: 45, color: "#3c4a42", accentColor: BRASS, lumens: 450, kelvin: 3000 },
   mushroom: { lamp: "table", label: "Mushroom table lamp", widthCm: 28, depthCm: 28, heightCm: 32, color: OPAL, accentColor: OPAL, lumens: 400 },
+  ring: { lamp: "table", label: "Ring lamp", widthCm: 28, depthCm: 20, heightCm: 48, color: "#fbf8f2", accentColor: BLACK, lumens: 600, kelvin: 4000 },
 };
 
 export const stylesFor = (lamp: LampKind): LightStyle[] => (Object.keys(LIGHT_STYLES) as LightStyle[]).filter((s) => LIGHT_STYLES[s].lamp === lamp);
@@ -133,6 +135,13 @@ export function headLayout(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "
   return { x: 0, y: p.params.lampStyle === "swing" ? h * 0.3 : h - hh - Math.min(4, h * 0.06), z: d / 2 - r, r, h: hh };
 }
 
+/** A ring lamp's ring: its middle, and the radius of the tube's centre line and of the tube. Shared by the model and its light. */
+export function ringLayout(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">) {
+  const outer = Math.min(p.widthCm / 2, p.heightCm * 0.4);
+  const tube = outer * 0.13;
+  return { y: p.heightCm - outer, r: outer - tube, tube };
+}
+
 /** The heads of a spotlight track, along its width. */
 export const trackHeads = (widthCm: number) => [-1, 0, 1].map((i) => i * widthCm * 0.36);
 
@@ -147,6 +156,12 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
     const l = pictureLightLayout(p);
     // down and back at the picture, just below its middle
     return [{ kind: "bar", at: [0, l.y - 1.4, l.z], dir: unit(0, h * 0.4 - l.y, -d / 2 - l.z), share: 1, widthCm: l.tube }];
+  }
+  if (p.category === "dressingTable") {
+    if (!hasMirrorLights(p)) return null;
+    const m = dressingMirror(p);
+    // One soft light in front of the glass for all the bulbs: a light for each would slow every pixel of the room.
+    return m ? [{ kind: "bar", at: [0, m.y + m.h / 2, m.z + m.d / 2 + 3], dir: unit(0, -0.2, 1), share: 1, widthCm: m.w }] : [];
   }
   if (p.params.lamp === "picture") return [{ kind: "bar", at: [0, h - 3.2, d / 2 - 1.5], dir: unit(0, -40, 1.5 - d), share: 1, widthCm: w }];
   const head = () => {
@@ -182,6 +197,10 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
       return [{ kind: "point", at: [0, h - Math.min(35, h * 0.24) / 2, 0], dir: DOWN, share: 1 }];
     case "mushroom":
       return [{ kind: "point", at: [0, h * 0.62, 0], dir: DOWN, share: 1 }];
+    case "ring": {
+      const r = ringLayout(p);
+      return [{ kind: "bar", at: [0, r.y, r.tube + 1], dir: unit(0, -0.35, 1), share: 1, widthCm: 2 * r.r }];
+    }
     default:
       return null;
   }
@@ -198,7 +217,7 @@ const GROUPS: Array<{ label: string; has: (p: FurniturePreset) => boolean }> = [
   { label: "Garden", has: (p) => ["bollard", "lantern", "festoon", "firePit"].includes(p.params.lamp ?? "") },
 ];
 
-/** Everything that gives light, in groups, for the Add menu and the lighting panel. */
+/** Every light fitting and lit picture, in groups, for the Add menu and the lighting panel. */
 export function lightGroups(presets: FurniturePreset[]): Array<{ label: string; items: FurniturePreset[] }> {
   const lights = presets.filter((p) => p.category === "lighting" || p.params.pictureLight);
   return GROUPS.map((g) => ({ label: g.label, items: lights.filter(g.has).sort((a, b) => Number(!!b.params.pictureLight) - Number(!!a.params.pictureLight)) })).filter((g) => g.items.length > 0);
