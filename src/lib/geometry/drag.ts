@@ -4,6 +4,7 @@ import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { hangsOnFence, isOverhead } from "../garden/items";
 import { nearestSeat } from "../furniture/people";
+import { inFrontOfPanels } from "../furniture/tvPanel";
 import { needsSupport, restHeight } from "./rest";
 import { isShelving } from "../furniture/shelving";
 import { shelfHeightFor, shelfUnder } from "./shelves";
@@ -58,7 +59,9 @@ type DragRoom = Pick<Room, "lengthCm" | "widthCm" | "furniture" | "ceilingHeight
  * else stays on what it stands on or drops down to the floor.
  */
 export function dragPlacement(p: FurniturePlacement, room: DragRoom, x: number, z: number, opts: { pxToCm: number; free?: boolean; floating?: boolean }): DragResult {
-  const r = dragFree(p, room, x, z, opts);
+  const r0 = dragFree(p, room, x, z, opts);
+  // against a wall with a TV panel on it, a piece goes in front of the panel
+  const r = opts.free ? r0 : inFrontOfPanels({ ...p, rotationDeg: r0.rotationDeg, elevationCm: r0.elevationCm }, r0, room.furniture);
   if (opts.floating !== false || !needsSupport(p) || p.category === "person") return r;
   const others = room.furniture.filter((o) => o.id !== p.id);
   return { ...r, elevationCm: restHeight({ ...p, xCm: r.xCm, zCm: r.zCm, rotationDeg: r.rotationDeg, elevationCm: r.elevationCm }, others, { climb: isTopPiece(p) }) };

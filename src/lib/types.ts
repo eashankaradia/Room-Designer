@@ -419,6 +419,7 @@ export type FurnitureCategory =
   | "bath"
   | "shower"
   | "mediaWall"
+  | "tvPanel"
   | "staircase"
   | "garden"
   | "gardenArea"
@@ -435,6 +436,9 @@ export type ModelKind = "procedural" | "manufacturer" | "image";
 /** Light fittings with a design of their own. */
 export type LightStyle = "chandelier" | "cluster" | "row" | "bar" | "flush" | "track" | "upDown" | "swing" | "arc" | "tripod" | "reading" | "desk" | "mushroom";
 export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
+
+/** The look of a TV panel (see lib/furniture/tvPanel.ts). */
+export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
 /** Shape options for the procedural generators. Every field is optional. */
 export interface ProceduralParams {
@@ -504,6 +508,11 @@ export interface ProceduralParams {
   sideShelves?: boolean;
   /** Media walls: LED strip lighting in the recesses. */
   led?: boolean;
+  /** TV panels: the style, which way its strips run, wider strips, and light glowing round the edge. */
+  panelStyle?: PanelStyle;
+  panelAcross?: boolean;
+  panelWide?: boolean;
+  panelGlow?: "off" | "warm" | "cool";
   /** Staircases: straight, or turning at a quarter landing (to the left or right as you go up). */
   stairShape?: "straight" | "turnLeft" | "turnRight";
   /** Staircases: tread width in cm (the flight's width). */

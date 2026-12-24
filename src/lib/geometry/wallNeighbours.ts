@@ -2,6 +2,7 @@ import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../
 import { CATEGORY_META, typeName } from "../furniture/catalog";
 import { FEATURE_META } from "../defaults";
 import { footprintParts } from "./furniture";
+import { inFrontOfPanels, panelDepthBehind } from "../furniture/tvPanel";
 import { distToSegment, wallsOf, type Wall } from "./shape";
 import { facingRotation, offWall, wallFacedBy } from "./wallPlace";
 
@@ -84,7 +85,7 @@ export function wallBehind(room: RoomLike, p: FurniturePlacement, prefer?: WallI
   const w = wallFacedBy(room, p);
   if (!w) return null;
   if (Math.abs(((facingRotation(w) - p.rotationDeg + 540) % 360) - 180) > 1) return null;
-  const off = (p.xCm - w.a.x) * w.normal.x + (p.zCm - w.a.z) * w.normal.z - p.depthCm / 2;
+  const off = (p.xCm - w.a.x) * w.normal.x + (p.zCm - w.a.z) * w.normal.z - p.depthCm / 2 - panelDepthBehind(p, room.furniture);
   return Math.abs(off) <= ON_WALL_CM ? w : null;
 }
 
@@ -287,10 +288,11 @@ export function flatDrag(room: RoomLike, wall: Wall, p: FurniturePlacement, u: n
   }
   // a free-turning piece keeps its distance out from the wall; others go back flush
   const off = onIt && turnsFree(p) ? offWall(wall, { x: p.xCm, z: p.zCm }) : p.depthCm / 2;
-  return {
+  const at = {
     xCm: r1(wall.a.x + wall.dir.x * c + wall.normal.x * off),
     zCm: r1(wall.a.z + wall.dir.z * c + wall.normal.z * off),
     elevationCm: r1(bottom),
     snaps,
   };
+  return inFrontOfPanels({ ...p, elevationCm: at.elevationCm }, at, room.furniture);
 }

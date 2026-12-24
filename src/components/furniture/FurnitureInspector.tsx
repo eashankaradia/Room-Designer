@@ -13,6 +13,7 @@ import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials
 import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
 import { LIGHT_STYLES, PICTURE_LIGHT_FINISHES, hangsFromCeiling, lightLabel, stylesFor } from "@/lib/furniture/lights";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
+import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
 import { PutOnSelect } from "./PutOn";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
@@ -122,6 +123,9 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             ))}
         </div>
       </Section>
+
+      {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
 
       <Section title="Dimensions">
         <div className="grid grid-cols-3 gap-2.5">
@@ -359,6 +363,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "plant") return "Foliage";
   if (c === "mirror" || c === "wallArt") return "Frame";
   if (c === "lighting") return "Shade";
+  if (c === "tvPanel") return "Panel";
   if (c === "garden") return "Main colour";
   if (c === "gardenWall") return "Colour";
   return "Main finish";
@@ -369,6 +374,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (c === "bed") return "Bedding";
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
+  if (c === "tvPanel") return "Backing & gaps";
   if (c === "curtains") return "Pole";
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
@@ -995,7 +1001,7 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
         />
         <div className="flex flex-wrap gap-1.5">
           {unit && (
-            <Button size="sm" disabled={locked} onClick={() => set(mountTvOnWall(tv, room).patch)}>
+            <Button size="sm" disabled={locked} onClick={() => set(mountTvOnWall(tv, room, { over: "unit" }).patch)}>
               Centre over the {typeName(unit.category)}
             </Button>
           )}
