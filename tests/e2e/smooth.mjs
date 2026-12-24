@@ -162,6 +162,9 @@ await page.reload();
 await page.locator("canvas").waitFor();
 await page.waitForFunction(() => window.__gpu.frames > 3);
 await settled();
+// each material is built once, for the view and its reflections alike (a mirror used to double them)
+const built = (await gpu()).shaders;
+check(built <= 18, `mirrors need no second set of shaders (${built} shaders)`);
 const signs = (label) => page.evaluate((label) => window.__signs.filter((s) => s.startsWith(label)).map((s) => parseInt(s.slice(label.length))), label);
 const rises = (n) => n.length >= 3 && n.every((v, i) => i === 0 || v >= n[i - 1]);
 const opening = await signs("Loading 3D");
@@ -176,8 +179,8 @@ for (let i = 0; i < 6; i++) {
 }
 await settled();
 await page.screenshot({ path: `${shots}/smooth-3-mirrors.png` });
-// the view, a picture for each of the three planes, their one full drawing at rest, and the odd shadow
-check(Math.max(...perFrame) < 6, `mirrors facing each other don't draw the room again and again (${perFrame.map((n) => n.toFixed(1)).join(", ")} drawings a frame)`);
+// the view, one reflection, and the odd shadow
+check(Math.max(...perFrame) < 3.5, `mirrors facing each other don't draw the room again and again (${perFrame.map((n) => n.toFixed(1)).join(", ")} drawings a frame)`);
 
 // another kind of lighting needs other shaders; the sign says how far they are
 await page.evaluate(() => void (window.__signs.length = 0));

@@ -41,14 +41,21 @@ describe("mirror pictures", () => {
     expect(planeKey(glass(0, 2, 0))).not.toBe(planeKey(glass(0, 2.1, 0)));
     expect(planeKey(glass(0, 2, 0))).not.toBe(planeKey(glass(0, 2, Math.PI)));
   });
-  it("are quick while moving, then drawn in full one a frame, then kept", () => {
-    const c = { still: true, fullTaken: false, turn: false };
-    const p = { drawn: true, full: false, fresh: true };
-    expect(planPicture(p, { ...c, still: false })).toBe("quick");
-    expect(planPicture({ ...p, fresh: false }, c)).toBe("quick");
+  const c = { still: true, taken: false, turn: false };
+  const p = { drawn: true, full: false, fresh: true, next: true };
+  it("take turns while moving, one a frame", () => {
+    const moving = { ...c, still: false };
+    expect(planPicture({ ...p, fresh: false }, moving)).toBe("quick");
+    expect(planPicture({ ...p, fresh: false, next: false }, moving)).toBe("keep");
+    expect(planPicture({ ...p, fresh: false }, { ...moving, taken: true })).toBe("keep");
+    // one that has nothing to show yet can't wait
+    expect(planPicture({ ...p, drawn: false }, { ...moving, taken: true })).toBe("quick");
+  });
+  it("are made sharp one a frame once still, then kept", () => {
     expect(planPicture(p, c)).toBe("full");
-    expect(planPicture(p, { ...c, fullTaken: true })).toBe("keep");
+    expect(planPicture(p, { ...c, taken: true })).toBe("keep");
     expect(planPicture({ ...p, full: true }, c)).toBe("keep");
+    expect(planPicture({ ...p, full: true, fresh: false }, c)).toBe("full");
     expect(planPicture({ ...p, full: true }, { ...c, turn: true })).toBe("full");
   });
 });

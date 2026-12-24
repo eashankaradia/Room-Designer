@@ -12,7 +12,7 @@ import { imagesEach, mirrorCount, mirrorGlow, type MirrorImage, type MirrorPose 
 import { archOutline, archShare, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "../houseContext";
-import { addMirror, beginMirrorFrame } from "../mirrorPass";
+import { GLASS_SHADER, addMirror, beginMirrorFrame } from "../mirrorPass";
 import { drawFrames } from "../redraw";
 import { useViewProgress } from "../progress";
 
@@ -49,14 +49,14 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
     if (!on) return null;
     const geo = glassGeometry(w, h, shape);
     const r = new Reflector(geo, {
-      // The shader overlay-blends this tint, where 0.5 (linear) leaves the
-      // reflection exactly as bright as the room: just under that, because good
-      // mirror glass gives back about 92% of the light, with a faint cool cast.
-      color: new THREE.Color().setRGB(0.462, 0.47, 0.472, THREE.LinearSRGBColorSpace),
+      shader: GLASS_SHADER,
+      // good mirror glass keeps a little of the light, and gives it a faint cool cast
+      color: new THREE.Color().setRGB(0.95, 0.962, 0.966, THREE.LinearSRGBColorSpace),
       // its picture comes from mirrorPass, which shares one between the mirrors in a plane
       textureWidth: 1,
       textureHeight: 1,
     });
+    (r.material as THREE.Material).toneMapped = false;
     r.scale.set(w, h, 1);
     // Pull the glass forward in the depth buffer by a few of its smallest steps.
     // Phones often have a coarse depth buffer (16 bits), where a few millimetres
@@ -66,7 +66,7 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
     return r;
   }, [on, w, h, shape]);
 
-  // shown instead of the glass in other mirrors while the view moves: a wall is what it would mostly show
+  // shown instead of the glass in other mirrors until it has a snapshot: a wall is what it would mostly show
   const panel = React.useMemo(() => {
     if (!reflector) return null;
     const material = new THREE.MeshStandardMaterial({ roughness: 1 });
@@ -83,7 +83,7 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
     if (!reflector || !panel) return;
     // cut-away walls (and what hangs on them) are put back while it is drawn, so
     // a mirror shows the opposite wall even when the camera can't see it
-    const remove = addMirror({ glass: reflector, panel }, ([gl, scene], draw) => withDisplayColoursLinear(gl, scene as unknown as THREE.Scene, draw));
+    const remove = addMirror({ glass: reflector, panel }, ([gl, scene], linear, draw) => (linear ? withDisplayColoursLinear(gl, scene as unknown as THREE.Scene, draw) : draw()));
     return () => {
       remove();
       panel.material.dispose();
@@ -157,8 +157,8 @@ function glowPanel(w: number, h: number, shape: MirrorShape) {
 }
 
 /**
- * The reflection is drawn without tone mapping and the mirror's own shader
- * tone-maps it, so things that skip tone mapping on screen (the sky colour
+ * Seen through a doorway, or in a high-quality render, the reflection is drawn
+ * without tone mapping and the whole picture is tone-mapped later, so things that skip tone mapping on screen (the sky colour
  * behind the windows and the ground outside) would be darkened twice: by the
  * exposure (low under realistic lighting) and the curve. Undo the exposure
  * for them while the reflection is drawn, so a window in a mirror looks as

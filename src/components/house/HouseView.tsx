@@ -23,7 +23,7 @@ import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
 import { FloorSelect } from "./FloorPicker";
 import { RoomScene } from "../viewport/RoomScene";
-import { SmoothRender } from "../viewport/redraw";
+import { SmoothRender, SteadyCoast } from "../viewport/redraw";
 import { visiblePointerEvents } from "../viewport/pickVisible";
 import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
@@ -410,6 +410,7 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
       <color attach="background" args={["#cfdbe4"]} />
       <DrawWhenNeeded />
       <SmoothRender />
+      <SteadyCoast />
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands outside, in the sun and under the sky */}
       <group position={[cx, 0, cz]}>

@@ -61,6 +61,20 @@ export function DrawOnChange({ paused = false }: { paused?: boolean }) {
   return null;
 }
 
+/** Share of a turn left to coast after each 60th of a second (OrbitControls' own default). */
+const COAST = 0.95;
+/**
+ * The view coasts to a stop after a turn. OrbitControls slows it down by the
+ * same share every frame, so a phone at 15 frames a second was still drawing
+ * four times as long after letting go: slow it by the time passed instead.
+ */
+export function SteadyCoast() {
+  useFrame(({ controls }, seconds) => {
+    if (controls && "dampingFactor" in controls) (controls as { dampingFactor: number }).dampingFactor = Math.min(0.5, 1 - Math.pow(COAST, Math.max(1, seconds * 60)));
+  }, -2);
+  return null;
+}
+
 /* --------------------------------- Shadows -------------------------------- */
 
 let shadowStamp = 0;
@@ -113,7 +127,6 @@ const changes = (m: THREE.Material) => (m.transparent && m.side === THREE.Double
 export function shaderSignature(gl: THREE.WebGLRenderer, scene: THREE.Scene): string {
   const lights: Record<string, number> = {};
   let materials = 0;
-  let reflects = 0;
   scene.traverseVisible((o) => {
     const l = o as THREE.Light;
     if (l.isLight) {
@@ -127,9 +140,8 @@ export function shaderSignature(gl: THREE.WebGLRenderer, scene: THREE.Scene): st
     // ids only go up, so a new material always moves the total
     if (Array.isArray(m)) for (const x of m) materials = (materials * 31 + x.id * 7 + changes(x)) % 1e12;
     else if (m) materials = (materials * 31 + m.id * 7 + changes(m)) % 1e12;
-    if ((o as unknown as { isReflector?: boolean }).isReflector) reflects += 1;
   });
-  return JSON.stringify([lights, materials, reflects > 0, scene.environment?.uuid ?? null, gl.toneMapping, gl.shadowMap.enabled]);
+  return JSON.stringify([lights, materials, scene.environment?.uuid ?? null, gl.toneMapping, gl.shadowMap.enabled]);
 }
 
 /** How many shaders of this canvas the graphics chip has finished, out of how many. */
@@ -171,7 +183,7 @@ class ShaderGate {
   private gl: THREE.WebGLRenderer | null = null;
   /** Raised by the graphics chip once it has got through the work queued before it: works where it can't say how each shader is doing. */
   private fence: WebGLSync | null = null;
-  /** Drawing into a texture (a mirror, a doorway) needs its own version of each shader; any target selects it. */
+  /** Drawing into a texture (a doorway) needs its own version of each shader; any target selects it. */
   private target: THREE.WebGLRenderTarget | null = null;
 
   /** Objects whose shaders haven't been asked for yet: into a texture, or for the screen. */
@@ -193,10 +205,8 @@ class ShaderGate {
       this.signature = now;
       const items: THREE.Object3D[] = [];
       scene.traverse((o) => void ((o as THREE.Mesh).material && items.push(o)));
-      const reflects = into === "screen" && now.includes(",true,");
-      this.todo = [];
-      if (into === "texture" || reflects) this.todo.push({ into: "texture", items });
-      if (into === "screen") this.todo.push({ into: "screen", items });
+      // mirrors are drawn with the same shaders as the screen (see mirrorPass)
+      this.todo = [{ into, items }];
       this.asked = 0;
       if (!items.length) this.todo = [];
       this.toAsk = items.length * this.todo.length;

@@ -29,7 +29,7 @@ import { useDoorwayGlow } from "./useDoorways";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { Studio } from "./Studio";
 import { thoroughMirrors } from "./mirrorPass";
-import { DrawOnChange, SmoothRender, useSettledShadows } from "./redraw";
+import { DrawOnChange, SmoothRender, SteadyCoast, useSettledShadows } from "./redraw";
 
 RectAreaLightUniformsLib.init();
 
@@ -103,6 +103,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       <color attach="background" args={[outdoor.background]} />
       <Handles />
       <DrawOnChange paused={paused} />
+      <SteadyCoast />
       {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
       <Cameras room={room} />
       {garden ? <OutdoorLighting room={room} sky={settings.sky} /> : <Lighting room={room} realistic={settings.realisticLighting} />}

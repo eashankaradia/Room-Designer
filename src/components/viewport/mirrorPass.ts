@@ -13,21 +13,29 @@ import { mirrorsStirred, planPicture, planeKey } from "./mirrorPlan";
  * froze a phone. So here:
  *
  * - mirrors in one plane (neighbouring wardrobe doors) share one picture;
- * - while something moves, a mirror seen in another mirror is a plain panel
- *   the colour of the walls;
- * - once the view is still, each picture is drawn again with those mirrors
- *   reflecting too, one picture a frame, and is then kept;
- * - on a device that can't keep up, pictures are drawn at half size while
- *   moving.
+ * - at most one picture is drawn in a frame, small while something moves and
+ *   sharper once the view is still, and is then kept;
+ * - a mirror seen in another mirror shows a snapshot: what someone standing in
+ *   front of it sees. It is taken once, when the room has changed and the view
+ *   is still, so it costs nothing as you turn the room. Until there is one it
+ *   is a plain panel the colour of the walls;
+ * - pictures are drawn with the very shaders the view itself uses. Drawn the
+ *   usual way, into linear light, every material needed a second, equally
+ *   large shader before a room with a mirror could be shown.
  */
 
-/** Frames without a change before the pictures are drawn in full (cut-away walls and lights follow the camera a frame or two behind). */
+/** Frames without a change before the sharper pictures are drawn (cut-away walls and lights follow the camera a frame or two behind). */
 const STILL_FRAMES = 3;
-/** Slower than this between frames while moving (ms), and the pictures shrink. */
+/** Slower than this between frames while moving (ms), and the moving pictures shrink further. */
 const SLOW_FRAME_MS = 45;
-
-/** Camera movement too small to see (about a quarter of a pixel): turning the room eases out through many such frames. */
-const CREEP = 0.004;
+/** Dots per CSS pixel of a picture: moving, moving on a slow device, and still. */
+const MOVING = 0.6;
+const MOVING_SLOW = 0.45;
+const STILL = 1.1;
+/** Side of a snapshot, in dots. */
+const SNAPSHOT = 512;
+/** Camera movement too small to see (about half a pixel): turning the room eases out through many such frames. */
+const CREEP = 0.01;
 
 /** How far a camera has moved between two poses: metres, or ten times the turn. */
 function moved(a: THREE.Matrix4, b: THREE.Matrix4): number {
@@ -50,14 +58,31 @@ interface Picture {
   key: string;
   /** Draws it. Never part of the scene itself. */
   drawer: Reflector;
-  /** The frame it was last used in. */
+  /** The frames it was last used and last drawn in. */
   used: number;
+  drawnAt: number;
   /** Where it was drawn from, after which change, and whether it was drawn at all. */
   view: THREE.Matrix4;
   change: number;
   drawn: boolean;
-  /** Nothing left to add: other mirrors in it reflect too, or there are none. */
+  /** Nothing left to add: it is sharp, and the mirrors in it have up-to-date snapshots. */
   full: boolean;
+}
+
+/** What a mirror shows inside other mirrors. */
+interface Snapshot {
+  key: string;
+  drawer: Reflector;
+  camera: THREE.PerspectiveCamera;
+  /** Changes to the room before it was taken. */
+  stirred: number;
+}
+
+interface Scene {
+  pictures: Picture[];
+  snapshots: Map<string, Snapshot>;
+  /** Mirrors that were seen in a mirror without an up-to-date snapshot. */
+  wanted: Map<string, Reflector>;
 }
 
 interface Canvas {
@@ -74,26 +99,22 @@ interface Canvas {
   movedAt: number;
   pace: number;
   slow: boolean;
-  /** The camera is moving too fast to make out detail. */
-  fast: boolean;
   /** Size of the canvas, in pixels. */
   pixels: string;
-  /** Every picture in full in every frame: for a picture that is kept. */
+  /** Every picture sharp in every frame: for a view that is kept. */
   thorough: boolean;
-  /** A picture has been drawn in full in this frame. */
-  fullFrame: number;
+  /** The last frame in which a picture or snapshot was drawn. */
+  takenAt: number;
   again: () => void;
-  /** Pictures of each scene (the room, and the rooms seen through its doors). */
-  scenes: Map<THREE.Object3D, Picture[]>;
-  /** For a mirror seen in a mirror. */
-  inner: { drawer: Reflector; key: string } | null;
+  /** The room, and the rooms seen through its doors. */
+  scenes: Map<THREE.Object3D, Scene>;
 }
 const canvases = new WeakMap<THREE.WebGLRenderer, Canvas>();
 
 function canvasOf(gl: THREE.WebGLRenderer): Canvas {
   let c = canvases.get(gl);
   if (!c) {
-    c = { frame: 0, clock: -1, still: 0, changes: 0, stirred: -1, view: new THREE.Matrix4(), projection: new THREE.Matrix4(), movedAt: 0, pace: 0, slow: false, fast: false, pixels: "", thorough: false, fullFrame: -1, again: () => {}, scenes: new Map(), inner: null };
+    c = { frame: 0, clock: -1, still: 0, changes: 0, stirred: -1, view: new THREE.Matrix4(), projection: new THREE.Matrix4(), movedAt: 0, pace: 0, slow: false, pixels: "", thorough: false, takenAt: -1, again: () => {}, scenes: new Map() };
     canvases.set(gl, c);
   }
   return c;
@@ -119,7 +140,6 @@ export function beginMirrorFrame(gl: THREE.WebGLRenderer, camera: THREE.Camera, 
   c.view.copy(camera.matrixWorld);
   c.projection.copy(camera.projectionMatrix);
   c.still = 0;
-  c.fast = step > CREEP * 4;
   c.changes += 1;
   const now = performance.now();
   if (c.movedAt > 0) {
@@ -130,15 +150,15 @@ export function beginMirrorFrame(gl: THREE.WebGLRenderer, camera: THREE.Camera, 
   c.movedAt = now;
 }
 
-/** While on, mirrors in mirrors are always drawn: for high-quality renders and saved pictures. */
+/** While on, every picture is drawn sharp in every frame: for high-quality renders and saved pictures. */
 export function thoroughMirrors(gl: THREE.WebGLRenderer, on: boolean) {
   canvasOf(gl).thorough = on;
 }
 
 /** How many mirrors deep the drawing is (0: the view itself). */
 let depth = 0;
-/** The picture being drawn shows a mirror's front. */
-let sawMirror = false;
+/** The picture being drawn shows a mirror that has no up-to-date snapshot. */
+let lacking = false;
 
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
@@ -153,10 +173,44 @@ function faces(o: THREE.Object3D, camera: THREE.Camera) {
   return _p.sub(_v).dot(_n) <= 0;
 }
 
-function newDrawer() {
-  // drawn in the shape and sharpness of the screen (see size), cut exactly at the glass: no bias,
-  // because three.js scales it by the camera's distance in the orthographic view
-  return new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 64, textureHeight: 64, clipBias: 0, multisample: 0 });
+/**
+ * What a glass is drawn with: its picture as it is, less the little light a
+ * good mirror keeps. The picture already looks as it should on whatever is
+ * being drawn on (see newDrawer), so nothing is converted here.
+ */
+export const GLASS_SHADER = {
+  name: "MirrorGlass",
+  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, encoded: { value: 1 } },
+  vertexShader: /* glsl */ `
+    uniform mat4 textureMatrix;
+    varying vec4 vUv;
+    void main() {
+      vUv = textureMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform vec3 color;
+    uniform sampler2D tDiffuse;
+    uniform float encoded;
+    varying vec4 vUv;
+    void main() {
+      vec3 tint = mix(color, pow(color, vec3(1.0 / 2.2)), encoded);
+      gl_FragColor = vec4(texture2DProj(tDiffuse, vUv).rgb * tint, 1.0);
+    }`,
+};
+
+/** `linear`: for a view that is itself drawn into linear light (a doorway, a high-quality render), otherwise for the screen. */
+function newDrawer(linear: boolean) {
+  // cut exactly at the glass: no bias, because three.js scales it by the camera's distance in the orthographic view
+  const drawer = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 64, textureHeight: 64, clipBias: 0, multisample: 0 });
+  if (!linear) {
+    const target = drawer.getRenderTarget();
+    target.texture.type = THREE.UnsignedByteType;
+    target.texture.colorSpace = THREE.SRGBColorSpace;
+    // three.js's word for "this target stands in for the screen": the same colours, tone mapping and so the same shaders
+    (target as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+  }
+  return drawer;
 }
 
 function dispose(drawer: Reflector) {
@@ -164,35 +218,49 @@ function dispose(drawer: Reflector) {
   drawer.dispose();
 }
 
-/** The picture is the whole view drawn again from behind the glass, so it is as sharp as the screen, at most 2048 px on its long side. */
-function size(gl: THREE.WebGLRenderer, drawer: Reflector, half: boolean) {
+/** The picture is the whole view drawn again from behind the glass, so it has the view's shape: `density` dots per CSS pixel, at most as sharp as the view. */
+function size(gl: THREE.WebGLRenderer, drawer: Reflector, density: number) {
   const v = gl.getDrawingBufferSize(_size);
-  const k = Math.min(1, 2048 / Math.max(v.x, v.y, 1)) * (half ? 0.5 : 1);
+  const k = Math.min(1, density / gl.getPixelRatio(), 2048 / Math.max(v.x, v.y, 1));
   drawer.getRenderTarget().setSize(Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k)));
 }
 
 type DrawArgs = Parameters<THREE.Object3D["onBeforeRender"]>;
+/** Wraps each drawing of a picture; `linear` as in newDrawer. */
+type Around = (args: DrawArgs, linear: boolean, draw: () => void) => void;
 
-/** Draw what the glass sees. `inner`: other mirrors in it reflect too. */
-function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, inner: boolean, around: (draw: () => void) => void) {
+const rootOf = (o: THREE.Object3D) => {
+  let r = o;
+  while (r.parent) r = r.parent;
+  return r;
+};
+
+/** Which kind of view is being drawn, and whose snapshots its mirrors show. */
+let now: { canvas: Canvas; scene: Scene; linear: boolean } | null = null;
+const keyOf = (glass: THREE.Object3D, linear: boolean) => planeKey(glass) + (linear ? ",linear" : "");
+
+/** Draw what the glass sees. Mirrors in it show their snapshot, or a plain panel. */
+function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, at: NonNullable<typeof now>, around: Around) {
   drawer.matrixWorld.copy(glass.matrixWorld);
   const swapped: Mirror[] = [];
+  const root = args[1] as unknown as THREE.Object3D;
   const paint = () => {
-    if (!inner) {
-      for (const m of mirrors) {
-        if (!m.glass.visible) continue;
-        m.glass.visible = false;
-        m.panel.visible = true;
-        swapped.push(m);
-      }
+    for (const m of mirrors) {
+      if (!m.glass.visible || rootOf(m.glass) !== root || at.scene.snapshots.has(keyOf(m.glass, at.linear))) continue;
+      m.glass.visible = false;
+      m.panel.visible = true;
+      swapped.push(m);
     }
     drawer.onBeforeRender(...args);
   };
+  const before = now;
+  now = at;
   depth += 1;
   try {
-    withCutawayShown(() => around(paint));
+    withCutawayShown(() => around(args, at.linear, paint));
   } finally {
     depth -= 1;
+    now = before;
     for (const m of swapped) {
       m.glass.visible = true;
       m.panel.visible = false;
@@ -200,88 +268,138 @@ function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, inner: boolea
   }
 }
 
-/** Put a picture on a glass: which part of it falls inside the frame depends on where the glass is. */
-function show(glass: Reflector, drawer: Reflector, camera: THREE.Camera) {
+/** Put a picture on a glass: which part of it falls inside the frame depends on where the glass is, and where it was drawn from. */
+function show(glass: Reflector, drawer: Reflector, camera: THREE.Camera, linear: boolean) {
   const u = (glass.material as THREE.ShaderMaterial).uniforms;
   const from = drawer.getReflectionCamera(camera);
   u.tDiffuse.value = drawer.getRenderTarget().texture;
+  u.encoded.value = linear ? 0 : 1;
   (u.textureMatrix.value as THREE.Matrix4).copy(BIAS).multiply(from.projectionMatrix).multiply(from.matrixWorldInverse).multiply(glass.matrixWorld);
 }
 
-function pictureFor(c: Canvas, scene: THREE.Object3D, key: string): Picture {
-  let list = c.scenes.get(scene);
-  if (!list) c.scenes.set(scene, (list = []));
+function sceneOf(c: Canvas, root: THREE.Object3D): Scene {
+  let s = c.scenes.get(root);
+  if (!s) c.scenes.set(root, (s = { pictures: [], snapshots: new Map(), wanted: new Map() }));
+  return s;
+}
+
+function pictureFor(c: Canvas, scene: Scene, key: string, linear: boolean): Picture {
+  const list = scene.pictures;
   const found = list.find((p) => p.key === key);
   if (found) return found;
   // a mirror that was moved leaves its picture behind: use that one again
-  const spare = list.filter((p) => p.used < c.frame - 1).sort((a, b) => a.used - b.used)[0];
+  const spare = list.filter((p) => p.used < c.frame - 1 && p.key.endsWith("linear") === linear).sort((a, b) => a.used - b.used)[0];
   if (spare) return Object.assign(spare, { key, drawn: false, full: false });
-  const made: Picture = { key, drawer: newDrawer(), used: -1, view: new THREE.Matrix4(), change: -1, drawn: false, full: false };
+  const made: Picture = { key, drawer: newDrawer(linear), used: -1, drawnAt: -1, view: new THREE.Matrix4(), change: -1, drawn: false, full: false };
   list.push(made);
   return made;
+}
+
+/** Take one of the snapshots that were missed: what someone two metres in front of the mirror sees in it. */
+function takeSnapshot(args: DrawArgs, at: NonNullable<typeof now>, around: Around): boolean {
+  const { scene, canvas, linear } = at;
+  const next = [...scene.wanted].find(([key]) => key.endsWith("linear") === linear);
+  if (!next) return false;
+  const [key, glass] = next;
+  scene.wanted.delete(key);
+  // it may have been moved or taken away since
+  if (!glass.parent || keyOf(glass, linear) !== key) return takeSnapshot(args, at, around);
+  let s = scene.snapshots.get(key);
+  if (!s) {
+    // a mirror that was moved leaves its snapshot behind: use that one again
+    const inUse = new Set([...mirrors].map((m) => keyOf(m.glass, linear)));
+    const left = [...scene.snapshots.values()].find((x) => x.key.endsWith("linear") === linear && !inUse.has(x.key));
+    if (left) scene.snapshots.delete(left.key);
+    s = left ?? { key, drawer: newDrawer(linear), camera: new THREE.PerspectiveCamera(90, 1, 0.05, 200), stirred: -1 };
+    s.key = key;
+  }
+  _p.setFromMatrixPosition(glass.matrixWorld);
+  _n.setFromMatrixColumn(glass.matrixWorld, 2).normalize();
+  s.camera.position.copy(_p).addScaledVector(_n, 2);
+  s.camera.lookAt(_p);
+  s.camera.updateMatrixWorld();
+  s.drawer.getRenderTarget().setSize(SNAPSHOT, SNAPSHOT);
+  const [gl, root, , ...rest] = args;
+  draw(s.drawer, glass, [gl, root, s.camera, ...rest], at, around);
+  s.stirred = canvas.stirred;
+  scene.snapshots.set(key, s);
+  return true;
 }
 
 /**
  * Add a mirror. `around` wraps each drawing of its picture. Returns the way to
  * take it out again.
  */
-export function addMirror(mirror: Mirror, around: (args: DrawArgs, draw: () => void) => void): () => void {
+export function addMirror(mirror: Mirror, around: Around): () => void {
   const { glass, panel } = mirror;
   mirrors.add(mirror);
   panel.visible = false;
+  const want = (at: NonNullable<typeof now>, key: string) => {
+    lacking = true;
+    at.scene.wanted.set(key, glass);
+  };
   panel.onBeforeRender = (_gl, _scene, camera) => {
-    if (faces(panel, camera)) sawMirror = true;
+    if (now && faces(panel, camera)) want(now, keyOf(glass, now.linear));
   };
   let used: Canvas | null = null;
   glass.onBeforeRender = (...args: DrawArgs) => {
-    const [gl, scene, camera] = args;
+    const [gl, root, camera] = args;
     if (!faces(glass, camera)) return;
-    const c = (used = canvasOf(gl));
-    const key = planeKey(glass);
-    const wrap = (paint: () => void) => around(args, paint);
     if (depth > 0) {
-      sawMirror = true;
-      const inner = (c.inner ??= { drawer: newDrawer(), key: "" });
-      if (inner.key !== key) {
-        inner.key = key;
-        size(gl, inner.drawer, false);
-        draw(inner.drawer, glass, args, false, wrap);
-      }
-      show(glass, inner.drawer, camera);
-      return;
+      const at = now!;
+      const key = keyOf(glass, at.linear);
+      const s = at.scene.snapshots.get(key);
+      if (!s) return;
+      if (s.stirred !== at.canvas.stirred) want(at, key);
+      return show(glass, s.drawer, s.camera, at.linear);
     }
-    const p = pictureFor(c, scene, key);
+    const c = (used = canvasOf(gl));
+    const target = gl.getRenderTarget();
+    const linear = target !== null && (target as unknown as { isXRRenderTarget?: boolean }).isXRRenderTarget !== true;
+    const scene = sceneOf(c, root as unknown as THREE.Object3D);
+    const at = { canvas: c, scene, linear };
+    const p = pictureFor(c, scene, keyOf(glass, linear), linear);
+    const paint = (density: number, still: boolean) => {
+      lacking = false;
+      size(gl, p.drawer, density);
+      draw(p.drawer, glass, args, at, around);
+      p.full = still && !lacking;
+      p.drawn = true;
+      p.drawnAt = c.takenAt = c.frame;
+      p.view.copy(camera.matrixWorld);
+      p.change = c.changes;
+    };
     // the same view of the same things (while shaders are being built nothing is drawn, so changes can be missed)
     const fresh = p.change === c.changes && moved(p.view, camera.matrixWorld) <= CREEP * 2;
-    if (p.used !== c.frame || !fresh || (c.thorough && !p.full)) {
-      const still = c.still >= STILL_FRAMES;
-      const list = c.scenes.get(scene)!;
-      const plan = c.thorough ? "full" : planPicture({ drawn: p.drawn, full: p.full, fresh }, { still, fullTaken: c.fullFrame === c.frame, turn: list[c.frame % list.length] === p });
-      if (plan !== "keep") {
-        sawMirror = false;
-        if (c.inner) c.inner.key = "";
-        size(gl, p.drawer, plan === "quick" && c.slow && c.fast && !still);
-        draw(p.drawer, glass, args, plan === "full", wrap);
-        if (plan === "full") c.fullFrame = c.frame;
-        // one that was drawn small is drawn again
-        p.full = plan === "full" || (!sawMirror && still);
-        p.drawn = true;
-        p.view.copy(camera.matrixWorld);
-        p.change = c.changes;
+    if (c.thorough) {
+      if (p.used !== c.frame || !fresh || !p.full) {
+        paint(Infinity, true);
+        if (lacking) {
+          while (takeSnapshot(args, at, around));
+          paint(Infinity, true);
+          p.full = true;
+        }
       }
       p.used = c.frame;
-      if (!p.full) c.again();
+    } else if (p.used !== c.frame) {
+      p.used = c.frame;
+      const still = c.still >= STILL_FRAMES;
+      const list = scene.pictures;
+      if (still && p.drawn && c.takenAt !== c.frame && takeSnapshot(args, at, around)) c.takenAt = c.frame;
+      // the one that has waited longest, of those in view
+      const next = list.every((o) => o === p || o.used < c.frame - 1 || o.drawnAt >= p.drawnAt);
+      const plan = planPicture({ drawn: p.drawn, full: p.full, fresh, next }, { still, taken: c.takenAt === c.frame, turn: list[c.frame % list.length] === p });
+      if (plan !== "keep") paint(plan === "full" ? STILL : c.slow ? MOVING_SLOW : MOVING, still);
+      if (!p.full || !fresh) c.again();
     }
-    show(glass, p.drawer, camera);
+    show(glass, p.drawer, camera, linear);
     glass.userData.drawn = true;
   };
   return () => {
     mirrors.delete(mirror);
     if (!used) return;
-    // the last mirror of a canvas takes the pictures with it; any mirror left draws its own again
-    for (const list of used.scenes.values()) for (const p of list) dispose(p.drawer);
+    // any mirror left draws its own again
+    for (const s of used.scenes.values()) for (const p of [...s.pictures, ...s.snapshots.values()]) dispose(p.drawer);
     used.scenes.clear();
-    if (used.inner) dispose(used.inner.drawer);
-    used.inner = null;
   };
 }
