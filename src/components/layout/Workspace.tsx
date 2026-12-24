@@ -97,6 +97,7 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { PLANT_SPECIES, plantSizeLabel } from "@/lib/furniture/plants";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "@/lib/furniture/decor";
 import { BATHROOM_CATEGORIES, isBathroom } from "@/lib/furniture/bathroom";
+import { hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { productMatches } from "@/lib/products/library";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { placeProduct } from "../products/ProductLibraryPanel";
@@ -934,7 +935,7 @@ function AddFurnitureMenu() {
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
           {garden && !q && <GardenMenu onAdd={add} />}
-          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed")))).map((c) => !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
+          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed") && c !== "bookcase" && c !== "cabinet"))).map((c) => !q && c === "shelf" ? <StorageSubmenus key={c} onAdd={add} /> : !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
               {presets
@@ -970,6 +971,19 @@ function AddFurnitureMenu() {
 const subOffset = () => (typeof window !== "undefined" && window.innerWidth < 640 ? -200 : 4);
 
 const BEDROOM: FurnitureCategory[] = ["bed", "bedsideTable", "wardrobe", "chestOfDrawers", "dressingTable"];
+
+/** Wall shelves, bookcases and cabinets: a row for each in the Add menu. */
+function StorageSubmenus({ onAdd }: { onAdd: (p: FurniturePreset) => void }) {
+  const of = (c: FurnitureCategory) => FURNITURE_PRESETS.filter((p) => p.category === c);
+  return (
+    <DropdownMenu.Group>
+      <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Shelves and cabinets</DropdownMenu.Label>
+      <PresetSubmenu label="Wall shelves" items={of("shelf")} onAdd={onAdd} testId="add-shelves" note="They go up on a wall. To stand something on one, tap the shelf, then add it." />
+      <PresetSubmenu label="Bookcases" items={of("bookcase")} onAdd={onAdd} testId="add-bookcases" />
+      <PresetSubmenu label="Cabinets" items={of("cabinet")} onAdd={onAdd} testId="add-cabinets" />
+    </DropdownMenu.Group>
+  );
+}
 
 /** Beds, bedside tables, wardrobes, chests and dressing tables: one row in the Add menu opens them, grouped. */
 function BedroomSubmenu({ onAdd }: { onAdd: (p: (typeof FURNITURE_PRESETS)[number]) => void }) {
@@ -1474,7 +1488,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     );
   }
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
-  if (item.category === "wardrobe" && item.params.wardrobeDoors !== "open") {
+  if ((item.category === "wardrobe" && item.params.wardrobeDoors !== "open") || (item.category === "cabinet" && item.modelKind !== "manufacturer" && hasCabinetDoors(item))) {
     const open = !!item.params.doorsOpen;
     return (
       <IconButton label={open ? "Close the doors" : "Open the doors"} active={open} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, doorsOpen: !open } })} data-testid="wardrobe-doors">

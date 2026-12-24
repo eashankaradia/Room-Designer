@@ -13,6 +13,7 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
+import { standingOn } from "@/lib/furniture/placeOn";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "./Person";
@@ -109,7 +110,16 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
 
   // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
   const root = React.useContext(RoomRootContext);
-  const backWall = React.useMemo(() => (CATEGORY_META[p.category].wallMounted || p.elevationCm + p.heightCm >= 110 ? (alongWall(room, p)?.wall ?? null) : null), [room, p]);
+  // Things standing on one (a vase on a shelf) go with it.
+  const backWall = React.useMemo(() => {
+    let base = p;
+    for (let i = 0; i < 4; i++) {
+      const under = standingOn(base, room);
+      if (!under) break;
+      base = under;
+    }
+    return CATEGORY_META[base.category].wallMounted || isWallPiece(base) || base.elevationCm + base.heightCm >= 110 ? (alongWall(room, base)?.wall ?? null) : null;
+  }, [room, p]);
   useFrame(({ camera }) => {
     if (!ref.current) return;
     if (!backWall) {

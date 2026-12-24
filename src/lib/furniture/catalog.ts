@@ -5,6 +5,8 @@ import { plantPresets } from "./plants";
 import { decorPresets } from "./decor";
 import { bathroomPresets } from "./bathroom";
 import { wardrobePresets } from "./wardrobe";
+import { shelvingPresets } from "./shelving";
+import { cabinetPresets } from "./cabinets";
 import { gardenPresets, hangsOnFence } from "../garden/items";
 import { boundaryPresets } from "../garden/boundaries";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
@@ -38,6 +40,9 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   bedsideTable: { label: "Bedside table", plural: "Bedside tables" },
   wardrobe: { label: "Wardrobe", plural: "Wardrobes", needsCirculation: true },
   chestOfDrawers: { label: "Chest of drawers", plural: "Chests of drawers", needsCirculation: true },
+  shelf: { label: "Shelf", plural: "Wall shelves", wallMounted: true },
+  bookcase: { label: "Bookcase", plural: "Bookcases", needsCirculation: true },
+  cabinet: { label: "Cabinet", plural: "Cabinets", needsCirculation: true },
   kitchenBase: { label: "Kitchen base unit", plural: "Kitchen base units" },
   kitchenWall: { label: "Kitchen wall unit", plural: "Kitchen wall units", wallMounted: true },
   kitchenTall: { label: "Kitchen tall unit", plural: "Kitchen tall units" },
@@ -147,6 +152,8 @@ export const PRESETS: FurniturePreset[] = [
   { id: "chest", name: "Chest of drawers", category: "chestOfDrawers", widthCm: 80, depthCm: 45, heightCm: 90, color: OAK, accentColor: BLACK, params: { fronts: "drawers", sections: 2, legs: "plinth" } },
   { id: "chest-tallboy", name: "Tallboy (tall chest of drawers)", category: "chestOfDrawers", widthCm: 50, depthCm: 45, heightCm: 125, color: WHITE, accentColor: BLACK, params: { fronts: "drawers", sections: 1, legs: "plinth" } },
   { id: "chest-wide", name: "Wide chest of drawers", category: "chestOfDrawers", widthCm: 120, depthCm: 45, heightCm: 80, color: OAK, accentColor: BLACK, params: { fronts: "drawers", sections: 2, legs: "tapered" } },
+  ...shelvingPresets(),
+  ...cabinetPresets(),
   { id: "blanket-box", name: "Blanket box for the end of the bed", category: "bench", widthCm: 110, depthCm: 42, heightCm: 46, color: "#cdbfa9", accentColor: WALNUT, params: { legs: "block", upholstered: true } },
   { id: "dressing-stool", name: "Dressing table stool", category: "footstool", widthCm: 45, depthCm: 35, heightCm: 46, color: "#d8c3b8", accentColor: "#b8934f", params: { legs: "metal", upholstered: true } },
   { id: "rug-large", name: "Rug 200 × 290", category: "rug", widthCm: 290, depthCm: 200, heightCm: 1.5, color: "#d8cbb6", accentColor: "#a8957a", params: { shape: "rect" } },
@@ -251,11 +258,12 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   // hanging plants hang from the ceiling on their ropes
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   const meta = CATEGORY_META[preset.category];
-  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || preset.params.tvMount === "wall" || hangsOnFence(preset);
+  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || preset.params.tvMount === "wall" || preset.params.mount === "wall" || hangsOnFence(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
   // wall-mounted pieces start against the north wall, facing into the room; ceiling lights start in the middle
   const spot = onWall
-    ? { x: Math.round(room.lengthCm / 2), z: preset.depthCm / 2 }
+    ? // corner shelves start in the corner they are made for
+      { x: preset.params.shelf === "corner" ? (preset.params.corner === "right" ? room.lengthCm - preset.widthCm / 2 : preset.widthCm / 2) : Math.round(room.lengthCm / 2), z: preset.depthCm / 2 }
     : overhead
       ? { x: Math.round(room.lengthCm / 2), z: Math.round(room.widthCm / 2) }
       : freeSpot(preset, room);
