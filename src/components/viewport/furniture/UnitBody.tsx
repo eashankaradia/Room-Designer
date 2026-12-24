@@ -6,6 +6,7 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { BOARD, drawerPull, isHollow, shelvesIn, type UnitCell, type UnitLayout } from "@/lib/furniture/units";
 import { Box } from "./WardrobeModel";
+import { Contents } from "./storage/Contents";
 
 const OPEN = (105 * Math.PI) / 180;
 
@@ -60,9 +61,13 @@ export function UnitBody({ p, lay, m, front, r = 0 }: { p: FurniturePlacement; l
           <group key={c.key} position={[0, 0, zF + drawerPull(zF - zB, c.row, c.stack)]}>
             {front(c)}
             <DrawerBox x0={c.x0 + t} x1={c.x1 - t} y0={c.y0 + t} y1={c.y1 - t} depth={zF - zB - 2 * t} m={m} />
+            <group position={[0, 0, -zF]}>
+              <Contents p={p} only={(s) => s.key === c.key} />
+            </group>
           </group>
         );
       })}
+      {hollow.length > 0 && <Contents p={p} only={(s) => s.kind === "shelf"} />}
     </group>
   );
 }

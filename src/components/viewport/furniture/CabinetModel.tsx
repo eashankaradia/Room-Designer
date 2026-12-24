@@ -7,6 +7,10 @@ import { archRise, cabinetLayout, type CabinetDoor, type CabinetLayout } from "@
 import { DOOR_T } from "@/lib/furniture/wardrobe";
 import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras, type WardrobeMats } from "./WardrobeModel";
 import { ShelfFill } from "./ShelfFill";
+import { Contents, Standing } from "./storage/Contents";
+import { DrawerBox } from "./UnitBody";
+import { hasThings } from "@/lib/furniture/storage";
+import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 
 /**
  * Cabinets, drawn from cabinetLayout with the wardrobe's doors, handles and
@@ -27,19 +31,57 @@ export function CabinetModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats 
   const straight = arched ? h - archRise(p) : h;
   const y0 = lay.doorY0;
   const side = (s: -1 | 1) => (s < 0 ? { x0: -w / 2, x1: -w / 2 + t } : { x0: w / 2 - t, x1: w / 2 });
+  const keys = lay.drawers.map((_, i) => `d${i}`);
+  const pulled = lay.drawers.flatMap((_, i) => (drawerIsOpen(p, keys[i], keys, lay.doors.length > 0) ? [i] : []));
+  const drawerRows = [...new Set(lay.drawers.map((d) => d.y0))];
   return (
     <group>
       {baseH > 0 && legs === "plinth" && <Box x0={-w / 2 + 1} x1={w / 2 - 1} y0={0} y1={baseH} z0={zB + 1} z1={zF - 2} m={m.main} />}
       {baseH > 0 && legs !== "plinth" && <WardrobeLegs L={w} zB={zB} zF={zF} h={baseH} style={legs} m={legs === "metal" ? m.metal : m.accent} />}
       {/* the drawers at the bottom, or the whole of a cabinet with no doors */}
-      {y0 > baseH && <Box x0={-w / 2} x1={w / 2} y0={baseH} y1={y0} z0={zB} z1={zF} m={m.main} />}
+      {y0 > baseH && !pulled.length && <Box x0={-w / 2} x1={w / 2} y0={baseH} y1={y0} z0={zB} z1={zF} m={m.main} />}
+      {pulled.length > 0 && (
+        <group>
+          <Box x0={-w / 2} x1={w / 2} y0={baseH} y1={y0} z0={zB} z1={zB + t} m={m.main} />
+          {([-1, 1] as const).map((s) => (
+            <Box key={s} {...side(s)} y0={baseH} y1={y0} z0={zB + t} z1={zF} m={m.main} />
+          ))}
+          <Box x0={-w / 2 + t} x1={w / 2 - t} y0={baseH} y1={baseH + 1} z0={zB + t} z1={zF} m={m.main} />
+          <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0 - 1} y1={y0} z0={zB + t} z1={zF} m={m.main} />
+          {/* the drawers that are shut fill their part of it */}
+          {lay.drawers.map((dr, i) => !pulled.includes(i) && <Box key={i} x0={Math.max(dr.x0, -w / 2 + t)} x1={Math.min(dr.x1, w / 2 - t)} y0={dr.y0} y1={dr.y1} z0={zB + t} z1={zF} m={m.main} />)}
+        </group>
+      )}
       {lay.drawers.map((dr, i) => {
         const dh = dr.y1 - dr.y0;
         const flap = lay.kind === "shoe";
-        return (
-          <group key={i}>
+        const out = pulled.includes(i);
+        const things = out && <Contents p={p} only={(s) => s.key === keys[i]} />;
+        const front = (
+          <>
             <Box x0={dr.x0 + 0.3} x1={dr.x1 - 0.3} y0={dr.y0 + 0.3} y1={dr.y1 - 0.3} z0={zF} z1={zF + DOOR_T} m={m.main} />
             <Handle kind={lay.handle} horizontal at={[(dr.x0 + dr.x1) / 2, lay.handle === "edge" ? dr.y1 - 8.3 : flap ? dr.y1 - 5 : dr.y0 + dh / 2, zF + DOOR_T]} len={Math.min(lay.handle === "long" ? 50 : 16, (dr.x1 - dr.x0) * 0.5)} m={m} x={x} />
+          </>
+        );
+        if (!out) return <group key={i}>{front}</group>;
+        // a flap tips out about its bottom edge, with the shoes standing in it
+        if (flap)
+          return (
+            <group key={i} position={[0, dr.y0, zF]} rotation={[0.55, 0, 0]}>
+              <group position={[0, -dr.y0, -zF]}>
+                {front}
+                <Box x0={dr.x0 + 2} x1={dr.x1 - 2} y0={dr.y0 + 1.6} y1={dr.y0 + 2.8} z0={zB + 4} z1={zF} m={m.main} />
+                {things}
+              </group>
+            </group>
+          );
+        return (
+          <group key={i} position={[0, 0, drawerPull(zF - zB, drawerRows.indexOf(dr.y0), drawerRows.length)]}>
+            {front}
+            <group position={[0, 0, zF]}>
+              <DrawerBox x0={dr.x0 + t} x1={dr.x1 - t} y0={dr.y0 + 1.6} y1={dr.y1 - 1.6} depth={zF - zB - 2 * t} m={m} />
+            </group>
+            {things}
           </group>
         );
       })}
@@ -78,6 +120,7 @@ export function CabinetModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats 
 }
 
 function Inside({ p, lay, top, zB, m }: { p: FurniturePlacement; lay: CabinetLayout; top: number; zB: number; m: WardrobeMats }) {
+  const standing = React.useContext(Standing);
   const x0 = -p.widthCm / 2 + 2;
   const x1 = p.widthCm / 2 - 2;
   const z1 = lay.zF - 1.5;
@@ -86,11 +129,12 @@ function Inside({ p, lay, top, zB, m }: { p: FurniturePlacement; lay: CabinetLay
       {lay.shelves.slice(1).map((y) => (
         <Box key={y} x0={x0} x1={x1} y0={y - 1.4} y1={y} z0={zB} z1={z1} m={m.main} />
       ))}
-      {p.params.filled !== false && (
+      <Contents p={p} only={(s) => s.key.startsWith("s")} />
+      {p.params.filled !== false && !hasThings(p) && (
         <ShelfFill
           kind={lay.doorStyle === "fluted" ? "bottles" : "crockery"}
           seed={Math.round(p.widthCm + p.heightCm)}
-          spaces={lay.shelves.map((y, i) => ({ x0, x1, y, clear: (lay.shelves[i + 1] ?? top) - y - 1.4, z0: zB, z1 }))}
+          spaces={lay.shelves.map((y, i) => ({ x0, x1, y, clear: (lay.shelves[i + 1] ?? top) - y - 1.4, z0: zB, z1 })).filter((_, i) => !standing.includes(`"s${i}"`))}
         />
       )}
     </group>
