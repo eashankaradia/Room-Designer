@@ -31,6 +31,9 @@ const SLOW_FRAME_MS = 45;
 /** Dots per CSS pixel of a picture: moving, moving on a slow device, and still. */
 const MOVING = 0.6;
 const MOVING_SLOW = 0.45;
+/** The view rests and only things in the room move (people walking about): there is time to look at the mirrors. */
+const LIVING = 0.95;
+const LIVING_SLOW = 0.7;
 const STILL = 1.1;
 /** Side of a snapshot, in dots. */
 const SNAPSHOT = 512;
@@ -99,6 +102,8 @@ interface Canvas {
   movedAt: number;
   pace: number;
   slow: boolean;
+  /** The view itself is turning, not just something in it. */
+  turning: boolean;
   /** Size of the canvas, in pixels. */
   pixels: string;
   /** Every picture sharp in every frame: for a view that is kept. */
@@ -114,7 +119,7 @@ const canvases = new WeakMap<THREE.WebGLRenderer, Canvas>();
 function canvasOf(gl: THREE.WebGLRenderer): Canvas {
   let c = canvases.get(gl);
   if (!c) {
-    c = { frame: 0, clock: -1, still: 0, changes: 0, stirred: -1, view: new THREE.Matrix4(), projection: new THREE.Matrix4(), movedAt: 0, pace: 0, slow: false, pixels: "", thorough: false, takenAt: -1, again: () => {}, scenes: new Map() };
+    c = { frame: 0, clock: -1, still: 0, changes: 0, stirred: -1, view: new THREE.Matrix4(), projection: new THREE.Matrix4(), movedAt: 0, pace: 0, slow: false, turning: false, pixels: "", thorough: false, takenAt: -1, again: () => {}, scenes: new Map() };
     canvases.set(gl, c);
   }
   return c;
@@ -129,7 +134,8 @@ export function beginMirrorFrame(gl: THREE.WebGLRenderer, camera: THREE.Camera, 
   c.frame += 1;
   const pixels = `${gl.domElement.width}x${gl.domElement.height}`;
   const step = moved(c.view, camera.matrixWorld);
-  const changed = c.pixels !== pixels || c.stirred !== mirrorsStirred() || step > CREEP || !c.projection.equals(camera.projectionMatrix);
+  const turning = (c.turning = step > CREEP || !c.projection.equals(camera.projectionMatrix));
+  const changed = turning || c.pixels !== pixels || c.stirred !== mirrorsStirred();
   if (!changed) {
     c.still += 1;
     c.movedAt = 0;
@@ -141,6 +147,11 @@ export function beginMirrorFrame(gl: THREE.WebGLRenderer, camera: THREE.Camera, 
   c.projection.copy(camera.projectionMatrix);
   c.still = 0;
   c.changes += 1;
+  // people ask for fewer frames than the device can draw: only a turn, drawn as fast as it can, tells how fast it is
+  if (!turning) {
+    c.movedAt = 0;
+    return;
+  }
   const now = performance.now();
   if (c.movedAt > 0) {
     c.pace = c.pace * 0.7 + Math.min(500, now - c.movedAt) * 0.3;
@@ -389,7 +400,7 @@ export function addMirror(mirror: Mirror, around: Around): () => void {
       // the one that has waited longest, of those in view
       const next = list.every((o) => o === p || o.used < c.frame - 1 || o.drawnAt >= p.drawnAt);
       const plan = planPicture({ drawn: p.drawn, full: p.full, fresh, next }, { still, taken: c.takenAt === c.frame, turn: list[c.frame % list.length] === p });
-      if (plan !== "keep") paint(plan === "full" ? STILL : c.slow ? MOVING_SLOW : MOVING, still);
+      if (plan !== "keep") paint(plan === "full" ? STILL : c.turning ? (c.slow ? MOVING_SLOW : MOVING) : c.slow ? LIVING_SLOW : LIVING, still);
       if (!p.full || !fresh) c.again();
     }
     show(glass, p.drawer, camera, linear);

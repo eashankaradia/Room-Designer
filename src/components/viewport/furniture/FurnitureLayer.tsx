@@ -20,7 +20,8 @@ import { takenRows } from "@/lib/geometry/shelves";
 import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
-import { Walker } from "./Person";
+import { Walker } from "../people/Person";
+import { CrowdContext, CrowdLife } from "../people/crowd";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
 import { cutAway, forgetCutaway } from "../cutaway";
@@ -73,10 +74,13 @@ export function FurnitureLayer({ room }: { room: Room }) {
   // looking at a wall flat: only what's on that wall, so nothing in the room stands in the way
   const flatWall = React.useMemo(() => (flatId && !house ? (wallById(room, flatId) ?? null) : null), [flatId, house, room]);
   if (!show) return null;
+  // a wall seen flat has nobody walking in front of it
+  const people = showPeople && !flatWall;
   return (
+    <CrowdLife room={room} show={people}>
     <group>
       {live.furniture
-        .filter((p) => showPeople || p.category !== "person")
+        .filter((p) => people || p.category !== "person")
         .filter((p) => !flatWall || onWallForFlat(room, flatWall, p))
         .map((p) => (
           <Piece key={p.id} p={p} room={room} />
@@ -86,6 +90,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
       {!house && <Measurements room={live} hidden={!!flatWall} />}
       {!house && <FlatGaps room={live} wall={flatWall} />}
     </group>
+    </CrowdLife>
   );
 }
 
@@ -128,6 +133,17 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
     }
     return CATEGORY_META[base.category].wallMounted || isWallPiece(base) || base.elevationCm + base.heightCm >= 110 ? (alongWall(room, base)?.wall ?? null) : null;
   }, [room, p]);
+  // a chair someone has pulled out: only shown, where it was put isn't changed
+  const crowd = React.useContext(CrowdContext);
+  const slid = React.useRef<THREE.Group>(null);
+  useFrame(() => {
+    const g = slid.current;
+    if (!g) return;
+    const by = useUIStore.getState().preview?.id === p.id ? undefined : crowd?.current?.slides.get(p.id);
+    if (!by) return void (g.position.lengthSq() && g.position.set(0, 0, 0));
+    const a = THREE.MathUtils.degToRad(p.rotationDeg);
+    g.position.set(by.x * Math.cos(a) + by.z * Math.sin(a), 0, by.z * Math.cos(a) - by.x * Math.sin(a));
+  });
   useFrame(({ camera }) => {
     if (!ref.current) return;
     if (!backWall) {
@@ -271,7 +287,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   };
 
   if (p.category === "person" && p.params.pose === "walk" && !selected) {
-    return <Walker p={p} room={room} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
+    return <Walker p={p} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
   }
 
   // no box drawn round pieces: the toolbar and the move arrows show what is selected
@@ -298,12 +314,14 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
         }}
         onPointerOut={() => (document.body.style.cursor = "")}
       >
+        <group ref={slid}>
         {/* one piece that can't be drawn mustn't take the whole room with it */}
         <SafeBoundary name={`Piece ${p.name}`} resetKey={JSON.stringify([p.category, p.modelKind, p.params])} fallback={() => <BrokenPiece p={p} />}>
           <TakenRows.Provider value={taken}>
             <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
           </TakenRows.Provider>
         </SafeBoundary>
+        </group>
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}
       {selected && editable && !flatMode && target && createPortal(

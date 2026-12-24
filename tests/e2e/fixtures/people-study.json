@@ -1,0 +1,175 @@
+{
+ "features": [],
+ "furniture": [
+  {
+   "id": "desk",
+   "name": "Desk",
+   "category": "desk",
+   "modelKind": "procedural",
+   "xCm": 140,
+   "zCm": 30,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 120,
+   "depthCm": 60,
+   "heightCm": 75,
+   "color": "#b58d62",
+   "accentColor": "#2d2a27",
+   "params": {
+    "legs": "metal",
+    "pedestal": "none"
+   }
+  },
+  {
+   "id": "office",
+   "name": "Office chair",
+   "category": "officeChair",
+   "modelKind": "procedural",
+   "xCm": 140,
+   "zCm": 66,
+   "elevationCm": 0,
+   "rotationDeg": 180,
+   "widthCm": 64,
+   "depthCm": 64,
+   "heightCm": 110,
+   "color": "#3b3d42",
+   "accentColor": "#2d2a27",
+   "params": {
+    "seatHeightCm": 48
+   }
+  },
+  {
+   "id": "table",
+   "name": "Dining table (6 seats)",
+   "category": "diningTable",
+   "modelKind": "procedural",
+   "xCm": 420,
+   "zCm": 300,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 180,
+   "depthCm": 90,
+   "heightCm": 75,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "shape": "rect",
+    "legs": "block"
+   }
+  },
+  {
+   "id": "c1",
+   "name": "Dining chair",
+   "category": "diningChair",
+   "modelKind": "procedural",
+   "xCm": 380,
+   "zCm": 245,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 45,
+   "depthCm": 52,
+   "heightCm": 82,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "seatHeightCm": 46,
+    "legs": "tapered"
+   }
+  },
+  {
+   "id": "c2",
+   "name": "Dining chair",
+   "category": "diningChair",
+   "modelKind": "procedural",
+   "xCm": 460,
+   "zCm": 245,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 45,
+   "depthCm": 52,
+   "heightCm": 82,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "seatHeightCm": 46,
+    "legs": "tapered"
+   }
+  },
+  {
+   "id": "c3",
+   "name": "Dining chair",
+   "category": "diningChair",
+   "modelKind": "procedural",
+   "xCm": 380,
+   "zCm": 355,
+   "elevationCm": 0,
+   "rotationDeg": 180,
+   "widthCm": 45,
+   "depthCm": 52,
+   "heightCm": 82,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "seatHeightCm": 46,
+    "legs": "tapered"
+   }
+  },
+  {
+   "id": "c4",
+   "name": "Dining chair",
+   "category": "diningChair",
+   "modelKind": "procedural",
+   "xCm": 460,
+   "zCm": 355,
+   "elevationCm": 0,
+   "rotationDeg": 180,
+   "widthCm": 45,
+   "depthCm": 52,
+   "heightCm": 82,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "seatHeightCm": 46,
+    "legs": "tapered"
+   }
+  },
+  {
+   "id": "girl",
+   "name": "Girl",
+   "category": "person",
+   "modelKind": "procedural",
+   "xCm": 250,
+   "zCm": 150,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 47,
+   "depthCm": 28,
+   "heightCm": 165.1,
+   "color": "#b7685c",
+   "accentColor": "#36465c",
+   "params": {
+    "pose": "walk",
+    "figure": "girl"
+   }
+  },
+  {
+   "id": "guy",
+   "name": "Guy",
+   "category": "person",
+   "modelKind": "procedural",
+   "xCm": 250,
+   "zCm": 420,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 51,
+   "depthCm": 30,
+   "heightCm": 182.9,
+   "color": "#5f7f8f",
+   "accentColor": "#3a3d44",
+   "params": {
+    "pose": "walk",
+    "figure": "guy"
+   }
+  }
+ ]
+}

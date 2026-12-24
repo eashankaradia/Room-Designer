@@ -43,6 +43,7 @@ import { groundOptions } from "../garden/GardenForm";
 import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
+import { DEFAULT_HAIR, DEFAULT_SKIN, HAIR_COLOURS, SKIN_TONES, formatFeetInches, fromFeetInches, isChild, personSize, toFeetInches } from "@/lib/people/figure";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
 import { useDesignLock } from "../household/Whose";
@@ -130,6 +131,9 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
 
+      {f.category === "person" ? (
+        <PersonSection room={room} person={f} set={set} locked={locked} />
+      ) : (
       <Section title="Dimensions">
         <div className="grid grid-cols-3 gap-2.5">
           <NumberField label="Width" value={f.widthCm} disabled={locked} {...FURNITURE_LIMITS.widthCm} validate={positive} onCommit={(widthCm) => set({ widthCm })} />
@@ -147,8 +151,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           />
         )}
       </Section>
+      )}
 
-      {f.category === "person" && <PersonSection room={room} person={f} set={set} locked={locked} />}
       {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
 
       <Section title="Colours & finishes">
@@ -369,6 +373,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "tvPanel") return "Panel";
   if (c === "garden") return "Main colour";
   if (c === "gardenWall") return "Colour";
+  if (c === "person") return "Top";
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory) {
@@ -381,6 +386,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (c === "curtains") return "Pole";
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
+  if (c === "person") return "Trousers";
   return "Legs, handles & frame";
 }
 
@@ -1074,19 +1080,47 @@ function TvWallSection({ room, tv, set, locked }: { room: Room; tv: FurniturePla
   );
 }
 
-/** A dummy person: stand, sit on the nearest seat, or walk around the room. */
+/** Someone in the room: who they are, how tall, how they look, and whether they stand, sit or walk about. */
 function PersonSection({ room, person, set, locked }: { room: Room; person: FurniturePlacement; set: (patch: Partial<FurniturePlacement>) => void; locked: boolean }) {
   const pose = person.params.pose ?? "stand";
   const seat = nearestSeat(room, person.xCm, person.zCm, 100000, person.id);
   const seatPiece = seat ? room.furniture.find((x) => x.id === seat.pieceId) : undefined;
   const seatName = seatPiece ? `the ${typeName(seatPiece.category)}` : null;
+  const param = (patch: Partial<ProceduralParams>) => !locked && set({ params: { ...person.params, ...patch } });
+  const { feet, inches } = toFeetInches(person.heightCm);
+  const tall = (ft: number, inch: number) => set(personSize(fromFeetInches(ft, inch)));
   const sitDown = () => {
     if (!seat) return;
     set({ xCm: round(seat.xCm), zCm: round(seat.zCm), rotationDeg: seat.rotationDeg, elevationCm: 0, params: { ...person.params, pose: "sit", sitCm: Math.round(seat.seatCm) } });
   };
   return (
     <Section title="Person">
-      <div className="space-y-3">
+      <div className="space-y-3" data-testid="person-section">
+        <Segmented<"girl" | "guy">
+          ariaLabel="Girl or guy"
+          value={person.params.figure ?? "guy"}
+          onChange={(figure) => {
+            if (locked) return;
+            // "Girl" becomes "Guy"; a name of their own stays
+            const name = person.name.replace(/^(Girl|Guy)(?= standing still$|$)/, figure === "girl" ? "Girl" : "Guy");
+            set({ name, params: { ...person.params, figure } });
+          }}
+          options={[
+            { value: "girl", label: "Girl" },
+            { value: "guy", label: "Guy" },
+          ]}
+        />
+        <div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <NumberField label="Feet" unit="ft" value={feet} min={2} max={7} step={1} disabled={locked} onCommit={(v) => tall(Math.round(v), inches)} />
+            <NumberField label="Inches" unit="in" value={inches} min={0} max={11.5} step={1} disabled={locked} onCommit={(v) => tall(feet, v)} />
+          </div>
+          <p className="mt-1.5 text-[11.5px] text-muted">
+            {formatFeetInches(person.heightCm)} tall, or {Math.round(person.heightCm)} cm.{isChild(person) ? " Under 4 ft 7 they have a child's build." : ""}
+          </p>
+        </div>
+        <Swatches label="Skin" colours={SKIN_TONES} value={person.params.skin ?? DEFAULT_SKIN} disabled={locked} onPick={(skin) => param({ skin })} />
+        <Swatches label="Hair" colours={HAIR_COLOURS} value={person.params.hair ?? DEFAULT_HAIR} disabled={locked} onPick={(hair) => param({ hair })} />
         <Segmented<"stand" | "sit" | "walk">
           ariaLabel="Pose"
           value={pose}
@@ -1110,11 +1144,33 @@ function PersonSection({ room, person, set, locked }: { room: Room; person: Furn
         )}
         <p className="text-[11.5px] leading-relaxed text-muted">
           {pose === "walk"
-            ? "Walks between free spots in the room, around the furniture. Tap them to stop them and move their starting point."
-            : "Drag a person onto a seat and they sit down; drag them off and they stand up. Height is their real height."}
+            ? "Walks about this room, sits down, looks in mirrors, opens doors and uses things. With someone else here, they talk and sit together. They wait here while selected: tap away and they set off."
+            : "Drag a person onto a seat and they sit down; drag them off and they stand up."}
         </p>
       </div>
     </Section>
+  );
+}
+
+function Swatches({ label, colours, value, disabled, onPick }: { label: string; colours: string[]; value: string; disabled: boolean; onPick: (c: string) => void }) {
+  return (
+    <div>
+      <FieldLabel>{label}</FieldLabel>
+      <div className="flex flex-wrap gap-2">
+        {colours.map((c, i) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`${label} ${i + 1}`}
+            aria-pressed={c === value}
+            disabled={disabled}
+            onClick={() => onPick(c)}
+            className={cx("h-8 w-8 rounded-full border border-line disabled:opacity-50", c === value && "ring-2 ring-ink ring-offset-2 ring-offset-surface")}
+            style={{ background: c }}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 

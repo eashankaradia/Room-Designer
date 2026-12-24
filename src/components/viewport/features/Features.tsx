@@ -21,6 +21,7 @@ import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
 import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
+import { useLiveOpen } from "../people/liveOpen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import type { RoomMaterials } from "../materials";
 
@@ -89,6 +90,13 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
   const leafH = h - lining - 1; // 1 cm floor gap
   const leafT = 4;
   const angle = THREE.MathUtils.degToRad(Math.min(110, Math.max(0, f.openAngleDeg)));
+  // someone in the room may be opening or closing it
+  const swung = React.useRef<Array<{ g: THREE.Group; way: number } | null>>([]);
+  const beyond = React.useRef<THREE.Mesh>(null);
+  useLiveOpen(f.id, (open) => {
+    for (const l of swung.current) if (l) l.g.rotation.y = l.way * (open === null ? angle : (open * Math.PI) / 2);
+    if (beyond.current) beyond.current.visible = !!open && f.openAngleDeg <= 0;
+  });
   // a door shared with the room next door is drawn by both rooms: in the whole-house
   // view only the side it swings into draws the leaf, so it isn't drawn twice
   const otherDrawsLeaf = !!useHouseRoom() && !!f.sharedId && f.swing === "outward";
@@ -110,6 +118,11 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
       <Box x0={x0 - arch + lining} x1={x0 + lining} y0={0} y1={h + arch - lining} z0={0} z1={1.6} material={mats.skirting} />
       <Box x0={x1 - lining} x1={x1 + arch - lining} y0={0} y1={h + arch - lining} z0={0} z1={1.6} material={mats.skirting} />
       <Box x0={x0 - arch + lining} x1={x1 + arch - lining} y0={h - lining} y1={h + arch - lining} z0={0} z1={1.6} material={mats.skirting} />
+      {/* what's beyond a shut door while someone opens it: a dim hall */}
+      <mesh ref={beyond} visible={false} position={[(x0 + x1) / 2, h / 2, -t + 0.1]} raycast={() => null}>
+        <planeGeometry args={[clearW, h - lining]} />
+        <meshBasicMaterial color="#5d564d" />
+      </mesh>
       {leaves.map((leaf, i) => {
         const left = leaf.hinge === "left";
         const pivotX = left ? x0 + lining : x1 - lining;
@@ -117,10 +130,10 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
         const pivotZ = inward ? 0 : -t;
         const dir = left ? 1 : -1;
         // rotate the free edge into (inward) or out of (outward) the room
-        const rot = (inward ? -1 : 1) * dir * angle;
+        const way = (inward ? -1 : 1) * dir;
         const zc = inward ? -leafT / 2 : leafT / 2;
         return (
-          <group key={i} position={[pivotX, 1, pivotZ]} rotation={[0, rot, 0]}>
+          <group key={i} ref={(g) => { swung.current[i] = g && { g, way }; }} position={[pivotX, 1, pivotZ]} rotation={[0, way * angle, 0]}>
             <group position={[(dir * leaf.width) / 2, leafH / 2, zc]}>
               <DoorLeafBody width={leaf.width - 0.3} height={leafH} depth={leafT} glazing={f.glazing ?? "none"} leafMat={leafMat} glassMat={mats.glass} />
               {/* lever handles */}
@@ -303,6 +316,10 @@ function FrenchDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; fr
   const leafH = f.heightCm - fw - 1.5;
   const inward = f.swing === "inward";
   const angle = THREE.MathUtils.degToRad(Math.min(100, Math.max(0, f.openAngleDeg ?? 0)));
+  const swung = React.useRef<Array<{ g: THREE.Group; way: number } | null>>([]);
+  useLiveOpen(f.id, (open) => {
+    for (const l of swung.current) if (l) l.g.rotation.y = l.way * (open === null ? angle : (open * Math.PI) / 2);
+  });
   const zc = -t * 0.6;
   return (
     <group>
@@ -311,9 +328,9 @@ function FrenchDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; fr
         const left = i === 0;
         const dir = left ? 1 : -1;
         const pivotX = left ? x0 : x1;
-        const rot = (inward ? -1 : 1) * dir * angle;
+        const way = (inward ? -1 : 1) * dir;
         return (
-          <group key={i} position={[pivotX, y0, zc]} rotation={[0, rot, 0]}>
+          <group key={i} ref={(g) => { swung.current[i] = g && { g, way }; }} position={[pivotX, y0, zc]} rotation={[0, way * angle, 0]}>
             <GlazedFrame
               x0={left ? 0 : -leafW}
               x1={left ? leafW : 0}
@@ -351,14 +368,21 @@ function SlidingDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; f
   const y1 = f.elevationCm + f.heightCm - fw;
   const open = Math.min(100, Math.max(0, f.openAngleDeg ?? 0)) / 100;
   const zc = -t * 0.6;
+  const slid = React.useRef<THREE.Group>(null);
+  const handle = React.useRef<THREE.Mesh>(null);
+  useLiveOpen(f.id, (now) => {
+    const by = ((now ?? open) - open) * (panelW - lap);
+    if (slid.current) slid.current.position.x = by;
+    if (handle.current) handle.current.position.x = x0 + open * (panelW - lap) + panelW - 6 + by;
+  });
   return (
     <group>
       <DoorFrame f={f} t={t} frameMat={frameMat} mats={mats} />
       {Array.from({ length: n }, (_, i) => {
         const px0 = x0 + i * (panelW - lap) + (i === 0 ? open * (panelW - lap) : 0);
         return (
+          <group key={i} ref={i === 0 ? slid : undefined}>
           <GlazedFrame
-            key={i}
             x0={px0}
             x1={px0 + panelW}
             y0={y0}
@@ -370,10 +394,11 @@ function SlidingDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; f
             columns={f.paneColumns}
             rows={f.paneRows}
           />
+          </group>
         );
       })}
       {/* pull handle on the sliding panel */}
-      <mesh material={mats.metal} position={[x0 + open * (panelW - lap) + panelW - 6, 100, zc + 2.6 + 3.5]}>
+      <mesh ref={handle} material={mats.metal} position={[x0 + open * (panelW - lap) + panelW - 6, 100, zc + 2.6 + 3.5]}>
         <boxGeometry args={[2, 30, 2]} />
       </mesh>
     </group>
