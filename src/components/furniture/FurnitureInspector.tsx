@@ -615,7 +615,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       );
     rows.push(
       <Row key="handle" label="Handles">
-        <Segmented ariaLabel="Handles" value={p.handle ?? "bar"} onChange={guard((handle) => setParams({ handle }))} options={[{ value: "bar", label: "Bar" }, { value: "knob", label: "Knob" }, { value: "none", label: "None" }]} />
+        <Select ariaLabel="Handles" value={p.handle ?? "bar"} onChange={guard((handle) => setParams({ handle }))} options={HANDLES} />
       </Row>,
     );
   }

@@ -3,6 +3,8 @@ import * as React from "react";
 import { Canvas } from "@react-three/fiber";
 import { FurnitureModel } from "@/components/viewport/furniture/models";
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
+import { LOOKS, applyLook, type LookId } from "@/lib/furniture/looks";
+import type { FurniturePlacement } from "@/lib/types";
 import { isLight } from "@/lib/lighting";
 import { DECOR_BY_KIND } from "@/lib/furniture/decor";
 import { isBathroom } from "@/lib/furniture/bathroom";
@@ -22,13 +24,17 @@ export default function Page() {
   // ?cat=light shows every light and lit picture, switched on in a dim room, on a wall where they hang on one
   const lights = cat === "light";
   const outdoors = cat.startsWith("garden");
-  const list = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden ? GARDEN_BY_KIND[p.params.garden].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
+  // &tries=[{"params":{"legs":"hairpin"}},{"look":"boho"}] draws each piece once for each of these changes, side by side
+  const [tries] = React.useState<Array<Partial<FurniturePlacement> & { look?: LookId }>>(() => JSON.parse((typeof window !== "undefined" && new URLSearchParams(location.search).get("tries")) || "[{}]"));
+  const pieces = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden ? GARDEN_BY_KIND[p.params.garden].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
+  const list = pieces.flatMap((pre) => tries.map((change, i) => ({ ...pre, id: tries.length > 1 ? `${pre.id}-${i}` : pre.id, change })));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
   // ?cat=shelf, bookcase or cabinet; &filled=1 puts books on the shelves
   const [filled] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("filled") === "1");
-  const gap = cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const wide = Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm))) + 30;
+  const gap = tries.length > 1 ? wide : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;
@@ -48,7 +54,10 @@ export default function Page() {
           {!outdoors && <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4000, 4000]} /><meshStandardMaterial color="#e8e2d8" /></mesh>}
           {list.map((pre, i) => {
             const base = placementFromPreset(pre, { lengthCm: 500, widthCm: 500, ceilingHeightCm: 240, furniture: [] });
-            const pl = { ...base, id: pre.id, params: open ? { ...base.params, doorsOpen: true } : filled ? { ...base.params, filled: true } : base.params };
+            const pl0 = { ...base, id: pre.id, params: open ? { ...base.params, doorsOpen: true } : filled ? { ...base.params, filled: true } : base.params };
+            const { look, params, ...rest } = pre.change;
+            const styled = look ? { ...pl0, ...applyLook(pl0, LOOKS.find((l) => l.id === look)!) } : pl0;
+            const pl = { ...styled, ...rest, params: { ...styled.params, ...params } };
             const x = ((i % cols) - (cols - 1) / 2) * gap;
             const z = (Math.floor(i / cols) - (rows - 1) / 2) * gap;
             const y = pl.params.hanging || (cat === "plant" && pl.elevationCm > 0) ? 40 : 0;

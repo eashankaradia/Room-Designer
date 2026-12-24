@@ -3,6 +3,7 @@
 import * as React from "react";
 import { NumberField, Segmented, Select, Switch } from "@/components/ui";
 import type { FurniturePlacement, LegStyle, ProceduralParams, RugPattern } from "@/lib/types";
+import { DOOR_STYLES, HANDLES } from "@/lib/furniture/wardrobe";
 import { Row } from "../layout/RightPanel";
 
 /**
@@ -36,6 +37,9 @@ export const RUG_PATTERNS: Options<RugPattern> = [
   { value: "fade", label: "Fading into the border colour" },
   { value: "abstract", label: "Abstract" },
 ];
+
+/** Doors in a row of units, none of them mirrors. */
+const FRONT_STYLES = DOOR_STYLES.filter((d) => d.value !== "mirror");
 
 /** Pieces whose legs can be any shape, and what no legs at all is called on them. */
 const LEGGED: Partial<Record<FurniturePlacement["category"], { usual: LegStyle; without?: { value: LegStyle; label: string } }>> = {
@@ -128,7 +132,16 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
     case "sideboard":
     case "bedsideTable":
     case "chestOfDrawers":
+      if (p.fronts !== "open") {
+        pick("doorStyle", "Front style", p.doorStyle ?? "flat", FRONT_STYLES.filter((o) => o.value !== "glass" || p.fronts !== "drawers"));
+        pick("handle", "Handles", p.handle ?? "bar", HANDLES);
+      }
       pick("topStyle", "Top", p.topStyle ?? "flush", [{ value: "flush", label: "Flush" }, { value: "overhang", label: "Overhanging" }, { value: "thick", label: "Thick" }]);
+      break;
+    case "kitchenBase":
+    case "kitchenWall":
+    case "kitchenTall":
+      if (p.fronts !== "open") pick("doorStyle", "Door style", p.doorStyle ?? "flat", FRONT_STYLES);
       break;
     case "desk":
       pick("pedestal", "Drawers", p.pedestal ?? "none", [{ value: "none", label: "None" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both sides" }]);
