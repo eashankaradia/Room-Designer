@@ -69,8 +69,8 @@ function ReshapeBar({ room }: { room: Room }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[12.5px] leading-snug text-ink-soft">
-        <span className="font-semibold text-ink">Shape the {garden ? "garden" : "walls"}.</span> Drag a corner or a {garden ? "side" : "wall"} to move it. Tap <b>+</b> on a {garden ? "side" : "wall"} to add a corner there. Tap a{" "}
-        {garden ? "side" : "wall"} in the panel to type its exact length.
+        <span className="font-semibold text-ink">Shape the {garden ? "garden" : "walls"}.</span> Drag a corner or a {garden ? "side" : "wall"} to move it. Tap <b>+</b> on a {garden ? "side" : "wall"} to add a corner there. Tap a measurement to type
+        its exact length.
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[12px] text-ink-faint">Start from</span>
@@ -138,8 +138,9 @@ function DrawBar({ room }: { room: Room }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[12.5px] leading-snug text-ink-soft">
-        <span className="font-semibold text-ink">Draw the {garden ? "fences" : "walls"}.</span> Tap each corner of the {garden ? "garden" : "room"} in turn, then tap the first corner to close it. Or type each {side}&rsquo;s length and pick
-        which way it goes. {garden ? "Gates" : "Doors and windows"} move to the nearest new {side}.
+        <span className="font-semibold text-ink">Draw the {garden ? "fences" : "walls"}.</span> Tap each corner of the {garden ? "garden" : "room"} in turn, then tap the first corner to close it. Tap a
+        measurement to change it, or type each {side}&rsquo;s length here and pick which way it goes.
+        <span className="hidden pointer-fine:inline"> With a mouse, point the way the next {side} goes and type its length.</span> {garden ? "Gates" : "Doors and windows"} move to the nearest new {side}.
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <label className="flex items-center gap-1.5 text-[12.5px] text-ink-soft">

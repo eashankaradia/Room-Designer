@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import type { Room, RoomShape } from "@/lib/types";
-import { isValidOutline, outline, wallsOf } from "@/lib/geometry/shape";
+import { isValidOutline, outline, signedArea2, wallsOf } from "@/lib/geometry/shape";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { MeasurePill, measureSpot } from "./WallMeasure";
 
 type P = { xCm: number; zCm: number };
 
@@ -95,8 +96,14 @@ export function ShapeHandles({ room, px }: { room: Room; px: (n: number) => numb
   );
 }
 
-/** The outline being drawn: placed corners, the wall to the pointer and its length. */
-export function DrawLayer({ hover, px }: { hover: P | null; px: (n: number) => number }) {
+/** Where a drawn wall's length goes: on the outside of the room so far. */
+export function drawnSpot(points: P[], a: P, b: P, px: (n: number) => number) {
+  const pt = (p: P) => ({ x: p.xCm, z: p.zCm });
+  return measureSpot(pt(a), pt(b), px(22), signedArea2(points.map(pt)) < 0);
+}
+
+/** The outline being drawn: placed corners, the wall to the pointer, and every wall's length (tap one to type it). */
+export function DrawLayer({ hover, px, editing, name }: { hover: P | null; px: (n: number) => number; /** The length being typed: a wall's index, or "next". */ editing?: string; name: string }) {
   const points = useUIStore((s) => s.drawPoints);
   const last = points[points.length - 1];
   const all = hover && last ? [...points, hover] : points;
@@ -110,14 +117,10 @@ export function DrawLayer({ hover, px }: { hover: P | null; px: (n: number) => n
         <circle key={i} cx={p.xCm} cy={p.zCm} r={px(i === 0 ? (closing ? 10 : 7) : 5)} fill={i === 0 ? "#b07a3e" : "#fff"} stroke="#b07a3e" strokeWidth={px(2)} />
       ))}
       {hover && <circle cx={hover.xCm} cy={hover.zCm} r={px(4)} fill="#b07a3e" />}
-      {hover && last && len > 1 && (
-        <g transform={`translate(${(hover.xCm + last.xCm) / 2} ${(hover.zCm + last.zCm) / 2})`}>
-          <rect x={-px(30)} y={-px(22)} width={px(60)} height={px(16)} rx={px(4)} fill="#2a2724" />
-          <text y={-px(14)} fontSize={px(10.5)} textAnchor="middle" dominantBaseline="middle" fill="#fff" fontWeight={600}>
-            {Math.round(len)} cm
-          </text>
-        </g>
+      {points.slice(1).map((b, i) =>
+        editing === String(i) ? null : <MeasurePill key={`m${i}`} at={drawnSpot(points, points[i], b, px)} label={`${r1(Math.hypot(b.xCm - points[i].xCm, b.zCm - points[i].zCm))} cm`} px={px} measure={String(i)} name={name} />,
       )}
+      {hover && last && len > 1 && editing !== "next" && <MeasurePill at={drawnSpot(points, last, hover, px)} label={`${Math.round(len)} cm`} px={px} tone="dark" />}
     </g>
   );
 }
