@@ -1,6 +1,8 @@
 import type { FurniturePlacement, Room } from "../types";
 import { PLANT_SPECIES } from "../furniture/plants";
 import { CATEGORY_META } from "../furniture/catalog";
+import { PICTURE_LIGHT_FINISHES, lightLabel } from "../furniture/lights";
+import { LAMP_META, lampOf } from "../lighting";
 import { FLOOR_MATERIALS } from "../materials/floors";
 import { finishLabel, resolveWallFinish } from "../materials/walls";
 import { wallName, wallsOf } from "../geometry/shape";
@@ -42,12 +44,13 @@ export function colourName(hex: string | undefined): string {
 }
 
 function describePiece(p: FurniturePlacement): string {
-  const type = p.category === "plant" && p.params.plantSpecies ? `${PLANT_SPECIES[p.params.plantSpecies].label.toLowerCase()} in a pot` : CATEGORY_META[p.category].label.toLowerCase();
+  const type = p.category === "plant" && p.params.plantSpecies ? `${PLANT_SPECIES[p.params.plantSpecies].label.toLowerCase()} in a pot` : p.category === "lighting" ? lightLabel(p, LAMP_META[lampOf(p)].label).toLowerCase() : CATEGORY_META[p.category].label.toLowerCase();
   const size = `${Math.round(p.widthCm)}×${Math.round(p.depthCm)}×${Math.round(p.heightCm)} cm`;
   // a product's own name usually says what it is better than its type does
   const what = p.productId && p.name ? `${p.name} (${type})` : `${colourName(p.color)} ${type}`;
   const accent = p.accentColor && p.accentColor !== p.color ? `, ${colourName(p.accentColor)} details` : "";
-  return `${what}${accent}, ${size}`;
+  const lit = p.category === "wallArt" && p.params.pictureLight ? `, with a ${PICTURE_LIGHT_FINISHES[p.params.pictureLightFinish ?? "brass"].label.toLowerCase()} picture light above it` : "";
+  return `${what}${accent}${lit}, ${size}`;
 }
 
 const TIME_WORDS: Record<number, string> = { 8: "soft morning daylight", 12: "bright midday daylight", 16: "warm afternoon daylight", 19: "golden evening light", 22: "night, lit by the room's lamps" };

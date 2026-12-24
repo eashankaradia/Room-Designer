@@ -1,6 +1,7 @@
 import type { FurniturePlacement, Room, RoomLighting } from "./types";
 import { pointInRoom, surfaceM2, type ShapeRoom } from "./geometry/shape";
-import { TV_NITS, effectiveLevel, lightOf, pointCandela, spotCandela } from "./lighting";
+import { TV_NITS, effectiveLevel, isLight, lightOf, pointCandela, spotCandela } from "./lighting";
+import { styledSources } from "./furniture/lights";
 
 /**
  * How much light the room's fittings put on a surface, in lux, worked out from
@@ -16,7 +17,7 @@ export const ROOM_REFLECTANCE = 0.5;
 
 export interface Emitter {
   id: string;
-  kind: "point" | "spot" | "lambertDown" | "lambertFront";
+  kind: "point" | "spot" | "lambert" | "lambertDown" | "lambertFront";
   /** Plan position and height above the floor, cm. */
   x: number;
   z: number;
@@ -25,7 +26,7 @@ export interface Emitter {
   candela: number;
   /** Lumens actually emitted right now (for the bounce estimate). */
   lumens: number;
-  /** Spot: half beam angle in radians, and the beam axis as a unit vector (x, y, z) in plan axes, y up. */
+  /** Spot: half beam angle in radians. Spot and lambert (a light bar aimed any way): the axis it shines along, as a unit vector (x, y, z) in plan axes, y up. */
   half?: number;
   axis?: [number, number, number];
   /** lambertFront (a TV screen): the way it faces in plan, a unit vector (x, z). */
@@ -75,11 +76,30 @@ export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting
       out.push({ id: p.id, kind: "lambertFront", x: p.xCm, z: p.zCm, y: p.elevationCm + (y0 + p.heightCm) / 2, candela, lumens: Math.PI * candela, front: [-Math.sin(rot), Math.cos(rot)] });
       continue;
     }
-    if (p.category !== "lighting") continue;
+    if (!isLight(p)) continue;
     const level = effectiveLevel(p, lighting);
     const light = lightOf(p);
     const lumens = light.lumens * level;
     if (lumens <= 0) continue;
+    const styled = styledSources(p);
+    if (styled) {
+      const rot = (p.rotationDeg * Math.PI) / 180;
+      const c = Math.cos(rot);
+      const s = Math.sin(rot);
+      for (const src of styled) {
+        const n = src.kind === "bar" ? Math.max(1, Math.min(6, Math.round((src.widthCm ?? 0) / 25))) : 1;
+        const lm = (lumens * src.share) / n;
+        const axis: [number, number, number] = [src.dir[0] * c - src.dir[2] * s, src.dir[1], src.dir[0] * s + src.dir[2] * c];
+        for (let i = 0; i < n; i++) {
+          const lx = src.at[0] + (n > 1 ? ((i + 0.5) / n - 0.5) * src.widthCm! : 0);
+          const at = { id: p.id, x: p.xCm + lx * c - src.at[2] * s, z: p.zCm + lx * s + src.at[2] * c, y: p.elevationCm + src.at[1], lumens: lm };
+          if (src.kind === "point") out.push({ ...at, kind: "point", candela: pointCandela(lm) });
+          else if (src.kind === "bar") out.push({ ...at, kind: "lambert", candela: lm / Math.PI, axis });
+          else out.push({ ...at, kind: "spot", candela: spotCandela(lm, src.beamDeg ?? 40), half: ((src.beamDeg ?? 40) * Math.PI) / 360, axis });
+        }
+      }
+      continue;
+    }
     const kind = p.params.lamp ?? "floor";
     const y = bulbHeightCm(p);
     if (kind === "spot") {
@@ -116,6 +136,11 @@ export function directLux(e: Emitter, x: number, z: number, h: number): number {
   if (e.kind === "lambertDown") return (e.candela * cosIn * cosIn) / d2;
   if (e.kind === "lambertFront") {
     const cosF = (dx * e.front![0] + dz * e.front![1]) / d;
+    return cosF > 0 ? (e.candela * cosF * cosIn) / d2 : 0;
+  }
+  if (e.kind === "lambert") {
+    const [ax, ay, az] = e.axis!;
+    const cosF = (dx * ax - dy * ay + dz * az) / d;
     return cosF > 0 ? (e.candela * cosF * cosIn) / d2 : 0;
   }
   // spot: full intensity inside the core of the beam, fading over the penumbra (as rendered)

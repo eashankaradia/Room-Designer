@@ -124,6 +124,7 @@ export const LAMP_META: Record<LampKind, { label: string; overhead: boolean; lum
   table: { label: "Table lamp", overhead: false, lumens: 450, kelvin: 2700 },
   floor: { label: "Floor lamp", overhead: false, lumens: 800, kelvin: 2700 },
   strip: { label: "LED strip", overhead: false, lumens: 600, kelvin: 3000, tiltDeg: 0 },
+  picture: { label: "Picture light", overhead: false, lumens: 250, kelvin: 2700 },
   bollard: { label: "Path light", overhead: false, lumens: 350, kelvin: 2900 },
   lantern: { label: "Lantern", overhead: false, lumens: 160, kelvin: 2200 },
   festoon: { label: "Festoon lights", overhead: false, lumens: 700, kelvin: 2300 },
@@ -135,7 +136,13 @@ export function defaultLight(lamp: LampKind | undefined): LightSettings {
   return { on: true, lumens: m.lumens, kelvin: m.kelvin, ...(m.beamDeg !== undefined ? { beamDeg: m.beamDeg } : {}), ...(m.tiltDeg !== undefined ? { tiltDeg: m.tiltDeg } : {}) };
 }
 
-export const lightOf = (p: Pick<FurniturePlacement, "light" | "params">): LightSettings => p.light ?? defaultLight(p.params.lamp);
+/** Does this piece give light: a light fitting, or a picture with its own light above it? */
+export const isLight = (p: Pick<FurniturePlacement, "category" | "params">): boolean => p.category === "lighting" || (p.category === "wallArt" && !!p.params.pictureLight);
+
+/** The kind of light a piece is or carries. */
+export const lampOf = (p: Pick<FurniturePlacement, "params">): LampKind => p.params.lamp ?? (p.params.pictureLight ? "picture" : "floor");
+
+export const lightOf = (p: Pick<FurniturePlacement, "light" | "params">): LightSettings => p.light ?? defaultLight(lampOf(p));
 
 /**
  * How bright a fitting is right now, 0..1.5 of its rated output, after the bulb
@@ -144,7 +151,7 @@ export const lightOf = (p: Pick<FurniturePlacement, "light" | "params">): LightS
 export function effectiveLevel(p: Pick<FurniturePlacement, "light" | "params">, room: RoomLighting): number {
   const l = lightOf(p);
   if (!l.on) return 0;
-  const meta = LAMP_META[p.params.lamp ?? "floor"];
+  const meta = LAMP_META[lampOf(p)];
   if (meta.overhead && !room.overhead) return 0;
   return Math.max(0, room.fixtures);
 }
@@ -162,11 +169,11 @@ export function switchLights(
   id: string | null,
   on: boolean,
 ): { furniture: FurniturePlacement[]; lighting: RoomLighting } {
-  const target = (f: FurniturePlacement) => f.category === "lighting" && (id === null || f.id === id);
+  const target = (f: FurniturePlacement) => isLight(f) && (id === null || f.id === id);
   const next = furniture.map((f) => (target(f) ? { ...f, light: { ...lightOf(f), on } } : f));
   if (!on) return { furniture: next, lighting };
   const switched = next.filter(target);
-  const needsOverhead = switched.some((f) => LAMP_META[f.params.lamp ?? "floor"].overhead) && !lighting.overhead;
+  const needsOverhead = switched.some((f) => LAMP_META[lampOf(f)].overhead) && !lighting.overhead;
   const needsLevel = lighting.fixtures <= 0;
   if (!needsOverhead && !needsLevel) return { furniture: next, lighting };
   return {

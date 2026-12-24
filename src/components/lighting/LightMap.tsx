@@ -9,8 +9,9 @@ import { Button, IconButton, MinimiseButton, MinimisedChip, Segmented, Switch, c
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { LUX_BANDS, bandOf, lightMap, luxColor, type LightMap } from "@/lib/lightMap";
-import { LAMP_META, effectiveLevel, lightOf } from "@/lib/lighting";
-import type { Room } from "@/lib/types";
+import { LAMP_META, effectiveLevel, isLight, lampOf, lightOf } from "@/lib/lighting";
+import { lightLabel } from "@/lib/furniture/lights";
+import type { FurniturePlacement, Room } from "@/lib/types";
 import { daylightLux } from "@/lib/daylight";
 import { daylightField } from "@/lib/realisticLight";
 import { DoorSwitches } from "./DoorSwitches";
@@ -22,12 +23,12 @@ import { CurtainControls, RealisticLightingSection, SunTimeSection, WeatherSwitc
 export function useLightMap(room: Room, heightCm: number): LightMap {
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const sky = useUIStore((s) => s.settings.sky);
-  const lights = room.furniture.filter((f) => f.category === "lighting" || f.category === "tv");
+  const lights = room.furniture.filter((f) => isLight(f) || f.category === "tv");
   // light through open doors from the next rooms
   const glow = useDoorwayGlow(room);
   const key = JSON.stringify([
     room.lengthCm, room.widthCm, room.ceilingHeightCm, room.lighting.fixtures, room.lighting.overhead, heightCm,
-    lights.map((f) => [f.xCm, f.zCm, f.elevationCm, f.heightCm, f.widthCm, f.rotationDeg, f.params.lamp, f.params.tvOn, f.params.tvMount, f.light]),
+    lights.map((f) => [f.xCm, f.zCm, f.elevationCm, f.heightCm, f.widthCm, f.rotationDeg, f.params, f.params.tvOn, f.params.tvMount, f.light]),
     // realistic lighting adds the daylight through the glass
     realistic && [sky, room.lighting.daylight, room.lighting.sunAzimuthDeg, room.lighting.sunElevationDeg, room.compass, room.shape, room.features],
     realistic && glow.key,
@@ -112,7 +113,7 @@ export function LightMapLegend({ room }: { room: Room }) {
   const setLightMap = useUIStore((s) => s.setLightMap);
   const map = useLightMap(room, lm.heightCm);
   const realistic = useUIStore((s) => s.settings.realisticLighting);
-  const lightsOn = room.furniture.filter((f) => (f.category === "lighting" && effectiveLevel(f, room.lighting) > 0 && lightOf(f).lumens > 0) || (f.category === "tv" && f.params.tvOn)).length;
+  const lightsOn = room.furniture.filter((f) => (isLight(f) && effectiveLevel(f, room.lighting) > 0 && lightOf(f).lumens > 0) || (f.category === "tv" && f.params.tvOn)).length;
   if (lm.minimised)
     return (
       <MinimisedChip
@@ -209,7 +210,7 @@ export function LightSwitches({ room }: { room: Room }) {
   const setLightMap = useUIStore((s) => s.setLightMap);
   const realisticOn = useUIStore((s) => s.settings.realisticLighting);
   const switchLights = useProjectStore((s) => s.switchLights);
-  const lights = room.furniture.filter((f) => f.category === "lighting");
+  const lights = room.furniture.filter(isLight);
   const onCount = lights.filter((f) => lightOf(f).on).length;
   const tvs = room.furniture.filter((f) => f.category === "tv");
   React.useEffect(() => {
@@ -251,12 +252,12 @@ export function LightSwitches({ room }: { room: Room }) {
               </div>
               <ul className="max-h-[40vh] space-y-0.5 overflow-y-auto">
                 {lights.map((f) => {
-                  const kind = f.params.lamp ?? "floor";
-                  const same = lights.filter((x) => (x.params.lamp ?? "floor") === kind);
+                  const name = (x: FurniturePlacement) => lightLabel(x, LAMP_META[lampOf(x)].label);
+                  const same = lights.filter((x) => name(x) === name(f));
                   const n = same.length > 1 ? ` ${same.indexOf(f) + 1}` : "";
                   return (
                     <li key={f.id}>
-                      <LightRow room={room} id={f.id} label={`${LAMP_META[kind].label}${n}`} />
+                      <LightRow room={room} id={f.id} label={`${name(f)}${n}`} />
                     </li>
                   );
                 })}

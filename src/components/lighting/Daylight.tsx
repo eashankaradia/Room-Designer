@@ -8,7 +8,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { daylightField } from "@/lib/realisticLight";
 import { bandOf } from "@/lib/lightMap";
 import { pointInRoom } from "@/lib/geometry/shape";
-import { lightOf } from "@/lib/lighting";
+import { isLight, lightOf } from "@/lib/lighting";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
 import { editLighting } from "@/lib/lighting";
@@ -234,7 +234,7 @@ export function RealisticLightingSection({ room }: { room: Room }) {
   const updateSettings = useUIStore((s) => s.updateSettings);
   const setLightMap = useUIStore((s) => s.setLightMap);
   const switchLights = useProjectStore((s) => s.switchLights);
-  const lights = room.furniture.filter((f) => f.category === "lighting");
+  const lights = room.furniture.filter(isLight);
   const onCount = lights.filter((f) => lightOf(f).on).length;
   const day = React.useMemo(() => (realistic ? daylightOnly(room, sky) : null), [realistic, room, sky]);
   return (

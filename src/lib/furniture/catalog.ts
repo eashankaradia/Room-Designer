@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
-import type { FurnitureCategory, FurniturePlacement, ProceduralParams, Room } from "../types";
-import { defaultLight } from "../lighting";
+import type { FurnitureCategory, FurniturePlacement, LightSettings, ProceduralParams, Room } from "../types";
+import { defaultLight, isLight, lampOf } from "../lighting";
+import { LIGHT_STYLES, lightStylePresets, litPicturePresets } from "./lights";
 import { plantPresets } from "./plants";
 import { decorPresets } from "./decor";
 import { bathroomPresets } from "./bathroom";
@@ -168,6 +169,8 @@ export const PRESETS: FurniturePreset[] = [
   { id: "lamp-spot", name: "Ceiling spotlight", category: "lighting", widthCm: 9, depthCm: 9, heightCm: 6, elevationCm: -1, color: "#f4f2ee", accentColor: "#f4f2ee", params: { lamp: "spot", shade: "none" } },
   { id: "lamp-wall", name: "Wall light", category: "lighting", widthCm: 20, depthCm: 18, heightCm: 25, elevationCm: 170, color: "#efe6d6", accentColor: "#b8934f", params: { lamp: "wall", shade: "drum" } },
   { id: "lamp-strip", name: "LED strip", category: "lighting", widthCm: 200, depthCm: 2, heightCm: 1, elevationCm: 200, color: "#f7f5f0", accentColor: "#d8d8d8", params: { lamp: "strip", shade: "none" } },
+  { id: "lamp-picture", name: "Picture light only", category: "lighting", widthCm: 35, depthCm: 18, heightCm: 10, elevationCm: 190, color: "#b8934f", accentColor: "#b8934f", params: { lamp: "picture", shade: "none" } },
+  ...lightStylePresets(),
   { id: "mirror-leaning", name: "Leaning floor mirror", category: "mirror", widthCm: 60, depthCm: 25, heightCm: 170, color: "#2b2826", accentColor: "#2b2826", params: { shape: "rect", mount: "leaning" } },
   { id: "mirror-cabinet", name: "Bathroom mirror cabinet", category: "mirrorCabinet", widthCm: 60, depthCm: 15, heightCm: 70, elevationCm: 120, color: "#f4f2ee", accentColor: "#c0c0c0", params: { sections: 2 } },
   { id: "side-table", name: "Side table", category: "sideTable", widthCm: 45, depthCm: 45, heightCm: 52, color: OAK, accentColor: BLACK, params: { shape: "round", legs: "tapered" } },
@@ -181,6 +184,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "art-landscape", name: "Landscape print (70 × 50)", category: "wallArt", widthCm: 72, depthCm: 3, heightCm: 52, elevationCm: 130, color: "#c9a77c", accentColor: "#f7f5f0", params: { artDesign: "landscape", artFrame: "thin", artMount: false } },
   { id: "art-canvas", name: "Large canvas (120 × 80)", category: "wallArt", widthCm: 120, depthCm: 4, heightCm: 80, elevationCm: 115, color: "#f2efe9", accentColor: "#f7f5f0", params: { artDesign: "coastal", artFrame: "canvas" } },
   { id: "art-photo", name: "Your photo, framed (40 × 50)", category: "wallArt", widthCm: 42, depthCm: 4, heightCm: 52, elevationCm: 135, color: "#ffffff", accentColor: "#f7f5f0", params: { artDesign: "botanical", artFrame: "box", artMount: true } },
+  ...litPicturePresets(),
   { id: "curtains", name: "Pair of curtains", category: "curtains", widthCm: 180, depthCm: 12, heightCm: 220, elevationCm: 2, color: "#d9cfbf", accentColor: BLACK, params: {} },
   { id: "plant", name: "Floor plant", category: "plant", widthCm: 55, depthCm: 55, heightCm: 130, color: "#5f7a52", accentColor: "#c9bba5", params: {} },
   ...plantPresets(),
@@ -255,6 +259,13 @@ export const PRESETS: FurniturePreset[] = [
   { id: "person-child", name: "Child", category: "person", widthCm: 36, depthCm: 22, heightCm: 120, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "stand" } },
 ];
 
+/** Bulb settings for a new light: its kind's, with what its design changes. */
+export function newLight(params: ProceduralParams): LightSettings {
+  const base = defaultLight(lampOf({ params }));
+  const d = params.lampStyle && LIGHT_STYLES[params.lampStyle];
+  return d ? { ...base, lumens: d.lumens, kelvin: d.kelvin ?? base.kelvin, ...(d.beamDeg ? { beamDeg: d.beamDeg } : {}) } : base;
+}
+
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */
 export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "furniture">): FurniturePlacement {
   let elevation = preset.elevationCm ?? 0;
@@ -265,7 +276,7 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   // hanging plants hang from the ceiling on their ropes
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   const meta = CATEGORY_META[preset.category];
-  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || preset.params.tvMount === "wall" || preset.params.mount === "wall" || hangsOnFence(preset);
+  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || preset.params.tvMount === "wall" || preset.params.mount === "wall" || hangsOnFence(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
   // wall-mounted pieces start against the north wall, facing into the room; ceiling lights start in the middle
   const spot = onWall
@@ -290,7 +301,7 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
     accentColor: preset.accentColor,
     params: { ...preset.params },
     ...(preset.finish ? { finish: { ...preset.finish } } : {}),
-    ...(preset.category === "lighting" ? { light: defaultLight(lamp) } : {}),
+    ...(isLight(preset) ? { light: newLight(preset.params) } : {}),
   };
 }
 

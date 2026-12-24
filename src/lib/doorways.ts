@@ -7,7 +7,7 @@ import { bounceLux, emittersOf } from "./lightMap";
 import { isGarden } from "./garden/boundaries";
 import { NIGHT_LUX, lampLux } from "./garden/outdoorLight";
 import { surfaceM2 } from "./geometry/shape";
-import { lightOf } from "./lighting";
+import { isLight, lightOf } from "./lighting";
 
 /**
  * Doorways into the next room: doors (and French or sliding doors) shared
@@ -139,7 +139,7 @@ export function roomGlow(room: Room, lighting: RoomLighting, setup: DaylightSetu
     const e = emitters.filter((x) => x.id === p.id).reduce((n, x) => n + x.lumens, 0);
     if (e > 0) {
       lm += e;
-      k += e * (p.category === "lighting" ? lightOf(p).kelvin : 6500);
+      k += e * (isLight(p) ? lightOf(p).kelvin : 6500);
     }
   }
   const lampK = lm > 0 ? k / lm : 2700;

@@ -433,6 +433,10 @@ export type FurnitureCategory =
  */
 export type ModelKind = "procedural" | "manufacturer" | "image";
 
+/** Light fittings with a design of their own. */
+export type LightStyle = "chandelier" | "cluster" | "row" | "bar" | "flush" | "track" | "upDown" | "swing" | "arc" | "tripod" | "reading" | "desk" | "mushroom";
+export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
+
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
 export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
@@ -474,7 +478,9 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "bollard" | "lantern" | "festoon" | "firePit";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "bollard" | "lantern" | "festoon" | "firePit";
+  /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
+  lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
   mount?: "wall" | "leaning";
   /** TVs: screen diagonal in inches (16:9), on a stand or wall bracket, and whether it is switched on. */
@@ -530,6 +536,9 @@ export interface ProceduralParams {
   artFrame?: "thin" | "box" | "canvas";
   /** Wall art: a white card mount (passe-partout) around the picture. */
   artMount?: boolean;
+  /** Wall art: a light of its own above the picture (its bulb is the piece's `light`), and what the fitting is made of. */
+  pictureLight?: boolean;
+  pictureLightFinish?: PictureLightFinish;
   /** Manufacturer models: turn the file within its footprint if its front isn't facing +Z. */
   modelYawDeg?: 0 | 90 | 180 | 270;
   /** Plants: which plant (left out, the original generic floor plant). */

@@ -7,10 +7,11 @@ import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
+import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, newLight } from "@/lib/furniture/catalog";
 import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
-import { LAMP_META, LIGHT_LIMITS, lightOf } from "@/lib/lighting";
+import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
+import { LIGHT_STYLES, PICTURE_LIGHT_FINISHES, hangsFromCeiling, lightLabel, stylesFor } from "@/lib/furniture/lights";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
@@ -27,7 +28,7 @@ import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { CabinetKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { CabinetKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -138,12 +139,14 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             setParams={setParams}
             locked={locked}
             onTvMount={(m) => set((m === "wall" ? mountTvOnWall(f, room) : standTv(f, room)).patch)}
+            // a light you put up shines, even if the room's lights were dimmed to nothing
+            onPictureLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
           />
         )}
       </Section>
 
       {f.category === "person" && <PersonSection room={room} person={f} set={set} locked={locked} />}
-      {f.category === "lighting" && <LightSection f={f} set={set} roomId={room.id} />}
+      {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
@@ -324,12 +327,12 @@ function FinishSelect({ label, value, onChange, disabled }: { label: string; val
 /** Bulb settings for a light fitting. */
 function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Partial<FurniturePlacement>) => void; roomId: string }) {
   const light = lightOf(f);
-  const kind = f.params.lamp ?? "floor";
+  const kind = lampOf(f);
   const setLight = (patch: Partial<typeof light>) => set({ light: { ...light, ...patch } });
   return (
     <Section title="Light">
       <div className="space-y-3.5">
-        <Switch label={light.on ? "On" : "Off"} description={`${LAMP_META[kind].label}${LAMP_META[kind].overhead ? " · follows the room's overhead switch" : ""}`} checked={light.on} onChange={(on) => useProjectStore.getState().switchLights(roomId, f.id, on)} />
+        <Switch label={light.on ? "On" : "Off"} description={`${lightLabel(f, LAMP_META[kind].label)}${LAMP_META[kind].overhead ? " · follows the room's overhead switch" : ""}`} checked={light.on} onChange={(on) => useProjectStore.getState().switchLights(roomId, f.id, on)} />
         <NumberField label="Brightness" unit="lm" hint="lumens" value={light.lumens} {...LIGHT_LIMITS.lumens} step={50} onCommit={(lumens) => setLight({ lumens })} />
         <p className="-mt-2 text-[11px] text-muted">About {Math.round(light.lumens / 10.5)} W old-style bulb equivalent.</p>
         <KelvinSlider label="Colour temperature" value={light.kelvin} onChange={(kelvin) => setLight({ kelvin })} />
@@ -378,7 +381,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm">; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onPictureLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -730,10 +733,32 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
   if (f.category === "lighting") {
     rows.push(
       <Row key="lamp" label="Type">
-        <Select<NonNullable<ProceduralParams["lamp"]>> ariaLabel="Lamp type" value={p.lamp ?? "floor"} onChange={guard((lamp) => setParams({ lamp }))} options={(Object.keys(LAMP_META) as Array<NonNullable<ProceduralParams["lamp"]>>).map((k) => ({ value: k, label: LAMP_META[k].label }))} />
+        <Select<NonNullable<ProceduralParams["lamp"]>> ariaLabel="Lamp type" value={p.lamp ?? "floor"} onChange={guard((lamp) => setParams({ lamp, lampStyle: undefined }))} options={(Object.keys(LAMP_META) as Array<NonNullable<ProceduralParams["lamp"]>>).map((k) => ({ value: k, label: LAMP_META[k].label }))} />
       </Row>,
     );
-    if (p.lamp !== "spot" && p.lamp !== "strip") {
+    const styles = stylesFor(p.lamp ?? "floor");
+    if (styles.length)
+      rows.push(
+        <Row key="lampStyle" label="Design">
+          <Select<LightStyle | "plain">
+            ariaLabel="Light design"
+            value={p.lampStyle ?? "plain"}
+            onChange={guard((v) => {
+              const next = v === "plain" ? undefined : v;
+              const preset = PRESETS.find((x) => x.category === "lighting" && x.params.lamp === (p.lamp ?? "floor") && x.params.lampStyle === next);
+              if (!preset) return;
+              // a design comes at its own size; what hangs from the ceiling keeps its top where it was
+              const top = (f.elevationCm ?? 0) + f.heightCm;
+              setParams(
+                { lampStyle: next, shade: preset.params.shade },
+                { widthCm: preset.widthCm, depthCm: preset.depthCm, heightCm: preset.heightCm, color: preset.color, accentColor: preset.accentColor, light: { ...newLight(preset.params), on: lightOf(f).on }, ...(hangsFromCeiling(p.lamp) && f.elevationCm !== undefined ? { elevationCm: Math.max(0, top - preset.heightCm) } : {}) },
+              );
+            })}
+            options={[{ value: "plain" as const, label: `Plain ${LAMP_META[p.lamp ?? "floor"].label.toLowerCase()}` }, ...styles.map((v) => ({ value: v, label: LIGHT_STYLES[v].label }))]}
+          />
+        </Row>,
+      );
+    if (p.lamp !== "spot" && p.lamp !== "strip" && p.lamp !== "picture" && (!p.lampStyle || p.lampStyle === "tripod")) {
       rows.push(
         <Row key="shade" label="Shade">
           <Select<NonNullable<ProceduralParams["shade"]>>
@@ -801,6 +826,16 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
       </Row>,
     );
     if (style !== "canvas") rows.push(<Switch key="artMount" label="White mount" description="A card border around the picture" checked={!!p.artMount} disabled={locked} onChange={(artMount) => setParams({ artMount })} />);
+    rows.push(<Switch key="pictureLight" label="Light above it" description="A picture light fixed over the frame" checked={!!p.pictureLight} disabled={locked} onChange={(pictureLight) => {
+      setParams({ pictureLight }, pictureLight && !f.light ? { light: newLight({ pictureLight }) } : {});
+      if (pictureLight) onPictureLight?.();
+    }} />);
+    if (p.pictureLight)
+      rows.push(
+        <Row key="pictureLightFinish" label="Fitting">
+          <Segmented<PictureLightFinish> ariaLabel="Picture light fitting" value={p.pictureLightFinish ?? "brass"} onChange={guard((pictureLightFinish: PictureLightFinish) => setParams({ pictureLightFinish }))} options={(Object.keys(PICTURE_LIGHT_FINISHES) as PictureLightFinish[]).map((v) => ({ value: v, label: PICTURE_LIGHT_FINISHES[v].label }))} />
+        </Row>,
+      );
   }
   if (f.category === "rug") {
     rows.push(
