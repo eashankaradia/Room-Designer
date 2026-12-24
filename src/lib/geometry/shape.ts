@@ -285,6 +285,20 @@ export function setWallLength(shape: RoomShape, id: WallId, lengthCm: number): R
   return { ...shape, points: shape.points.map((p, j) => (moved.has(j) ? { xCm: r1(p.xCm + dx), zCm: r1(p.zCm + dz) } : p)) };
 }
 
+/**
+ * While drawing: give the wall from corner `index` to the next an exact length.
+ * It keeps its direction, and the walls drawn after it move along unchanged.
+ */
+export function setDrawnLength(points: Array<{ xCm: number; zCm: number }>, index: number, lengthCm: number): Array<{ xCm: number; zCm: number }> {
+  const a = points[index];
+  const b = points[index + 1];
+  const len = a && b ? Math.hypot(b.xCm - a.xCm, b.zCm - a.zCm) : 0;
+  if (len <= 0) return points;
+  const dx = ((b.xCm - a.xCm) / len) * (lengthCm - len);
+  const dz = ((b.zCm - a.zCm) / len) * (lengthCm - len);
+  return points.map((p, i) => (i > index ? { xCm: r1(p.xCm + dx), zCm: r1(p.zCm + dz) } : p));
+}
+
 /** Starting outlines for drawn rooms. */
 export function templateShape(kind: "rect" | "L" | "T" | "bay", L: number, W: number): RoomShape {
   const P = (xCm: number, zCm: number) => ({ xCm, zCm });

@@ -76,6 +76,15 @@ describe("room outlines", () => {
     expect([rect.lengthCm, rect.widthCm]).toEqual([600, 450]);
   });
 
+  it("typing a drawn wall's length moves the walls after it along, unchanged", () => {
+    const pts = [{ xCm: 0, zCm: 0 }, { xCm: 400, zCm: 0 }, { xCm: 400, zCm: 300 }, { xCm: 100, zCm: 300 }];
+    expect(S.setDrawnLength(pts, 0, 452.5)).toEqual([{ xCm: 0, zCm: 0 }, { xCm: 452.5, zCm: 0 }, { xCm: 452.5, zCm: 300 }, { xCm: 152.5, zCm: 300 }]);
+    expect(S.setDrawnLength(pts, 2, 200)[3]).toEqual({ xCm: 200, zCm: 300 });
+    // a slanted wall keeps its slant
+    expect(S.setDrawnLength([{ xCm: 0, zCm: 0 }, { xCm: 30, zCm: 40 }], 0, 100)[1]).toEqual({ xCm: 60, zCm: 80 });
+    expect(S.setDrawnLength(pts, 3, 200)).toEqual(pts);
+  });
+
   it("rejects outlines that cross themselves", () => {
     expect(S.isValidOutline([{ xCm: 0, zCm: 0 }, { xCm: 100, zCm: 100 }, { xCm: 100, zCm: 0 }, { xCm: 0, zCm: 100 }])).toBe(false);
     expect(S.isValidOutline(S.templateShape("T", 600, 400).points)).toBe(true);
