@@ -4,10 +4,12 @@ import { LightMapPlan } from "../lighting/LightMap";
 import { planUpBearing } from "@/lib/daylight";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
-import { cornerPostQuads, isValidOutline, moveWall, normaliseShape, outline, shapeOf, wallName, wallsOf } from "@/lib/geometry/shape";
+import { cornerPostQuads, isValidOutline, moveWall, normaliseShape, outline, setDrawnLength, setWallLength, shapeOf, wallName, wallsOf, type Wall } from "@/lib/geometry/shape";
 import type { RoomShape } from "@/lib/types";
-import { DrawLayer, ShapeHandles, finishDrawing, snapCorner, snapDrawPoint } from "./ShapeEditor";
+import { MeasurePill, WallLengthInput, measureSpot } from "./WallMeasure";
+import { DrawLayer, ShapeHandles, drawnSpot, finishDrawing, snapCorner, snapDrawPoint } from "./ShapeEditor";
 import { featureDepth, openingRect, wallFrame, wallToPlan, type Rect, type WallFrame } from "@/lib/geometry/room";
 import { floorRuns } from "@/lib/geometry/walls";
 import { floorMaterial } from "@/lib/materials/floors";
@@ -22,6 +24,18 @@ import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece } from "./PlanFurniture";
 import { activeLockedForMe } from "@/lib/designs";
+
+/** A wall length being typed on the plan. */
+interface LengthEdit {
+  tool: "draw" | "shape";
+  /** Drawing: the wall's index, or "next" for the one to the pointer. Reshaping: the wall's id. */
+  wall: string;
+  /** The drawn corners before typing, to work from and go back to. */
+  points: Array<{ xCm: number; zCm: number }>;
+  /** Which way the next wall goes. */
+  dir?: { x: number; z: number };
+  text: string;
+}
 
 /**
  * Measured 2D floor plan. SVG user units are centimetres, so everything drawn
@@ -49,13 +63,15 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const [size, setSize] = React.useState({ w: 800, h: 600 });
   const [view, setView] = React.useState({ x: 0, y: 0, w: 100, h: 100 });
 
+  /** Height of the shaping or setup bar over the top of the plan, in px. */
+  const topPx = planTool === "select" && !setupBar ? 0 : Math.min(size.h * 0.4, size.w < 640 ? 250 : setupBar ? 200 : 160);
+
   // Fit the room on mount, on resize and on "reset view".
   const fit = React.useCallback(() => {
     const pad = 90;
     const contentW = room.lengthCm + 2 * t + 2 * pad;
     const contentH = room.widthCm + 2 * t + 2 * pad;
     // leave room for the shaping bar over the top of the plan
-    const topPx = planTool === "select" && !setupBar ? 0 : Math.min(size.h * 0.4, size.w < 640 ? 250 : setupBar ? 200 : 160);
     const usableH = Math.max(1, size.h - topPx);
     const aspect = size.w / usableH;
     let w = contentW;
@@ -67,7 +83,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     const fullH = (h * size.h) / usableH;
     const topCm = fullH - h;
     setView({ x: room.lengthCm / 2 - w / 2, y: room.widthCm / 2 - h / 2 - topCm, w, h: fullH });
-  }, [room.lengthCm, room.widthCm, t, size.w, size.h, planTool, setupBar]);
+  }, [room.lengthCm, room.widthCm, t, size.w, size.h, topPx]);
 
   React.useEffect(() => {
     const el = svgRef.current;
@@ -132,11 +148,110 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     const n = normaliseShape(shape);
     if (n.dx || n.dz) setView((v) => ({ ...v, x: v.x + n.dx, y: v.y + n.dz }));
   };
+  /** How far beyond the interior face a wall's construction reaches (walls, bays, deep recesses). */
+  const outward = (side: WallId) =>
+    Math.max(
+      t,
+      ...room.features
+        .filter((f) => f.wall === side)
+        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : 0)),
+    );
+
+  /* Typing a wall's length on the plan, with the walls following as you type. */
+  const [typing, setTyping] = React.useState<LengthEdit | null>(null);
+  const edit = typing?.tool === planTool ? typing : null;
+  const openEdit = (wall: string) => {
+    const points = useUIStore.getState().drawPoints;
+    const w = planTool === "shape" ? wallsOf(docRoom).find((x) => x.id === wall) : undefined;
+    const i = Number(wall);
+    const len = w ? w.length : Math.hypot(points[i + 1].xCm - points[i].xCm, points[i + 1].zCm - points[i].zCm);
+    setHover(null);
+    // straight away, inside the tap, or an iPhone doesn't bring up its keyboard
+    flushSync(() => setTyping({ tool: planTool === "shape" ? "shape" : "draw", wall, points, text: String(round(len)) }));
+  };
+  const nextCorner = (e: LengthEdit, cm: number) => {
+    const last = e.points[e.points.length - 1];
+    return { xCm: round(last.xCm + e.dir!.x * cm), zCm: round(last.zCm + e.dir!.z * cm) };
+  };
+  /** Show the wall at a typed length; false when the walls wouldn't make a room. */
+  const liveLength = (e: LengthEdit, cm: number): boolean => {
+    if (e.wall === "next") setHover(nextCorner(e, cm));
+    else if (e.tool === "draw") useUIStore.getState().setDrawPoints(setDrawnLength(e.points, Number(e.wall), cm));
+    else {
+      const next = setWallLength(shapeOf(docRoom), e.wall, cm);
+      if (!isValidOutline(next.points)) return false;
+      setShapePreview(next);
+    }
+    return true;
+  };
+  const keepLength = (e: LengthEdit, cm: number) => {
+    setTyping(null);
+    if (e.wall === "next") {
+      const p = nextCorner(e, cm);
+      const first = e.points[0];
+      setHover(null);
+      if (e.points.length >= 3 && Math.hypot(p.xCm - first.xCm, p.zCm - first.zCm) < 1 && finishDrawing(docRoom.id, e.points, commitShape)) return;
+      useUIStore.getState().setDrawPoints([...e.points, p]);
+    } else if (e.tool === "shape") {
+      // one document update, so a single undo puts the wall back
+      useProjectStore.getState().setWallLength(docRoom.id, e.wall, cm);
+      commitShape(setWallLength(shapeOf(docRoom), e.wall, cm));
+      setShapePreview(null);
+    }
+  };
+  const cancelLength = (e: LengthEdit) => {
+    setTyping(null);
+    setHover(null);
+    if (e.tool === "shape") setShapePreview(null);
+    else useUIStore.getState().setDrawPoints(e.points);
+  };
+  // Drawing with a mouse: point the way the wall goes and type its length.
+  React.useEffect(() => {
+    if (planTool !== "draw" || typing) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (!/^[0-9]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey || el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") return;
+      const points = useUIStore.getState().drawPoints;
+      const last = points[points.length - 1];
+      if (!last) return;
+      // elsewhere number keys switch views, which would throw the drawing away
+      e.preventDefault();
+      e.stopPropagation();
+      const len = hover ? Math.hypot(hover.xCm - last.xCm, hover.zCm - last.zCm) : 0;
+      if (!hover || len < 1) return;
+      setTyping({ tool: "draw", wall: "next", points, dir: { x: (hover.xCm - last.xCm) / len, z: (hover.zCm - last.zCm) / len }, text: e.key });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [planTool, hover, typing]);
+  /** A wall's length sits close against its outside, so the two in an inside corner stay apart. */
+  const shapeSpot = (w: Wall) => measureSpot(w.a, w.b, outward(w.id) + px(14));
+  /** Where the box to type in goes, in px over the plan. */
+  const editSpot = (() => {
+    if (!edit) return null;
+    let at: { x: number; z: number } | null = null;
+    if (edit.tool === "shape") {
+      const w = wallsOf(room).find((x) => x.id === edit.wall);
+      if (w) at = shapeSpot(w);
+    } else {
+      const i = Number(edit.wall);
+      const [a, b] = edit.wall === "next" ? [drawPoints[drawPoints.length - 1], hover] : [drawPoints[i], drawPoints[i + 1]];
+      if (a && b) at = drawnSpot(drawPoints, a, b, px);
+    }
+    if (!at) return null;
+    const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), n));
+    return { left: clamp((at.x - view.x) * pxPerCm, 60, size.w - 60), top: clamp((at.z - view.y) * pxPerCm, topPx + 24, size.h - 30) };
+  })();
+  /** This tap only closed the box: it shouldn't also place a corner. */
+  const closedTyping = React.useRef(false);
+
   /** What the pointer went down on: with pointer capture, the click's own target is the whole plan. */
   const downTarget = React.useRef<Element | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     downTarget.current = e.target as Element;
+    closedTyping.current = !!edit;
+    if (edit) return (document.activeElement as HTMLElement | null)?.blur();
     if (planTool === "shape") {
       const el = e.target as Element;
       const corner = el.closest("[data-corner]")?.getAttribute("data-corner");
@@ -191,7 +306,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       if (next && isValidOutline(next.points)) setShapePreview(next);
       return;
     }
-    if (planTool === "draw" && !drag.current) {
+    if (planTool === "draw" && !drag.current && !edit) {
+      if ((e.target as Element).closest("[data-measure]")) return setHover(null);
       const c = toCm(e.clientX, e.clientY);
       setHover(snapDrawPoint(useUIStore.getState().drawPoints, { xCm: c.x, zCm: c.z }, px(12), !useUIStore.getState().settings.snapping || e.altKey));
     }
@@ -250,6 +366,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   // Selection uses one delegated handler: clickable shapes carry data-select.
   const onClick = (e: React.MouseEvent) => {
     if (drag.current?.moved) return;
+    const measure = (downTarget.current ?? (e.target as Element)).closest("[data-measure]")?.getAttribute("data-measure");
+    if (closedTyping.current && !measure) return;
     if (planTool === "draw") {
       const ui = useUIStore.getState();
       const c = toCm(e.clientX, e.clientY);
@@ -259,12 +377,14 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         finishDrawing(docRoom.id, ui.drawPoints, commitShape);
         return;
       }
+      if (measure) return openEdit(measure);
       const last = ui.drawPoints[ui.drawPoints.length - 1];
       if (last && Math.hypot(p.xCm - last.xCm, p.zCm - last.zCm) < 2) return;
       ui.setDrawPoints([...ui.drawPoints, p]);
       return;
     }
     if (planTool === "shape") {
+      if (measure) return openEdit(measure);
       const el = downTarget.current ?? (e.target as Element);
       const split = el.closest("[data-split]")?.getAttribute("data-split");
       const corner = el.closest("[data-corner]")?.getAttribute("data-corner");
@@ -300,24 +420,17 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const selectedWall: WallId | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
   const floorDef = floorMaterial(room.floorMaterial);
   const garden = isGarden(room);
-  /** How far beyond the interior face a wall's construction reaches (walls, bays, deep recesses). */
-  const outward = (side: WallId) =>
-    Math.max(
-      t,
-      ...room.features
-        .filter((f) => f.wall === side)
-        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : 0)),
-    );
   const showLightMap = useUIStore((s) => s.lightMap.show);
   const gridMinor = pxPerCm * 10 >= 6;
 
   return (
+    <>
     <svg
       ref={svgRef}
       data-testid="floor-plan"
       className={`absolute inset-0 h-full w-full touch-none select-none bg-[#f4f1eb] ${planTool === "draw" ? "cursor-crosshair [&>*:not([data-testid=draw-layer])]:opacity-45" : "cursor-grab active:cursor-grabbing"}`}
       data-plan-tool={planTool}
-      onPointerLeave={() => setHover(null)}
+      onPointerLeave={() => !edit && setHover(null)}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -403,8 +516,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       {selectedPiece && showFurniture && <PlanMeasurements room={room} item={selectedPiece} px={px} />}
       <PlanGuides px={px} />
 
-      {/* wall labels, outside each wall and beyond any bay or recess */}
-      {wallsOf(room).map(({ id: side }) => {
+      {/* wall labels, outside each wall and beyond any bay or recess (their lengths go there while reshaping) */}
+      {planTool !== "shape" && wallsOf(room).map(({ id: side }) => {
         const frame = wallFrame(room, side);
         const label = wallName(room, side);
         // a short wall's name would run over its neighbours: it's in the wall panel instead
@@ -432,8 +545,12 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         );
       })}
 
-      {/* overall interior dimensions, unless measurements are switched off */}
-      {!showDimensions ? null : room.shape ? (
+      {/* overall interior dimensions, unless measurements are switched off; every wall's while reshaping, to tap and type */}
+      {planTool === "draw" ? null : planTool === "shape" ? (
+        wallsOf(room).map((w) => (
+          edit?.wall === w.id ? null : <MeasurePill key={`dim${w.id}`} at={shapeSpot(w)} px={px} label={`${round(w.length)} cm`} measure={w.id} name={garden ? "side" : "wall"} />
+        ))
+      ) : !showDimensions ? null : room.shape ? (
         wallsOf(room).map((w) => (
           <Dimension key={`dim${w.id}`} a={w.a} b={w.b} offset={-outward(w.id) - px(44)} px={px} label={`${round(w.length)} cm`} strong />
         ))
@@ -448,8 +565,22 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       {selectedWall && planTool === "select" && <WallChain room={room} side={selectedWall} px={px} highlight={selectedFeature?.id} />}
 
       {planTool === "shape" && <ShapeHandles room={room} px={px} />}
-      {planTool === "draw" && <DrawLayer hover={hover} px={px} />}
+      {planTool === "draw" && <DrawLayer hover={hover} px={px} editing={edit?.wall} name={garden ? "side" : "wall"} />}
     </svg>
+    {edit && editSpot && (
+      <WallLengthInput
+        key={edit.wall}
+        left={editSpot.left}
+        top={editSpot.top}
+        initial={edit.text}
+        selectAll={edit.wall !== "next"}
+        name={garden ? "side" : "wall"}
+        onLive={(cm) => liveLength(edit, cm)}
+        onKeep={(cm) => keepLength(edit, cm)}
+        onCancel={() => cancelLength(edit)}
+      />
+    )}
+    </>
   );
 }
 
