@@ -449,6 +449,10 @@ export interface ProceduralParams {
   pose?: "stand" | "sit" | "walk";
   /** People sitting: height of the seat they sit on (cm). */
   sitCm?: number;
+  /** People: a girl or a guy (left out, a guy), and the colours of their skin and hair. Their clothes take the piece's two colours. */
+  figure?: "girl" | "guy";
+  skin?: string;
+  hair?: string;
   /** Sofa / armchair arms. */
   arms?: "both" | "left" | "right" | "none";
   /** Sofa chaise end, as you face the sofa (left = the piece's -X end). */

@@ -5,7 +5,7 @@ import { buildBoundary } from "../garden/buildBoundary";
 import { buildItem } from "../garden/buildItem";
 import { KitModel } from "../garden/KitModel";
 import { OutdoorLamp } from "../garden/OutdoorLamp";
-import { PersonBody } from "./Person";
+import { PersonBody } from "../people/Person";
 
 import * as React from "react";
 import * as THREE from "three";
@@ -997,7 +997,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
   if (photo && p.category === "decoration") return <Print p={p} m={m} photo={photo} />;
   switch (p.category) {
     case "person":
-      return <PersonBody p={p} pose={p.params.pose === "sit" ? "sit" : "stand"} />;
+      return <PersonBody p={p} />;
     case "sofa":
       return <Sofa p={p} m={m} />;
     case "armchair":

@@ -1,0 +1,228 @@
+{
+ "features": [
+  {
+   "id": "door",
+   "type": "door",
+   "label": "Door",
+   "wall": "west",
+   "offsetCm": 60,
+   "elevationCm": 0,
+   "widthCm": 80,
+   "heightCm": 200,
+   "leaves": 1,
+   "hinge": "left",
+   "swing": "inward",
+   "openAngleDeg": 0,
+   "color": "#f4f1ea"
+  },
+  {
+   "id": "win",
+   "type": "window",
+   "label": "Window",
+   "wall": "east",
+   "offsetCm": 120,
+   "elevationCm": 90,
+   "widthCm": 180,
+   "heightCm": 120,
+   "paneRows": 1,
+   "paneColumns": 3,
+   "frameColor": "#f6f4ef",
+   "sillDepthCm": 4
+  }
+ ],
+ "furniture": [
+  {
+   "id": "rug",
+   "name": "Rug 200 × 290",
+   "category": "rug",
+   "modelKind": "procedural",
+   "xCm": 210,
+   "zCm": 330,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 290,
+   "depthCm": 200,
+   "heightCm": 1.5,
+   "color": "#d8cbb6",
+   "accentColor": "#a8957a",
+   "params": {
+    "shape": "rect"
+   }
+  },
+  {
+   "id": "sofa",
+   "name": "Three-seater sofa",
+   "category": "sofa",
+   "modelKind": "procedural",
+   "xCm": 210,
+   "zCm": 448,
+   "elevationCm": 0,
+   "rotationDeg": 180,
+   "widthCm": 210,
+   "depthCm": 95,
+   "heightCm": 85,
+   "color": "#cfc4b2",
+   "accentColor": "#6b4a33",
+   "params": {
+    "arms": "both",
+    "chaise": "none",
+    "seatHeightCm": 45,
+    "legs": "tapered"
+   }
+  },
+  {
+   "id": "armchair",
+   "name": "Armchair",
+   "category": "armchair",
+   "modelKind": "procedural",
+   "xCm": 420,
+   "zCm": 420,
+   "elevationCm": 0,
+   "rotationDeg": 150,
+   "widthCm": 82,
+   "depthCm": 85,
+   "heightCm": 88,
+   "color": "#b9a387",
+   "accentColor": "#6b4a33",
+   "params": {
+    "arms": "both",
+    "seatHeightCm": 44,
+    "legs": "tapered"
+   }
+  },
+  {
+   "id": "coffee",
+   "name": "Rectangular coffee table",
+   "category": "coffeeTable",
+   "modelKind": "procedural",
+   "xCm": 210,
+   "zCm": 335,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 120,
+   "depthCm": 60,
+   "heightCm": 42,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "shape": "rect",
+    "legs": "block"
+   }
+  },
+  {
+   "id": "wardrobe",
+   "name": "Double wardrobe",
+   "category": "wardrobe",
+   "modelKind": "procedural",
+   "xCm": 230,
+   "zCm": 32,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 100,
+   "depthCm": 60,
+   "heightCm": 200,
+   "color": "#efece6",
+   "accentColor": "#2d2a27",
+   "params": {
+    "wardrobeDoors": "hinged",
+    "sections": 2,
+    "legs": "plinth",
+    "handle": "bar"
+   }
+  },
+  {
+   "id": "tall-mirror",
+   "name": "Leaning floor mirror",
+   "category": "mirror",
+   "modelKind": "procedural",
+   "xCm": 400,
+   "zCm": 14,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 60,
+   "depthCm": 25,
+   "heightCm": 170,
+   "color": "#2b2826",
+   "accentColor": "#2b2826",
+   "params": {
+    "shape": "rect",
+    "mount": "leaning"
+   }
+  },
+  {
+   "id": "wall-mirror",
+   "name": "Wall mirror",
+   "category": "mirror",
+   "modelKind": "procedural",
+   "xCm": 2,
+   "zCm": 290,
+   "elevationCm": 100,
+   "rotationDeg": 270,
+   "widthCm": 70,
+   "depthCm": 3,
+   "heightCm": 110,
+   "color": "#c9b48d",
+   "accentColor": "#c9b48d",
+   "params": {
+    "shape": "rect"
+   }
+  },
+  {
+   "id": "books",
+   "name": "Tall bookcase",
+   "category": "bookcase",
+   "modelKind": "procedural",
+   "xCm": 540,
+   "zCm": 482,
+   "elevationCm": 0,
+   "rotationDeg": 180,
+   "widthCm": 80,
+   "depthCm": 30,
+   "heightCm": 200,
+   "color": "#b58d62",
+   "accentColor": "#b58d62",
+   "params": {
+    "bookcase": "classic",
+    "shelves": 5
+   }
+  },
+  {
+   "id": "girl",
+   "name": "Girl",
+   "category": "person",
+   "modelKind": "procedural",
+   "xCm": 300,
+   "zCm": 220,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 47,
+   "depthCm": 28,
+   "heightCm": 165.1,
+   "color": "#b7685c",
+   "accentColor": "#36465c",
+   "params": {
+    "pose": "walk",
+    "figure": "girl"
+   }
+  },
+  {
+   "id": "guy",
+   "name": "Guy",
+   "category": "person",
+   "modelKind": "procedural",
+   "xCm": 470,
+   "zCm": 250,
+   "elevationCm": 0,
+   "rotationDeg": 0,
+   "widthCm": 51,
+   "depthCm": 30,
+   "heightCm": 182.9,
+   "color": "#5f7f8f",
+   "accentColor": "#3a3d44",
+   "params": {
+    "pose": "walk",
+    "figure": "guy"
+   }
+  }
+ ]
+}
