@@ -154,5 +154,53 @@ export function overlappingRooms<T extends R & { id: string; name: string }>(roo
   return out;
 }
 
+/** Would a room placed here cross into any of these rooms (interiors overlapping)? */
+function crosses(room: R, house: HousePlacement, others: R[]) {
+  const a = houseRect({ ...room, house });
+  return others.some((o) => {
+    const b = houseRect(o);
+    return a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1 && a.z0 < b.z1 - 1 && b.z0 < a.z1 - 1;
+  });
+}
+
+/**
+ * Where a room goes when it moves to another storey: straight up or down if
+ * that spot is free, otherwise the nearest free spot against one of the rooms
+ * already there, sharing a wall with it.
+ */
+export function placeOnLevel(room: R, level: number, others: R[]): HousePlacement {
+  const straight = { ...room.house, level };
+  const there = others.filter((o) => o.house.level === level);
+  if (!crosses(room, straight, there)) return straight;
+  const { w, d } = houseSize(room);
+  const { xCm: x, zCm: z } = room.house;
+  const xs = [x];
+  const zs = [z];
+  for (const o of there) {
+    const b = houseRect(o);
+    const share = Math.max(room.wallThicknessCm, o.wallThicknessCm);
+    xs.push(b.x1 + share, b.x0 - share - w, b.x0, b.x1 - w);
+    zs.push(b.z1 + share, b.z0 - share - d, b.z0, b.z1 - d);
+  }
+  // the spot past the last room on any side is always free, so there is always an answer
+  let best = straight;
+  let bestFar = Infinity;
+  for (const xCm of xs)
+    for (const zCm of zs) {
+      const far = Math.hypot(xCm - x, zCm - z);
+      const house = { ...straight, xCm: Math.round(xCm), zCm: Math.round(zCm) };
+      if (far < bestFar && !crosses(room, house, there)) [best, bestFar] = [house, far];
+    }
+  return best;
+}
+
+/** The floors a room can go to, bottom to top: every floor of the home, a basement, and a new one on top. */
+export function floorChoices(rooms: { house: Pick<HousePlacement, "level"> }[]) {
+  const levels = rooms.map((r) => r.house.level);
+  const lowest = Math.min(-1, ...levels);
+  const highest = Math.max(0, ...levels) + 1;
+  return Array.from({ length: highest - lowest + 1 }, (_, i) => lowest + i);
+}
+
 export const LEVEL_NAMES: Record<number, string> = { [-1]: "Basement", 0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor" };
 export const levelName = (l: number) => LEVEL_NAMES[l] ?? `Floor ${l}`;
