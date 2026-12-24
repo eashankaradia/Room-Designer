@@ -9,27 +9,23 @@ import { baseDesign, designContent, lockedForMe, unownedInStarter } from "@/lib/
 import { footprintParts } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
+import { isBuyable, shoppingList, shoppingTotal } from "@/lib/shopping";
+import { ShoppingListButton } from "../shopping/ShoppingListDialog";
 import { designOwner } from "@/lib/cloud/household";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 
-/** Pieces, how many are new, and what the new ones cost (where the product's price is known). */
-export function designSummary(c: DesignContent, products: Product[]) {
-  const pieces = c.furniture.filter((f) => f.category !== "lighting" || f.params.lamp === "floor" || f.params.lamp === "table");
-  const fresh = c.furniture.filter((f) => !f.owned);
-  const byId = new Map(products.map((p) => [p.id, p]));
-  let total = 0;
-  let currency: string | null = null;
-  let priced = 0;
-  for (const f of fresh) {
-    const price = f.productId ? byId.get(f.productId)?.price : undefined;
-    if (!price) continue;
-    if (currency && price.currency !== currency) continue;
-    currency = price.currency;
-    total += price.amount;
-    priced++;
-  }
-  return { pieces: pieces.length, owned: c.furniture.length - fresh.length, fresh: fresh.length, total, currency, priced };
+/** Pieces, how many are new, and what the new ones cost (where the product's price is known). New means on the shopping list. */
+export function designSummary(room: Room, designId: string, products: Product[]) {
+  const furniture = designContent(room, designId)?.furniture ?? [];
+  const pieces = furniture.filter((f) => f.category !== "lighting" || f.params.lamp === "floor" || f.params.lamp === "table");
+  const lines = shoppingList(room, designId, products);
+  const { totals, priced } = shoppingTotal(lines);
+  const fresh = lines.reduce((n, l) => n + l.ids.length, 0);
+  return { pieces: pieces.length, owned: furniture.filter(isBuyable).length - fresh, fresh, totals, priced };
 }
+
+/** What new pieces cost, as text: "£1,240", or "£1,240 + €90". */
+export const moneyAll = (totals: Array<{ amount: number; currency: string }>) => totals.map((t) => money(t.amount, t.currency)).join(" + ");
 
 export const money = (amount: number, currency: string) => {
   try {
@@ -150,7 +146,7 @@ export function DesignsPanel() {
           const active = d.id === room.activeDesignId;
           const theirs = lockedForMe(d, me);
           const content = designContent(room, d.id)!;
-          const sum = designSummary(content, products);
+          const sum = designSummary(room, d.id, products);
           return (
             <li key={d.id}>
               <div className={cx("group rounded-xl border p-2 transition-colors", active ? "border-accent bg-accent-soft/40 ring-2 ring-accent/15" : "border-line hover:border-line-strong")}>
@@ -191,14 +187,15 @@ export function DesignsPanel() {
                           {!d.isBase && sum.fresh > 0 && ` · ${sum.fresh} new`}
                         </span>
                         {d.description && <span className="mt-0.5 line-clamp-2 block text-[11.5px] italic text-ink-soft">{d.description}</span>}
-                        {!d.isBase && sum.currency && (
+                        {!d.isBase && sum.totals.length > 0 && (
                           <span className="block text-[11.5px] text-ink-soft">
-                            New pieces {money(sum.total, sum.currency)}
+                            New pieces {moneyAll(sum.totals)}
                             {sum.priced < sum.fresh && <span className="text-muted"> ({sum.priced} of {sum.fresh} priced)</span>}
                           </span>
                         )}
                       </button>
                     )}
+                    {sum.fresh > 0 && <ShoppingListButton roomId={room.id} designId={d.id} />}
                     <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       {theirs ? (
                         <Button
@@ -339,7 +336,7 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
       <div className={cx("grid gap-3", shown.length >= 3 ? "md:grid-cols-3" : shown.length === 2 ? "md:grid-cols-2" : "")}>
         {shown.map((d) => {
           const c = designContent(room, d.id)!;
-          const sum = designSummary(c, products);
+          const sum = designSummary(room, d.id, products);
           const names = c.furniture.filter((f) => f.category !== "lighting").map((f) => f.name);
           return (
             <div key={d.id} className="rounded-xl border border-line p-3">
@@ -356,11 +353,11 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
                 <dd className="text-right tabular-nums">{sum.owned}</dd>
                 <dt className="text-muted">New</dt>
                 <dd className="text-right tabular-nums">{sum.fresh}</dd>
-                {sum.currency && (
+                {sum.totals.length > 0 && (
                   <>
                     <dt className="text-muted">New pieces cost</dt>
                     <dd className="text-right tabular-nums">
-                      {money(sum.total, sum.currency)}
+                      {moneyAll(sum.totals)}
                       {sum.priced < sum.fresh && <Tooltip content={`${sum.fresh - sum.priced} new pieces have no price`}><span className="text-muted"> *</span></Tooltip>}
                     </dd>
                   </>
