@@ -8,7 +8,7 @@ import type { DecorKind, ProceduralParams } from "../types";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft" | "dressing";
+export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "dressing";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
   tech: "Tech",
@@ -16,6 +16,12 @@ export const DECOR_GROUPS: Record<DecorGroup, string> = {
   books: "Books and photos",
   decor: "Vases, candles and clocks",
   soft: "Throws and baskets",
+  kitchen: "On the kitchen worktop and table",
+  bathroom: "Bathroom bits",
+  desk: "On the desk",
+  pets: "Pets",
+  games: "Games",
+  christmas: "Christmas",
   dressing: "Clothes, jewellery and make-up",
 };
 
@@ -63,6 +69,34 @@ export const DECOR: DecorPreset[] = [
   { kind: "clock", name: "Mantel clock", group: "decor", widthCm: 22, depthCm: 7, heightCm: 22, color: "#2d2a27", accentColor: "#f4f1ea" },
   { kind: "throw", name: "Folded throw", group: "soft", widthCm: 45, depthCm: 32, heightCm: 8, color: "#b88a6a", accentColor: "#efe6d6" },
   { kind: "basket", name: "Storage basket", group: "soft", widthCm: 40, depthCm: 40, heightCm: 35, color: "#c2a06c", accentColor: "#8b6a43", round: true },
+  // the kitchen, the bathroom, the desk, pets, games and Christmas (models: viewport/furniture/household/buildSmall.ts)
+  { kind: "standMixer", name: "Stand mixer", group: "kitchen", widthCm: 36, depthCm: 21, heightCm: 36, color: "#b8473f", accentColor: "#c9ccce" },
+  { kind: "airFryer", name: "Air fryer", group: "kitchen", widthCm: 28, depthCm: 36, heightCm: 32, color: "#2b2b2d", accentColor: "#8d9094" },
+  { kind: "blender", name: "Blender", group: "kitchen", widthCm: 18, depthCm: 20, heightCm: 40, color: "#e9e6df", accentColor: "#8d9094" },
+  { kind: "knifeBlock", name: "Knife block", group: "kitchen", widthCm: 13, depthCm: 17, heightCm: 34, color: "#8a6a4c", accentColor: "#2b2826" },
+  { kind: "utensils", name: "Pot of cooking utensils", group: "kitchen", widthCm: 16, depthCm: 16, heightCm: 34, color: "#e4dfd4", accentColor: "#b58d62", round: true },
+  { kind: "choppingBoards", name: "Chopping boards", group: "kitchen", widthCm: 34, depthCm: 12, heightCm: 42, color: "#b58d62", accentColor: "#6b4a33" },
+  { kind: "breadBin", name: "Bread bin", group: "kitchen", widthCm: 38, depthCm: 22, heightCm: 20, color: "#e4dfd4", accentColor: "#b58d62" },
+  { kind: "kitchenRoll", name: "Kitchen roll on a holder", group: "kitchen", widthCm: 15, depthCm: 15, heightCm: 33, color: "#b58d62", accentColor: "#8d9094", round: true },
+  { kind: "dishRack", name: "Dish rack with plates", group: "kitchen", widthCm: 44, depthCm: 32, heightCm: 30, color: "#d5d7d8", accentColor: "#7f93a0" },
+  { kind: "casserole", name: "Casserole pot", group: "kitchen", widthCm: 31, depthCm: 24, heightCm: 17, color: "#2f5d62", accentColor: "#c9a24a" },
+  { kind: "teaTray", name: "Teapot and mugs on a tray", group: "kitchen", widthCm: 42, depthCm: 28, heightCm: 17, color: "#8fa39a", accentColor: "#b58d62" },
+  { kind: "wineGlasses", name: "Wine bottle and two glasses", group: "kitchen", widthCm: 30, depthCm: 15, heightCm: 32, color: "#2f4632", accentColor: "#7d2f35" },
+  { kind: "placeSetting", name: "Place setting", group: "kitchen", widthCm: 45, depthCm: 32, heightCm: 16, color: "#f3f0e9", accentColor: "#8f9a83" },
+  { kind: "cakeStand", name: "Cake under a glass dome", group: "kitchen", widthCm: 30, depthCm: 30, heightCm: 28, color: "#efe6da", accentColor: "#c58a92", round: true },
+  { kind: "towels", name: "Folded towels", group: "bathroom", widthCm: 36, depthCm: 26, heightCm: 24, color: "#e9e4da", accentColor: "#8fa3a6" },
+  { kind: "soapSet", name: "Soap and toothbrushes on a tray", group: "bathroom", widthCm: 26, depthCm: 12, heightCm: 21, color: "#d9cfc0", accentColor: "#8d9094" },
+  { kind: "bathroomScales", name: "Bathroom scales", group: "bathroom", widthCm: 30, depthCm: 30, heightCm: 3, color: "#f1f0ec", accentColor: "#2b2b2d" },
+  { kind: "toiletBrush", name: "Toilet brush", group: "bathroom", widthCm: 11, depthCm: 11, heightCm: 40, color: "#efeeea", accentColor: "#8d9094", round: true },
+  { kind: "printer", name: "Printer", group: "desk", widthCm: 44, depthCm: 36, heightCm: 20, color: "#efeeea", accentColor: "#2b2b2d" },
+  { kind: "keyboardMouse", name: "Keyboard and mouse", group: "desk", widthCm: 58, depthCm: 15, heightCm: 4, color: "#e9e8e4", accentColor: "#c7c8ca" },
+  { kind: "deskTidy", name: "Desk tidy with pens", group: "desk", widthCm: 24, depthCm: 13, heightCm: 18, color: "#b58d62", accentColor: "#2f4858" },
+  { kind: "globe", name: "Globe", group: "desk", widthCm: 27, depthCm: 25, heightCm: 36, color: "#7fa3b3", accentColor: "#6b4a33" },
+  { kind: "sewingMachine", name: "Sewing machine", group: "desk", widthCm: 42, depthCm: 20, heightCm: 31, color: "#f1f0ec", accentColor: "#8fb0a8" },
+  { kind: "fishTank", name: "Fish tank", group: "pets", widthCm: 70, depthCm: 32, heightCm: 42, color: "#2b2b2d", accentColor: "#e08a3c" },
+  { kind: "petBowls", name: "Pet bowls on a mat", group: "pets", widthCm: 48, depthCm: 28, heightCm: 7, color: "#c9ccce", accentColor: "#6f7f78" },
+  { kind: "chessSet", name: "Chess set", group: "games", widthCm: 40, depthCm: 40, heightCm: 10, color: "#6b4a33", accentColor: "#e6d3b1" },
+  { kind: "presents", name: "Pile of presents", group: "christmas", widthCm: 62, depthCm: 48, heightCm: 40, color: "#a8323a", accentColor: "#d8b45a" },
   // clothes and accessories: listed under Dressing room in the Add menu (lib/furniture/dressing.ts)
   { kind: "heels", name: "High-heeled shoes", group: "dressing", widthCm: 19, depthCm: 23, heightCm: 14, color: "#8e2f36", accentColor: "#d9b98a" },
   { kind: "trainers", name: "Trainers (shoes)", group: "dressing", widthCm: 23, depthCm: 30, heightCm: 12, color: "#f1efea", accentColor: "#5d7f6d" },
@@ -105,6 +139,32 @@ export function decorPresets() {
 }
 
 const NAME_HINTS: Array<[RegExp, DecorKind]> = [
+  [/stand mixer|kitchen ?aid/i, "standMixer"],
+  [/air ?fryer/i, "airFryer"],
+  [/blender|smoothie maker/i, "blender"],
+  [/knife (block|set)/i, "knifeBlock"],
+  [/utensil/i, "utensils"],
+  [/chopping board/i, "choppingBoards"],
+  [/bread bin/i, "breadBin"],
+  [/kitchen roll/i, "kitchenRoll"],
+  [/dish (rack|drainer)|draining rack/i, "dishRack"],
+  [/casserole|dutch oven/i, "casserole"],
+  [/tea ?pot/i, "teaTray"],
+  [/wine glass/i, "wineGlasses"],
+  [/dinner set|place setting/i, "placeSetting"],
+  [/cake stand/i, "cakeStand"],
+  [/bathroom scales?/i, "bathroomScales"],
+  [/toilet brush/i, "toiletBrush"],
+  [/soap (dispenser|dish)|toothbrush holder/i, "soapSet"],
+  [/towels?\b/i, "towels"],
+  [/printer/i, "printer"],
+  [/keyboard/i, "keyboardMouse"],
+  [/desk (tidy|organi[sz]er)|pen pot/i, "deskTidy"],
+  [/\bglobe\b/i, "globe"],
+  [/sewing machine/i, "sewingMachine"],
+  [/fish tank|aquarium/i, "fishTank"],
+  [/(pet|dog|cat) bowls?/i, "petBowls"],
+  [/chess/i, "chessSet"],
   [/hat ?box/i, "hatBoxes"],
   [/shoe ?box/i, "shoeBoxes"],
   [/suitcase|cabin case|luggage/i, "suitcases"],

@@ -5,6 +5,7 @@ import { FurnitureModel } from "@/components/viewport/furniture/models";
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { isLight } from "@/lib/lighting";
 import { DECOR_BY_KIND } from "@/lib/furniture/decor";
+import { HOUSEHOLD_BY_KIND } from "@/lib/furniture/household";
 import { isBathroom } from "@/lib/furniture/bathroom";
 import { GARDEN_BY_KIND } from "@/lib/garden/items";
 import { DEFAULT_GARDEN, createGarden } from "@/lib/garden/garden";
@@ -17,18 +18,19 @@ export default function Page() {
   // ?cat=decoration shows the home items instead of the plants; ?cat=bathroom the sinks, toilets, baths and showers
   const [cat] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("cat") ?? "plant" : "plant"));
   // &group=dressing for the shoes, bags and jewellery; ?cat=dressingRoom for the furniture that goes with them
+  // ?cat=household for the bigger things for every room (one room of them with &group=children)
   // ?cat=garden, gardenArea or gardenWall shows the garden pieces (one group of items with &group=plants), under a real sky
   const [group] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("group") ?? "" : ""));
   // ?cat=light shows every light and lit picture, switched on in a dim room, on a wall where they hang on one
   const lights = cat === "light";
   const outdoors = cat.startsWith("garden");
-  const list = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden ? GARDEN_BY_KIND[p.params.garden].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
+  const list = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden ? GARDEN_BY_KIND[p.params.garden].group === group : p.params.household ? HOUSEHOLD_BY_KIND[p.params.household].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
   // ?cat=shelf, bookcase or cabinet; &filled=1 puts books on the shelves
   const [filled] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("filled") === "1");
-  const gap = cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" || cat === "staircase" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const gap = cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" || cat === "staircase" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;

@@ -34,6 +34,22 @@ describe("the Add menu", () => {
     expect(titles("storage")).toEqual(["Shelves and storage"]);
   });
 
+  it("offers a section named in full on its own, without picking out a few of its pieces", () => {
+    for (const q of ["living room", "home office"]) {
+      expect(titles(q)).toHaveLength(1);
+      expect(names(q)).toEqual([]);
+    }
+  });
+
+  it("has a place for everyday pieces in the rooms they belong to", () => {
+    const has = (id: string, name: RegExp) => expect(sectionItems(inside.find((s) => s.id === id)!).some((p) => name.test(p.name)), `${id} ${name}`).toBe(true);
+    has("living", /rocking chair/i);
+    has("children", /bunk bed/i);
+    has("bathroom", /towel rail/i);
+    has("laundry", /airer/i);
+    has("christmas", /christmas tree/i);
+  });
+
   it("finds pieces by the heading they are under", () => {
     expect(names("wardrobes")).toContain("Armoire on legs");
     expect(names("jewellery")).toContain("Watch box");

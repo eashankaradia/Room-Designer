@@ -24,6 +24,7 @@ import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/fur
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
+import { householdDef } from "@/lib/furniture/household";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
 import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
@@ -551,6 +552,11 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   if (f.category === "shelf" || f.category === "bookcase") rows.push(...shelvingRows(f, setParams, locked));
   if (f.category === "cabinet") rows.push(...cabinetRows(f, setParams, locked));
   if (f.category === "dressingRoom") rows.push(...dressingRows(f, setParams, locked));
+  const house = householdDef(f);
+  if (house) {
+    if (house.fills) rows.push(<Switch key="hfill" label={house.fills} description="Turn it off to see the piece on its own." checked={p.filled !== false} disabled={locked} onChange={(filled) => setParams({ filled })} />);
+    rows.push(<p key="hnote" className="text-[11px] text-muted">{house.note}</p>);
+  }
   if (f.category === "bed") {
     rows.push(
       <Row key="headboard" label="Headboard">

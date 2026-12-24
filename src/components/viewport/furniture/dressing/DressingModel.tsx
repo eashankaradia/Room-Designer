@@ -36,13 +36,14 @@ function sharedMats() {
     // part metal, part pale: it picks up the room where it can, and never turns black where there is nothing to reflect
     mirror: new THREE.MeshStandardMaterial({ color: "#cbd8dc", roughness: 0.1, metalness: 0.5 }),
     glow: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: "#ffdfae", emissiveIntensity: 0.9 }),
+    ember: std({ roughness: 0.6, emissive: "#ff6a14", emissiveIntensity: 0.8 }),
   });
 }
 
-type Built = ReturnType<typeof buildDressing>;
+export type Built = ReturnType<typeof buildDressing>;
 
 /** Stretch what was built so it fills exactly the size it was given. */
-function fill(parts: Built, w: number, d: number, h: number): Built {
+export function fill(parts: Built, w: number, d: number, h: number): Built {
   const box = new THREE.Box3();
   for (const { geometry } of parts) {
     geometry.computeBoundingBox();
@@ -69,6 +70,11 @@ export function DressingModel({ p, m, accessory }: { p: FurniturePlacement; m: D
     const built = buildDressing(piece, new Set(taken ? taken.split(",").map(Number) : []));
     return isDrawnExact(piece) ? built : fill(built, w, d, h);
   }, [accessory, category, dressing, filled, taken, w, d, h]);
+  return <Parts parts={parts} m={m} />;
+}
+
+/** What a recipe built, in the piece's own materials and the shared ones. */
+export function Parts({ parts, m }: { parts: Built; m: DressingMats }) {
   React.useEffect(() => () => parts.forEach((q) => q.geometry.dispose()), [parts]);
   const common = sharedMats();
   return (

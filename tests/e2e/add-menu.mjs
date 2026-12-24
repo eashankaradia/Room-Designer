@@ -41,9 +41,9 @@ const box = await menu.boundingBox();
 check(box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 780, `the menu fits the phone (${Math.round(box.width)} × ${Math.round(box.height)})`);
 await shot("1-folded");
 
-await page.getByTestId("add-living").tap();
-check((await menu.getByText("Three-seater sofa", { exact: true }).count()) === 1, "a short section opens straight to its pieces");
-await shot("2-living-room");
+await page.getByTestId("add-office").tap();
+check((await menu.getByText("Desk with drawers", { exact: true }).count()) === 1, "a short section opens straight to its pieces");
+await shot("2-home-office");
 await page.getByTestId("add-plants").tap();
 check((await opened()).join() === "add-plants", "opening another section folds the first");
 const at = await page.getByTestId("add-plants").boundingBox();
@@ -57,7 +57,7 @@ await page.getByTestId("add-bedroom").tap();
 check((await opened()).length === 0, "tapping an open section folds it");
 
 await search.fill("living room");
-check((await menu.getByText("Three-seater sofa", { exact: true }).count()) === 1, "searching a section's title opens that section");
+check((await opened()).join() === "add-living" && (await menu.getByRole("menuitem", { name: /^Sofas/ }).count()) === 1, "searching a section's title opens that section");
 await shot("4-search-living-room");
 await search.fill("wardrobes");
 check((await menu.getByText("Armoire on legs", { exact: true }).count()) === 1, "searching a heading finds what is under it, whatever its name");
@@ -68,6 +68,9 @@ await page.getByRole("button", { name: "Clear search" }).tap();
 check((await search.inputValue()) === "" && (await page.getByTestId("add-living").isVisible()), "the cross clears the search");
 
 await page.getByTestId("add-living").tap();
+check((await menu.getByText("Two-seater sofa", { exact: true }).count()) === 0, "the living room is long enough to fold its headings");
+await shot("7-living-room");
+await menu.getByRole("menuitem", { name: /^Sofas/ }).tap();
 await menu.getByRole("menuitem", { name: /^Two-seater sofa/ }).tap();
 await page.waitForTimeout(400);
 check((await furniture()).at(-1)?.category === "sofa", "a tap on a piece adds it");

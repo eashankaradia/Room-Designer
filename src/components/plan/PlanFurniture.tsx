@@ -284,6 +284,9 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
     case "wardrobe":
       body = <WardrobeSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
       break;
+    case "household":
+      body = round ? <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} /> : <HouseholdSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
+      break;
     case "bathroomSink":
     case "toilet":
     case "bath":
@@ -303,7 +306,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -390,6 +393,24 @@ function curtainPath(w: number, d: number) {
   let path = `M ${-w / 2} 0`;
   for (let i = 0; i < n; i++) path += ` Q ${-w / 2 + (i + 0.5) * step} ${i % 2 ? d / 2 : -d / 2} ${-w / 2 + (i + 1) * step} 0`;
   return path;
+}
+
+/** Household pieces: a box, with what makes the bigger ones easy to tell apart (piano keys, bed pillows, a running belt). */
+function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const line = { stroke: STROKE, strokeWidth: thin, fill: "none" };
+  const kind = p.params.household;
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
+      {kind === "piano" && <rect x={-w / 2 + 6} y={d / 2 - 20} width={w - 12} height={15} {...line} fill="#fbf9f5" />}
+      {kind === "poolTable" && <rect x={-w / 2 + 11} y={-d / 2 + 11} width={w - 22} height={d - 22} {...line} fill={p.accentColor} />}
+      {kind === "bunkBed" && <rect x={-w / 2 + 12} y={-d / 2 + 10} width={w - 24} height={30} rx={6} {...line} fill="#fbf9f5" />}
+      {kind === "cot" && <rect x={-w / 2 + 4} y={-d / 2 + 4} width={w - 8} height={d - 8} rx={3} {...line} fill="#fbf9f5" />}
+      {kind === "treadmill" && <rect x={-w / 2 + 14} y={-d / 2 + 40} width={w - 28} height={d - 46} {...line} fill="#6a6c6e" />}
+    </>
+  );
 }
 
 /** Sinks, toilets, baths and showers as drawn on a bathroom plan. */

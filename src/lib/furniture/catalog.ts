@@ -9,6 +9,7 @@ import { wardrobePresets } from "./wardrobe";
 import { shelvingPresets } from "./shelving";
 import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
+import { householdPresets } from "./household";
 import { gardenPresets, hangsOnFence } from "../garden/items";
 import { boundaryPresets } from "../garden/boundaries";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
@@ -43,6 +44,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   wardrobe: { label: "Wardrobe", plural: "Wardrobes", needsCirculation: true },
   chestOfDrawers: { label: "Chest of drawers", plural: "Chests of drawers", needsCirculation: true },
   dressingRoom: { label: "Dressing room piece", plural: "Dressing room" },
+  household: { label: "Household piece", plural: "For every room" },
   shelf: { label: "Shelf", plural: "Wall shelves", wallMounted: true },
   bookcase: { label: "Bookcase", plural: "Bookcases", needsCirculation: true },
   cabinet: { label: "Cabinet", plural: "Cabinets", needsCirculation: true },
@@ -160,11 +162,15 @@ export const PRESETS: FurniturePreset[] = [
   ...shelvingPresets(),
   ...cabinetPresets(),
   ...dressingPresets(),
+  ...householdPresets(),
   { id: "blanket-box", name: "Blanket box for the end of the bed", category: "bench", widthCm: 110, depthCm: 42, heightCm: 46, color: "#cdbfa9", accentColor: WALNUT, params: { legs: "block", upholstered: true } },
   { id: "dressing-stool", name: "Dressing table stool", category: "footstool", widthCm: 45, depthCm: 35, heightCm: 46, color: "#d8c3b8", accentColor: "#b8934f", params: { legs: "metal", upholstered: true } },
   { id: "rug-large", name: "Rug 200 × 290", category: "rug", widthCm: 290, depthCm: 200, heightCm: 1.5, color: "#d8cbb6", accentColor: "#a8957a", params: { shape: "rect" } },
   { id: "rug-medium", name: "Rug 160 × 230", category: "rug", widthCm: 230, depthCm: 160, heightCm: 1.5, color: "#c7b9a3", accentColor: "#8e7c65", params: { shape: "rect" } },
   { id: "rug-round", name: "Round rug Ø200", category: "rug", widthCm: 200, depthCm: 200, heightCm: 1.5, color: "#d9d2c4", accentColor: "#b3a58f", params: { shape: "round" } },
+  { id: "rug-runner", name: "Hallway runner 70 × 240", category: "rug", widthCm: 240, depthCm: 70, heightCm: 1.2, color: "#a9886a", accentColor: "#4d3b2e", params: { shape: "rect" } },
+  { id: "bath-mat", name: "Bath mat 80 × 50", category: "rug", widthCm: 80, depthCm: 50, heightCm: 2, color: "#e4e2da", accentColor: "#c9cfcc", params: { shape: "rect" } },
+  { id: "yoga-mat", name: "Yoga mat", category: "rug", widthCm: 183, depthCm: 61, heightCm: 0.6, color: "#8f86a8", accentColor: "#8f86a8", params: { shape: "rect" } },
   { id: "lamp-floor", name: "Floor lamp", category: "lighting", widthCm: 40, depthCm: 40, heightCm: 160, color: "#f1e7d6", accentColor: BLACK, params: { lamp: "floor", shade: "drum" } },
   { id: "lamp-table", name: "Table lamp", category: "lighting", widthCm: 30, depthCm: 30, heightCm: 50, elevationCm: 55, color: "#efe4d0", accentColor: "#c7b59a", params: { lamp: "table", shade: "drum" } },
   { id: "lamp-pendant", name: "Pendant light", category: "lighting", widthCm: 45, depthCm: 45, heightCm: 30, elevationCm: -1, color: "#e9e2d6", accentColor: BLACK, params: { lamp: "pendant", shade: "cone" } },
