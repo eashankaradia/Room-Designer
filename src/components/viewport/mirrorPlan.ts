@@ -18,10 +18,18 @@ export function planeKey(glass: THREE.Object3D): string {
   return [_n.x, _n.y, _n.z, _n.dot(_p)].map((v) => Math.round(v * 1000) + 0).join();
 }
 
-/** What to do with a picture in this frame. */
-export function planPicture(p: { drawn: boolean; full: boolean; fresh: boolean }, c: { still: boolean; fullTaken: boolean; turn: boolean }): "keep" | "quick" | "full" {
-  if (!p.drawn || !p.fresh || !c.still) return "quick";
-  if (c.fullTaken) return "keep";
+/**
+ * What to do with a picture in this frame. Only one is drawn per frame, so
+ * however many mirrors a room has a frame costs the room and one reflection:
+ * the others keep the picture they have, a frame or two behind.
+ */
+export function planPicture(
+  p: { drawn: boolean; full: boolean; fresh: boolean; next: boolean },
+  c: { still: boolean; taken: boolean; turn: boolean },
+): "keep" | "quick" | "full" {
+  if (!p.drawn) return c.still ? "full" : "quick";
+  if (c.taken) return "keep";
+  if (!c.still) return !p.fresh && p.next ? "quick" : "keep";
   // all done: still draw one now and then, in case something in it finished loading without saying so
-  return p.full && !c.turn ? "keep" : "full";
+  return p.fresh && p.full && !c.turn ? "keep" : "full";
 }
