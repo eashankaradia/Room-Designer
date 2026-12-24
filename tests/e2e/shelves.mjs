@@ -1,10 +1,10 @@
-// Shelves, bookcases and cabinets: Add > Wall shelves puts one up; a vase added with the shelf
+// Shelves, bookcases and cabinets: Add > Shelves and storage puts one up; a vase added with the shelf
 // selected stands on it and moves with it; a bookcase takes things on every shelf and "Which
 // shelf" picks one; types switch in the panel; cabinet doors open from the toolbar. Then a
 // furnished room is photographed in 3D and on the plan, and the menu is checked on a phone.
 // Usage: node tests/e2e/shelves.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { openPieceDetails, toView } from "./helpers.mjs";
+import { openPieceDetails, toView, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.env.SHOTS ?? "/tmp";
@@ -19,9 +19,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 const furniture = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture);
 const last = async () => (await furniture()).at(-1);
 const addFrom = async (list, name) => {
-  await page.getByRole("button", { name: "Add furniture or a product" }).click();
-  await page.getByTestId(list).click();
-  await page.getByRole("menu").last().getByText(name, { exact: true }).click();
+  await (await openAddSection(page, list)).getByText(name, { exact: true }).click();
   await page.waitForTimeout(400);
   return last();
 };
@@ -39,12 +37,12 @@ await page.getByRole("button", { name: "Next: doors and windows" }).click();
 await page.getByRole("button", { name: "Next: furniture" }).click();
 await page.locator("canvas").waitFor();
 
-const shelf = await addFrom("add-shelves", "Floating shelf");
+const shelf = await addFrom("add-storage", "Floating shelf");
 check(shelf.category === "shelf" && shelf.elevationCm === 140, "a floating shelf goes up on the wall at 140 cm");
 const vase = await addFrom("add-home-items", "Vase");
 check(vase.elevationCm === 144 && vase.xCm === shelf.xCm, "a vase added with the shelf selected stands on it");
 
-const bookcase = await addFrom("add-bookcases", "Tall bookcase");
+const bookcase = await addFrom("add-storage", "Tall bookcase");
 const frame = await addFrom("add-home-items", "Photo frame");
 check(frame.elevationCm > 60 && frame.elevationCm < 180, "a photo frame goes on a shelf inside the bookcase");
 await openPieceDetails(page);
@@ -53,7 +51,7 @@ check((await last()).elevationCm < 15 && (await last()).xCm === frame.xCm, "Whic
 await pick("Which shelf", "On top");
 check((await last()).elevationCm === bookcase.heightCm, "and on top");
 
-const cabinet = await addFrom("add-cabinets", "Rattan cabinet");
+const cabinet = await addFrom("add-storage", "Rattan cabinet");
 await page.getByTestId("wardrobe-doors").click();
 await page.waitForTimeout(300);
 check((await last()).params.doorsOpen === true, "the toolbar button opens a cabinet's doors");
@@ -104,8 +102,7 @@ check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 // on a phone the three lists fit the screen
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(500);
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByTestId("add-cabinets").click();
+await openAddSection(page, "add-storage");
 const menu = page.getByRole("menu").last();
 await menu.getByText("Fluted drinks cabinet", { exact: true }).waitFor();
 const box = await menu.boundingBox();

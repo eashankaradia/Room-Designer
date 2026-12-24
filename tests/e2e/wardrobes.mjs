@@ -4,7 +4,7 @@
 // photographed in 3D (doors shut and open) and on the plan, and the menu is checked on a phone.
 // Usage: node tests/e2e/wardrobes.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { openPieceDetails, toView } from "./helpers.mjs";
+import { openPieceDetails, toView, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.env.SHOTS ?? "/tmp";
@@ -27,8 +27,7 @@ await page.getByRole("button", { name: "Next: furniture" }).click();
 await page.locator("canvas").waitFor();
 
 // one Bedroom row in the Add menu opens the beds, wardrobes and drawers
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByTestId("add-bedroom").click();
+await openAddSection(page, "add-bedroom");
 let menu = page.getByRole("menu").last();
 await menu.getByText("Double wardrobe", { exact: true }).waitFor();
 for (const name of ["Corner wardrobe", "Corner wardrobe with mirror doors", "Sliding wardrobe, mirror doors", "Three-door sliding wardrobe", "Armoire on legs", "Fluted wardrobe", "Louvred wardrobe", "Glass door wardrobe", "Clothes rail", "Four-poster king bed", "Divan bed with drawers", "Super king bed (180 × 200)", "Tallboy (tall chest of drawers)", "Bedside table, two drawers", "Blanket box for the end of the bed", "Dressing table with mirror"])
@@ -104,8 +103,7 @@ check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 // on a phone the Bedroom list fits the screen
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(500);
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByTestId("add-bedroom").click();
+await openAddSection(page, "add-bedroom");
 menu = page.getByRole("menu").last();
 await menu.getByText("Corner wardrobe", { exact: true }).waitFor();
 const sub = await menu.boundingBox();
