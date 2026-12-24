@@ -191,7 +191,7 @@ export type DressingDecor = (typeof DRESSING_DECOR)[number];
 /** Pieces already in the app that a dressing room wants too, offered in its list as well as in their own. */
 const ALSO = {
   walkIn: ["wardrobe-rail"],
-  mirrors: ["dressing-table", "dressing-stool", "mirror-leaning", "mirror-arch-leaning"],
+  mirrors: ["dressing-table", "dressing-table-lights", "dressing-table-plain", "dressing-stool", "mirror-leaning", "mirror-arch-leaning"],
 } as const;
 
 /** The Dressing room list in the Add menu, under headings. */

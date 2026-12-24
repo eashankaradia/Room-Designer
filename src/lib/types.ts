@@ -435,7 +435,9 @@ export type FurnitureCategory =
 export type ModelKind = "procedural" | "manufacturer" | "image";
 
 /** Light fittings with a design of their own. */
-export type LightStyle = "chandelier" | "cluster" | "row" | "bar" | "flush" | "track" | "upDown" | "swing" | "arc" | "tripod" | "reading" | "desk" | "mushroom";
+export type LightStyle = "chandelier" | "cluster" | "row" | "bar" | "flush" | "track" | "upDown" | "swing" | "arc" | "tripod" | "reading" | "desk" | "mushroom" | "ring";
+/** Lights on a dressing table's mirror. */
+export type MirrorLights = "none" | "bulbs" | "strips";
 export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
@@ -479,7 +481,7 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "bollard" | "lantern" | "festoon" | "firePit";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "bollard" | "lantern" | "festoon" | "firePit";
   /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
   lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
@@ -528,6 +530,8 @@ export interface ProceduralParams {
   pedestal?: "none" | "left" | "right";
   /** Dressing tables: a mirror on top. */
   withMirror?: boolean;
+  /** Dressing tables: lights on the mirror's frame (their bulb is the piece's `light`). */
+  mirrorLights?: MirrorLights;
   /** Benches and footstools: an upholstered top. */
   upholstered?: boolean;
   /** Wall art: one of the ready-made designs, or your own photo (an image key in the image store, which wins when set). */

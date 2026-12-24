@@ -87,7 +87,7 @@ const CATEGORY_RULES: Array<[RegExp, FurnitureCategory]> = [
   [/\b(sofa|settee|couch|chaise|corner group|loveseat|sofabed|sofa bed)s?\b/i, "sofa"],
   [/\b(bed frame|ottoman bed|divan|bedstead|double bed|king size bed|single bed|super king)\b/i, "bed"],
   [/\b(rug|runner|carpet)s?\b/i, "rug"],
-  [/\b(lamp|pendant|ceiling light|wall light|chandelier|lighting|spotlight|lantern)s?\b/i, "lighting"],
+  [/\b(lamp|pendant|ceiling light|wall light|ring light|chandelier|lighting|spotlight|lantern)s?\b/i, "lighting"],
   [/\b(mirror)s?\b/i, "mirror"],
   [/\b(curtain|curtains|drape|blind|blinds)\b/i, "curtains"],
   [/\b(plant|planter|faux tree|artificial tree)s?\b/i, "plant"],
