@@ -9,6 +9,7 @@ import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
+import { shelvingLayout } from "@/lib/furniture/shelving";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const STROKE = "#2a2724";
@@ -144,6 +145,39 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       // wall cupboards: dashed outline over whatever is below, as on a kitchen plan
       body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={selected ? fill : "none"} fillOpacity={0.35} stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(5)} ${px(3)}`} />;
       break;
+    case "shelf": {
+      // on the wall, over whatever is below: dashed, with a corner shelf's rounded front
+      const right = p.params.corner === "right";
+      const look = { fill, fillOpacity: selected ? 0.55 : 0.35, stroke, strokeWidth: sw, strokeDasharray: `${px(5)} ${px(3)}` };
+      body =
+        p.params.shelf === "corner" ? (
+          <path d={right ? `M ${w / 2} ${-d / 2} L ${-w / 2} ${-d / 2} A ${w} ${d} 0 0 0 ${w / 2} ${d / 2} Z` : `M ${-w / 2} ${-d / 2} L ${w / 2} ${-d / 2} A ${w} ${d} 0 0 1 ${-w / 2} ${d / 2} Z`} {...look} />
+        ) : (
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} {...look} />
+        );
+      break;
+    }
+    case "bookcase": {
+      // the shelves seen from above, and the uprights between cubes
+      const cells = shelvingLayout(p).spaces.filter((s) => s.row === 0);
+      body = (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
+          {cells.map((c, i) => (
+            <rect key={i} x={c.x0} y={c.z0 + 1} width={c.x1 - c.x0} height={c.z1 - c.z0 - 1} fill="none" stroke={STROKE} strokeWidth={thin} />
+          ))}
+        </>
+      );
+      break;
+    }
+    case "cabinet":
+      body = (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} fillOpacity={p.params.mount === "wall" ? 0.4 : 1} stroke={stroke} strokeWidth={sw} strokeDasharray={p.params.mount === "wall" ? `${px(5)} ${px(3)}` : undefined} />
+          <line x1={-w / 2} y1={-d / 2} x2={w / 2} y2={d / 2} stroke={STROKE} strokeWidth={thin} />
+        </>
+      );
+      break;
     case "staircase": {
       // every tread, then the walking line with an arrow pointing up the stairs
       const lay = stairLayout(p);
@@ -236,7 +270,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>

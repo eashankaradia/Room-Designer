@@ -1,6 +1,8 @@
 import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
 import { footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
 import { sofaLayout } from "./sofa";
+import { isShelving, rowNames, shelvingLayout } from "./shelving";
+import { shelfUnder } from "../geometry/shelves";
 
 /**
  * Putting small things on other pieces: a cushion on the sofa, a lamp on the
@@ -25,6 +27,8 @@ const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "
 /** Can things be put on this piece? */
 export function isSurface(o: FurniturePlacement): boolean {
   if (NOT_SURFACES.has(o.category)) return false;
+  if (isShelving(o)) return true;
+  if (o.params.mount === "wall") return false;
   if (!holdsThings(o)) return false;
   if (o.category === "appliance") return ["washer", "dryer", "dishwasher"].includes(o.params.appliance ?? "");
   return true;
@@ -46,7 +50,8 @@ interface Spot {
 }
 
 /** Where a piece could go on a target, best first. */
-function spotsOn(item: FurniturePlacement, t: FurniturePlacement): Spot[] {
+function spotsOn(item: FurniturePlacement, t: FurniturePlacement, row?: number): Spot[] {
+  if (isShelving(t)) return shelfSpots(item, t, row);
   const iw = item.widthCm;
   const id = item.depthCm;
   if (t.category === "sofa" || t.category === "armchair") {
@@ -82,6 +87,46 @@ function spotsOn(item: FurniturePlacement, t: FurniturePlacement): Spot[] {
   return zs.flatMap((fz) => xs.map((fx) => ({ x: fx * hx, z: fz * hz, turn: 0, y })));
 }
 
+/**
+ * Spots on shelving: along every shelf it fits on, the ones nearest eye level
+ * first and the top of a unit last; only on the shelf `row` when that is asked for. Something too big for
+ * every shelf goes on top.
+ */
+function shelfSpots(item: FurniturePlacement, t: FurniturePlacement, row?: number): Spot[] {
+  const all = shelvingLayout(t).spaces;
+  const asked = row === undefined ? all : all.filter((s) => s.row === row);
+  const fit = asked.filter((s) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5);
+  const from = fit.length ? fit : asked.filter((s) => s.y === Math.max(...asked.map((o) => o.y)));
+  const EYE = 130;
+  const inside = all.some((s) => s.clear !== Infinity);
+  const off = (s: { y: number; clear: number }) => Math.abs(t.elevationCm + s.y - EYE) + (inside && s.clear === Infinity ? 1000 : 0);
+  // moving to another shelf, it keeps its place along the shelf
+  const r = (-t.rotationDeg * Math.PI) / 180;
+  const here = (item.xCm - t.xCm) * Math.cos(r) - (item.zCm - t.zCm) * Math.sin(r);
+  const keep = row !== undefined && shelfUnder(item, t);
+  return [...from]
+    .sort((a, b) => off(a) - off(b) || (keep ? Math.abs((a.x0 + a.x1) / 2 - here) - Math.abs((b.x0 + b.x1) / 2 - here) : Math.abs(a.x0 + a.x1) - Math.abs(b.x0 + b.x1)))
+    .flatMap((s) => {
+      const c = (s.x0 + s.x1) / 2;
+      const hx = Math.max(0, (s.x1 - s.x0 - item.widthCm) / 2);
+      const z = (s.z0 + s.z1) / 2;
+      const xs = [0, -0.6, 0.6, -1, 1, -0.3, 0.3, -0.85, 0.85].map((f) => c + f * hx);
+      return (keep ? [Math.max(c - hx, Math.min(c + hx, here)), ...xs] : xs).map((x) => ({ x, z, turn: 0, y: s.y }));
+    });
+}
+
+/** The shelves this piece could stand on, for picking one: null unless it is on shelving with more than one. */
+export function shelfChoices(item: FurniturePlacement, on: FurniturePlacement | null): { row: number; options: Array<{ row: number; name: string }> } | null {
+  if (!on || !isShelving(on)) return null;
+  const row = shelfUnder(item, on)?.row;
+  if (row === undefined) return null;
+  const spaces = shelvingLayout(on).spaces;
+  const options = rowNames(on)
+    .map((name, i) => ({ row: i, name }))
+    .filter((o) => o.row === row || spaces.some((s) => s.row === o.row && item.heightCm <= s.clear + 0.5));
+  return options.length > 1 ? { row, options } : null;
+}
+
 const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
 
 function toWorld(t: FurniturePlacement, s: Spot) {
@@ -91,9 +136,9 @@ function toWorld(t: FurniturePlacement, s: Spot) {
   return { xCm: Math.round((t.xCm + s.x * c - s.z * sn) * 10) / 10, zCm: Math.round((t.zCm + s.x * sn + s.z * c) * 10) / 10, rotationDeg: norm(t.rotationDeg + s.turn), elevationCm: Math.round((t.elevationCm + s.y) * 10) / 10 };
 }
 
-/** The patch that puts `item` on `target`: a free spot on its top, turned to match. */
-export function placeOn(item: FurniturePlacement, target: FurniturePlacement, room: Pick<Room, "furniture">): Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "elevationCm"> {
-  const spots = spotsOn(item, target);
+/** The patch that puts `item` on `target`: a free spot on its top (or on shelf `row`, counted from the bottom), turned to match. */
+export function placeOn(item: FurniturePlacement, target: FurniturePlacement, room: Pick<Room, "furniture">, row?: number): Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "elevationCm"> {
+  const spots = spotsOn(item, target, row);
   const tParts = footprintParts(target);
   const there = room.furniture.filter((o) => o.id !== item.id && o.id !== target.id && o.elevationCm > target.elevationCm + 1 && partsOverlap(footprintParts(o), tParts));
   for (const s of spots) {
@@ -119,6 +164,10 @@ export function standingOn(item: FurniturePlacement, room: Pick<Room, "furniture
   let best: FurniturePlacement | null = null;
   for (const o of room.furniture) {
     if (o.id === item.id || !isSurface(o) || !partsOverlap(mine, footprintParts(o))) continue;
+    if (isShelving(o)) {
+      if (shelfUnder(item, o) && (!best || o.elevationCm > best.elevationCm)) best = o;
+      continue;
+    }
     const ys = spotsOn(item, o).map((s) => o.elevationCm + s.y);
     if (ys.some((y) => Math.abs(y - item.elevationCm) < 1.5) && (!best || o.elevationCm > best.elevationCm)) best = o;
   }

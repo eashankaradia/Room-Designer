@@ -82,6 +82,7 @@ export const DOOR_STYLES: Array<{ value: DoorStyle; label: string }> = [
   { value: "louvred", label: "Louvred" },
   { value: "glass", label: "Glass" },
   { value: "mirror", label: "Mirror" },
+  { value: "rattan", label: "Rattan" },
 ];
 
 export const HANDLES: Array<{ value: DoorHandle; label: string }> = [
@@ -99,7 +100,7 @@ export function wardrobeDoorsOf(p: Pick<FurniturePlacement, "params">): Wardrobe
 }
 
 /** Hinges for n doors in a row: in pairs that meet in the middle, a door left over hinges on its right. */
-function pairHinges(n: number): Array<"left" | "right"> {
+export function pairHinges(n: number): Array<"left" | "right"> {
   return Array.from({ length: n }, (_, i) => (i % 2 === 0 && i === n - 1 ? "right" : i % 2 === 0 ? "left" : "right"));
 }
 

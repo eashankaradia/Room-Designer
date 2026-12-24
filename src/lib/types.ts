@@ -387,6 +387,9 @@ export type FurnitureCategory =
   | "bedsideTable"
   | "wardrobe"
   | "chestOfDrawers"
+  | "shelf"
+  | "bookcase"
+  | "cabinet"
   | "kitchenBase"
   | "kitchenWall"
   | "kitchenTall"
@@ -468,7 +471,7 @@ export interface ProceduralParams {
   sections?: number;
   /** Lighting fixture style. */
   lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "bollard" | "lantern" | "festoon" | "firePit";
-  /** Mirrors: hung on the wall, or standing on the floor leaning against it. */
+  /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
   mount?: "wall" | "leaning";
   /** TVs: screen diagonal in inches (16:9), on a stand or wall bracket, and whether it is switched on. */
   screenInches?: number;
@@ -553,6 +556,14 @@ export interface ProceduralParams {
   cornice?: boolean;
   /** Corner wardrobes: depth of each arm of the L (cm). */
   armDepthCm?: number;
+  /** Wall shelves, bookcases and cabinets: which kind (see lib/furniture/shelving.ts and cabinets.ts). */
+  shelf?: ShelfKind;
+  bookcase?: BookcaseKind;
+  cabinet?: CabinetKind;
+  /** Shelving: boards on a wall shelf, or spaces one above another in a bookcase. */
+  shelves?: number;
+  /** Shelving: shown with books and ornaments on it. */
+  filled?: boolean;
   /** Beds: the headboard, and what the mattress sits on. */
   headboard?: "panel" | "buttoned" | "wingback" | "slatted" | "fourPoster" | "none";
   bedBase?: "frame" | "divan" | "drawers";
@@ -625,8 +636,14 @@ export type GardenKind =
   | "heatPump"
   | "solarPanel";
 
-/** Wardrobe door looks. */
-export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror";
+/** Shelves that go up on a wall. */
+export type ShelfKind = "floating" | "ledge" | "bracket" | "hooks" | "cube" | "tiered" | "rails" | "pipe" | "corner";
+/** Shelving that stands on the floor. */
+export type BookcaseKind = "classic" | "cubes" | "ladder" | "frame" | "cupboard";
+export type CabinetKind = "cupboard" | "display" | "arched" | "shoe" | "drawers";
+
+/** Wardrobe and cabinet door looks. */
+export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror" | "rattan";
 /** Door and drawer handles: a short bar, a long bar, a knob, a ring pull, a cup pull, an edge pull along the top, or none (push to open). */
 export type DoorHandle = "bar" | "long" | "knob" | "ring" | "cup" | "edge" | "none";
 

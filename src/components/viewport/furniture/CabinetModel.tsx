@@ -1,0 +1,189 @@
+"use client";
+
+import * as React from "react";
+import * as THREE from "three";
+import type { FurniturePlacement } from "@/lib/types";
+import { archRise, cabinetLayout, type CabinetDoor, type CabinetLayout } from "@/lib/furniture/cabinets";
+import { DOOR_T } from "@/lib/furniture/wardrobe";
+import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras, type WardrobeMats } from "./WardrobeModel";
+import { ShelfFill } from "./ShelfFill";
+
+/**
+ * Cabinets, drawn from cabinetLayout with the wardrobe's doors, handles and
+ * legs. Glass doors (or doors shown open) show the shelves inside, with
+ * crockery on them, or bottles in a drinks cabinet.
+ */
+export function CabinetModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
+  const lay = cabinetLayout(p);
+  const x = useExtras();
+  const w = p.widthCm;
+  const h = p.heightCm;
+  const zB = -p.depthCm / 2;
+  const { zF, baseH } = lay;
+  const legs = p.params.legs ?? "plinth";
+  const t = 1.8;
+  const arched = lay.kind === "arched";
+  const glassSides = lay.kind === "display";
+  const straight = arched ? h - archRise(p) : h;
+  const y0 = lay.doorY0;
+  const side = (s: -1 | 1) => (s < 0 ? { x0: -w / 2, x1: -w / 2 + t } : { x0: w / 2 - t, x1: w / 2 });
+  return (
+    <group>
+      {baseH > 0 && legs === "plinth" && <Box x0={-w / 2 + 1} x1={w / 2 - 1} y0={0} y1={baseH} z0={zB + 1} z1={zF - 2} m={m.main} />}
+      {baseH > 0 && legs !== "plinth" && <WardrobeLegs L={w} zB={zB} zF={zF} h={baseH} style={legs} m={legs === "metal" ? m.metal : m.accent} />}
+      {/* the drawers at the bottom, or the whole of a cabinet with no doors */}
+      {y0 > baseH && <Box x0={-w / 2} x1={w / 2} y0={baseH} y1={y0} z0={zB} z1={zF} m={m.main} />}
+      {lay.drawers.map((dr, i) => {
+        const dh = dr.y1 - dr.y0;
+        const flap = lay.kind === "shoe";
+        return (
+          <group key={i}>
+            <Box x0={dr.x0 + 0.3} x1={dr.x1 - 0.3} y0={dr.y0 + 0.3} y1={dr.y1 - 0.3} z0={zF} z1={zF + DOOR_T} m={m.main} />
+            <Handle kind={lay.handle} horizontal at={[(dr.x0 + dr.x1) / 2, lay.handle === "edge" ? dr.y1 - 8.3 : flap ? dr.y1 - 5 : dr.y0 + dh / 2, zF + DOOR_T]} len={Math.min(lay.handle === "long" ? 50 : 16, (dr.x1 - dr.x0) * 0.5)} m={m} x={x} />
+          </group>
+        );
+      })}
+      {lay.doors.length > 0 && (
+        <group>
+          {/* carcass behind the doors */}
+          {([-1, 1] as const).map((s) =>
+            glassSides ? (
+              <group key={s}>
+                <Box {...side(s)} y0={y0} y1={h} z0={zB} z1={zB + 3} m={m.main} />
+                <Box {...side(s)} y0={y0} y1={h} z0={zF - 3} z1={zF} m={m.main} />
+                <Box x0={s < 0 ? -w / 2 + 0.6 : w / 2 - 1} x1={s < 0 ? -w / 2 + 1 : w / 2 - 0.6} y0={y0 + t} y1={h - t} z0={zB + 3} z1={zF - 3} m={x.glass} cast={false} />
+              </group>
+            ) : (
+              <Box key={s} {...side(s)} y0={y0} y1={straight} z0={zB} z1={zF} m={m.main} />
+            ),
+          )}
+          <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0} y1={y0 + t} z0={zB} z1={zF} m={m.main} />
+          {arched ? (
+            <Arch w={w} h={h} rise={h - straight} t={t} z0={zB} z1={zF} m={m.main} />
+          ) : (
+            <>
+              <Box x0={-w / 2 + t} x1={w / 2 - t} y0={h - t} y1={h} z0={zB} z1={zF} m={m.main} />
+              <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0 + t} y1={h - t} z0={zB} z1={zB + t} m={m.main} />
+            </>
+          )}
+          {arched && <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0 + t} y1={straight} z0={zB} z1={zB + t} m={m.main} />}
+          {lay.showInside && <Inside p={p} lay={lay} top={arched ? straight : h - t} zB={zB + t} m={m} />}
+          {lay.doors.map((dr, i) => (
+            <Door key={i} dr={dr} lay={lay} p={p} m={m} x={x} />
+          ))}
+        </group>
+      )}
+    </group>
+  );
+}
+
+function Inside({ p, lay, top, zB, m }: { p: FurniturePlacement; lay: CabinetLayout; top: number; zB: number; m: WardrobeMats }) {
+  const x0 = -p.widthCm / 2 + 2;
+  const x1 = p.widthCm / 2 - 2;
+  const z1 = lay.zF - 1.5;
+  return (
+    <group>
+      {lay.shelves.slice(1).map((y) => (
+        <Box key={y} x0={x0} x1={x1} y0={y - 1.4} y1={y} z0={zB} z1={z1} m={m.main} />
+      ))}
+      {p.params.filled !== false && (
+        <ShelfFill
+          kind={lay.doorStyle === "fluted" ? "bottles" : "crockery"}
+          seed={Math.round(p.widthCm + p.heightCm)}
+          spaces={lay.shelves.map((y, i) => ({ x0, x1, y, clear: (lay.shelves[i + 1] ?? top) - y - 1.4, z0: zB, z1 }))}
+        />
+      )}
+    </group>
+  );
+}
+
+const OPEN = (105 * Math.PI) / 180;
+
+function Door({ dr, lay, p, m, x }: { dr: CabinetDoor; lay: CabinetLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras }) {
+  const w = dr.x1 - dr.x0;
+  const h = lay.doorY1 - lay.doorY0;
+  const left = dr.hinge === "left";
+  // reachable: near the bottom of a cabinet on the wall, about waist height on a tall one
+  const handleY = p.params.mount === "wall" ? Math.min(14, h * 0.4) : Math.max(h * 0.3, Math.min(h - 14, 105 - lay.doorY0));
+  return (
+    <group position={[left ? dr.x0 : dr.x1, lay.doorY0, lay.zF]} rotation={[0, lay.open ? (left ? -OPEN : OPEN) : 0, 0]}>
+      <group position={[left ? w / 2 : -w / 2, 0.2, 0]}>
+        {lay.kind === "arched" ? (
+          <ArchLeaf w={w - 0.4} h={h - 0.4} rise={archRise(p)} tallSide={left ? "right" : "left"} lay={lay} handleY={handleY} m={m} x={x} />
+        ) : (
+          <Leaf w={w - 0.4} h={h - 0.4} style={lay.doorStyle} handle={lay.handle} handleSide={left ? "right" : "left"} handleY={handleY} m={m} x={x} />
+        )}
+      </group>
+    </group>
+  );
+}
+
+/** Half of an arch: a leaf `w` wide, its free edge the full height, curving down to its hinge edge. */
+function halfArch(w: number, h: number, rise: number, inset: number) {
+  const s = new THREE.Shape();
+  const a = w - 2 * inset;
+  const b = Math.max(1, rise - inset);
+  s.moveTo(inset, inset);
+  s.lineTo(inset, h - rise);
+  // from the hinge edge up to the top of the free edge
+  s.absellipse(inset + a, h - rise, a, b, Math.PI, Math.PI / 2, true, 0);
+  s.lineTo(inset + a, inset);
+  s.lineTo(inset, inset);
+  return s;
+}
+
+function ArchLeaf({ w, h, rise, tallSide, lay, handleY, m, x }: { w: number; h: number; rise: number; tallSide: "left" | "right"; lay: CabinetLayout; handleY: number; m: WardrobeMats; x: Extras }) {
+  const glass = lay.doorStyle === "glass";
+  const [frame, pane] = React.useMemo(() => {
+    const f = Math.min(5, w * 0.14);
+    const inner = halfArch(w, h, rise, f);
+    const outer = halfArch(w, h, rise, 0);
+    outer.holes.push(new THREE.Path(inner.getPoints(20)));
+    const opts = { bevelEnabled: false, curveSegments: 24 };
+    const g = [new THREE.ExtrudeGeometry(outer, { ...opts, depth: DOOR_T }), new THREE.ExtrudeGeometry(inner, { ...opts, depth: glass ? 0.4 : DOOR_T - 0.7 })];
+    if (glass) g[1].translate(0, 0, DOOR_T / 2 - 0.2);
+    for (const q of g) q.translate(-w / 2, 0, 0);
+    return g;
+  }, [w, h, rise, glass]);
+  React.useEffect(() => () => [frame, pane].forEach((g) => g.dispose()), [frame, pane]);
+  const fill = glass ? x.glass : lay.doorStyle === "rattan" ? x.cane : m.main;
+  return (
+    <group>
+      {/* the leaf is drawn with its free edge on the right; turned round, it is the other leaf */}
+      <group rotation={[0, tallSide === "right" ? 0 : Math.PI, 0]} position={[0, 0, tallSide === "right" ? 0 : DOOR_T]}>
+        <mesh geometry={frame} material={m.main} castShadow receiveShadow />
+        <mesh geometry={pane} material={fill} position={[0, 0, tallSide === "right" || glass ? 0 : 0.7]} castShadow={!glass} receiveShadow />
+      </group>
+      <Handle kind={lay.handle} at={[tallSide === "right" ? w / 2 - 3 : -w / 2 + 3, handleY, DOOR_T]} len={lay.handle === "long" ? Math.min(h * 0.5, 90) : 18} m={m} x={x} />
+    </group>
+  );
+}
+
+/** The curved top of an arched cabinet, and the back behind it. */
+function Arch({ w, h, rise, t, z0, z1, m }: { w: number; h: number; rise: number; t: number; z0: number; z1: number; m: THREE.Material }) {
+  const [hoop, back] = React.useMemo(() => {
+    const y = h - rise;
+    const outer = new THREE.Shape();
+    outer.moveTo(w / 2, y);
+    outer.absellipse(0, y, w / 2, rise, 0, Math.PI, false, 0);
+    outer.lineTo(-w / 2 + t, y);
+    outer.absellipse(0, y, w / 2 - t, rise - t, Math.PI, 0, true, 0);
+    outer.lineTo(w / 2, y);
+    const inner = new THREE.Shape();
+    inner.moveTo(w / 2 - t, y);
+    inner.absellipse(0, y, w / 2 - t, rise - t, 0, Math.PI, false, 0);
+    inner.lineTo(w / 2 - t, y);
+    const a = new THREE.ExtrudeGeometry(outer, { depth: z1 - z0, bevelEnabled: false, curveSegments: 32 });
+    const b = new THREE.ExtrudeGeometry(inner, { depth: t, bevelEnabled: false, curveSegments: 32 });
+    a.translate(0, 0, z0);
+    b.translate(0, 0, z0);
+    return [a, b];
+  }, [w, h, rise, t, z0, z1]);
+  React.useEffect(() => () => [hoop, back].forEach((g) => g.dispose()), [hoop, back]);
+  return (
+    <group>
+      <mesh geometry={hoop} material={m} castShadow receiveShadow />
+      <mesh geometry={back} material={m} castShadow receiveShadow />
+    </group>
+  );
+}
