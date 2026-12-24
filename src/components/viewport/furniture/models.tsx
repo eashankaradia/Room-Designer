@@ -25,6 +25,7 @@ import { WardrobeModel } from "./WardrobeModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
+import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, tvScreenIntensity, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
 
@@ -646,6 +647,7 @@ function Shade({ style, r, h, y0, m }: { style: NonNullable<FurniturePlacement["
 /** The fitting's real light source, sized and coloured from its bulb settings. */
 function Bulb({ p, kind, at, width }: { p: FurniturePlacement; kind: "point" | "spot" | "area"; at: [number, number, number]; width?: number }) {
   const { room, shadowIds } = useSceneLighting();
+  const house = useHouseRoom();
   const light = lightOf(p);
   const level = effectiveLevel(p, room);
   const color = kelvinToHex(light.kelvin);
@@ -654,7 +656,9 @@ function Bulb({ p, kind, at, width }: { p: FurniturePlacement; kind: "point" | "
   React.useLayoutEffect(() => {
     if (spotRef.current && targetRef.current) spotRef.current.target = targetRef.current;
   });
-  if (level <= 0 || light.lumens <= 0) return null;
+  // Off, a light stays in the scene at no brightness: when the number of lights changes, every shader in the
+  // room is built again, which froze a phone for seconds. (Rooms seen from outside leave theirs out: they can't be switched there.)
+  if (house && (level <= 0 || light.lumens <= 0)) return null;
   const shadows = shadowIds.has(p.id);
   const tilt = ((light.tiltDeg ?? 0) * Math.PI) / 180;
   if (kind === "spot") {
@@ -968,6 +972,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const h = p.heightCm;
   const stand = (p.params.tvMount ?? "stand") === "stand";
   const on = !!p.params.tvOn;
+  const house = useHouseRoom();
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const panelT = Math.min(4, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
@@ -988,7 +993,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {on && <rectAreaLight position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={TV_NITS * CANDELA_TO_SCENE} color="#dfe8ff" />}
+      {(on || !house) && <rectAreaLight position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
       {stand ? (
         <>
           <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />

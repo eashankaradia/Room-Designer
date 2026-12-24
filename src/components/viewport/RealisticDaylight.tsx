@@ -37,15 +37,15 @@ export function RealisticDaylight({ room }: { room: Room }) {
     <group name="realistic-daylight">
       <ShadowShell room={room} aps={aps} />
       <NextRooms room={room} />
-      {luminance > 0 && aps.map((a, i) => <SkyPanel key={`${a.featureId}-${i}`} room={room} a={a} luminance={luminance} />)}
+      {/* kept when dark or covered, at no brightness: a change in the number of lights rebuilds every shader */}
+      {aps.map((a, i) => <SkyPanel key={`${a.featureId}-${i}`} room={room} a={a} luminance={luminance} />)}
     </group>
   );
 }
 
 function SkyPanel({ room, a, luminance }: { room: Room; a: Aperture; luminance: number }) {
   const f = wallFrame(room, a.wall);
-  const intensity = luminance * a.openness * CANDELA_TO_SCENE;
-  if (intensity <= 0.001) return null;
+  const intensity = Math.max(0, luminance * a.openness * CANDELA_TO_SCENE);
   const { x0, x1, y0, y1 } = a.rect;
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>

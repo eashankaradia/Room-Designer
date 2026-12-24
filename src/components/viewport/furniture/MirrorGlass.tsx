@@ -6,7 +6,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
-import { mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
+import { MAX_IMAGES, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
 import { archOutline, archShare, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "../houseContext";
@@ -229,6 +229,11 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
     if (!pose || next.x !== pose.x || next.y !== pose.y || next.z !== pose.z || next.n.some((v, i) => v !== pose.n[i])) setPose(next);
   });
   const glow = React.useMemo(() => (pose ? mirrorGlow(room, sky, pose) : null), [room, sky, pose]);
+  // room for every lamp, screen, window and sunbeam it could show, lit or not
+  const slots = React.useMemo(
+    () => Math.min(MAX_IMAGES, room.furniture.filter((f) => f.category === "lighting" || f.category === "tv").length + 2 * room.features.filter((f) => f.type === "window" || f.type === "bayWindow").length),
+    [room.furniture, room.features],
+  );
   const area = (w * h) / 10000;
   const big = area >= 0.02;
   const intensity = glow && big ? glow.diffuseLuminance * CANDELA_TO_SCENE : 0;
@@ -237,14 +242,15 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
   const panel = glowPanel(w, h, shape);
   return (
     <group ref={anchor} userData={{ mirrorLux: glow?.lux ?? 0 }}>
-      {intensity > 0.001 && (
+      {/* its lights stay in the scene when dark, so switching a lamp never changes how many there are (see redraw.tsx) */}
+      {big && (
         // area lights shine towards -Z, so turn it round to face the room
         <rectAreaLight position={[0, -panel.drop, 0.6]} rotation={[0, Math.PI, 0]} width={panel.w / 100} height={panel.h / 100} intensity={intensity} color={color} />
       )}
       {big && target && pose && glow && createPortal(
         <>
-          {glow.images.map((im, i) => (
-            <ImageLight key={i} image={im} at={[pose.x, pose.y, pose.z]} />
+          {Array.from({ length: Math.max(slots, glow.images.length) }, (_, i) => (
+            <ImageLight key={i} image={glow.images[i] ?? DARK} at={[pose.x, pose.y, pose.z]} />
           ))}
         </>,
         target,
@@ -252,6 +258,7 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
     </group>
   );
 }
+const DARK: MirrorImage = { kind: "lamp", pos: [0, 0, 0], candela: 0, angle: 0.5, kelvin: 2900 };
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** One reflected light: a spot at the reflection, aimed through the glass, its cone just filling it. Room cm. */
@@ -262,7 +269,6 @@ function ImageLight({ image, at }: { image: MirrorImage; at: [number, number, nu
     if (ref.current) ref.current.target = aim;
   }, [aim]);
   const intensity = image.candela * CANDELA_TO_SCENE;
-  if (intensity < 0.01) return null;
   return (
     <>
       <primitive object={aim} position={at} />
@@ -293,7 +299,6 @@ function ViewMirrorBounce({ w, h, shape }: { w: number; h: number; shape: Mirror
   const lamps = Math.min(1.2, L.fixtures) * (L.overhead ? 1 : 0.6);
   // in scene units an area light of ~7.7 is a lit TV (220 nits); a well-lit room's walls are a fraction of that
   const intensity = 0.9 * (2.4 * day + 1.1 * lamps + 0.5 * L.ambient);
-  if (intensity < 0.05) return null;
   const color = new THREE.Color(kelvinToHex(day >= lamps * 0.5 ? Math.max(L.sunKelvin, 5000) : 2900));
   const panel = glowPanel(w, h, shape);
   // area lights shine towards -Z, so turn it round to face the room

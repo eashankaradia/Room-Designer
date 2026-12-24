@@ -18,6 +18,7 @@ import { HouseRoomContext, RoomRootContext } from "./houseContext";
 import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RoomScene, wallHidden } from "./RoomScene";
+import { SmoothPortal, useSettledShadows } from "./redraw";
 import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours, realisticExposure } from "./Viewport3D";
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, outdoorState, seenFromInside } from "./garden/OutdoorLight";
@@ -112,6 +113,7 @@ function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d:
       <mesh ref={ref} name="doorway" geometry={panes} position={[0, 0, -t + 0.05]} raycast={() => null}>
         <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
           <color attach="background" args={[outdoor.background]} />
+          <SmoothPortal>
           {!isGarden(next) && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
             <circleGeometry args={[80, 64]} />
             {realistic ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
@@ -128,6 +130,7 @@ function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d:
               </LightingContext.Provider>
             </HouseRoomContext.Provider>
           </group>
+          </SmoothPortal>
         </MeshPortalMaterial>
       </mesh>
     </group>
@@ -175,6 +178,7 @@ function NextRoomLighting({ next, d, realistic, setup, here, outside }: { next: 
     cam.updateProjectionMatrix();
     l.shadow.needsUpdate = true;
   }, [r, realistic, sunIntensity > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  useSettledShadows(lightRef);
   const twin = wallFrame(next, d.twin.wall);
   const o = openingOf(d.twin);
   const back = here.luminance * through * CANDELA_TO_SCENE;

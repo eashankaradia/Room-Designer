@@ -180,7 +180,7 @@ const hh = eashan.getByTestId("household");
 await hh.waitFor();
 await eashan.locator("#household-invite").fill("Neelam@X.com");
 await hh.getByRole("button", { name: "Invite" }).click();
-await hh.getByText("neelam@x.com").waitFor();
+await hh.getByText("neelam@x.com · invited").waitFor();
 check(invites.length === 1 && invites[0].email === "neelam@x.com", "Eashan's invite is stored with the email lowercased");
 await eashan.screenshot({ path: `${out}/02-invite-sent.png` });
 await closeProfile(eashan);

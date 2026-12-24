@@ -22,6 +22,7 @@ import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
 import { RoomScene } from "../viewport/RoomScene";
+import { SmoothRender } from "../viewport/redraw";
 import { visiblePointerEvents } from "../viewport/pickVisible";
 import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
@@ -404,9 +405,10 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
   const shadows = useUIStore((s) => s.settings.shadows);
   const { canvasKey, watch } = useContextRecovery();
   return (
-    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "soft" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
+    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "percentage" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
       <color attach="background" args={["#cfdbe4"]} />
       <DrawWhenNeeded />
+      <SmoothRender />
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands outside, in the sun and under the sky */}
       <group position={[cx, 0, cz]}>

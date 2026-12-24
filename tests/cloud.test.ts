@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diff, emptySnapshot, homeToOpen, isEmpty, mergeFirst, snapshot, type Doc } from "../src/lib/cloud/rows";
+import { diff, emptySnapshot, homeToOpen, isEmpty, keepSame, mergeFirst, snapshot, type Doc } from "../src/lib/cloud/rows";
 
 const doc = (over: Partial<Doc> = {}): Doc => ({ projects: [], rooms: [], products: [], schemes: [], inspiration: [], ...over });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,6 +19,20 @@ describe("cloud rows", () => {
     expect(d.upserts.rd_rooms.map((r) => r.id)).toEqual(["r1"]);
     expect(d.upserts.rd_rooms[0].home_id).toBe("h1");
     expect(d.deletes.rd_rooms).toEqual(["r2"]);
+  });
+
+  it("keeps this device's own objects where the account says the same in another order", () => {
+    const local = doc({ rooms: [room("r1"), room("r2")] });
+    const shuffled = (r: object) => Object.fromEntries(Object.entries(r).reverse()) as never;
+    const same = keepSame(local, doc({ rooms: local.rooms.map(shuffled) }));
+    expect(same.rooms).toBe(local.rooms);
+    // one changed elsewhere: only that one is replaced
+    const theirs = keepSame(local, doc({ rooms: [shuffled(local.rooms[0]), room("r2", "Lounge")] }));
+    expect(theirs.rooms[0]).toBe(local.rooms[0]);
+    expect(theirs.rooms[1].name).toBe("Lounge");
+    expect(diff(snapshot(theirs), theirs).count).toBe(0);
+    // added and removed elsewhere
+    expect(keepSame(local, doc({ rooms: [room("r2"), room("r3")] })).rooms.map((r) => r.id)).toEqual(["r2", "r3"]);
   });
 
   it("first sign-in keeps the account's copy and adds rooms only on this device", () => {
