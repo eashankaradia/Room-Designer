@@ -11,6 +11,7 @@ import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectS
 import { nameFromEmail } from "@/lib/cloud/household";
 import { LIMIT_BYTES, useDeviceStorage } from "@/lib/store/deviceStorage";
 import { useShareStore } from "@/lib/share/shares";
+import { CommentsButton } from "../share/Comments";
 import { isViewOnly, viewerMay } from "@/lib/share/viewOnly";
 
 export function TopBar({ onToggleLeft, onToggleRight, bare, showRight, viewOnly }: { onToggleLeft: () => void; onToggleRight: () => void; bare?: boolean; showRight?: boolean; viewOnly?: boolean }) {
@@ -47,13 +48,15 @@ export function TopBar({ onToggleLeft, onToggleRight, bare, showRight, viewOnly 
         )}
       </nav>
       {viewOnly ? (
-        <div className="ml-auto flex items-center gap-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-panel px-2.5 py-1 text-[12px] font-medium text-ink-soft" data-testid="view-only-badge">
+        <div className="ml-auto flex items-center gap-2">
+          <CommentsButton />
+          <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-panel px-2.5 py-1 text-[12px] font-medium text-ink-soft" data-testid="view-only-badge">
             <Eye className="h-3.5 w-3.5" /> View only
           </span>
         </div>
       ) : (
       <div className="ml-auto flex items-center gap-1">
+        <CommentsButton />
         {room && (
           <IconButton label="Share a view-only link" onClick={() => useShareStore.getState().openDialog("room")} data-testid="share-button">
             <Share2 className="h-4 w-4" />

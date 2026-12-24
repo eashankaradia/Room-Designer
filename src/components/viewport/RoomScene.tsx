@@ -3,6 +3,7 @@
 import { SceneLabel } from "./SceneLabel";
 
 import { forgetCutaway, markCutaway, markStub } from "./cutaway";
+import { CommentPins } from "../share/Comments";
 import { LightMap3D } from "../lighting/LightMap";
 import { RealisticDaylight } from "./RealisticDaylight";
 import { NextDoor } from "./NextDoor";
@@ -74,6 +75,7 @@ function GardenScene({ room }: { room: Room }) {
       {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
+      {!house && <CommentPins room={room} />}
       {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
@@ -112,6 +114,7 @@ function IndoorScene({ room }: { room: Room }) {
       {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
+      {!house && <CommentPins room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
       {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
     </group>

@@ -12,6 +12,8 @@ export interface Share {
   targetId: string;
   name: string;
   createdAt: string;
+  /** People with the link can leave comments. Missing until comments are set up in the database. */
+  commentsOn?: boolean;
 }
 
 /** What a read-only link shows. */
@@ -41,22 +43,22 @@ export const useShareStore = create<ShareState>((set) => ({
   owners: [],
 }));
 
-type Row = { token: string; kind: "home" | "room"; target_id: string; name: string; created_at: string };
-const fromRow = (r: Row): Share => ({ token: r.token, kind: r.kind, targetId: r.target_id, name: r.name, createdAt: r.created_at });
+type Row = { token: string; kind: "home" | "room"; target_id: string; name: string; created_at: string; comments_on?: boolean };
+const fromRow = (r: Row): Share => ({ token: r.token, kind: r.kind, targetId: r.target_id, name: r.name, createdAt: r.created_at, commentsOn: r.comments_on });
 
 const friendly = (e: { message?: string; code?: string } | null) =>
   !e ? "Something went wrong." : e.code === "42P01" || /rd_shares|rd_open_share/.test(e.message ?? "") ? "Links aren't set up in your account's database yet." : e.message ?? "Something went wrong.";
 
 /** Your links, newest first. */
 export async function listShares(): Promise<Share[]> {
-  const { data, error } = await supabase().from("rd_shares").select("token,kind,target_id,name,created_at").order("created_at", { ascending: false });
+  const { data, error } = await supabase().from("rd_shares").select("*").order("created_at", { ascending: false });
   if (error) throw new Error(friendly(error));
   return (data as Row[]).map(fromRow);
 }
 
 /** Make a new read-only link to a home or a room. */
 export async function createShare(kind: "home" | "room", targetId: string, name: string): Promise<Share> {
-  const { data, error } = await supabase().from("rd_shares").insert({ kind, target_id: targetId, name }).select("token,kind,target_id,name,created_at").single();
+  const { data, error } = await supabase().from("rd_shares").insert({ kind, target_id: targetId, name }).select("*").single();
   if (error) throw new Error(friendly(error));
   return fromRow(data as Row);
 }
@@ -64,6 +66,12 @@ export async function createShare(kind: "home" | "room", targetId: string, name:
 /** Turn a link off: anyone who opens it after this sees nothing. */
 export async function revokeShare(token: string): Promise<void> {
   const { error } = await supabase().from("rd_shares").delete().eq("token", token);
+  if (error) throw new Error(friendly(error));
+}
+
+/** Let people with the link comment, or stop them (which also hides the comments on that link). */
+export async function setShareComments(token: string, on: boolean): Promise<void> {
+  const { error } = await supabase().rpc("rd_share_set_comments", { p_token: token, p_on: on });
   if (error) throw new Error(friendly(error));
 }
 

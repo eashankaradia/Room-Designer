@@ -216,3 +216,13 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
 | Ctrl+D | Duplicate the selected furniture |
 | Alt (while dragging) | Ignore snapping |
 | Esc | Clear selection |
+
+## Comments on view-only links
+
+- Anyone with a view-only link can comment on a piece, a door or window, a wall or the whole room, without an account. They
+  still can't change anything. You and your household see the comments in the room and can delete any of them.
+- A link can reach strangers, so comments are plain text with a limit on length and on how many a link takes, and the speech
+  bubble beside a link in Share switches comments off for it.
+- The rules live in the database (`supabase/migrations/0005_room_designer_comments.sql`). `bash tests/sql/comments.sh` checks
+  them on a throwaway local Postgres; `node tests/e2e/comments.mjs` checks the screens. Until that migration has run, the app
+  hides comments.

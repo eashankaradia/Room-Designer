@@ -15,6 +15,7 @@ import { ProductsPage } from "../products/ProductsPage";
 import { activeLockedForMe } from "@/lib/designs";
 import { whenLockRefused } from "@/lib/store/projectStore";
 import { ProfileDialog } from "../household/Profile";
+import { useCommentSync } from "../share/Comments";
 import { ShareDialog } from "../share/ShareDialog";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { openShare } from "@/lib/share/shares";
@@ -39,6 +40,7 @@ export function AppShell() {
     return () => whenLockRefused(null);
   }, [viewOnly]);
 
+  useCommentSync(shared === "ready");
   useKeyboardShortcuts();
 
   // The home page shows when the home has rooms; opening or creating a room goes to the editor.

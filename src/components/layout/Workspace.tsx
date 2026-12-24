@@ -69,6 +69,7 @@ import { GARDEN_BY_KIND, GARDEN_GROUPS, type GardenGroup } from "@/lib/garden/it
 import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { SlideAlongWall } from "../furniture/SlideAlongWall";
+import { CommentOnThis, CommentsPanel } from "../share/Comments";
 import { MockupButton } from "../mockup/MockupDialog";
 import { seatView, viewAspect, wallView } from "@/lib/views";
 import { seatsIn } from "@/lib/furniture/people";
@@ -239,10 +240,12 @@ export function Workspace() {
               <FlatWallBar room={room} />
               {!designLocked && <FurnitureTools />}
               <WindowTools room={room} />
+              <CommentOnThis room={room} />
             </div>
           </div>
           <BottomBar />
           <PhotoReference />
+          <CommentsPanel room={room} />
           {showLightMap && (
             <div className="pointer-events-none absolute bottom-16 left-3 z-10">
               <LightMapLegend room={room} />
