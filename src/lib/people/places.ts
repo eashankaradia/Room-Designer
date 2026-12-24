@@ -6,6 +6,7 @@ import { doorsOf, isOpen, type DoorLike } from "../doorways";
 import { surfaceHeight } from "../geometry/furniture";
 import { wallFrame, wallToPlan } from "../geometry/room";
 import type { Pt } from "../geometry/shape";
+import { chairMove, type ChairMove } from "./chairs";
 import type { Floor, FloorRoom } from "./floor";
 
 /** What there is to do in a room: seats, mirrors, doors and things to use, each with a place to stand that can be walked to. */
@@ -19,6 +20,8 @@ export interface SeatPlace extends Seat {
   /** Where you stand before sitting down. */
   stand: Pt;
   area: number;
+  /** A chair that is moved to sit on it. */
+  chair?: ChairMove;
 }
 
 export interface MirrorPlace {
@@ -85,11 +88,14 @@ function standAt(floor: Floor, spots: Pt[], near = 12): { stand: Pt; area: numbe
 function seatPlaces(room: FloorRoom, floor: Floor): SeatPlace[] {
   const out: SeatPlace[] = [];
   seatsIn(room).forEach((s, i) => {
+    const id = `${s.pieceId}:${i}`;
+    const moves = chairMove(room, floor, s);
+    if (moves?.stand) return void out.push({ ...s, id, stand: moves.stand, area: floor.areaAt(moves.stand), chair: moves.move });
     const a = (s.rotationDeg * Math.PI) / 180;
     const ahead = (f: number, side: number): Pt => ({ x: s.xCm - Math.sin(a) * f + Math.cos(a) * side, z: s.zCm + Math.cos(a) * f + Math.sin(a) * side });
     // in front if there's room, otherwise from the side (a chair tucked under a table)
     const at = standAt(floor, [ahead(50, 0), ahead(62, 0), ahead(75, 0), ahead(15, 48), ahead(15, -48), ahead(0, 60), ahead(0, -60), ahead(45, 45), ahead(45, -45)], 14);
-    if (at) out.push({ ...s, ...at, id: `${s.pieceId}:${i}` });
+    if (at) out.push({ ...s, ...at, id, chair: moves?.move });
   });
   return out;
 }

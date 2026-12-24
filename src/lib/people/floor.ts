@@ -34,7 +34,7 @@ export function inTheWay(f: FurniturePlacement): boolean {
 }
 
 /** What is built out from the walls, and door leaves standing open into the room. */
-function builtIn(room: FloorRoom): Polygon[] {
+export function builtIn(room: FloorRoom): Polygon[] {
   const out: Polygon[] = [];
   for (const f of room.features) {
     const frame = wallFrame(room, f.wall);
@@ -57,7 +57,7 @@ function builtIn(room: FloorRoom): Polygon[] {
   return out;
 }
 
-const gapTo = (poly: Polygon, p: Pt) => {
+export const gapTo = (poly: Polygon, p: Pt) => {
   if (pointInPolygon(poly, p)) return 0;
   let d = Infinity;
   for (let i = 0; i < poly.length; i++) d = Math.min(d, distToSegment(p, poly[i], poly[(i + 1) % poly.length]));

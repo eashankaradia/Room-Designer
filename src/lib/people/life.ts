@@ -4,6 +4,7 @@ import type { Room } from "../types";
 import type { Pt } from "../geometry/shape";
 import { isChild } from "./figure";
 import { seatsIn } from "../furniture/people";
+import { chairAt, seatedChair, type ChairMove } from "./chairs";
 import { Floor, type FloorRoom, type Round } from "./floor";
 import { placesIn, type DoorPlace, type MirrorPlace, type Places, type Point, type SeatPlace, type ThingPlace } from "./places";
 
@@ -19,7 +20,7 @@ import { placesIn, type DoorPlace, type MirrorPlace, type Places, type Point, ty
  * radians as three.js turns about Y (0 faces +Z).
  */
 
-export type Act = "stand" | "walk" | "sit" | "phone" | "mirror" | "outfit" | "reach" | "read" | "tend" | "cook" | "talk" | "listen" | "wave" | "ponder";
+export type Act = "stand" | "walk" | "sit" | "phone" | "mirror" | "outfit" | "reach" | "read" | "tend" | "cook" | "talk" | "listen" | "wave" | "ponder" | "work" | "haul";
 
 export interface Agent {
   id: string;
@@ -52,6 +53,8 @@ interface Mind extends Agent {
   /** Free to be talked to. */
   open: boolean;
   seat: string | null;
+  /** What they have moved out of its place: a chair, and what lies on it. */
+  moved: string[];
   recent: string[];
   seen: Map<string, number>;
   satAt: number;
@@ -98,6 +101,8 @@ export class Crowd {
   places!: Places;
   /** How far open the doors people are using are, 0 to 1. The rest are as they were left. */
   readonly doors = new Map<string, { now: number; want: number; rest: number }>();
+  /** How far chairs people are using are from their place, in the plan. Someone put on such a chair moves with it. */
+  readonly slides = new Map<string, Pt>();
   private room!: FloorRoom;
   private dt = 0;
   private rest = new Map<string, number>();
@@ -113,6 +118,7 @@ export class Crowd {
     this.floor = new Floor(room);
     this.places = placesIn(room, this.floor);
     this.doors.clear();
+    this.slides.clear();
     this.rest = new Map(doorsOf(room as Room).map((d) => [d.id, Math.min(1, Math.max(0, (d.openAngleDeg ?? 0) / OPEN_VALUE(d)))]));
     const before = new Map(this.people.map((p) => [p.id, p]));
     this.people.length = 0;
@@ -145,22 +151,34 @@ export class Crowd {
       script: null,
       open: still,
       seat: null,
+      moved: [],
       recent: was?.recent ?? [],
       seen: was?.seen ?? new Map(),
       satAt: was?.satAt ?? this.time,
       metAt: was?.metAt ?? this.time - 20,
     };
     if (sits) {
-      const seat = seatsIn(this.room).find((s) => Math.hypot(s.xCm - a.x, s.zCm - a.z) < 15);
-      if (seat) {
+      const all = seatsIn(this.room);
+      const i = all.findIndex((s) => Math.hypot(s.xCm - a.x, s.zCm - a.z) < 15);
+      if (i >= 0) {
+        const seat = all[i];
         a.frontCm = seat.frontCm;
         a.soft = seat.soft;
+        a.seat = `${seat.pieceId}:${i}`;
+        // sat down at a desk: the chair is as far out as they need it
+        const c = seatedChair(this.room, seat);
+        if (c?.seated) {
+          this.slide(a, { ...c, ids: [...c.ids, a.id] }, c.seated);
+          a.x -= c.forward.x * c.seated;
+          a.z -= c.forward.z * c.seated;
+        }
       }
     } else if (!still) {
       // sitting when the room changed: stay there, if the seat did
-      const seat = was?.sit === 1 && !was.still && this.places.seats.find((s) => Math.hypot(s.xCm - was.x, s.zCm - was.z) < 5);
+      const seat = was?.sit === 1 && !was.still && this.places.seats.find((s) => dist(chairAt(s, s.chair, s.chair?.seated ?? 0), was) < 5);
       if (seat) {
-        Object.assign(a, { x: seat.xCm, z: seat.zCm, heading: (-seat.rotationDeg * Math.PI) / 180, sit: 1, act: "sit", seat: seat.id });
+        if (seat.chair) this.slide(a, seat.chair, seat.chair.seated);
+        Object.assign(a, { ...chairAt(seat, seat.chair, seat.chair?.seated ?? 0), heading: (-seat.rotationDeg * Math.PI) / 180, sit: 1, act: "sit", seat: seat.id });
         this.settle(a, seat);
         a.script = this.stay(a, seat);
       } else if (this.floor.free(a)) a.script = this.live(a);
@@ -176,7 +194,9 @@ export class Crowd {
   /** Someone is picked up to be edited, or let go again: they stop where they were put, and start from there. */
   hold(f: FurniturePlacement, held: boolean) {
     const i = this.people.findIndex((p) => p.id === f.id);
-    if (i >= 0) this.people[i] = this.enter(f, held);
+    if (i < 0) return;
+    for (const id of this.people[i].moved) this.slides.delete(id);
+    this.people[i] = this.enter(f, held);
   }
 
   get(id: string): Agent | undefined {
@@ -190,7 +210,7 @@ export class Crowd {
 
   /** Nobody is on the move or doing anything with their hands: only breathing. */
   get calm() {
-    return this.doors.size === 0 && this.people.every((p) => p.pace < 0.02 && (p.sit === 0 || p.sit === 1) && p.actFor > 1.5 && (p.act === "sit" || p.act === "phone" || p.act === "stand" || p.act === "ponder" || p.act === "listen"));
+    return this.doors.size === 0 && this.people.every((p) => p.pace < 0.02 && (p.sit === 0 || p.sit === 1) && p.actFor > 1.5 && (p.act === "sit" || p.act === "phone" || p.act === "work" || p.act === "stand" || p.act === "ponder" || p.act === "listen"));
   }
 
   step(dt: number) {
@@ -300,9 +320,15 @@ export class Crowd {
 
   /** People to walk round: everyone who isn't walking themselves. */
   private round(a: Mind, all = false): Round[] {
-    return this.others(a)
+    const people = this.others(a)
       .filter((b) => all || b.pace < 0.1)
       .map((b) => ({ x: b.x, z: b.z, r: APART }));
+    // and chairs that have been pulled out
+    const chairs = this.room.furniture.flatMap((f) => {
+      const by = f.category !== "person" && !a.moved.includes(f.id) && this.slides.get(f.id);
+      return by ? [{ x: f.xCm + by.x, z: f.zCm + by.z, r: Math.min(45, f.depthCm / 2 + 16) }] : [];
+    });
+    return [...people, ...chairs];
   }
 
   /** Walk there over the floor. False if there's no way, or someone is in it for good. */
@@ -437,36 +463,127 @@ export class Crowd {
       return false;
     }
     a.look = null;
+    // from here on they are not to be called away: the chair would be left standing out
+    a.open = false;
+    const c = s.chair;
+    if (c?.out && !(yield* this.pullOut(a, s, c))) {
+      a.seat = null;
+      return false;
+    }
     this.settle(a, s);
+    const on = chairAt(s, c, c?.out ?? 0);
     const from = { x: a.x, z: a.z, h: a.heading };
     const to = (-s.rotationDeg * Math.PI) / 180;
     const by = wrap(to - from.h);
     this.do(a, "sit");
     yield* this.wait(1.7, (t) => {
       a.heading = wrap(from.h + by * part(t, 0, 0.85));
-      a.x = from.x + (s.xCm - from.x) * part(t, 0.45, 1.5);
-      a.z = from.z + (s.zCm - from.z) * part(t, 0.45, 1.5);
+      a.x = from.x + (on.x - from.x) * part(t, 0.45, 1.5);
+      a.z = from.z + (on.z - from.z) * part(t, 0.45, 1.5);
       a.sit = part(t, 0.6, 1.7);
     });
-    a.x = s.xCm;
-    a.z = s.zCm;
+    a.x = on.x;
+    a.z = on.z;
     a.heading = to;
     a.sit = 1;
+    if (c) yield* this.shuffle(a, s, c, c.out, c.seated);
+    return true;
+  }
+
+  /** Put a chair, and what lies on it, `back` cm from its place. */
+  private slide(a: Mind, c: Pick<ChairMove, "ids" | "forward">, back: number) {
+    a.moved = back ? c.ids : [];
+    for (const id of c.ids)
+      if (back) this.slides.set(id, { x: -c.forward.x * back, z: -c.forward.z * back });
+      else this.slides.delete(id);
+  }
+
+  /** Sitting on a chair, move it along the floor. */
+  private *shuffle(a: Mind, s: SeatPlace, c: ChairMove, from: number, to: number): Script {
+    if (from === to) return;
+    const long = 0.7 + Math.abs(to - from) / 45;
+    const move = (back: number) => {
+      this.slide(a, c, back);
+      Object.assign(a, chairAt(s, c, back));
+    };
+    yield* this.wait(long, (t) => move(from + (to - from) * part(t, 0.1, long)));
+    move(to);
+  }
+
+  /** A few steps in a straight line, too close to the furniture for the floor's own paths. */
+  private *steps(a: Mind, way: Pt[]): Script {
+    for (const to of way)
+      for (let t = 0; t < 4 && dist(a, to) > 0.5; t += this.dt) {
+        const d = dist(a, to);
+        const off = this.turn(a, towards(a, to), 5);
+        this.do(a, "walk");
+        const by = Math.min(d, 0.36 * a.heightCm * this.dt * (off > 1.2 ? 0.3 : 1));
+        a.x += ((to.x - a.x) / d) * by;
+        a.z += ((to.z - a.z) / d) * by;
+        yield;
+      }
+  }
+
+  /** With both hands on its back, move a chair out of its place or into it again. */
+  private *haul(a: Mind, s: SeatPlace, c: ChairMove, out: boolean): Script {
+    const hands = (back: number): Point => ({ x: c.grip.x - c.forward.x * back, z: c.grip.z - c.forward.z * back, y: c.grip.y });
+    const from = out ? s.stand : c.end;
+    const to = out ? c.end : s.stand;
+    a.look = null;
+    this.do(a, "stand");
+    yield* this.face(a, towards(a, hands(out ? 0 : c.out)));
+    this.do(a, "haul");
+    a.hand = a.look = hands(out ? 0 : c.out);
+    yield* this.wait(0.5);
+    const long = 0.6 + c.out / 45;
+    const at = (k: number) => {
+      const back = c.out * (out ? k : 1 - k);
+      this.slide(a, c, back);
+      a.hand = a.look = hands(back);
+      a.x = from.x + (to.x - from.x) * k;
+      a.z = from.z + (to.z - from.z) * k;
+    };
+    yield* this.wait(long, (t) => {
+      at(part(t, 0, long));
+      this.turn(a, towards(a, a.hand!));
+    });
+    at(1);
+    a.hand = a.look = null;
+    this.do(a, "stand");
+  }
+
+  /** Pull a chair out from a table and go round to the front of it. False if someone is in the way. */
+  private *pullOut(a: Mind, s: SeatPlace, c: ChairMove): Script<boolean> {
+    const blocked = () => this.others(a).some((b) => dist(b, c.end) < APART - 6 || c.way.some((p) => dist(b, p) < 24));
+    for (let t = 0; t < 5 && blocked(); t += this.dt) yield;
+    if (blocked()) return false;
+    yield* this.haul(a, s, c, true);
+    yield* this.steps(a, c.way);
     return true;
   }
 
   private *getUp(a: Mind, s: SeatPlace): Script {
-    for (let t = 0; t < 6 && this.others(a).some((b) => dist(b, s.stand) < APART); t += this.dt) yield;
+    const c = s.chair?.out ? s.chair : null;
+    for (let t = 0; t < 6 && this.others(a).some((b) => dist(b, c ? c.end : s.stand) < APART); t += this.dt) yield;
+    a.open = false;
     a.look = a.hand = null;
     this.do(a, "sit");
+    if (s.chair) yield* this.shuffle(a, s, s.chair, s.chair.seated, s.chair.out);
+    const from = { x: a.x, z: a.z };
+    const to = c ? c.way[c.way.length - 1] : s.stand;
     yield* this.wait(1.3, (t) => {
-      a.x = s.xCm + (s.stand.x - s.xCm) * part(t, 0.2, 1.3);
-      a.z = s.zCm + (s.stand.z - s.zCm) * part(t, 0.2, 1.3);
+      a.x = from.x + (to.x - from.x) * part(t, 0.2, 1.3);
+      a.z = from.z + (to.z - from.z) * part(t, 0.2, 1.3);
       a.sit = 1 - part(t, 0.1, 1);
     });
-    a.x = s.stand.x;
-    a.z = s.stand.z;
+    a.x = to.x;
+    a.z = to.z;
     a.sit = 0;
+    if (c) {
+      // back round it, and tuck it in again
+      yield* this.steps(a, [...c.way.slice(0, -1).reverse(), c.end]);
+      yield* this.haul(a, s, c, false);
+    }
     a.seat = null;
     a.satAt = this.time;
     this.do(a, "stand");
@@ -480,10 +597,14 @@ export class Crowd {
     const tv = this.places.things.find((t) => t.doing === "look" && t.at.y < 180 && Math.cos(towards(a, t.at) - a.heading) > 0.5 && dist(a, t.at) < 600);
     const long = this.between(12, 24);
     a.open = true;
-    this.do(a, tv && this.chance(0.6) ? "sit" : "phone");
+    const table = s.chair?.table;
+    if (table?.desk && this.chance(0.75)) {
+      this.do(a, "work");
+      a.look = a.hand = table;
+    } else this.do(a, tv && this.chance(0.6) ? "sit" : "phone");
     if (a.act === "sit") a.look = tv!.at;
     yield* this.wait(long * 0.6);
-    a.look = null;
+    a.look = a.hand = null;
     this.do(a, "sit");
     yield* this.wait(long * 0.4);
     a.open = false;
@@ -704,7 +825,8 @@ export class Crowd {
       b.open = b.still;
       this.do(a, "phone");
       yield* this.wait(this.between(2, 6));
-      yield* this.getUp(a, s);
+      // they have their own things to do by now
+      return yield* this.getUp(a, s);
     }
     over.yet = true;
     if (resume) b.script = resume;

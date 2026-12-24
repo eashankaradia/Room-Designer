@@ -37,8 +37,8 @@ export function seatsIn(room: Pick<Room, "furniture">): Seat[] {
         const turn = s.facing === "towardLeft" ? 90 : s.facing === "towardRight" ? -90 : 0;
         out.push({ pieceId: f.id, xCm: c.x, zCm: c.z, rotationDeg: norm(f.rotationDeg + turn), seatCm: f.elevationCm + lay.seatHeight, frontCm: (turn ? s.rect.x1 - s.rect.x0 : s.rect.z1 - s.rect.z0) / 2, soft: true });
       }
-    } else if (f.category === "diningChair" || f.category === "barStool") {
-      const seat = f.params.seatHeightCm ?? (f.category === "barStool" ? 65 : 46);
+    } else if (f.category === "diningChair" || f.category === "officeChair" || f.category === "barStool") {
+      const seat = f.params.seatHeightCm ?? (f.category === "barStool" ? 65 : f.category === "officeChair" ? 48 : 46);
       out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + seat, frontCm: Math.min(28, f.depthCm / 2), soft: false });
     } else if (dressingDef(f)?.group === "seating") {
       const seat = dressingDef(f)?.seatCm;
