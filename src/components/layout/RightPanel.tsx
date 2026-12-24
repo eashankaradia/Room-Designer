@@ -42,6 +42,7 @@ import { finishLabel } from "@/lib/materials/walls";
 import { WallFinishEditor } from "../room/WallFinishEditor";
 import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
+import { FloorSelect } from "../house/FloorPicker";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { analyseLayout, issueKey, type SpatialIssue } from "@/lib/geometry/furniture";
 
@@ -141,6 +142,9 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
       <Section title="Details">
         <FieldLabel htmlFor="room-name-edit">Name</FieldLabel>
         <NameInput id="room-name-edit" value={room.name} onCommit={(name) => set({ name })} />
+        <div className="mt-3">
+          <FloorSelect room={room} explainLock />
+        </div>
       </Section>
       <Section title="Dimensions">
         <div className="grid grid-cols-2 gap-3">

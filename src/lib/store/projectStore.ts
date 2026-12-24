@@ -11,6 +11,7 @@ import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
+import { placeOnLevel } from "../house";
 import { createGarden, type GardenInput } from "../garden/garden";
 import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
@@ -107,6 +108,8 @@ export interface ProjectState {
   moveUnownedToNewDesign: (roomId: string, name: string) => string | null;
   /** Move or turn a room in the house plan. */
   setHousePlacement: (roomId: string, patch: Partial<HousePlacement>) => void;
+  /** Move a room to another floor of the house. Gardens stay on the ground, and nothing moves while the house is locked. */
+  moveRoomToFloor: (roomId: string, level: number) => void;
 
   addFeature: (roomId: string, feature: ArchitecturalFeature) => void;
   updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
@@ -431,6 +434,12 @@ export const useProjectStore = create<ProjectState>()(
           return id;
         },
         setHousePlacement: (roomId, patch) => set((s) => ({ rooms: moved(mapRoom(s.rooms, roomId, (r) => ({ ...r, house: { ...r.house, ...patch } })), roomId) })),
+        moveRoomToFloor: (roomId, level) => {
+          const { rooms, projects } = get();
+          const room = rooms.find((r) => r.id === roomId);
+          if (!room || room.kind === "garden" || room.house.level === level || projects.find((p) => p.id === room.projectId)?.houseLocked) return;
+          get().setHousePlacement(roomId, placeOnLevel(room, level, rooms.filter((r) => r.id !== roomId && r.projectId === room.projectId)));
+        },
 
         addFeature: (roomId, feature) =>
           set((s) => ({

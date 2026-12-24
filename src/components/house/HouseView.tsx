@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
-import { ArrowDownToLine, ArrowUpToLine, DoorOpen, Lock, Plus, RotateCw, SquareDashed, Unlock } from "lucide-react";
+import { DoorOpen, Lock, Plus, RotateCw, SquareDashed, Unlock } from "lucide-react";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -21,6 +21,7 @@ import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
+import { FloorSelect } from "./FloorPicker";
 import { RoomScene } from "../viewport/RoomScene";
 import { SmoothRender } from "../viewport/redraw";
 import { visiblePointerEvents } from "../viewport/pickVisible";
@@ -41,10 +42,11 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const [mode, setMode] = React.useState<"plan" | "3d">("plan");
   const levels = React.useMemo(() => [...new Set([0, ...rooms.map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
-  const [level, setLevel] = React.useState(0);
+  const activeRoomId = useProjectStore((s) => s.activeRoomId);
+  // open on the floor of the room you came from
+  const [level, setLevel] = React.useState(() => rooms.find((r) => r.id === activeRoomId)?.house.level ?? 0);
   const [creating, setCreating] = React.useState(false);
   const [creatingGarden, setCreatingGarden] = React.useState(false);
-  const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const setActiveRoom = useProjectStore((s) => s.setActiveRoom);
   const setViewMode = useUIStore((s) => s.setViewMode);
   const select = useUIStore((s) => s.select);
@@ -330,7 +332,7 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="truncate text-[13.5px] font-semibold text-ink">{r.name}</span>
         <div className="flex shrink-0 items-center gap-1">
-          <Badge>{levelName(r.house.level)}</Badge>
+          {isGarden(r) && <Badge>{levelName(r.house.level)}</Badge>}
           <MinimiseButton label="Minimise" onClick={() => setMinimised(true)} />
         </div>
       </div>
@@ -338,16 +340,15 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
         <NumberField label="From west" hint="cm" value={r.house.xCm} disabled={locked} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
         <NumberField label="From north" hint="cm" value={r.house.zCm} disabled={locked} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />
       </div>
+      {!isGarden(r) && (
+        <div className="mt-2">
+          <FloorSelect room={r} onMoved={onLevel} />
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <Button size="sm" disabled={locked} onClick={() => set(turnRoom(r))}>
           <RotateCw className="h-3.5 w-3.5" /> Turn 90°
         </Button>
-        <IconButton size="sm" label="Move up a floor" disabled={locked} onClick={() => { set({ level: r.house.level + 1 }); onLevel(r.house.level + 1); }}>
-          <ArrowUpToLine className="h-3.5 w-3.5" />
-        </IconButton>
-        <IconButton size="sm" label="Move down a floor" disabled={locked} onClick={() => { set({ level: r.house.level - 1 }); onLevel(r.house.level - 1); }}>
-          <ArrowDownToLine className="h-3.5 w-3.5" />
-        </IconButton>
         <Button size="sm" variant="primary" className="ml-auto" onClick={() => onOpen(r.id)}>
           <DoorOpen className="h-3.5 w-3.5" /> Open
         </Button>

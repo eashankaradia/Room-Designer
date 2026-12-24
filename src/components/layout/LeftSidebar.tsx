@@ -35,6 +35,8 @@ import { SettingsPanel } from "../room/SettingsPanel";
 import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 import { useFold } from "@/lib/store/foldStore";
+import { FloorMenu } from "../house/FloorPicker";
+import { levelName } from "@/lib/house";
 import { openHome } from "../home/HomePage";
 
 type NavItem =
@@ -325,6 +327,8 @@ function RoomsPanel() {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const allRooms = useProjectStore((s) => s.rooms);
   const rooms = allRooms.filter((r) => r.projectId === activeProjectId);
+  // listed floor by floor, top floor first, once the home has more than one
+  const floors = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => b - a);
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const { setActiveRoom, duplicateRoom, deleteRoom } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
@@ -351,39 +355,51 @@ function RoomsPanel() {
           No rooms yet. Create one from its real measurements.
         </p>
       ) : (
-        <ul className="space-y-1.5">
-          {rooms.map((r) => {
-            const active = r.id === activeRoomId;
+        <div className="space-y-4">
+          {floors.map((level) => {
+            const onFloor = rooms.filter((r) => r.house.level === level);
             return (
-              <li key={r.id}>
-                <div className={cx("group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors", active ? "border-line-strong bg-panel" : "border-transparent hover:bg-panel/60")}>
-                  <RoomThumb length={r.lengthCm} width={r.widthCm} active={active} />
-                  <button
-                    className="min-w-0 flex-1 text-left"
-                    onClick={() => {
-                      setActiveRoom(r.id);
-                      select(null);
-                      requestFrame();
-                    }}
-                  >
-                    <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
-                    <span className="block truncate text-[11.5px] tabular-nums text-muted">
-                      {r.lengthCm} × {r.widthCm} cm · {floorAreaM2(r).toFixed(1)} m²
-                    </span>
-                  </button>
-                  <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                    <IconButton size="sm" label="Duplicate room" onClick={() => duplicateRoom(r.id)}>
-                      <Copy className="h-3.5 w-3.5" />
-                    </IconButton>
-                    <IconButton size="sm" label="Delete room" onClick={() => setConfirmDelete(r.id)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </IconButton>
-                  </div>
-                </div>
-              </li>
+              <section key={level} aria-label={levelName(level)}>
+                {floors.length > 1 && <h3 className="mb-1 px-3 text-[11.5px] font-medium text-muted">{levelName(level)}</h3>}
+                <ul className="space-y-1.5">
+                  {onFloor.map((r) => {
+                    const active = r.id === activeRoomId;
+                    return (
+                      <li key={r.id}>
+                        <div className={cx("group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors", active ? "border-line-strong bg-panel" : "border-transparent hover:bg-panel/60")}>
+                          <RoomThumb length={r.lengthCm} width={r.widthCm} active={active} />
+                          <button
+                            className="min-w-0 flex-1 text-left"
+                            onClick={() => {
+                              setActiveRoom(r.id);
+                              select(null);
+                              requestFrame();
+                            }}
+                          >
+                            <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
+                            <span className="flex flex-wrap gap-x-2 text-[11.5px] tabular-nums text-muted">
+                              <span>{r.lengthCm} × {r.widthCm} cm</span>
+                              <span>{floorAreaM2(r).toFixed(1)} m²</span>
+                            </span>
+                          </button>
+                          <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                            <FloorMenu room={r} />
+                            <IconButton size="sm" label="Duplicate room" onClick={() => duplicateRoom(r.id)}>
+                              <Copy className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <IconButton size="sm" label="Delete room" onClick={() => setConfirmDelete(r.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </IconButton>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             );
           })}
-        </ul>
+        </div>
       )}
       <CreateRoomDialog open={creating} onOpenChange={setCreating} />
       <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />
