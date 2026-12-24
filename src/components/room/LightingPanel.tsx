@@ -9,10 +9,11 @@ import { Lightbulb, LightbulbOff, Plus } from "lucide-react";
 import { Badge, Button, FieldLabel, IconButton, Section, Slider, Switch, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { LAMP_META, LIGHTING_PRESETS, PRESET_ORDER, applyPreset, describeKelvin, editLighting, effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
+import { LAMP_META, LIGHTING_PRESETS, PRESET_ORDER, applyPreset, describeKelvin, editLighting, effectiveLevel, isLight, kelvinToHex, lampOf, lightOf } from "@/lib/lighting";
 import type { RoomLighting } from "@/lib/types";
 import { useAddFurniture } from "../furniture/useAddFurniture";
 import { presetsFor } from "@/lib/furniture/catalog";
+import { lightGroups, lightLabel } from "@/lib/furniture/lights";
 import { isGarden } from "@/lib/garden/boundaries";
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -29,8 +30,8 @@ export function LightingPanel() {
   const L = room.lighting;
   const garden = isGarden(room);
   const edit = (patch: Partial<Omit<RoomLighting, "preset">>) => setLighting(room.id, editLighting(L, patch));
-  const lights = room.furniture.filter((f) => f.category === "lighting");
-  const lightPresets = presetsFor(garden).filter((p) => p.category === "lighting");
+  const lights = room.furniture.filter(isLight);
+  const groups = lightGroups(presetsFor(garden));
 
   return (
     <div>
@@ -108,7 +109,7 @@ export function LightingPanel() {
             {lights.map((f) => {
               const light = lightOf(f);
               const level = effectiveLevel(f, L);
-              const meta = LAMP_META[f.params.lamp ?? "floor"];
+              const meta = LAMP_META[lampOf(f)];
               return (
                 <li key={f.id} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
                   <IconButton size="sm" label={light.on ? `Turn ${f.name} off` : `Turn ${f.name} on`} active={light.on} onClick={() => useProjectStore.getState().switchLights(room.id, f.id, !light.on)}>
@@ -117,7 +118,7 @@ export function LightingPanel() {
                   <button onClick={() => select({ kind: "furniture", id: f.id })} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-[12.5px] text-ink">{f.name}</span>
                     <span className="block truncate text-[11px] text-muted">
-                      {meta.label} · {light.lumens} lm · {light.kelvin} K
+                      {lightLabel(f, meta.label)} · {light.lumens} lm · {light.kelvin} K
                       {light.on && level === 0 ? (meta.overhead && !L.overhead ? " · overhead lights off" : " · fittings dimmed to 0") : ""}
                     </span>
                   </button>
@@ -128,11 +129,18 @@ export function LightingPanel() {
           </ul>
         )}
         <FieldLabel>Add a light</FieldLabel>
-        <div className="grid grid-cols-2 gap-1.5">
-          {lightPresets.map((p) => (
-            <Button key={p.id} size="sm" onClick={() => add(p)} className="justify-start">
-              <Plus className="h-3.5 w-3.5" /> {p.name}
-            </Button>
+        <div className="space-y-2.5">
+          {groups.map((g) => (
+            <div key={g.label}>
+              <p className="mb-1 text-[11px] text-muted">{g.label}</p>
+              <div className={cx("grid gap-1.5", g.label === "Pictures" ? "grid-cols-1" : "grid-cols-2")}>
+                {g.items.map((p) => (
+                  <Button key={p.id} size="sm" onClick={() => add(p)} className="h-auto min-h-8 justify-start whitespace-normal py-1 text-left">
+                    <Plus className="h-3.5 w-3.5 shrink-0" /> {p.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       </Section>

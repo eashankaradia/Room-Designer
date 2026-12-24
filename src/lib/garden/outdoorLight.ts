@@ -1,5 +1,5 @@
 import type { FurniturePlacement, RoomLighting } from "../types";
-import { CANDELA_TO_SCENE, effectiveLevel, lightOf } from "../lighting";
+import { CANDELA_TO_SCENE, effectiveLevel, isLight, lightOf } from "../lighting";
 import { SKY_LUX, sunNormalLux, type SkyKind } from "../realisticLight";
 
 /**
@@ -44,7 +44,7 @@ export const groundLux = (o: OutdoorLight) => o.skyLux + o.sunLux * Math.max(0, 
 /** Average light from the garden's own lamps over its ground, lux. */
 export function lampLux(furniture: FurniturePlacement[], lighting: RoomLighting, areaM2: number): number {
   let lm = 0;
-  for (const p of furniture) if (p.category === "lighting") lm += lightOf(p).lumens * effectiveLevel(p, lighting);
+  for (const p of furniture) if (isLight(p)) lm += lightOf(p).lumens * effectiveLevel(p, lighting);
   return (lm * 0.45) / Math.max(4, areaM2);
 }
 

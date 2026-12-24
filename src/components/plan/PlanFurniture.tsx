@@ -30,6 +30,8 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   const fill = p.color;
   const round = p.params.shape === "round" || p.params.shape === "oval";
   const meta = CATEGORY_META[p.category];
+  // lights that are bars, tracks or stand out from a wall: drawn square, with their front marked where they have one
+  const longLight = p.category === "lighting" && (p.params.lamp === "strip" || p.params.lamp === "picture" || ["bar", "row", "track", "swing", "upDown"].includes(p.params.lampStyle ?? ""));
 
   let body: React.ReactNode;
   switch (p.category) {
@@ -92,6 +94,24 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       break;
     }
     case "lighting":
+      if (p.params.lampStyle === "arc") {
+        // the foot, the arm reaching over, and the shade
+        const r = Math.min(d / 2, w * 0.18);
+        body = (
+          <>
+            <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent" />
+            <line x1={-w / 2 + r} y1={0} x2={w / 2 - r} y2={0} stroke={stroke} strokeWidth={px(2.5)} />
+            <circle cx={-w / 2 + r} cy={0} r={r} fill={p.accentColor} stroke={stroke} strokeWidth={sw} />
+            <circle cx={w / 2 - r} cy={0} r={r} fill={fill} fillOpacity={0.6} stroke={stroke} strokeWidth={sw} />
+          </>
+        );
+        break;
+      }
+      if (longLight) {
+        body = <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={1} fill={fill} fillOpacity={p.params.lamp === "pendant" ? 0.4 : 0.9} stroke={stroke} strokeWidth={sw} />;
+        break;
+      }
+    // falls through
     case "plant":
     case "decoration":
       body = round || p.category !== "decoration" ? (

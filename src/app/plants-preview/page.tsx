@@ -3,6 +3,7 @@ import * as React from "react";
 import { Canvas } from "@react-three/fiber";
 import { FurnitureModel } from "@/components/viewport/furniture/models";
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
+import { isLight } from "@/lib/lighting";
 import { isBathroom } from "@/lib/furniture/bathroom";
 import { GARDEN_BY_KIND } from "@/lib/garden/items";
 import { DEFAULT_GARDEN, createGarden } from "@/lib/garden/garden";
@@ -16,12 +17,14 @@ export default function Page() {
   const [cat] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("cat") ?? "plant" : "plant"));
   // ?cat=garden, gardenArea or gardenWall shows the garden pieces (one group of items with &group=plants), under a real sky
   const [group] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("group") ?? "" : ""));
+  // ?cat=light shows every light and lit picture, switched on in a dim room, on a wall where they hang on one
+  const lights = cat === "light";
   const outdoors = cat.startsWith("garden");
-  const list = PRESETS.filter((p) => (cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden && GARDEN_BY_KIND[p.params.garden].group === group)));
+  const list = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.garden && GARDEN_BY_KIND[p.params.garden].group === group)));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
-  const gap = cat === "plant" ? 130 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const gap = cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;
@@ -33,8 +36,8 @@ export default function Page() {
           <OutdoorLighting room={PREVIEW_GARDEN} sky="sunny" spanM={(cols * gap) / 100} />
         ) : (
           <>
-            <hemisphereLight args={["#ffffff", "#b8a990", 1.4]} />
-            <directionalLight position={[3, 6, 4]} intensity={2.2} castShadow />
+            <hemisphereLight args={["#ffffff", "#b8a990", lights ? 0.9 : 1.4]} />
+            <directionalLight position={[3, 6, 4]} intensity={lights ? 1 : 2.2} castShadow />
           </>
         )}
         <group scale={0.01}>

@@ -3,9 +3,10 @@
 import { ARCHITECTURE_CATEGORIES, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
 import { isSurface, placeOn, sitsOnThings } from "@/lib/furniture/placeOn";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
+import { LAMP_META, isLight, lampOf } from "@/lib/lighting";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { isTopPiece } from "@/lib/geometry/drag";
+import { isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 
 /** Place a library piece in the active room and select it. */
@@ -25,10 +26,19 @@ export function useAddFurniture() {
     if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
     // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
     else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, room.furniture, { climb: isTopPiece(item) }) };
+    // a picture light added while a picture or mirror on the wall is selected goes just above it
+    if (target && item.params.lamp === "picture" && isWallPiece(target)) {
+      const rot = (target.rotationDeg * Math.PI) / 180;
+      const out = (item.depthCm - target.depthCm) / 2;
+      const top = Math.min(target.elevationCm + target.heightCm + 1, room.ceilingHeightCm - item.heightCm);
+      item = { ...item, rotationDeg: target.rotationDeg, xCm: target.xCm - Math.sin(rot) * out, zCm: target.zCm + Math.cos(rot) * out, elevationCm: Math.max(0, top), widthCm: Math.round(Math.min(100, Math.max(16, target.widthCm * 0.55))) };
+    }
     // staircases run floor to ceiling
     if (item.category === "staircase") item = { ...item, heightCm: room.ceilingHeightCm };
     if (ARCHITECTURE_CATEGORIES.has(item.category)) addArchitecturePiece(room.id, item);
     else addFurniture(room.id, item);
+    // a new light shines: if the room's lights are dimmed to nothing (or the overhead ones are off), they come up
+    if (isLight(item) && (room.lighting.fixtures <= 0 || (LAMP_META[lampOf(item)].overhead && !room.lighting.overhead))) useProjectStore.getState().switchLights(room.id, item.id, true);
     const ui = useUIStore.getState();
     ui.setShowFurniture(true);
     ui.setGizmo("move");
