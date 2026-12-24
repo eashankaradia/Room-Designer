@@ -4,7 +4,7 @@
 // 3D, full and emptied, and on the plan, and the menu is checked on a phone.
 // Usage: node tests/e2e/dressing-room.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { openPieceDetails, toView } from "./helpers.mjs";
+import { openPieceDetails, toView, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.env.SHOTS ?? "/tmp";
@@ -19,9 +19,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 const furniture = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture);
 const last = async () => (await furniture()).at(-1);
 const addFrom = async (list, name) => {
-  await page.getByRole("button", { name: "Add furniture or a product" }).click();
-  await page.getByTestId(list).click();
-  await page.getByRole("menu").last().getByText(name, { exact: true }).click();
+  await (await openAddSection(page, list)).getByText(name, { exact: true }).click();
   await page.waitForTimeout(400);
   return last();
 };
@@ -121,8 +119,7 @@ check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 // on a phone the list fits the screen
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(500);
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByTestId("add-dressing-room").click();
+await openAddSection(page, "add-dressing-room");
 const menu = page.getByRole("menu").last();
 await menu.getByText("Dressing island with drawers", { exact: true }).waitFor();
 const box = await menu.boundingBox();

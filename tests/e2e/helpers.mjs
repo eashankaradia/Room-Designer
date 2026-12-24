@@ -93,3 +93,24 @@ export async function kitchenHome(page, base) {
   await page.reload();
   await page.locator("canvas").waitFor();
 }
+
+/**
+ * Open the Add menu and one of its sections ("add-bedroom", "add-lighting"...), with any folded
+ * headings inside it opened too. Returns the section, to look in or click a piece in.
+ */
+export async function openAddSection(page, testId) {
+  await page.getByRole("button", { name: "Add furniture or a product" }).click();
+  const title = page.getByTestId(testId);
+  await title.click();
+  const section = page.getByRole("menu").last().getByRole("group").filter({ has: title }).last();
+  const folded = section.locator('[data-testid="add-group"][aria-expanded="false"]');
+  while (await folded.count()) await folded.first().click();
+  return section;
+}
+
+/** Add a piece by name through the Add menu's search. */
+export async function addBySearch(page, name) {
+  await page.getByRole("button", { name: "Add furniture or a product" }).click();
+  await page.getByLabel("Search products and furniture").fill(name);
+  await page.getByRole("menuitem", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) }).first().click();
+}
