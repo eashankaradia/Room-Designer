@@ -21,6 +21,7 @@ import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
+import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
@@ -1147,6 +1148,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <KitchenUnit p={p} m={m} />;
     case "mediaWall":
       return <MediaWall p={p} m={m} />;
+    case "tvPanel":
+      return <TvPanelModel p={p} m={m} ceilingCm={ceilingCm} />;
     case "staircase":
       return <Staircase p={p} m={m} />;
     case "garden":

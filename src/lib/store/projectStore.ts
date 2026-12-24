@@ -18,6 +18,7 @@ import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from 
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
 import { useUIStore } from "./uiStore";
+import { settlePanels } from "../furniture/tvPanel";
 import { moveResting, removeResting } from "../geometry/rest";
 
 /** Settings > Furniture > Let things float: off means moved pieces always come to rest on something. */
@@ -138,6 +139,10 @@ export interface ProjectState {
 }
 
 const stamp = () => new Date().toISOString();
+
+/** Furniture after a change, with everything in front of the TV panels, not buried in them (see lib/furniture/tvPanel.ts). */
+const settled = (before: FurniturePlacement[], after: FurniturePlacement[], carryId?: string) =>
+  settlePanels(before, after, carryId, floating() ? undefined : (all, id, to) => moveResting(all, id, to));
 
 const mapRoom = (rooms: Room[], id: string, fn: (r: Room) => Room) =>
   rooms.map((r) => (r.id === id ? { ...fn(r), updatedAt: stamp() } : r));
@@ -467,7 +472,7 @@ export const useProjectStore = create<ProjectState>()(
 
         // The starter room only holds what you own, so anything added to it is marked owned.
         addFurniture: (roomId, item) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, D.asAdded(r, item)] })) })),
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r.furniture, [...r.furniture, D.asAdded(r, item)]) })) })),
         addArchitecturePiece: (roomId, item) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addToEveryDesign(r, item)) })),
         addFurnitureMany: (roomId, items) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
@@ -475,7 +480,8 @@ export const useProjectStore = create<ProjectState>()(
           viewerMayIf(onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({
               ...r,
-              furniture: floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch),
+              // moving a TV panel takes the TV along; resizing or refitting it leaves the TV where it is
+              furniture: settled(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch), "widthCm" in patch || "heightCm" in patch ? undefined : id),
             })),
           })),
         setAllFurnitureLocked: (roomId, locked) =>
@@ -492,7 +498,7 @@ export const useProjectStore = create<ProjectState>()(
           return copy.id;
         },
         deleteFurniture: (roomId, id) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: floating() ? r.furniture.filter((f) => f.id !== id) : removeResting(r.furniture, id) })) })),
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r.furniture, floating() ? r.furniture.filter((f) => f.id !== id) : removeResting(r.furniture, id)) })) })),
 
         addProduct: (product) => set((s) => ({ products: [product, ...s.products] })),
         updateProduct: (id, patch) =>

@@ -9,6 +9,7 @@ import {TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { settlePanels } from "@/lib/furniture/tvPanel";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
@@ -32,7 +33,9 @@ export function useLiveRoom(room: Room): Room {
   return React.useMemo(() => {
     if (!preview) return room;
     const { params, ...pos } = preview;
-    return { ...room, furniture: room.furniture.map((f) => (f.id === preview.id ? { ...f, ...pos, ...(params ? { params } : {}) } : f)) };
+    const furniture = room.furniture.map((f) => (f.id === preview.id ? { ...f, ...pos, ...(params ? { params } : {}) } : f));
+    // a TV panel takes the TV along as it is dragged
+    return { ...room, furniture: settlePanels(room.furniture, furniture, preview.id) };
   }, [room, preview]);
 }
 

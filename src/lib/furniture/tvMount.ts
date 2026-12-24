@@ -2,6 +2,7 @@ import type { FurniturePlacement, Room, WallId } from "../types";
 import { alongWallOf, nearestWallTo, onWallPos, wallById, wallFacedBy } from "../geometry/wallPlace";
 import type { Wall } from "../geometry/shape";
 import { tvSize } from "./catalog";
+import { freePanel } from "./tvPanel";
 
 /**
  * One-step TV mounting. Every result is only a starting position: the user can
@@ -67,15 +68,26 @@ export interface TvMountPlan {
  * wall behind the nearest unit, centred over it, its bottom 15 cm above the
  * unit's top (or higher, so the screen centre is at least at seated eye level).
  * Without one it goes on the nearest wall at seated eye level.
+ * A TV panel comes first: the TV is centred across it, at eye level when the
+ * panel reaches that far. `over: "unit"` leaves the panels out.
  */
-export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number } = {}): TvMountPlan {
+export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number; over?: "unit" } = {}): TvMountPlan {
   const size = tvSize(tv.params.screenInches ?? 55, "wall");
-  const unit = opts.wall ? null : nearestUnit(tv, room);
+  const panel = opts.wall || opts.over ? null : freePanel(tv, room.furniture);
+  const unit = opts.wall || panel ? null : nearestUnit(tv, room);
   let wall: WallId;
   let along: number;
   let elevation: number;
   let note: string;
-  if (unit) {
+  if (panel) {
+    wall = wallFacedBy(room, panel).id;
+    along = alongWall(panel, wall, room);
+    // eye level, kept on the panel with a little of it showing above and below
+    const lo = panel.elevationCm + 5;
+    const hi = panel.elevationCm + panel.heightCm - size.heightCm - 5;
+    elevation = hi < lo ? Math.max(0, Math.round((lo + hi) / 2)) : Math.max(lo, Math.min(hi, elevationForCentre(SEATED_EYE_CM, size.heightCm, room.ceilingHeightCm)));
+    note = `Centred on ${panel.name}.`;
+  } else if (unit) {
     wall = wallFacedBy(room, unit).id;
     along = alongWall(unit, wall, room);
     const top = unit.elevationCm + unit.heightCm;

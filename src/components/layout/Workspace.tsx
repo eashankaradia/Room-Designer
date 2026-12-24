@@ -55,6 +55,7 @@ import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Toolt
 import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
+import { freePanel } from "@/lib/furniture/tvPanel";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
@@ -1466,6 +1467,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     const on = !!item.params.tvOn;
     const wall = item.params.tvMount === "wall";
     const unit = nearestUnit(item, room);
+    const panel = wall ? null : freePanel(item, room.furniture);
     const mount = () => {
       if (item.locked) return;
       const plan = wall ? standTv(item, room) : mountTvOnWall(item, room);
@@ -1477,7 +1479,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
           <Power className={cx("h-4 w-4", on && "text-accent")} />
         </IconButton>
         <IconButton
-          label={wall ? (unit ? `Stand it on the ${typeName(unit.category)}` : "Take it off the wall") : unit ? `Mount on the wall above the ${typeName(unit.category)}` : "Mount on the nearest wall"}
+          label={wall ? (unit ? `Stand it on the ${typeName(unit.category)}` : "Take it off the wall") : panel ? "Put it on the TV panel" : unit ? `Mount on the wall above the ${typeName(unit.category)}` : "Mount on the nearest wall"}
           active={wall}
           disabled={!!item.locked}
           onClick={mount}
@@ -1485,6 +1487,14 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
           <MonitorUp className="h-4 w-4" />
         </IconButton>
       </>
+    );
+  }
+  if (item.category === "tvPanel") {
+    const lit = (item.params.panelGlow ?? "off") !== "off";
+    return (
+      <IconButton label={lit ? "Turn the panel's glow off" : "Turn the panel's glow on"} active={lit} disabled={!!item.locked} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, panelGlow: lit ? "off" : "warm" } })} data-testid="panel-glow">
+        <Lightbulb className={cx("h-4 w-4", lit && "text-accent")} />
+      </IconButton>
     );
   }
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
