@@ -2,7 +2,7 @@
 // Usage: node tests/e2e/smoke.mjs [baseUrl] [outDir]
 import { chromium } from "playwright-core";
 import fs from "node:fs";
-import { openMoreTools, toView, openPanel, openPieceDetails } from "./helpers.mjs";
+import { openMoreTools, toView, openPanel, openPieceDetails, addBySearch } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? "test-results";
@@ -165,8 +165,7 @@ const setField = async (label, v) => {
   await page.waitForTimeout(150);
 };
 const addFurniture = async (name) => {
-  await page.getByRole("button", { name: "Add furniture" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
+  await addBySearch(page, name);
   await page.waitForTimeout(300);
 };
 await page.keyboard.press("Escape");
@@ -420,8 +419,7 @@ check(r5.designs.length === 2 && r5.furniture.length === 2 && r5.furniture.every
 check(r5.lengthCm === 500 && r5.features.length === afterRedo, "designs share the room's dimensions and architecture");
 // a new piece in this design isn't owned until ticked; ticking it puts it in the starter too
 check((await nav2.getByRole("button", { name: "My Homes" }).count()) === 0 && (await page.getByRole("button", { name: "Add Three-seater sofa" }).count()) === 0, "the menu is short and furniture is added only from the Add button");
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByRole("menuitem", { name: /^Armchair/ }).first().click();
+await addBySearch(page, "Armchair");
 await page.waitForTimeout(300);
 r5 = await roomNow();
 check(r5.furniture.length === 3 && !r5.furniture.find((f) => f.category === "armchair").owned, "a piece added to another design is new, not owned");
