@@ -92,6 +92,10 @@ function candelaToward(e: Emitter, dx: number, dy: number, dz: number): number {
       const c = dx * e.front![0] + dz * e.front![1];
       return c > 0 ? e.candela * c : 0;
     }
+    case "lambert": {
+      const [ax, ay, az] = e.axis!;
+      return e.candela * Math.max(0, dx * ax + dy * ay + dz * az);
+    }
     case "spot": {
       const [ax, ay, az] = e.axis!;
       const a = Math.acos(Math.min(1, Math.max(-1, dx * ax + dy * ay + dz * az)));

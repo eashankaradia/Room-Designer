@@ -104,7 +104,8 @@ import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { placeProduct } from "../products/ProductLibraryPanel";
 import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
-import { lightOf } from "@/lib/lighting";
+import { isLight, lightOf } from "@/lib/lighting";
+import { lightGroups } from "@/lib/furniture/lights";
 import type { FurnitureCategory, FurniturePlacement, Room } from "@/lib/types";
 import { LoadingSign } from "../viewport/LoadingSign";
 import { SafeBoundary } from "../ui/SafeBoundary";
@@ -936,7 +937,12 @@ function AddFurnitureMenu() {
           {!q && <p className="px-2 pb-1 pt-2 text-[11px] text-muted">Generic pieces are approximate models. Edit any size after placing.</p>}
           {q && presets.length > 0 && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Generic pieces</DropdownMenu.Label>}
           {garden && !q && <GardenMenu onAdd={add} />}
-          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed") && c !== "bookcase" && c !== "cabinet"))).map((c) => !q && c === "shelf" ? <StorageSubmenus key={c} onAdd={add} /> : !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
+          {CATEGORY_ORDER.filter((c) => !(garden && !q) && presets.some((p) => p.category === c) && (q || ((!isBathroom(c) || c === "bathroomSink") && (!BEDROOM.includes(c) || c === "bed") && c !== "bookcase" && c !== "cabinet"))).map((c) => !q && c === "shelf" ? <StorageSubmenus key={c} onAdd={add} /> : !q && c === "bed" ? <BedroomSubmenu key={c} onAdd={add} /> : !q && c === "plant" ? <PlantSubmenu key={c} onAdd={add} /> : !q && c === "decoration" ? <DecorSubmenu key={c} onAdd={add} /> : !q && c === "lighting" ? (
+            <DropdownMenu.Group key={c}>
+              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">Lighting</DropdownMenu.Label>
+              <PresetSubmenu label="Lamps, ceiling, wall and picture lights" groups={lightGroups(presets)} onAdd={add} testId="add-lighting" />
+            </DropdownMenu.Group>
+          ) : !q && c === "bathroomSink" ? <BathroomSubmenu key={c} onAdd={add} /> : (
             <DropdownMenu.Group key={c}>
               {!q && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{CATEGORY_META[c].plural}</DropdownMenu.Label>}
               {presets
@@ -1092,8 +1098,8 @@ function GardenMenu({ onAdd }: { onAdd: (p: FurniturePreset) => void }) {
   );
 }
 
-/** One row in the Add menu that opens a list of pieces. */
-function PresetSubmenu({ label, items, onAdd, testId, note }: { label: string; items: FurniturePreset[]; onAdd: (p: FurniturePreset) => void; testId: string; note?: string }) {
+/** One row in the Add menu that opens a list of pieces, in one run or under headings. */
+function PresetSubmenu({ label, groups, items = groups?.flatMap((g) => g.items) ?? [], onAdd, testId, note }: { label: string; items?: FurniturePreset[]; groups?: Array<{ label: string; items: FurniturePreset[] }>; onAdd: (p: FurniturePreset) => void; testId: string; note?: string }) {
   const row = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
   const icon = (p: FurniturePreset) => (
     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-panel text-ink-soft">
@@ -1109,16 +1115,21 @@ function PresetSubmenu({ label, items, onAdd, testId, note }: { label: string; i
         <ChevronRight className="h-3.5 w-3.5 text-muted" />
       </DropdownMenu.SubTrigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.SubContent sideOffset={subOffset()} collisionPadding={8} className="z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+        <DropdownMenu.SubContent sideOffset={subOffset()} collisionPadding={8} className={cx("z-50 max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float", groups ? "w-72" : "w-64")}>
           {note && <p className="px-2 pb-1 pt-1.5 text-[11px] text-muted">{note}</p>}
-          {items.map((p) => (
-            <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
-              {icon(p)}
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
-              <span className="text-[11px] tabular-nums text-muted">
-                {p.widthCm}×{p.depthCm}
-              </span>
-            </DropdownMenu.Item>
+          {(groups ?? [{ label: "", items }]).map((g) => (
+            <DropdownMenu.Group key={g.label}>
+              {g.label && <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-2">{g.label}</DropdownMenu.Label>}
+              {g.items.map((p) => (
+                <DropdownMenu.Item key={p.id} onSelect={() => onAdd(p)} className={row}>
+                  {icon(p)}
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
+                  <span className="text-[11px] tabular-nums text-muted">
+                    {p.widthCm}×{p.depthCm}
+                  </span>
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Group>
           ))}
         </DropdownMenu.SubContent>
       </DropdownMenu.Portal>
@@ -1506,7 +1517,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
       </IconButton>
     );
   }
-  if (item.category !== "lighting") return null;
+  if (!isLight(item)) return null;
   const light = lightOf(item);
   return (
     <IconButton

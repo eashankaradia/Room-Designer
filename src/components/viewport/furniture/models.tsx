@@ -19,6 +19,8 @@ import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
+import { Bulb, useGlow } from "./Bulb";
+import { PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
 import { TvPanelModel } from "./TvPanelModel";
@@ -27,10 +29,9 @@ import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
-import { useSceneLighting } from "../lightingContext";
 import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
-import { CANDELA_TO_SCENE, TV_NITS, areaLuminance, tvScreenIntensity, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
+import { CANDELA_TO_SCENE, TV_NITS, tvScreenIntensity, lightOf } from "@/lib/lighting";
 
 /**
  * Procedural, dimension-driven furniture models.
@@ -647,87 +648,7 @@ function Shade({ style, r, h, y0, m }: { style: NonNullable<FurniturePlacement["
   );
 }
 
-/** The fitting's real light source, sized and coloured from its bulb settings. */
-function Bulb({ p, kind, at, width }: { p: FurniturePlacement; kind: "point" | "spot" | "area"; at: [number, number, number]; width?: number }) {
-  const { room, shadowIds } = useSceneLighting();
-  const house = useHouseRoom();
-  const light = lightOf(p);
-  const level = effectiveLevel(p, room);
-  const color = kelvinToHex(light.kelvin);
-  const targetRef = React.useRef<THREE.Object3D>(null);
-  const spotRef = React.useRef<THREE.SpotLight>(null);
-  React.useLayoutEffect(() => {
-    if (spotRef.current && targetRef.current) spotRef.current.target = targetRef.current;
-  });
-  // Off, a light stays in the scene at no brightness: when the number of lights changes, every shader in the
-  // room is built again, which froze a phone for seconds. (Rooms seen from outside leave theirs out: they can't be switched there.)
-  if (house && (level <= 0 || light.lumens <= 0)) return null;
-  const shadows = shadowIds.has(p.id);
-  const tilt = ((light.tiltDeg ?? 0) * Math.PI) / 180;
-  if (kind === "spot") {
-    const beam = ((light.beamDeg ?? 40) * Math.PI) / 180;
-    // aim straight down, tilted towards the fitting's front
-    const target: [number, number, number] = [at[0], at[1] - 100 * Math.cos(tilt), at[2] + 100 * Math.sin(tilt)];
-    return (
-      <>
-        <object3D ref={targetRef} position={target} />
-        <spotLight
-          ref={spotRef}
-          position={at}
-          color={color}
-          intensity={level * spotCandela(light.lumens, light.beamDeg ?? 40) * CANDELA_TO_SCENE}
-          angle={beam / 2}
-          penumbra={0.45}
-          distance={0}
-          decay={2}
-          castShadow={shadows}
-          shadow-mapSize={[512, 512]}
-          shadow-bias={-0.0005}
-        />
-      </>
-    );
-  }
-  if (kind === "area") {
-    const wM = Math.max(0.05, (width ?? 100) / 100);
-    const hM = 0.02;
-    return (
-      <rectAreaLight
-        position={at}
-        rotation={[-Math.PI / 2 + tilt, 0, 0]}
-        width={wM}
-        height={hM}
-        color={color}
-        intensity={level * areaLuminance(light.lumens, wM * hM) * CANDELA_TO_SCENE}
-      />
-    );
-  }
-  return (
-    <pointLight
-      position={at}
-      color={color}
-      intensity={level * pointCandela(light.lumens) * CANDELA_TO_SCENE}
-      distance={0}
-      decay={2}
-      castShadow={shadows}
-      shadow-mapSize={[512, 512]}
-      shadow-bias={-0.001}
-      shadow-camera-near={0.05}
-    />
-  );
-}
-
-/** Makes the shade and bulb glow with the light's colour while it is on. */
-function useGlow(p: FurniturePlacement, m: Mats) {
-  const { room } = useSceneLighting();
-  const light = lightOf(p);
-  const level = effectiveLevel(p, room);
-  React.useEffect(() => {
-    m.glow.emissive.set(kelvinToHex(light.kelvin));
-    m.glow.emissiveIntensity = level > 0 && light.lumens > 0 ? 0.25 + 0.5 * Math.min(1.5, level * (light.lumens / 800)) : 0;
-    m.bulb.emissive.set(kelvinToHex(light.kelvin));
-    m.bulb.emissiveIntensity = level > 0 && light.lumens > 0 ? 2.5 * Math.min(1.5, level) : 0;
-  }, [m, light.kelvin, light.lumens, level]);
-}
+const DOWN: [number, number, number] = [0, -1, 0];
 
 function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: number }) {
   useGlow(p, m);
@@ -737,9 +658,11 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   const kind = p.params.lamp ?? "floor";
   const shade = p.params.shade ?? (kind === "spot" || kind === "strip" ? "none" : "drum");
   const shadeR = Math.min(w, d) / 2;
+  const tilt = ((lightOf(p).tiltDeg ?? 0) * Math.PI) / 180;
   const bulbAt = (y: number): [number, number, number] => [0, y, 0];
 
-  if (kind === "bollard" || kind === "lantern" || kind === "festoon" || kind === "firePit") return <OutdoorLamp p={p} light={(at) => <Bulb p={p} kind="point" at={at} />} />;
+  if (kind === "bollard" || kind === "lantern" || kind === "festoon" || kind === "firePit") return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
+  if (p.params.lampStyle || kind === "picture") return <StyledLamp p={p} m={m} ceilingCm={ceilingCm} />;
   if (kind === "spot") {
     const r = Math.min(w, d) / 2;
     return (
@@ -753,7 +676,8 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, 0.6, 0]} material={m.bulb}>
           <cylinderGeometry args={[r * 0.55, r * 0.55, 0.4, 24]} />
         </mesh>
-        <Bulb p={p} kind="spot" at={bulbAt(0.2)} />
+        {/* straight down, tilted towards the fitting's front */}
+        <Bulb p={p} source={{ kind: "spot", at: bulbAt(0.2), dir: [0, -Math.cos(tilt), Math.sin(tilt)], share: 1 }} />
       </group>
     );
   }
@@ -762,7 +686,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       <group>
         <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
         <B x0={-w / 2 + 0.5} x1={w / 2 - 0.5} y0={-0.05} y1={0.2} z0={-d / 4} z1={d / 4} m={m.bulb} />
-        <Bulb p={p} kind="area" at={[0, -0.1, 0]} width={w} />
+        <Bulb p={p} source={{ kind: "bar", at: [0, -0.1, 0], dir: [0, -Math.cos(tilt), Math.sin(tilt)], share: 1, widthCm: w }} />
       </group>
     );
   }
@@ -791,7 +715,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, shadeH * 0.45, 0]} material={m.bulb}>
           <sphereGeometry args={[Math.min(3.5, shadeR * 0.3), 16, 12]} />
         </mesh>
-        <Bulb p={p} kind="point" at={bulbAt(shadeH * 0.35)} />
+        <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />
       </group>
     );
   }
@@ -807,7 +731,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, h / 2, 0]} material={m.bulb}>
           <sphereGeometry args={[2.5, 12, 10]} />
         </mesh>
-        <Bulb p={p} kind="point" at={bulbAt(h / 2)} />
+        <Bulb p={p} source={{ kind: "point", at: bulbAt(h / 2), dir: DOWN, share: 1 }} />
       </group>
     );
   }
@@ -826,7 +750,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, baseH + shadeH * 0.3, 0]} material={m.bulb}>
           <sphereGeometry args={[2.5, 12, 10]} />
         </mesh>
-        <Bulb p={p} kind="point" at={bulbAt(baseH + shadeH * 0.4)} />
+        <Bulb p={p} source={{ kind: "point", at: bulbAt(baseH + shadeH * 0.4), dir: DOWN, share: 1 }} />
       </group>
     );
   }
@@ -844,7 +768,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       <mesh position={[0, h - shadeH * 0.6, 0]} material={m.bulb}>
         <sphereGeometry args={[2.5, 12, 10]} />
       </mesh>
-      <Bulb p={p} kind="point" at={bulbAt(h - shadeH / 2)} />
+      <Bulb p={p} source={{ kind: "point", at: bulbAt(h - shadeH / 2), dir: DOWN, share: 1 }} />
     </group>
   );
 }
@@ -1111,7 +1035,14 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "mirror":
       return <Mirror p={p} m={m} />;
     case "wallArt":
-      return <WallArt p={p} m={m} />;
+      return p.params.pictureLight ? (
+        <group>
+          <WallArt p={p} m={m} />
+          <PictureLight p={p} m={m} />
+        </group>
+      ) : (
+        <WallArt p={p} m={m} />
+      );
     case "plant":
       return p.params.plantSpecies ? <PlantModel p={p} pot={m.accent} soil={m.soil} /> : <Plant p={p} m={m} />;
     case "decoration":

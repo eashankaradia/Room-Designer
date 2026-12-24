@@ -5,7 +5,9 @@ import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
-import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
+import type { FurniturePlacement } from "@/lib/types";
+import { CANDELA_TO_SCENE, defaultRoomLighting, isLight, kelvinToHex, lightOf } from "@/lib/lighting";
+import { emittersOf } from "@/lib/lightMap";
 import { MAX_IMAGES, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
 import { archOutline, archShare, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
@@ -231,7 +233,7 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
   const glow = React.useMemo(() => (pose ? mirrorGlow(room, sky, pose) : null), [room, sky, pose]);
   // room for every lamp, screen, window and sunbeam it could show, lit or not
   const slots = React.useMemo(
-    () => Math.min(MAX_IMAGES, room.furniture.filter((f) => f.category === "lighting" || f.category === "tv").length + 2 * room.features.filter((f) => f.type === "window" || f.type === "bayWindow").length),
+    () => Math.min(MAX_IMAGES, lightCount(room.furniture) + 2 * room.features.filter((f) => f.type === "window" || f.type === "bayWindow").length),
     [room.furniture, room.features],
   );
   const area = (w * h) / 10000;
@@ -257,6 +259,13 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
       )}
     </group>
   );
+}
+/** How many lights a mirror could show with everything switched on (a spotlight track is three, a light bar several). */
+function lightCount(pieces: FurniturePlacement[]) {
+  const furniture = pieces
+    .filter((f) => isLight(f) || f.category === "tv")
+    .map((f) => (f.category === "tv" ? { ...f, params: { ...f.params, tvOn: true } } : { ...f, light: { ...lightOf(f), on: true, lumens: 1 } }));
+  return emittersOf({ furniture }, { ...defaultRoomLighting(), fixtures: 1, overhead: true }).length;
 }
 const DARK: MirrorImage = { kind: "lamp", pos: [0, 0, 0], candela: 0, angle: 0.5, kelvin: 2900 };
 const round2 = (v: number) => Math.round(v * 100) / 100;

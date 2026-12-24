@@ -37,7 +37,7 @@ const PIECE_PX = 12;
 
 export function isWallPiece(p: Pick<FurniturePlacement, "category" | "params">) {
   if (p.category === "tv") return p.params.tvMount === "wall";
-  if (p.category === "lighting") return p.params.lamp === "wall";
+  if (p.category === "lighting") return p.params.lamp === "wall" || p.params.lamp === "picture";
   if (hangsOnFence(p) || p.params.mount === "wall") return true;
   const meta = CATEGORY_META[p.category];
   return !!meta.wallMounted && p.params.mount !== "leaning";
