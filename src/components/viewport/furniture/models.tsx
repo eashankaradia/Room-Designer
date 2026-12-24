@@ -14,6 +14,7 @@ import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
+import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
 import { PlantModel } from "./PlantModel";
@@ -851,7 +852,7 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
   // a leaning mirror stands on the floor with its top against the wall: the tilt follows from the depth
   const tilt = leaning ? Math.asin(Math.min(0.5, Math.max(0, (p.depthCm - t) / h))) : 0;
   const body = (
-    <MirrorBody w={w} h={h} d={t} round={p.params.shape === "round" || p.params.shape === "oval"} m={m} />
+    <MirrorBody w={w} h={h} d={t} shape={mirrorShape(p)} m={m} />
   );
   if (!leaning) return <group position={[0, 0, -p.depthCm / 2 + t / 2]}>{body}</group>;
   return (
@@ -861,8 +862,8 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-function MirrorBody({ w, h, d, round, m }: { w: number; h: number; d: number; round: boolean; m: Mats }) {
-  if (round) {
+function MirrorBody({ w, h, d, shape, m }: { w: number; h: number; d: number; shape: MirrorShape; m: Mats }) {
+  if (shape === "round") {
     return (
       <group>
       <group position={[0, h / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
@@ -871,7 +872,7 @@ function MirrorBody({ w, h, d, round, m }: { w: number; h: number; d: number; ro
         </mesh>
       </group>
       <group position={[0, h / 2, d / 2 + 0.06]}>
-        <MirrorGlass w={w - 6} h={h - 6} round />
+        <MirrorGlass w={w - 6} h={h - 6} shape="round" />
       </group>
       </group>
     );
@@ -879,12 +880,22 @@ function MirrorBody({ w, h, d, round, m }: { w: number; h: number; d: number; ro
   const f = Math.min(4, w * 0.06);
   return (
     <group>
-      <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
+      {shape === "arch" ? <ArchPanel w={w} h={h} d={d} m={m.main} /> : <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />}
       <group position={[0, h / 2, d / 2 + 0.06]}>
-        <MirrorGlass w={w - 2 * f} h={h - 2 * f} />
+        <MirrorGlass w={w - 2 * f} h={h - 2 * f} shape={shape} />
       </group>
     </group>
   );
+}
+
+/** A flat panel with an arched top, standing on y = 0. */
+function ArchPanel({ w, h, d, m }: { w: number; h: number; d: number; m: THREE.Material }) {
+  const geometry = React.useMemo(() => {
+    const outline = new THREE.Shape(archOutline(w, h).map(([x, y]) => new THREE.Vector2(x, y + h / 2)));
+    return new THREE.ExtrudeGeometry(outline, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+  }, [w, h, d]);
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={m} castShadow receiveShadow />;
 }
 
 function MirrorCabinet({ p, m }: { p: FurniturePlacement; m: Mats }) {
@@ -1194,7 +1205,7 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
       )}
       {mirror && p.heightCm > h + 10 && (
         <group position={[0, h, -d / 2 + 4]}>
-          <MirrorBody w={Math.min(w * 0.6, 70)} h={p.heightCm - h - 2} d={2.5} round={false} m={m} />
+          <MirrorBody w={Math.min(w * 0.6, 70)} h={p.heightCm - h - 2} d={2.5} shape="rect" m={m} />
         </group>
       )}
     </group>

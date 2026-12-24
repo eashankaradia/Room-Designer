@@ -519,7 +519,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount }: { f: Pick<Furn
   if (f.category === "coffeeTable" || f.category === "diningTable" || f.category === "sideTable" || f.category === "rug" || f.category === "mirror") {
     rows.push(
       <Row key="shape" label="Shape">
-        <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }]} />
+        <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }, ...(f.category === "mirror" ? [{ value: "arch" as const, label: "Arched" }] : [])]} />
       </Row>,
     );
   }

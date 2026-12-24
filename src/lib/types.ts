@@ -460,8 +460,8 @@ export interface ProceduralParams {
   reclined?: boolean;
   /** Overall depth of a seating run with its recliners open. */
   openDepthCm?: number;
-  /** Tables, rugs, mirrors. */
-  shape?: "rect" | "round" | "oval";
+  /** Tables, rugs, mirrors. Only mirrors can be arched. */
+  shape?: "rect" | "round" | "oval" | "arch";
   /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
   fronts?: "doors" | "drawers" | "mixed" | "open";
   /** Number of doors or drawer columns. */
