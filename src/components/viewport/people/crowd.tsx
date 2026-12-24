@@ -51,6 +51,8 @@ export function CrowdLife({ room, show, children }: { room: Room; show: boolean;
     const still = new Set(held ? [held] : []);
     if (crowd.current) crowd.current.setRoom(room, still);
     else crowd.current = new Crowd(room, Math.random, still);
+    // the browser tests look in on people, and hurry them along, through this
+    if (!house) (window as { onRoomPeople?: (c: Crowd) => void }).onRoomPeople?.(crowd.current);
     known.current = new Map(room.furniture.filter((f) => f.category === "person").map((f) => [f.id, personKey(f, f.id === held)]));
     get().invalidate();
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps

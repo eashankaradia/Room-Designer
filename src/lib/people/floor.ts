@@ -17,6 +17,9 @@ export type FloorRoom = Pick<Room, "lengthCm" | "widthCm" | "features" | "furnit
 /** Room a person needs round their middle: from a wall, and from furniture. */
 const FROM_WALL = 24;
 const FROM_PIECE = 20;
+/** Legs pass closer to a coffee table or a footstool, or nobody could get to a sofa behind one. */
+const FROM_LOW_PIECE = 7;
+const LOW = 52;
 /** Things whose underside is higher than this don't stop anyone. */
 const HEAD_ROOM = 150;
 
@@ -71,14 +74,18 @@ export class Floor {
   private readonly cz: number;
 
   constructor(room: FloorRoom) {
-    this.cell = room.lengthCm * room.widthCm > 1_200_000 ? 20 : 10;
+    const size = room.lengthCm * room.widthCm;
+    this.cell = size > 1_200_000 ? 20 : size > 450_000 ? 10 : 5;
     this.nx = Math.max(1, Math.round(room.lengthCm / this.cell));
     this.nz = Math.max(1, Math.round(room.widthCm / this.cell));
     this.cx = room.lengthCm / this.nx;
     this.cz = room.widthCm / this.nz;
     this.area = new Int32Array(this.nx * this.nz);
     const walls = outline(room);
-    const blocks = [...room.furniture.filter(inTheWay).flatMap((f) => footprintParts(f)), ...builtIn(room)];
+    const blocks = [
+      ...room.furniture.filter(inTheWay).flatMap((f) => footprintParts(f).map((shape) => ({ shape, r: f.elevationCm + f.heightCm <= LOW ? FROM_LOW_PIECE : FROM_PIECE }))),
+      ...builtIn(room).map((shape) => ({ shape, r: FROM_PIECE })),
+    ];
     for (let i = 0; i < this.nx; i++)
       for (let k = 0; k < this.nz; k++) {
         const p = this.centre(i * this.nz + k);
@@ -86,10 +93,9 @@ export class Floor {
         if (walls.some((a, j) => distToSegment(p, a, walls[(j + 1) % walls.length]) < FROM_WALL)) continue;
         this.area[i * this.nz + k] = -1;
       }
-    for (const b of blocks) {
+    for (const { shape: b, r } of blocks) {
       const xs = b.map((v) => v.x);
       const zs = b.map((v) => v.z);
-      const r = FROM_PIECE;
       const i0 = Math.max(0, Math.floor((Math.min(...xs) - r) / this.cx));
       const i1 = Math.min(this.nx - 1, Math.floor((Math.max(...xs) + r) / this.cx));
       const k0 = Math.max(0, Math.floor((Math.min(...zs) - r) / this.cz));

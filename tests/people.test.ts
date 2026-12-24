@@ -5,6 +5,7 @@ import { pointInRoom } from "../src/lib/geometry/shape";
 import { partsOverlap, footprint, footprintParts } from "../src/lib/geometry/furniture";
 import { figureOf, formatFeetInches, fromFeetInches, toFeetInches } from "../src/lib/people/figure";
 import { Floor, inTheWay, type FloorRoom } from "../src/lib/people/floor";
+import { placesIn } from "../src/lib/people/places";
 import { Crowd, seeded, type Act } from "../src/lib/people/life";
 
 const piece = (id: string, x: number, z: number, more: Partial<FurniturePlacement> = {}): FurniturePlacement => {
@@ -90,6 +91,13 @@ describe("the floor people walk on", () => {
     expect(floor.free({ x: 480, z: 100 })).toBe(false); // the corner that isn't part of the room
     expect(floor.free({ x: 260, z: 250 })).toBe(true);
     expect(floor.free({ x: 180, z: 450 })).toBe(false); // the sofa
+  });
+  it("gets to a sofa behind a coffee table", () => {
+    const room = lounge([]);
+    const close = { ...room, furniture: [...room.furniture, piece("coffee-rect", 180, 450 - 47.5 - 32 - 30)] };
+    const seats = placesIn(close, new Floor(close)).seats.filter((s) => Math.abs(s.xCm - 180) < 100 && s.zCm > 400);
+    expect(seats.length).toBe(placesIn(room, floor).seats.filter((s) => Math.abs(s.xCm - 180) < 100 && s.zCm > 400).length);
+    expect(seats.length).toBeGreaterThan(1);
   });
   it("goes round corners and furniture", () => {
     const from = { x: 290, z: 100 };

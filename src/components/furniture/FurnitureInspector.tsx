@@ -1093,7 +1093,12 @@ function PersonSection({ room, person, set, locked }: { room: Room; person: Furn
         <Segmented<"girl" | "guy">
           ariaLabel="Girl or guy"
           value={person.params.figure ?? "guy"}
-          onChange={(figure) => param({ figure })}
+          onChange={(figure) => {
+            if (locked) return;
+            // "Girl" becomes "Guy"; a name of their own stays
+            const name = person.name.replace(/^(Girl|Guy)(?= standing still$|$)/, figure === "girl" ? "Girl" : "Guy");
+            set({ name, params: { ...person.params, figure } });
+          }}
           options={[
             { value: "girl", label: "Girl" },
             { value: "guy", label: "Guy" },
