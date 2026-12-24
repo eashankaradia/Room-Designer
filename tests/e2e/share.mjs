@@ -45,7 +45,7 @@ function handle(route) {
   const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body), headers: { "access-control-allow-origin": "*" } });
   if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
   const path = url.pathname;
-  if (!uid && req.method() !== "GET" && !path.startsWith("/rest/v1/rpc/rd_open_share") && !path.startsWith("/auth/") && !path.startsWith("/storage/v1/object/authenticated") && !path.startsWith("/storage/v1/object/rd-images")) writes.push(`${req.method()} ${path}`);
+  if (!uid && req.method() !== "GET" && !/^\/rest\/v1\/rpc\/(rd_open_share|rd_share_comments)$/.test(path) && !path.startsWith("/auth/") && !path.startsWith("/storage/v1/object/authenticated") && !path.startsWith("/storage/v1/object/rd-images")) writes.push(`${req.method()} ${path}`);
   if (path === "/auth/v1/token") {
     const { email } = req.postDataJSON();
     const id = users[email];
