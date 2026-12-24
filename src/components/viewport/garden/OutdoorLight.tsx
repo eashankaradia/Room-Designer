@@ -156,6 +156,9 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
   const horizon = skyColours(o).horizon;
   const L = ((o.skyLux * CANDELA_TO_SCENE) / Math.PI) * scale;
   far.value.setRGB(horizon[0] * L * 0.8, horizon[1] * L * 0.84, horizon[2] * L * 0.8, THREE.LinearSRGBColorSpace);
+  const skyKey = JSON.stringify([o, scale, sunDir.map((v) => Math.round(v * 30))]);
+  // the same element until the sky changes: a new one makes Drei draw and blur the whole sky again (see Studio)
+  const surroundings = React.useMemo(() => <SkyDome radius={50} scale={scale} room={room} sky={sky} disc={false} fill />, [skyKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <object3D ref={targetRef} />
@@ -170,8 +173,8 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
         shadow-normalBias={0.025}
         shadow-radius={sunny ? 2.5 : 14}
       />
-      <Environment key={JSON.stringify([o, scale, sunDir.map((v) => Math.round(v * 30))])} resolution={64} frames={1} environmentIntensity={1}>
-        <SkyDome radius={50} scale={scale} room={room} sky={sky} disc={false} fill />
+      <Environment key={skyKey} resolution={64} frames={1} environmentIntensity={1}>
+        {surroundings}
       </Environment>
       <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />
       {ground && <FarGround far={far} />}

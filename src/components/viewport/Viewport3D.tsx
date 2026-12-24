@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
-import { Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei";
+import { Grid, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
@@ -27,6 +27,8 @@ import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
 import { useDoorwayGlow } from "./useDoorways";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
+import { Studio } from "./Studio";
+import { thoroughMirrors } from "./mirrorPass";
 import { DrawOnChange, SmoothRender, useSettledShadows } from "./redraw";
 
 RectAreaLightUniformsLib.init();
@@ -60,7 +62,9 @@ export function currentCamera(): { position: [number, number, number]; target: [
 export function captureScreenshot(): string | null {
   const { gl, scene, camera } = sceneHandles;
   if (!gl || !scene || !camera) return null;
+  thoroughMirrors(gl, true);
   gl.render(scene, camera);
+  thoroughMirrors(gl, false);
   return gl.domElement.toDataURL("image/png");
 }
 
@@ -171,6 +175,10 @@ function RenderJob({ scale, outdoors }: { scale: number; outdoors: boolean }) {
     return () => useViewProgress.getState().setRenderFrames(null);
   }, []);
   React.useEffect(() => {
+    thoroughMirrors(gl, true);
+    return () => thoroughMirrors(gl, false);
+  }, [gl]);
+  React.useEffect(() => {
     const before = gl.getPixelRatio();
     const size = gl.domElement.getBoundingClientRect();
     const maxSide = gl.capabilities.maxTextureSize || 4096;
@@ -271,7 +279,7 @@ function RealisticLighting({ room }: { room: Room }) {
       gl.toneMappingExposure = room.lighting.exposure;
     };
   }, [gl]); // eslint-disable-line react-hooks/exhaustive-deps
-  // reflections only as bright as the room itself (passed to Environment, which sets it on the scene)
+  // reflections only as bright as the room itself
   const envIntensity = Math.min(0.5, ambient / 12);
   useSettledShadows(lightRef);
   const mapSize = quality === "high" ? 4096 : 2048;
@@ -293,11 +301,7 @@ function RealisticLighting({ room }: { room: Room }) {
           shadow-radius={6}
         />
       )}
-      <Environment resolution={128} frames={1} environmentIntensity={envIntensity}>
-        <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
-        <Lightformer form="rect" intensity={0.8} color="#e8eef4" position={[8, 4, 6]} scale={[10, 4, 1]} />
-        <Lightformer form="circle" intensity={2} color="#ffffff" position={[0, 12, 0]} scale={[8, 8, 1]} rotation-x={Math.PI / 2} />
-      </Environment>
+      <Studio intensity={envIntensity} />
     </>
   );
 }
@@ -307,7 +311,7 @@ function ViewLighting({ room }: { room: Room }) {
   const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
-  const { gl, scene } = useThree();
+  const { gl } = useThree();
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;
@@ -328,9 +332,6 @@ function ViewLighting({ room }: { room: Room }) {
   React.useEffect(() => {
     gl.toneMappingExposure = L.exposure;
   }, [gl, L.exposure]);
-  React.useEffect(() => {
-    scene.environmentIntensity = 0.08 + 0.92 * day;
-  }, [scene, day]);
   useSettledShadows(lightRef);
   const mapSize = quality === "high" ? 4096 : 2048;
   // direction towards the sun: azimuth clockwise from plan north (-Z)
@@ -357,11 +358,7 @@ function ViewLighting({ room }: { room: Room }) {
           shadow-normalBias={0.02}
         />
       )}
-      <Environment resolution={128} frames={1}>
-        <Lightformer form="rect" intensity={1.5} color="#fff4e6" position={[0, 6, -8]} scale={[16, 6, 1]} />
-        <Lightformer form="rect" intensity={0.8} color="#e8eef4" position={[8, 4, 6]} scale={[10, 4, 1]} />
-        <Lightformer form="circle" intensity={2} color="#ffffff" position={[0, 12, 0]} scale={[8, 8, 1]} rotation-x={Math.PI / 2} />
-      </Environment>
+      <Studio intensity={0.08 + 0.92 * day} />
     </>
   );
 }

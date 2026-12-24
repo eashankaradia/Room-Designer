@@ -3,16 +3,17 @@
 import * as React from "react";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { createPortal, useFrame, useThree } from "@react-three/fiber";
+import { createPortal, useFrame } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
 import type { FurniturePlacement } from "@/lib/types";
 import { CANDELA_TO_SCENE, defaultRoomLighting, isLight, kelvinToHex, lightOf } from "@/lib/lighting";
 import { emittersOf } from "@/lib/lightMap";
-import { MAX_IMAGES, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
+import { imagesEach, mirrorCount, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
 import { archOutline, archShare, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "../houseContext";
-import { withCutawayShown } from "../cutaway";
+import { addMirror, beginMirrorFrame } from "../mirrorPass";
+import { drawFrames } from "../redraw";
 import { useViewProgress } from "../progress";
 
 /**
@@ -35,31 +36,26 @@ function applyGlassOffset(m: THREE.Material) {
  * Mirror glass facing +Z, w × h cm, centred at the origin. With reflections on
  * it is a true planar mirror (the room is drawn again from the mirror's side,
  * including walls that are cut away or hidden from the camera), otherwise a
- * shiny metal stand-in. Either way it throws some of the room's light back
+ * shiny metal stand-in, as in the view of the whole house, where every mirror
+ * would mean drawing the whole house again. Either way it throws some of the room's light back
  * out, as a soft panel of light. `shape` cuts the glass round (or oval) or arched.
  */
 export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; shape?: MirrorShape }) {
-  const on = useUIStore((s) => s.settings.mirrorReflections);
-  const gl = useThree((s) => s.gl);
-  const size = useThree((s) => s.size);
-  const dpr = useThree((s) => s.viewport.dpr);
+  const wanted = useUIStore((s) => s.settings.mirrorReflections);
+  const house = useHouseRoom();
+  const on = wanted && (!house || !!house.lit);
+  const wallColor = React.useContext(SceneRoomContext)?.wallFinish.color ?? "#e8e4dc";
   const reflector = React.useMemo(() => {
     if (!on) return null;
     const geo = glassGeometry(w, h, shape);
-    const [tw, th] = reflectionSize(gl);
     const r = new Reflector(geo, {
       // The shader overlay-blends this tint, where 0.5 (linear) leaves the
       // reflection exactly as bright as the room: just under that, because good
       // mirror glass gives back about 92% of the light, with a faint cool cast.
       color: new THREE.Color().setRGB(0.462, 0.47, 0.472, THREE.LinearSRGBColorSpace),
-      textureWidth: tw,
-      textureHeight: th,
-      // The reflection is cut exactly at the glass, so the mirror's own backing
-      // (3 mm behind, see GLASS_PROUD) stays out of it. No bias: three.js scales
-      // the bias by the camera's distance in the orthographic view, which moved
-      // the cut metres behind the glass, so the mirror showed the wall it hangs on.
-      clipBias: 0,
-      multisample: 0,
+      // its picture comes from mirrorPass, which shares one between the mirrors in a plane
+      textureWidth: 1,
+      textureHeight: 1,
     });
     r.scale.set(w, h, 1);
     // Pull the glass forward in the depth buffer by a few of its smallest steps.
@@ -67,25 +63,36 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
     // at room distance is less than one step: the frame behind the glass then
     // won the depth test and the mirror showed as a flat panel of frame colour.
     applyGlassOffset(r.material as THREE.Material);
-    // Draw the reflection with cut-away walls (and what hangs on them) put back,
-    // so a mirror shows the opposite wall even when the camera can't.
-    const draw = r.onBeforeRender.bind(r);
-    r.onBeforeRender = (...args: Parameters<THREE.Object3D["onBeforeRender"]>) => {
-      withCutawayShown(() => withDisplayColoursLinear(args[0], args[1], () => draw(...args)));
-      r.userData.drawn = true;
-    };
     return r;
-  }, [on, w, h, shape, gl]);
+  }, [on, w, h, shape]);
 
-  // The reflection is the whole view drawn again from behind the glass, and the
-  // mirror shows the part of it that falls inside its frame. So the picture has
-  // to be as sharp as the screen, in the screen's shape: sized to the mirror it
-  // came out blocky, worst of all on a tall phone screen.
+  // shown instead of the glass in other mirrors while the view moves: a wall is what it would mostly show
+  const panel = React.useMemo(() => {
+    if (!reflector) return null;
+    const material = new THREE.MeshStandardMaterial({ roughness: 1 });
+    applyGlassOffset(material);
+    const m = new THREE.Mesh(reflector.geometry, material);
+    m.scale.copy(reflector.scale);
+    m.visible = false;
+    m.raycast = () => {};
+    return m;
+  }, [reflector]);
+  React.useEffect(() => void panel?.material.color.set(wallColor), [panel, wallColor]);
+
   React.useEffect(() => {
-    if (!reflector) return;
-    const [tw, th] = reflectionSize(gl);
-    reflector.getRenderTarget().setSize(tw, th);
-  }, [reflector, gl, size.width, size.height, dpr]);
+    if (!reflector || !panel) return;
+    // cut-away walls (and what hangs on them) are put back while it is drawn, so
+    // a mirror shows the opposite wall even when the camera can't see it
+    const remove = addMirror({ glass: reflector, panel }, ([gl, scene], draw) => withDisplayColoursLinear(gl, scene as unknown as THREE.Scene, draw));
+    return () => {
+      remove();
+      panel.material.dispose();
+    };
+  }, [reflector, panel]);
+  // before anything is drawn, doorways included
+  useFrame((state) => {
+    if (reflector) beginMirrorFrame(state.gl, state.camera, state.clock.elapsedTime, () => drawFrames(state, 2));
+  }, -2);
 
   // the corner badge counts mirrors until each has drawn its first reflection
   const frames = React.useRef(0);
@@ -116,7 +123,10 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
   return (
     <>
       {reflector ? (
-        <primitive object={reflector} position={[0, 0, GLASS_PROUD]} />
+        <>
+          <primitive object={reflector} position={[0, 0, GLASS_PROUD]} />
+          {panel && <primitive object={panel} position={[0, 0, GLASS_PROUD]} />}
+        </>
       ) : (
         <PlainGlass w={w} h={h} shape={shape} />
       )}
@@ -180,13 +190,6 @@ function outdoorGround(scene: THREE.Scene) {
   return groundCache.mesh;
 }
 
-/** Size of a mirror's reflection picture: the canvas, at most 2048 px on its long side. */
-function reflectionSize(gl: THREE.WebGLRenderer): [number, number] {
-  const v = gl.getDrawingBufferSize(new THREE.Vector2());
-  const k = Math.min(1, 2048 / Math.max(v.x, v.y, 1));
-  return [Math.max(64, Math.round(v.x * k)), Math.max(64, Math.round(v.y * k))];
-}
-
 /**
  * The light a mirror sends back into the room. Under realistic lighting it is
  * worked out from the light actually falling on the glass (see mirrorGlow);
@@ -230,11 +233,12 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
     const next: MirrorPose = { x: Math.round(_p.x), y: Math.round(_p.y), z: Math.round(_p.z), n: [round2(_n.x), round2(_n.y), round2(_n.z)], w, h };
     if (!pose || next.x !== pose.x || next.y !== pose.y || next.z !== pose.z || next.n.some((v, i) => v !== pose.n[i])) setPose(next);
   });
-  const glow = React.useMemo(() => (pose ? mirrorGlow(room, sky, pose) : null), [room, sky, pose]);
+  const most = imagesEach(mirrorCount(room.furniture));
+  const glow = React.useMemo(() => (pose ? mirrorGlow(room, sky, pose, most) : null), [room, sky, pose, most]);
   // room for every lamp, screen, window and sunbeam it could show, lit or not
   const slots = React.useMemo(
-    () => Math.min(MAX_IMAGES, lightCount(room.furniture) + 2 * room.features.filter((f) => f.type === "window" || f.type === "bayWindow").length),
-    [room.furniture, room.features],
+    () => Math.min(most, lightCount(room.furniture) + 2 * room.features.filter((f) => f.type === "window" || f.type === "bayWindow").length),
+    [room.furniture, room.features, most],
   );
   const area = (w * h) / 10000;
   const big = area >= 0.02;
