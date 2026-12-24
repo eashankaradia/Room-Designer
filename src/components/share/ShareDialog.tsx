@@ -1,17 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Check, Copy, Home, LayoutGrid, Link2, Share2, Trash2 } from "lucide-react";
+import { Check, Copy, Home, LayoutGrid, Link2, MessageSquare, MessageSquareOff, Share2, Trash2 } from "lucide-react";
 import { Button, Dialog, IconButton, Segmented } from "@/components/ui";
 import { useCloudStore } from "@/lib/cloud/sync";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { createShare, listShares, revokeShare, useShareStore, type Share } from "@/lib/share/shares";
+import { createShare, listShares, revokeShare, setShareComments, useShareStore, type Share } from "@/lib/share/shares";
 import { shareUrl } from "@/lib/share/viewOnly";
 
 /**
  * Send someone a view-only link to this room or the whole home. They can look
- * round (views, walk-through, designs, the house) but can't change or add
+ * round (views, walk-through, designs, the house) and comment, but can't change
  * anything. Links always show the latest saved version until turned off.
  */
 export function ShareDialog() {
@@ -60,8 +60,20 @@ export function ShareDialog() {
     }
   };
 
+  const switchComments = async (s: Share) => {
+    const on = !s.commentsOn;
+    setError(null);
+    try {
+      await setShareComments(s.token, on);
+      setShares((list) => (list ?? []).map((x) => (x.token === s.token ? { ...x, commentsOn: on } : x)));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const canComment = shares?.some((s) => s.commentsOn !== undefined);
+
   return (
-    <Dialog open={!!dialog} onOpenChange={(v) => !v && close()} title="Share a view-only link" description="They can look round, switch views and designs, and walk through, but can't change or add anything." width="max-w-md">
+    <Dialog open={!!dialog} onOpenChange={(v) => !v && close()} title="Share a view-only link" description="They can look round, switch views and designs, and walk through, but can't change anything." width="max-w-md">
       {!email ? (
         <div className="space-y-3" data-testid="share-sign-in">
           <p className="text-[13px] text-ink-soft">Links show what&apos;s saved to your account, so sign in first. Anyone you send one to doesn&apos;t need an account.</p>
@@ -108,13 +120,18 @@ export function ShareDialog() {
                     {s.kind === "home" ? <Home className="h-3.5 w-3.5 shrink-0 text-muted" /> : <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-muted" />}
                     <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{s.name || (s.kind === "home" ? "Home" : "Room")}</span>
                     <CopyButton url={shareUrl(s.token)} />
+                    {s.commentsOn !== undefined && (
+                      <IconButton size="sm" label={s.commentsOn ? "Comments are on. Switch them off" : "Comments are off. Switch them on"} onClick={() => switchComments(s)}>
+                        {s.commentsOn ? <MessageSquare className="h-3.5 w-3.5 text-accent" /> : <MessageSquareOff className="h-3.5 w-3.5" />}
+                      </IconButton>
+                    )}
                     <IconButton size="sm" label="Turn this link off" onClick={() => turnOff(s)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </IconButton>
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[11.5px] text-muted">Links always show the latest saved version. Turn one off and it stops working straight away.</p>
+              <p className="mt-2 text-[11.5px] text-muted">Links always show the latest saved version. Turn one off and it stops working straight away.{canComment && " Anyone with a link can comment on the room unless you switch that off with the speech bubble."}</p>
             </div>
           )}
         </div>

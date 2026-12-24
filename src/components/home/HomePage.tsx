@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as MapIcon, Maximize2, Plus, Share2 } from "lucide-react";
+import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as MapIcon, Maximize2, MessageSquare, Plus, Share2 } from "lucide-react";
 import { Badge, Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -18,6 +18,7 @@ import type { Room } from "@/lib/types";
 import { HouseholdInviteBanner } from "../household/HouseholdSection";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 import { House3D, HousePlan, RoomPlanFit } from "../house/HouseView";
+import { useCommentCount } from "../share/Comments";
 import { SafeBoundary } from "../ui/SafeBoundary";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { useShareStore } from "@/lib/share/shares";
@@ -244,6 +245,7 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
 /** One room: the same size as every other, with its floor plan fitted inside. */
 function RoomTile({ room, summary, onOpen, owner }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string }) {
   const design = activeDesign(room);
+  const comments = useCommentCount(room.id);
   return (
     <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
       <div className="relative aspect-[4/3] w-full bg-[#f2eee7]">
@@ -253,6 +255,11 @@ function RoomTile({ room, summary, onOpen, owner }: { room: Room; summary: Retur
         <div className="flex items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{room.name}</span>
           <OwnerTag owner={owner} />
+          {comments > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-accent" aria-label={comments === 1 ? "1 comment" : `${comments} comments`} data-testid="tile-comments">
+              <MessageSquare className="h-3 w-3" /> {comments}
+            </span>
+          )}
           {room.designs.length > 1 && <Badge>{room.designs.length}</Badge>}
         </div>
         <p className="mt-0.5 truncate text-[11.5px] text-muted">
