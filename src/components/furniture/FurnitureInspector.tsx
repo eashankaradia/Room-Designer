@@ -7,7 +7,7 @@ import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, PRESETS, newLight } from "@/lib/furniture/catalog";
+import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, newLight } from "@/lib/furniture/catalog";
 import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { SURFACE_FINISHES, SURFACE_GROUPS, surfaceFinish } from "@/lib/materials/surfaces";
 import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
@@ -18,13 +18,16 @@ import { PutOnSelect } from "./PutOn";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { ArtPicker } from "./ArtPicker";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
+import { PRESETS } from "@/lib/furniture/catalog";
+import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
+import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
 import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { CabinetKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -527,6 +530,8 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }
     );
   }
   if (f.category === "wardrobe") rows.push(...wardrobeRows(f, setParams, locked));
+  if (f.category === "shelf" || f.category === "bookcase") rows.push(...shelvingRows(f, setParams, locked));
+  if (f.category === "cabinet") rows.push(...cabinetRows(f, setParams, locked));
   if (f.category === "bed") {
     rows.push(
       <Row key="headboard" label="Headboard">
@@ -844,7 +849,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onPictureLight }
       </Row>,
     );
   }
-  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category) || (f.category === "bed" && (p.bedBase ?? "frame") === "frame") || (f.category === "wardrobe" && p.wardrobeDoors !== "open")) {
+  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category) || (f.category === "bed" && (p.bedBase ?? "frame") === "frame") || (f.category === "wardrobe" && p.wardrobeDoors !== "open") || (f.category === "cabinet" && p.mount !== "wall")) {
     rows.push(
       <Row key="legs" label="Base">
         <Segmented ariaLabel="Base" value={p.legs ?? "block"} onChange={guard((legs) => setParams({ legs }))} options={[{ value: "tapered", label: "Tapered" }, { value: "block", label: "Block" }, { value: "metal", label: "Metal" }, { value: "plinth", label: "Plinth" }]} />
@@ -1167,5 +1172,126 @@ function wardrobeRows(f: Pick<FurniturePlacement, "category" | "params" | "depth
     <Switch key="wopen" label="Show doors open" description={lay.doors === "sliding" ? "The first door slides behind the next, so you can see inside." : "Doors swing open, so you can see the rail and shelves inside."} checked={!!p.doorsOpen} onChange={(doorsOpen) => setParams({ doorsOpen })} />,
     <p key="wnote" className="text-[11px] text-muted">Doors are numbered from the left{typeKey === "corner" ? ", then along the side" : ""}. Main colour is the wardrobe, accent the handles and legs.</p>,
   );
+  return rows;
+}
+
+type ShapeInput = Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm">;
+type SetParams = (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void;
+
+/** What changes when a piece is switched to another kind: its usual size, and its name if that was only the old kind's name. */
+function kindPatch(f: ShapeInput, to: StoragePreset): Partial<FurniturePlacement> {
+  const name = (f as Partial<FurniturePlacement>).name;
+  const stock = PRESETS.some((p) => p.category === f.category && p.name === name);
+  return { widthCm: to.widthCm, depthCm: to.depthCm, heightCm: to.heightCm, ...(stock ? { name: to.name } : {}) };
+}
+
+const upTo = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i)).map((v) => ({ value: v, label: v }));
+
+/** Wall shelves and bookcases: the kind, how many shelves, and books on them. */
+function shelvingRows(f: ShapeInput, setParams: SetParams, locked: boolean): React.ReactNode[] {
+  const p = f.params;
+  const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
+  const { kind, type, all } = shelvingKinds(f);
+  const cubes = f.category === "bookcase" && bookcaseKind(f) === "cubes";
+  const rows: React.ReactNode[] = [
+    <Row key="skind" label="Type">
+      <Select<string>
+        ariaLabel={f.category === "shelf" ? "Shelf type" : "Bookcase type"}
+        value={kind}
+        onChange={guard((k: string) => {
+          const to = shelvingPresetFor(f.category, k);
+          if (to) setParams({ shelves: undefined, sections: undefined, corner: undefined, doorStyle: undefined, handle: undefined, ...to.params }, kindPatch(f, to));
+        })}
+        options={all.map(([value, t]) => ({ value, label: t.label }))}
+      />
+    </Row>,
+  ];
+  if (type.counts)
+    rows.push(
+      <Row key="scount" label={cubes ? "Cubes high" : "Shelves"}>
+        <Segmented<string> ariaLabel={cubes ? "Cubes high" : "Shelves"} value={String(shelfCount(f))} onChange={guard((v: string) => setParams({ shelves: Number(v) }))} options={upTo(...type.counts)} />
+      </Row>,
+    );
+  if (cubes)
+    rows.push(
+      <Row key="scols" label="Cubes across">
+        <Segmented<string> ariaLabel="Cubes across" value={String(cubeColumns(f))} onChange={guard((v: string) => setParams({ sections: Number(v) }))} options={upTo(1, 8)} />
+      </Row>,
+    );
+  if (kind === "corner")
+    rows.push(
+      <Row key="scorner" label="Corner">
+        <Segmented ariaLabel="Corner side" value={p.corner === "right" ? "right" : "left"} onChange={guard((corner: "left" | "right") => setParams({ corner }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+      </Row>,
+    );
+  if (kind === "cupboard")
+    rows.push(
+      <Row key="sdoor" label="Door style">
+        <Select ariaLabel="Door style" value={p.doorStyle ?? "flat"} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={DOOR_STYLES.filter((d) => d.value !== "glass" && d.value !== "mirror")} />
+      </Row>,
+      <Row key="shandle" label="Handles">
+        <Select ariaLabel="Handles" value={p.handle ?? "knob"} onChange={guard((handle) => setParams({ handle }))} options={HANDLES} />
+      </Row>,
+    );
+  rows.push(
+    <Switch key="sfill" label="Show books on it" description="Books and ornaments, to see how it looks in use. Leave it off to put your own things on." checked={!!p.filled} disabled={locked} onChange={(filled) => setParams({ filled })} />,
+    <p key="snote" className="text-[11px] text-muted">{type.note}</p>,
+  );
+  return rows;
+}
+
+/** Cabinets: the kind, doors and their look, drawers, handles, and doors shown open. */
+function cabinetRows(f: ShapeInput, setParams: SetParams, locked: boolean): React.ReactNode[] {
+  const p = f.params;
+  const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
+  const kind = cabinetKind(f);
+  const lay = cabinetLayout(f);
+  const wall = p.mount === "wall";
+  const doors = hasCabinetDoors(f);
+  const kinds = (Object.keys(CABINET_KINDS) as CabinetKind[]).filter((k) => k === kind || cabinetPresetFor(k, wall));
+  const rows: React.ReactNode[] = [
+    <Row key="ckind" label="Type">
+      <Select<CabinetKind>
+        ariaLabel="Cabinet type"
+        value={kind}
+        onChange={guard((k: CabinetKind) => {
+          const to = cabinetPresetFor(k, wall);
+          if (to) setParams({ sections: undefined, drawers: undefined, doorStyle: undefined, doorsOpen: false, ...to.params }, kindPatch(f, to));
+        })}
+        options={kinds.map((value) => ({ value, label: CABINET_KINDS[value].label }))}
+      />
+    </Row>,
+  ];
+  if (doors && kind !== "arched")
+    rows.push(
+      <Row key="cdoors" label="Doors">
+        <Segmented<string> ariaLabel="Doors" value={String(lay.doors.length)} onChange={guard((v: string) => setParams({ sections: Number(v) }))} options={upTo(1, 5)} />
+      </Row>,
+    );
+  if (doors) {
+    // an arched door is glass, rattan or plain
+    const styles = kind === "arched" ? DOOR_STYLES.filter((d) => ["flat", "glass", "rattan"].includes(d.value)) : DOOR_STYLES;
+    rows.push(
+      <Row key="cstyle" label="Door style">
+        <Select ariaLabel="Door style" value={lay.doorStyle} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={styles} />
+      </Row>,
+    );
+  }
+  rows.push(
+    <Row key="cdrawers" label={kind === "shoe" ? "Fronts high" : doors ? "Drawers below" : "Drawers high"}>
+      <Segmented<string>
+        ariaLabel="Drawers"
+        value={String(doors ? Math.max(0, Math.min(3, Math.round(p.drawers ?? 0))) : new Set(lay.drawers.map((d) => d.y0)).size)}
+        onChange={guard((v: string) => setParams({ drawers: Number(v) }))}
+        options={doors ? upTo(0, 3).map((o) => (o.value === "0" ? { ...o, label: "None" } : o)) : upTo(1, 5)}
+      />
+    </Row>,
+    <Row key="chandle" label="Handles">
+      <Select ariaLabel="Handles" value={lay.handle} onChange={guard((handle) => setParams({ handle }))} options={HANDLES} />
+    </Row>,
+  );
+  if (doors) rows.push(<Switch key="copen" label="Show doors open" description="Doors swing open, so you can see the shelves inside." checked={!!p.doorsOpen} onChange={(doorsOpen) => setParams({ doorsOpen })} />);
+  if (lay.showInside) rows.push(<Switch key="cfill" label="Show things inside" checked={p.filled !== false} disabled={locked} onChange={(filled) => setParams({ filled })} />);
+  rows.push(<p key="cnote" className="text-[11px] text-muted">{CABINET_KINDS[kind].note} Main colour is the cabinet, accent the handles and legs.</p>);
   return rows;
 }

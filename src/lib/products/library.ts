@@ -123,7 +123,7 @@ export function placementFromProduct(product: Product, room: Pick<Room, "lengthC
       widthCm: product.widthCm,
       depthCm: product.depthCm,
       heightCm: product.heightCm,
-      elevationCm: product.category === "mirrorCabinet" ? 120 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : 0,
+      elevationCm: product.category === "mirrorCabinet" ? 120 : product.category === "shelf" || (product.category === "cabinet" && product.params.mount === "wall") ? 130 : CATEGORY_META[product.category].wallMounted && product.category === "mirror" && product.params.mount !== "leaning" ? 100 : 0,
       color: product.color,
       accentColor: product.accentColor,
       params: product.params,

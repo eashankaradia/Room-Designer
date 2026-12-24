@@ -5,6 +5,8 @@ import { CATEGORY_META } from "../furniture/catalog";
 import { hangsOnFence, isOverhead } from "../garden/items";
 import { nearestSeat } from "../furniture/people";
 import { needsSupport, restHeight } from "./rest";
+import { isShelving } from "../furniture/shelving";
+import { shelfHeightFor, shelfUnder } from "./shelves";
 import { holdsThings, footprint, footprintParts, isAccessory, partsOverlap, round, snapPosition, surfaceHeight, type SnapResult } from "./furniture";
 
 /**
@@ -35,7 +37,7 @@ const PIECE_PX = 12;
 export function isWallPiece(p: Pick<FurniturePlacement, "category" | "params">) {
   if (p.category === "tv") return p.params.tvMount === "wall";
   if (p.category === "lighting") return p.params.lamp === "wall" || p.params.lamp === "picture";
-  if (hangsOnFence(p)) return true;
+  if (hangsOnFence(p) || p.params.mount === "wall") return true;
   const meta = CATEGORY_META[p.category];
   return !!meta.wallMounted && p.params.mount !== "leaning";
 }
@@ -81,7 +83,12 @@ function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, o
   }
 
   if (isTopPiece(p)) {
-    const under = pieceUnder({ ...p, xCm: x, zCm: z }, others);
+    const at = { ...p, xCm: x, zCm: z };
+    // moved along the shelves it is already on, it stays on them, whatever stands below
+    const along = others.some((o) => shelfUnder(p, o)) ? shelfHeightFor(at, others, { climb: false }) : null;
+    const under = along === null ? pieceUnder(at, others) : null;
+    const shelf = along ?? (under ? null : shelfHeightFor(at, others, { climb: true }));
+    if (shelf !== null) return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: round(shelf) };
     if (under) {
       const guides: SnapResult["guides"] = [];
       let nx = x;
@@ -120,7 +127,7 @@ function pieceUnder(p: FurniturePlacement, others: FurniturePlacement[]) {
   let best: FurniturePlacement | null = null;
   const dot = [footprint({ xCm: p.xCm, zCm: p.zCm, widthCm: 2, depthCm: 2, rotationDeg: 0 })];
   for (const o of others) {
-    if (CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || isWallPiece(o) || isTopPiece(o) || !holdsThings(o)) continue;
+    if (CATEGORY_META[o.category].underlay || o.category === "lighting" || o.category === "curtains" || isWallPiece(o) || isShelving(o) || isTopPiece(o) || !holdsThings(o)) continue;
     if (o.heightCm > 150) continue;
     if (!partsOverlap(footprintParts(o), dot)) continue;
     if (!best || o.elevationCm + o.heightCm > best.elevationCm + best.heightCm) best = o;
@@ -166,7 +173,15 @@ function slideOnWall(p: FurniturePlacement, room: ShapeRoom, others: FurniturePl
     const base = at(best.at);
     guides.push({ a: base, b: { x: base.x + w.normal.x * reach, z: base.z + w.normal.z * reach } });
   }
+  // corner shelves go into whichever end of the wall is nearer, rounded side out
+  let params: FurniturePlacement["params"] | undefined;
+  if (p.category === "shelf" && p.params.shelf === "corner") {
+    const right = a > len / 2;
+    a = right ? len - half : half;
+    params = { ...p.params, corner: right ? "right" : "left" };
+    guides.length = 0;
+  }
   const d = p.depthCm / 2;
   const pos = at(a);
-  return { xCm: round(pos.x + w.normal.x * d), zCm: round(pos.z + w.normal.z * d), guides, rotationDeg: facingRotation(w), elevationCm: p.elevationCm };
+  return { xCm: round(pos.x + w.normal.x * d), zCm: round(pos.z + w.normal.z * d), guides, rotationDeg: facingRotation(w), elevationCm: p.elevationCm, ...(params ? { params } : {}) };
 }

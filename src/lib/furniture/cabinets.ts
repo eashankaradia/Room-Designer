@@ -1,0 +1,129 @@
+import type { CabinetKind, DoorHandle, DoorStyle, FurniturePlacement, ProceduralParams } from "../types";
+import type { StoragePreset } from "./shelving";
+import { DOOR_T, pairHinges } from "./wardrobe";
+
+/**
+ * Cabinets: cupboards, glass display cabinets, an arched one, slim shoe
+ * cabinets, filing drawers, and ones that hang on the wall (params.mount
+ * "wall"). Doors use the wardrobe's door styles and handles. Same local frame
+ * as every piece: cm, front facing +Z, Y up from the base.
+ */
+
+export interface CabinetDoor {
+  x0: number;
+  x1: number;
+  hinge: "left" | "right";
+}
+
+export interface CabinetLayout {
+  kind: CabinetKind;
+  baseH: number;
+  /** Front of the carcass; doors and drawers stand on it. */
+  zF: number;
+  /** Drawer (or tip-out flap) faces. */
+  drawers: Array<{ x0: number; x1: number; y0: number; y1: number }>;
+  doors: CabinetDoor[];
+  doorY0: number;
+  doorY1: number;
+  /** Tops of the shelves behind the doors, the floor of the cupboard first. */
+  shelves: number[];
+  doorStyle: DoorStyle;
+  handle: DoorHandle;
+  open: boolean;
+  /** The inside can be seen. */
+  showInside: boolean;
+}
+
+export const CABINET_KINDS: Record<CabinetKind, { label: string; note: string }> = {
+  cupboard: { label: "Cupboard", note: "Doors with shelves behind them." },
+  display: { label: "Glass display", note: "Glass doors and glass sides, so what is inside shows." },
+  arched: { label: "Arched", note: "A rounded top, with doors to match." },
+  shoe: { label: "Shoe cabinet", note: "Slim, with fronts that tip out." },
+  drawers: { label: "Drawers", note: "Deep drawers, for files or toys." },
+};
+
+export const cabinetKind = (p: Pick<FurniturePlacement, "params">): CabinetKind => p.params.cabinet ?? "cupboard";
+export const hasCabinetDoors = (p: Pick<FurniturePlacement, "params">) => !["shoe", "drawers"].includes(cabinetKind(p));
+
+export function cabinetLayout(p: Pick<FurniturePlacement, "params" | "widthCm" | "depthCm" | "heightCm">): CabinetLayout {
+  const q = p.params;
+  const kind = cabinetKind(p);
+  const w = p.widthCm;
+  const h = p.heightCm;
+  const wall = q.mount === "wall";
+  const legs = q.legs ?? "plinth";
+  const baseH = wall || legs === "none" ? 0 : legs === "plinth" ? Math.min(6, h * 0.06) : Math.min(kind === "drawers" ? 6 : 15, h * 0.14);
+  const zF = p.depthCm / 2 - DOOR_T;
+  const grid = (cols: number, rows: number, y0: number, y1: number) =>
+    Array.from({ length: rows * cols }, (_, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      return { x0: -w / 2 + (c * w) / cols, x1: -w / 2 + ((c + 1) * w) / cols, y0: y0 + (r * (y1 - y0)) / rows, y1: y0 + ((r + 1) * (y1 - y0)) / rows };
+    });
+  const style: DoorStyle = q.doorStyle ?? (kind === "display" || kind === "arched" ? "glass" : "flat");
+  const base = { kind, baseH, zF, doorStyle: style, handle: q.handle ?? ("knob" as const) };
+  if (!hasCabinetDoors(p)) {
+    const rows = Math.max(1, Math.min(6, Math.round(q.drawers ?? (h - baseH) / (kind === "shoe" ? 38 : 30))));
+    const cols = Math.max(1, Math.min(4, Math.round(q.sections ?? Math.max(1, w / 80))));
+    return { ...base, drawers: grid(cols, rows, baseH, h), doors: [], doorY0: h, doorY1: h, shelves: [], open: false, showInside: false };
+  }
+  const rows = Math.max(0, Math.min(3, Math.round(q.drawers ?? 0)));
+  const drawerH = Math.min(20, (h - baseH) * 0.2);
+  const doorY0 = baseH + rows * drawerH;
+  // two leaves meet under the top of an arch
+  const n = kind === "arched" ? 2 : Math.max(1, Math.min(8, Math.round(q.sections ?? Math.max(1, w / 45))));
+  const hinges = pairHinges(n);
+  const doors = hinges.map((hinge, i) => ({ x0: -w / 2 + (i * w) / n, x1: -w / 2 + ((i + 1) * w) / n, hinge }));
+  // behind an arch, the shelves stop where the curve starts
+  const inside = (kind === "arched" ? h - archRise(p) : h) - doorY0;
+  const spaces = Math.max(1, Math.round(inside / 36));
+  const open = !!q.doorsOpen;
+  return {
+    ...base,
+    drawers: rows ? grid(Math.max(1, Math.round(w / 70)), rows, baseH, doorY0) : [],
+    doors,
+    doorY0,
+    doorY1: h,
+    shelves: Array.from({ length: spaces + (kind === "arched" ? 1 : 0) }, (_, i) => doorY0 + 1.8 + (i * (inside - 1.8)) / spaces),
+    open,
+    showInside: open || style === "glass",
+  };
+}
+
+/** Height of the curved part of an arched cabinet. */
+export const archRise = (p: Pick<FurniturePlacement, "widthCm" | "heightCm">) => Math.min(p.widthCm / 2, p.heightCm * 0.4);
+
+/* ---------------------------------- Presets --------------------------------- */
+
+const OAK = "#b58d62";
+const WALNUT = "#6b4a33";
+const BLACK = "#2d2a27";
+const WHITE = "#efece6";
+const BRASS = "#b8934f";
+
+const cabinet = (id: string, name: string, size: [number, number, number], color: string, accentColor: string, params: ProceduralParams, elevationCm = 0): StoragePreset => ({ id: `cabinet-${id}`, name, category: "cabinet", widthCm: size[0], depthCm: size[1], heightCm: size[2], elevationCm, color, accentColor, params });
+
+const CABINETS: StoragePreset[] = [
+  cabinet("display", "Glass display cabinet", [80, 40, 180], BLACK, BRASS, { cabinet: "display", sections: 2, legs: "metal", handle: "knob" }),
+  cabinet("display-drawers", "Display cabinet with drawers", [100, 42, 190], WHITE, BRASS, { cabinet: "display", sections: 2, drawers: 2, legs: "plinth", handle: "knob" }),
+  cabinet("arched", "Arched glass cabinet", [90, 40, 200], "#b9a58a", BLACK, { cabinet: "arched", legs: "plinth", handle: "bar" }),
+  cabinet("tall", "Tall cupboard", [80, 40, 180], "#8e938f", BRASS, { cabinet: "cupboard", sections: 2, legs: "plinth", doorStyle: "shaker", handle: "knob" }),
+  cabinet("slim", "Slim cupboard", [40, 35, 180], WHITE, BLACK, { cabinet: "cupboard", sections: 1, legs: "plinth", handle: "bar" }),
+  cabinet("highboard", "Highboard", [110, 42, 125], WALNUT, BLACK, { cabinet: "cupboard", sections: 2, drawers: 1, legs: "tapered", handle: "bar" }),
+  cabinet("drinks", "Fluted drinks cabinet", [80, 45, 150], "#33443d", BRASS, { cabinet: "cupboard", sections: 2, legs: "metal", doorStyle: "fluted", handle: "long" }),
+  cabinet("rattan", "Rattan cabinet", [90, 40, 110], OAK, BLACK, { cabinet: "cupboard", sections: 2, legs: "tapered", doorStyle: "rattan", handle: "knob" }),
+  cabinet("louvred", "Louvred cabinet", [80, 40, 120], WHITE, BRASS, { cabinet: "cupboard", sections: 2, legs: "block", doorStyle: "louvred", handle: "knob" }),
+  cabinet("shoe", "Slim shoe cabinet", [75, 18, 120], WHITE, BLACK, { cabinet: "shoe", sections: 1, drawers: 3, legs: "plinth", handle: "edge" }),
+  cabinet("filing", "Filing cabinet", [46, 60, 70], "#5d6a66", BRASS, { cabinet: "drawers", sections: 1, drawers: 2, legs: "none", handle: "cup" }),
+  cabinet("wall", "Wall cabinet", [60, 30, 65], WHITE, BLACK, { cabinet: "cupboard", mount: "wall", sections: 2, doorStyle: "shaker", handle: "knob" }, 140),
+  cabinet("wall-glass", "Glass wall cabinet", [80, 30, 60], BLACK, BRASS, { cabinet: "display", mount: "wall", sections: 2, handle: "knob" }, 140),
+  cabinet("wall-long", "Floating wall unit", [150, 35, 36], OAK, BLACK, { cabinet: "cupboard", mount: "wall", sections: 3, handle: "none" }, 40),
+];
+
+export const cabinetPresets = () => CABINETS.map((p) => ({ ...p, params: { ...p.params } }));
+
+/** The usual size and set-up for a kind, when a cabinet is switched to it. */
+export const cabinetPresetFor = (kind: CabinetKind, wall: boolean) => {
+  const same = CABINETS.filter((p) => p.params.cabinet === kind);
+  return same.find((p) => (p.params.mount === "wall") === wall) ?? (wall ? undefined : same[0]);
+};
