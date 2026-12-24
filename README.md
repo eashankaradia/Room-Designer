@@ -62,6 +62,10 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | A fence, wall or hedge | `src/lib/garden/boundaries.ts` (`BOUNDARIES`) | `src/components/viewport/garden/buildBoundary.ts` |
 | A ground covering | `src/lib/materials/grounds.ts` | the same entry |
 
+The Add menu's sections and the headings inside them are in `src/lib/furniture/addMenu.ts`. A new piece shows up under
+its category or home item group by itself; a whole new category or group shows under "Everything else" until it is given a
+section there.
+
 See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall` or
 `?cat=decoration`.
 

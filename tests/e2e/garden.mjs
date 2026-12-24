@@ -2,7 +2,7 @@
 // its fences are changed and given a gate, and things are put in it. See garden-light.mjs for the light.
 // Usage: node tests/e2e/garden.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { kitchenHome, openPanel } from "./helpers.mjs";
+import { kitchenHome, openPanel, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.env.SHOTS ?? "/tmp";
@@ -50,9 +50,7 @@ check(g.boundaries.east.style === "brick" && gate?.wall === "east" && gate.heigh
 // put things in it from the Add menu
 const add = async (group, name) => {
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add furniture or a product" }).click();
-  await page.getByTestId(group).click();
-  await page.getByRole("menu").last().getByRole("menuitem", { name }).click();
+  await (await openAddSection(page, group)).getByRole("menuitem", { name }).last().click(); // the section's own title comes first
   await page.waitForTimeout(150);
 };
 await add("add-garden-areas", /^Decking/);

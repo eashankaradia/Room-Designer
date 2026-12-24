@@ -3,7 +3,7 @@
 // can be given a light. Then a room with them is photographed in 3D, on the plan and at phone size.
 // Usage: node tests/e2e/lights.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { openPieceDetails, toView } from "./helpers.mjs";
+import { openPieceDetails, toView, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.env.SHOTS ?? "/tmp";
@@ -36,8 +36,7 @@ await page.getByRole("button", { name: "Next: furniture" }).click();
 await page.locator("canvas").waitFor();
 
 // one Lighting row opens every light, in groups
-await addMenu();
-await page.getByTestId("add-lighting").click();
+await openAddSection(page, "add-lighting");
 let menu = page.getByRole("menu").last();
 await menu.getByText("Pictures", { exact: true }).waitFor();
 for (const name of ["Picture with light (50 × 70)", "Picture light only", "Chandelier", "Spotlight track", "Up-down wall light", "Arc floor lamp", "Mushroom table lamp", "Floor lamp"])
@@ -71,8 +70,7 @@ check(!(await room()).furniture.find((f) => f.id === pic.id).params.pictureLight
 await page.getByRole("switch", { name: /Light above it/ }).click();
 
 // a picture light added with a picture selected goes above it
-await addMenu();
-await page.getByTestId("add-lighting").click();
+await openAddSection(page, "add-lighting");
 await page.getByRole("menu").last().getByText("Picture light only", { exact: true }).click();
 await page.waitForTimeout(300);
 r = await room();
@@ -155,8 +153,7 @@ check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 // the list fits a phone
 await page.setViewportSize({ width: 390, height: 844 });
 await pause(500);
-await addMenu();
-await page.getByTestId("add-lighting").click();
+await openAddSection(page, "add-lighting");
 menu = page.getByRole("menu").last();
 await menu.getByText("Pictures", { exact: true }).waitFor();
 const box = await menu.boundingBox();

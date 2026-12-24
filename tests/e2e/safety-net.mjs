@@ -1,6 +1,7 @@
 // The 3D view rebuilds itself when the browser drops its WebGL context (phones do this in the background).
 // Usage: node tests/e2e/safety-net.mjs [baseUrl]
 import { chromium } from "playwright-core";
+import { addBySearch } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const browser = await chromium.launch({
@@ -50,8 +51,7 @@ await page.evaluate(() => {
     return real.call(this, k, v);
   };
 });
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByRole("menuitem", { name: /^Armchair/ }).first().click();
+await addBySearch(page, "Armchair");
 await page.getByText("Not saved: this device is full").waitFor({ timeout: 10000 });
 check(true, "a save that doesn't fit on the device is reported in the save status");
 await browser.close();

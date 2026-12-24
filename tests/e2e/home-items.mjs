@@ -1,8 +1,8 @@
-// Home items: with the sideboard selected, Add > Choose a home item > Record player
+// Home items: with the sideboard selected, Add > TV, music and tech > Record player
 // puts it straight on top; Put on moves books onto it too. Run at phone size.
 // Usage: node tests/e2e/home-items.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { toView } from "./helpers.mjs";
+import { toView, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/opt/pw-browsers/chromium", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"] });
@@ -34,11 +34,10 @@ await page.reload();
 await page.locator("canvas").waitFor();
 await page.keyboard.press("5");
 await page.locator('[data-select="furniture:sb"]').click();
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByTestId("add-home-items").click();
+await openAddSection(page, "add-tech");
 const menu = page.getByRole("menu").last();
 await menu.getByText("Record player", { exact: true }).waitFor();
-for (const name of ["Bookshelf speaker", "Vase of flowers", "Folded throw", "Storage basket"]) check(await menu.getByText(name, { exact: true }).count() === 1, `${name} is in the home items list`);
+for (const name of ["Bookshelf speaker", "Smart speaker", "Retro radio", "Projector"]) check(await menu.getByText(name, { exact: true }).count() === 1, `${name} is in the TV, music and tech list`);
 const sub = await menu.boundingBox();
 check(sub.x >= 0 && sub.x + sub.width <= 390, `the home items list fits on a phone screen (${Math.round(sub.x)}..${Math.round(sub.x + sub.width)})`);
 await page.screenshot({ path: "/tmp/home-items-menu.png" });

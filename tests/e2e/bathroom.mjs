@@ -3,7 +3,7 @@
 // bathroom is laid out and photographed in 3D and on the plan, and the menu is checked at phone size.
 // Usage: node tests/e2e/bathroom.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { openPieceDetails, toView } from "./helpers.mjs";
+import { openPieceDetails, toView, openAddSection } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.env.SHOTS ?? "/tmp";
@@ -26,8 +26,7 @@ await page.getByRole("button", { name: "Next: furniture" }).click();
 await page.locator("canvas").waitFor();
 
 // the Add menu has one Bathroom row; its list has every sink, toilet, bath and shower
-await page.getByRole("button", { name: "Add furniture or a product" }).click();
-await page.getByTestId("add-bathroom").click();
+await openAddSection(page, "add-bathroom");
 let menu = page.getByRole("menu").last();
 await menu.getByText("Toilet", { exact: true }).waitFor();
 for (const name of ["Pedestal sink", "Vanity unit with sink", "Wall-hung vanity unit", "Cloakroom sink", "Back-to-wall toilet with unit", "Wall-hung toilet", "Bath", "Bath with shower screen", "Freestanding bath", "Shower enclosure", "Quadrant shower", "Walk-in shower"])
@@ -96,8 +95,7 @@ check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 const phone = page;
 await phone.setViewportSize({ width: 390, height: 844 });
 await phone.waitForTimeout(500);
-await phone.getByRole("button", { name: "Add furniture or a product" }).click();
-await phone.getByTestId("add-bathroom").click();
+await openAddSection(phone, "add-bathroom");
 menu = phone.getByRole("menu").last();
 await menu.getByText("Toilet", { exact: true }).waitFor();
 const sub = await menu.boundingBox();

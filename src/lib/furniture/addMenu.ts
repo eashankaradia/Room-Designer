@@ -1,0 +1,138 @@
+import type { FurnitureCategory } from "../types";
+import { GARDEN_BY_KIND, GARDEN_GROUPS, type GardenGroup } from "../garden/items";
+import { BATHROOM_CATEGORIES } from "./bathroom";
+import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
+import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
+import { dressingGroups } from "./dressing";
+import { lightGroups } from "./lights";
+import { PLANT_ORDER, PLANT_SPECIES } from "./plants";
+
+/**
+ * What the Add menu offers and how it is arranged: sections that start folded, each with its
+ * pieces under headings. A new piece in a category or home item group already placed here
+ * shows up by itself; anything not placed anywhere lands in "Everything else".
+ */
+export interface AddGroup {
+  title: string;
+  items: FurniturePreset[];
+}
+export interface AddSection {
+  id: string;
+  title: string;
+  /** Sections are listed under two headings: the room a thing belongs in, or things for any room. */
+  kind: "room" | "any" | "garden";
+  note?: string;
+  groups: AddGroup[];
+}
+
+/** A section with more pieces than this folds its headings too, so opening it never makes one long list. */
+export const FOLD_GROUPS_OVER = 16;
+
+export const sectionItems = (s: AddSection) => s.groups.flatMap((g) => g.items);
+export const foldsGroups = (s: AddSection) => s.groups.length > 1 && sectionItems(s).length > FOLD_GROUPS_OVER;
+
+const BLANKET_BOX = "blanket-box";
+const DRESSING_STOOL = "dressing-stool";
+const HALL_BENCH = "bench-hall";
+/** Pieces from other lists that a hallway wants, offered there as well. */
+const HALLWAY = {
+  seats: [HALL_BENCH],
+  coats: ["dressing-coatStand", "dressing-pegRail", "shelf-hooks"],
+  shoes: ["dressing-shoeRack", "cabinet-shoe", "doormat"],
+};
+
+export function addMenuSections(garden: boolean): AddSection[] {
+  const all = presetsFor(garden);
+  const of = (...cs: FurnitureCategory[]) => all.filter((p) => cs.includes(p.category));
+  const group = (c: FurnitureCategory, title = CATEGORY_META[c].plural): AddGroup => ({ title, items: of(c) });
+  const ids = (list: string[]) => list.flatMap((id) => all.find((p) => p.id === id) ?? []);
+  const decorGroup = (p: FurniturePreset): DecorGroup => (p.params.decor ? DECOR_BY_KIND[p.params.decor]?.group : undefined) ?? "decor";
+  const decor = (g: DecorGroup): AddGroup => ({ title: DECOR_GROUPS[g], items: of("decoration").filter((p) => decorGroup(p) === g) });
+  const plants: AddGroup[] = [
+    { title: "Simple", items: of("plant").filter((p) => !p.params.plantSpecies) },
+    ...PLANT_ORDER.map((s) => ({ title: PLANT_SPECIES[s].label, items: of("plant").filter((p) => p.params.plantSpecies === s) })),
+  ];
+  // home item groups with a section of their own below; every other group is under Home items
+  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing"];
+
+  const sections: AddSection[] = garden
+    ? [
+        { id: "garden-areas", title: "Patios, paths and beds", kind: "garden", groups: [group("gardenArea")] },
+        { id: "garden-walls", title: "Walls and fences", kind: "garden", note: "A length of wall or fence to put anywhere. For the edges of the garden, tap a side.", groups: [group("gardenWall")] },
+        ...(Object.keys(GARDEN_GROUPS) as GardenGroup[]).map((g): AddSection => ({
+          id: `garden-${g}`,
+          title: GARDEN_GROUPS[g],
+          kind: "garden",
+          groups: [{ title: GARDEN_GROUPS[g], items: all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g) }],
+        })),
+        { id: "garden-lights", title: "Garden lights", kind: "garden", groups: [group("lighting")] },
+        { id: "plants", title: "Plants in pots", kind: "garden", groups: plants },
+        { id: "garden-people", title: "People", kind: "garden", groups: [group("person")] },
+        { id: "garden-other", title: "Cushions and other things", kind: "garden", groups: [group("cushion"), group("other")] },
+      ]
+    : [
+        { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv")] },
+        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool"), group("sideboard"), group("appliance", "Appliances, hobs and sinks"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop")] },
+        { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }] },
+        { id: "dressing-room", title: "Dressing room", kind: "room", note: "To stand something on a shelf or table, tap that piece first, then add it.", groups: dressingGroups(all).map((g) => ({ title: g.label, items: g.items })) },
+        { id: "bathroom", title: "Bathroom", kind: "room", groups: [...BATHROOM_CATEGORIES.map((c) => group(c)), group("mirrorCabinet")] },
+        { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }] },
+        { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }] },
+        { id: "lighting", title: "Lighting", kind: "any", groups: lightGroups(all).map((g) => ({ title: g.label, items: g.items })) },
+        { id: "storage", title: "Shelves and storage", kind: "any", note: "To stand something on a shelf, tap the shelf first, then add it.", groups: [group("shelf"), group("bookcase"), group("cabinet")] },
+        { id: "tech", title: "TV, music and tech", kind: "any", groups: [group("tv"), group("tvUnit"), group("tvPanel"), group("mediaWall"), decor("music"), decor("tech")] },
+        { id: "walls", title: "Mirrors, pictures and curtains", kind: "any", groups: [group("mirror"), group("wallArt"), group("curtains")] },
+        { id: "soft", title: "Rugs, cushions and throws", kind: "any", groups: [group("rug"), group("cushion"), decor("soft"), group("doormat")] },
+        { id: "plants", title: "Plants", kind: "any", groups: plants },
+        { id: "home-items", title: "Home items", kind: "any", groups: [...(Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => !elsewhere.includes(g)).map(decor), group("bin")] },
+        { id: "people", title: "People", kind: "any", groups: [group("person")] },
+      ];
+
+  const placed = new Set(sections.flatMap(sectionItems));
+  const rest = all.filter((p) => !placed.has(p));
+  const cats = [...new Set(rest.map((p) => p.category))];
+  sections.push({ id: "other", title: "Everything else", kind: garden ? "garden" : "any", groups: cats.map((c) => ({ title: CATEGORY_META[c].plural, items: rest.filter((p) => p.category === c) })) });
+  return sections.map((s) => ({ ...s, groups: s.groups.filter((g) => g.items.length > 0) })).filter((s) => s.groups.length > 0);
+}
+
+/** The words typed, without a plural "s", so "lamps" finds "Floor lamp". */
+export const searchWords = (query: string) =>
+  query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
+
+export interface AddSearch {
+  /** Sections whose title matches what was typed, offered whole. */
+  sections: AddSection[];
+  /** Pieces that match by name, type or the heading they are under, best first. No piece is listed twice. */
+  hits: Array<{ section: string; group: string; items: FurniturePreset[] }>;
+}
+
+export function searchAddMenu(sections: AddSection[], query: string): AddSearch {
+  const words = searchWords(query);
+  if (!words.length) return { sections: [], hits: [] };
+  const seen = new Set<string>();
+  const hits: AddSearch["hits"] = [];
+  const own = (g: AddGroup, p: FurniturePreset) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural} ${g.title}`.toLowerCase();
+  // first the pieces that match on their own; then those that need the section's title too ("bedroom stool")
+  for (const withSection of [false, true])
+    for (const s of sections)
+      for (const g of s.groups) {
+        const title = s.title.toLowerCase();
+        const items = g.items.filter((p) => {
+          if (seen.has(p.id)) return false;
+          const hay = own(g, p);
+          return withSection ? words.some((w) => hay.includes(w)) && words.every((w) => hay.includes(w) || title.includes(w)) : words.every((w) => hay.includes(w));
+        });
+        items.forEach((p) => seen.add(p.id));
+        if (items.length) hits.push({ section: s.title, group: g.title, items });
+      }
+  return {
+    // a section whose every piece is already listed would only repeat them
+    sections: sections.filter((s) => words.every((w) => s.title.toLowerCase().includes(w)) && sectionItems(s).some((p) => !seen.has(p.id))),
+    hits,
+  };
+}

@@ -1,7 +1,7 @@
 // Mirrors that see cut-away walls, the loading badge, wall art (designs and your own photo) and the TV's holding screen.
 // Usage: node tests/e2e/mirrors-art.mjs [baseUrl] [shotsDir]
 import { chromium } from "playwright-core";
-import { openMoreTools, toView, openPieceDetails } from "./helpers.mjs";
+import { openMoreTools, toView, openPieceDetails, addBySearch } from "./helpers.mjs";
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
@@ -33,8 +33,7 @@ check(/\d+%/.test(badgeText ?? ""), "the sign shows a percentage");
 
 const furn = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture);
 const add = async (name) => {
-  await page.getByRole("button", { name: "Add furniture or a product" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) }).click();
+  await addBySearch(page, name);
   await page.waitForTimeout(400);
 };
 await page.keyboard.press("Escape");
