@@ -25,7 +25,6 @@ import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext"
 import { useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
-import { openWallFlat } from "./openWallFlat";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -327,11 +326,11 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
     face,
     mats.exterior,
   ];
-  // a click on a wall turns it flat in front of you, to arrange what's on it
+  // a click on a wall selects it and offers the flat view (WallViewPrompt); it never moves the camera by itself
   const onClick = clickHandler(() => {
-    select({ kind: "wall", wall: side });
     const ui = useUIStore.getState();
-    if (!house && ui.viewMode !== "walk" && ui.wallFlat?.wall !== side) void openWallFlat(room, side);
+    if (!house && ui.viewMode !== "walk" && ui.wallFlat?.wall !== side) ui.offerWallView(side);
+    else select({ kind: "wall", wall: side });
   });
 
   return (
