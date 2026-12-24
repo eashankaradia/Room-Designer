@@ -4,6 +4,7 @@ import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
 import { dressingGroups } from "./dressing";
+import { householdGroups, type HouseholdGroup } from "./household";
 import { lightGroups } from "./lights";
 import { PLANT_ORDER, PLANT_SPECIES } from "./plants";
 
@@ -53,7 +54,13 @@ export function addMenuSections(garden: boolean): AddSection[] {
     ...PLANT_ORDER.map((s) => ({ title: PLANT_SPECIES[s].label, items: of("plant").filter((p) => p.params.plantSpecies === s) })),
   ];
   // home item groups with a section of their own below; every other group is under Home items
-  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing"];
+  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas"];
+  // the everyday pieces for each part of the house, with the small things and mats that go with them
+  const everyday = householdGroups(all);
+  const household = (g: HouseholdGroup, title?: string): AddGroup => {
+    const found = everyday.find((e) => e.id === g);
+    return { title: title ?? found?.label ?? "", items: found?.items ?? [] };
+  };
 
   const sections: AddSection[] = garden
     ? [
@@ -71,13 +78,15 @@ export function addMenuSections(garden: boolean): AddSection[] {
         { id: "garden-other", title: "Cushions and other things", kind: "garden", groups: [group("cushion"), group("other")] },
       ]
     : [
-        { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv")] },
-        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool"), group("sideboard"), group("appliance", "Appliances, hobs and sinks"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop")] },
+        { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv"), household("living", "Fireplaces, tables and more")] },
+        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool"), group("sideboard"), group("appliance", "Appliances, hobs and sinks"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), household("kitchen", "Trolleys, wine and worktop things")] },
         { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }] },
+        { id: "children", title: "Children's room", kind: "room", groups: [household("children")] },
         { id: "dressing-room", title: "Dressing room", kind: "room", note: "To stand something on a shelf or table, tap that piece first, then add it.", groups: dressingGroups(all).map((g) => ({ title: g.label, items: g.items })) },
-        { id: "bathroom", title: "Bathroom", kind: "room", groups: [...BATHROOM_CATEGORIES.map((c) => group(c)), group("mirrorCabinet")] },
-        { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }] },
-        { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }] },
+        { id: "bathroom", title: "Bathroom", kind: "room", groups: [...BATHROOM_CATEGORIES.map((c) => group(c)), group("mirrorCabinet"), household("bathroom", "Towels, mats and accessories")] },
+        { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }, household("office", "Filing and desk things")] },
+        { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }, household("hallway", "Clocks, keys, umbrellas and runners")] },
+        { id: "laundry", title: "Laundry and cleaning", kind: "room", groups: [household("laundry")] },
         { id: "lighting", title: "Lighting", kind: "any", groups: lightGroups(all).map((g) => ({ title: g.label, items: g.items })) },
         { id: "storage", title: "Shelves and storage", kind: "any", note: "To stand something on a shelf, tap the shelf first, then add it.", groups: [group("shelf"), group("bookcase"), group("cabinet")] },
         { id: "tech", title: "TV, music and tech", kind: "any", groups: [group("tv"), group("tvUnit"), group("tvPanel"), group("mediaWall"), decor("music"), decor("tech")] },
@@ -85,6 +94,9 @@ export function addMenuSections(garden: boolean): AddSection[] {
         { id: "soft", title: "Rugs, cushions and throws", kind: "any", groups: [group("rug"), group("cushion"), decor("soft"), group("doormat")] },
         { id: "plants", title: "Plants", kind: "any", groups: plants },
         { id: "home-items", title: "Home items", kind: "any", groups: [...(Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => !elsewhere.includes(g)).map(decor), group("bin")] },
+        { id: "games", title: "Games and exercise", kind: "any", groups: [household("games"), household("fitness")] },
+        { id: "pets", title: "Pets", kind: "any", groups: [household("pets")] },
+        { id: "christmas", title: "Christmas", kind: "any", groups: [household("christmas")] },
         { id: "people", title: "People", kind: "any", groups: [group("person")] },
       ];
 
@@ -122,6 +134,8 @@ export function searchAddMenu(sections: AddSection[], query: string): AddSearch 
     for (const s of sections)
       for (const g of s.groups) {
         const title = s.title.toLowerCase();
+        // named in full, the section is offered whole: "living room" shouldn't pick out its room divider
+        if (withSection && words.every((w) => title.includes(w))) continue;
         const items = g.items.filter((p) => {
           if (seen.has(p.id)) return false;
           const hay = own(g, p);

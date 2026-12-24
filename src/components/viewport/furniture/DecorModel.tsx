@@ -6,6 +6,7 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
+import { SmallModel } from "./household/HouseholdModel";
 
 /**
  * Home items (category "decoration", params.decor): record player, records,
@@ -714,5 +715,8 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
     case "vase":
     case undefined:
       return <Vase w={w} h={h} m={m.main} />;
+    default:
+      // kitchen, bathroom, desk, pets, games and Christmas
+      return <SmallModel p={p} m={m} kind={p.params.decor} />;
   }
 }
