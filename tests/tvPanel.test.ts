@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRoom } from "../src/lib/defaults";
 import { PRESETS, placementFromPreset } from "../src/lib/furniture/catalog";
 import { fitPanel, inFrontOfPanels, panelBehind, panelStrips, placeNewPanel, settlePanels, tvOnPanel } from "../src/lib/furniture/tvPanel";
+import { placeOn } from "../src/lib/furniture/placeOn";
 import { mountTvOnWall } from "../src/lib/furniture/tvMount";
 import { analyseLayout } from "../src/lib/geometry/furniture";
 import { moveResting } from "../src/lib/geometry/rest";
@@ -81,6 +82,19 @@ describe("TV panels", () => {
     const away = update(full, panel.id, { xCm: 250, zCm: 398, rotationDeg: 180 });
     expect(get(away, "tv-unit").zCm).toBeCloseTo(20);
     expect(get(away, "vase").zCm).toBeCloseTo(22);
+  });
+
+  it("takes a wall shelf on the panel along, with what stands on it", () => {
+    const r = setUp();
+    const preset = PRESETS.find((p) => p.category === "shelf" && p.params.shelf !== "corner")!;
+    const panel = { ...get(r.furniture, "tv-panel-slats"), elevationCm: 0, heightCm: 240, widthCm: 420 };
+    const shelf = { ...placementFromPreset(preset, room()), id: "shelf", xCm: 100, zCm: panel.depthCm + preset.depthCm / 2, elevationCm: 150 };
+    const vase = { ...make("vase"), ...placeOn({ ...make("vase"), heightCm: 15, widthCm: 10, depthCm: 10 }, shelf, r), heightCm: 15, widthCm: 10, depthCm: 10 };
+    const all = [panel, get(r.furniture, "tv-65-wall"), shelf, vase];
+    const slid = update(all, panel.id, { xCm: panel.xCm + 30, elevationCm: 5 });
+    expect(get(slid, "shelf")).toMatchObject({ xCm: 130, elevationCm: 155 });
+    expect(get(slid, "vase").xCm).toBeCloseTo(vase.xCm + 30);
+    expect(get(slid, "vase").elevationCm).toBeCloseTo(vase.elevationCm + 5);
   });
 
   it("leaves pieces alone that are off the panel, facing another way or out in the room", () => {

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { DoorHandle, DoorStyle, FurniturePlacement } from "@/lib/types";
 import { DOOR_T, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
 import { MirrorGlass } from "./MirrorGlass";
+import { surfaceMaterial } from "../surfaceMaterials";
 
 /**
  * Wardrobes, built from wardrobeLayout: one or two runs of carcass (a corner
@@ -25,7 +26,7 @@ export interface WardrobeMats {
 const CLOTHES = ["#3d4a5c", "#c9c2b5", "#7d2f35", "#e8e4dc", "#2f3a33", "#a88a63", "#5d6f86", "#d6b9a3", "#252525", "#8a9a7b"];
 const OPEN_DEG = 100;
 
-function Box({ x0, x1, y0, y1, z0, z1, m, cast = true }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; cast?: boolean }) {
+export function Box({ x0, x1, y0, y1, z0, z1, m, cast = true }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; cast?: boolean }) {
   const w = x1 - x0;
   const h = y1 - y0;
   const d = z1 - z0;
@@ -37,19 +38,20 @@ function Box({ x0, x1, y0, y1, z0, z1, m, cast = true }: { x0: number; x1: numbe
   );
 }
 
-function useExtras() {
+export function useExtras() {
   const mats = React.useMemo(
     () => ({
       glass: new THREE.MeshStandardMaterial({ color: "#c9d3d4", roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false }),
+      cane: surfaceMaterial("#dcc296", "rattan", { roughness: 0.7 }),
       shadow: new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.9 }),
       clothes: CLOTHES.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })),
     }),
     [],
   );
-  React.useEffect(() => () => [mats.glass, mats.shadow, ...mats.clothes].forEach((m) => m.dispose()), [mats]);
+  React.useEffect(() => () => [mats.glass, mats.cane, mats.shadow, ...mats.clothes].forEach((m) => m.dispose()), [mats]);
   return mats;
 }
-type Extras = ReturnType<typeof useExtras>;
+export type Extras = ReturnType<typeof useExtras>;
 
 export function WardrobeModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
   const lay = wardrobeLayout(p);
@@ -138,7 +140,7 @@ function Run({ run, lay, p, m, x }: { run: WardrobeRun; lay: WardrobeLayout; p: 
   );
 }
 
-function WardrobeLegs({ L, zB, zF, h, style, m }: { L: number; zB: number; zF: number; h: number; style: string; m: THREE.Material }) {
+export function WardrobeLegs({ L, zB, zF, h, style, m }: { L: number; zB: number; zF: number; h: number; style: string; m: THREE.Material }) {
   const xs = [-L / 2 + 4, L / 2 - 4];
   const zs = [zB + 4, zF - 4];
   return (
@@ -236,7 +238,7 @@ function Door({ dr, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; zF: number; y0:
 }
 
 /** A door leaf, centred on x = 0, from y = 0 up, its back at z = 0 and its face at z = DOOR_T. */
-function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false, m, x }: { w: number; h: number; style: DoorStyle; handle: DoorHandle; handleSide: "left" | "right"; handleY?: number; sliding?: boolean; m: WardrobeMats; x: Extras }) {
+export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false, m, x }: { w: number; h: number; style: DoorStyle; handle: DoorHandle; handleSide: "left" | "right"; handleY?: number; sliding?: boolean; m: WardrobeMats; x: Extras }) {
   const T = DOOR_T;
   const hx = handleSide === "right" ? w / 2 - (sliding ? 3 : 4.5) : -w / 2 + (sliding ? 3 : 4.5);
   const hy = handleY ?? h / 2;
@@ -294,6 +296,14 @@ function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false, m, x 
         <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={T / 2 - 0.2} z1={T / 2 + 0.2} m={x.glass} cast={false} />
       </>
     );
+  } else if (style === "rattan") {
+    const f = Math.min(5, w * 0.12);
+    face = (
+      <>
+        {frame(f)}
+        <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={0.2} z1={T - 0.7} m={x.cane} />
+      </>
+    );
   } else if (style === "mirror") {
     const f = sliding ? 1.2 : Math.min(2.5, w * 0.05);
     face = (
@@ -321,7 +331,7 @@ function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false, m, x 
 }
 
 /** A handle on a face at z = `at[2]`, vertical unless `horizontal`. */
-function Handle({ kind, at, len, horizontal = false, m, x }: { kind: DoorHandle; at: [number, number, number]; len: number; horizontal?: boolean; m: WardrobeMats; x: Extras }) {
+export function Handle({ kind, at, len, horizontal = false, m, x }: { kind: DoorHandle; at: [number, number, number]; len: number; horizontal?: boolean; m: WardrobeMats; x: Extras }) {
   const [hx, hy, z] = at;
   if (kind === "none") return null;
   if (kind === "knob")

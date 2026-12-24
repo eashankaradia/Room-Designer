@@ -5,6 +5,9 @@ import { stairLayout } from "../furniture/stairs";
 import { footprint, footprintParts, partsOverlap, type Polygon } from "./furniture";
 import { isWallPiece } from "./drag";
 import { groundUnder } from "../garden/ground";
+import { isShelving, shelvingLayout } from "../furniture/shelving";
+import { shelfUnder, shelvesAt } from "./shelves";
+import { localRectToPlan } from "./furniture";
 
 /**
  * Keeping pieces resting on something. Unless floating is switched on in
@@ -17,6 +20,10 @@ import { groundUnder } from "../garden/ground";
  * the piece under their centre when dragged over it. Everything else only
  * steps down: it stays on what it is standing on while it is still over it, and
  * drops to the next thing below (in the end the floor) when moved off.
+ *
+ * Shelves on a wall and bookcases hold things on every shelf. Nothing climbs
+ * onto them by passing underneath: getting on a shelf is up to drag.ts and
+ * "Put on", and a thing on a shelf stays on that shelf.
  */
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -76,6 +83,16 @@ export function supportsUnder(p: FurniturePlacement, others: FurniturePlacement[
       }
       continue;
     }
+    if (isShelving(o)) {
+      const under = new Set(shelvesAt(o, p));
+      const tops = new Set([...under].map((s) => r1(s.top)));
+      for (const s of shelvingLayout(o).spaces) {
+        const top = r1(o.elevationCm + s.y);
+        if (!tops.has(top) && partsOverlap(mine, [localRectToPlan(o, s)])) tops.add(top);
+      }
+      for (const top of tops) out.push({ top, id: o.id, underCentre: [...under].some((s) => r1(s.top) === top), climbable: false });
+      continue;
+    }
     if (!isSurface(o) || isWallPiece(o)) continue;
     const parts = footprintParts(o);
     if (!partsOverlap(mine, parts)) continue;
@@ -109,6 +126,7 @@ function restsOn(a: FurniturePlacement | undefined, b: FurniturePlacement, all: 
 
 /** Pieces standing right on top of `t` (their base is at its top). */
 function directRiders(t: FurniturePlacement, all: FurniturePlacement[]): FurniturePlacement[] {
+  if (isShelving(t)) return all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= 1 && !!shelfUnder(r, t));
   if (!(isSurface(t) || t.category === "staircase") || isWallPiece(t)) return [];
   const parts = footprintParts(t);
   const top = t.elevationCm + restingTop(t);
@@ -145,12 +163,16 @@ export function moveResting(furniture: FurniturePlacement[], id: string, patch: 
 
   // what stood on it before the change (and what stood on those, and so on)
   const ride = new Map<string, FurniturePlacement>();
+  /** On shelving, which shelf each thing (or what it stands on) is on: shelves don't all move by the same amount when it is resized. */
+  const rows = new Map<string, number>();
   const queue = [old];
   while (queue.length) {
     const t = queue.shift()!;
     for (const r of carried(t, furniture)) {
       if (ride.has(r.id) || r.id === id) continue;
       ride.set(r.id, r);
+      const row = t.id === id ? shelfUnder(r, old)?.row : rows.get(t.id);
+      if (row !== undefined) rows.set(r.id, row);
       queue.push(r);
     }
   }
@@ -161,13 +183,21 @@ export function moveResting(furniture: FurniturePlacement[], id: string, patch: 
   if (moved && needsSupport(next)) next.elevationCm = restHeight(next, others.filter((o) => !ride.has(o.id)));
 
   const dTop = next.elevationCm + (isSurface(next) ? restingTop(next) : next.heightCm) - (old.elevationCm + (isSurface(old) ? restingTop(old) : old.heightCm));
+  const shelfTops = (p: FurniturePlacement) => shelvingLayout(p).spaces.reduce<number[]>((a, s) => ((a[s.row] = p.elevationCm + s.y), a), []);
+  const before = rows.size ? shelfTops(old) : [];
+  const after = rows.size && isShelving(next) ? shelfTops(next) : [];
+  /** How far something riding on it goes up or down. */
+  const rise = (rid: string) => {
+    const row = rows.get(rid);
+    return row === undefined || !after.length ? dTop : after[Math.min(row, after.length - 1)] - before[row];
+  };
   const dRot = next.rotationDeg - old.rotationDeg;
   let out = furniture.map((f) => {
     if (f.id === id) return next;
     if (!ride.has(f.id)) return f;
     const local = rot(f.xCm - old.xCm, f.zCm - old.zCm, -old.rotationDeg);
     const w = rot(local.x, local.z, next.rotationDeg);
-    return { ...f, xCm: r1(next.xCm + w.x), zCm: r1(next.zCm + w.z), rotationDeg: r1((((f.rotationDeg + dRot) % 360) + 360) % 360), elevationCm: r1(Math.max(0, f.elevationCm + dTop)) };
+    return { ...f, xCm: r1(next.xCm + w.x), zCm: r1(next.zCm + w.z), rotationDeg: r1((((f.rotationDeg + dRot) % 360) + 360) % 360), elevationCm: r1(Math.max(0, f.elevationCm + rise(f.id))) };
   });
   // carried things that no longer fit on it (it got smaller) and things it held up with others settle where they are
   for (const r of [...loose, ...ride.values()]) {

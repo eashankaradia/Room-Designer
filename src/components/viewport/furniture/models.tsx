@@ -23,6 +23,8 @@ import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
 import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
+import { ShelvingModel } from "./ShelvingModel";
+import { CabinetModel } from "./CabinetModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useSceneLighting } from "../lightingContext";
@@ -1093,6 +1095,11 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <Cabinet p={p} m={m} />;
     case "wardrobe":
       return <WardrobeModel p={p} m={m} />;
+    case "shelf":
+    case "bookcase":
+      return <ShelvingModel p={p} m={m} />;
+    case "cabinet":
+      return <CabinetModel p={p} m={m} />;
     case "bed":
       return <Bed p={p} m={m} />;
     case "rug":

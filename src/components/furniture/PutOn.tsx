@@ -4,7 +4,7 @@ import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ArrowDownToLine, Layers } from "lucide-react";
 import { Select, Tooltip } from "@/components/ui";
-import { placeOn, sitsOnThings, standingOn, surfacesFor } from "@/lib/furniture/placeOn";
+import { placeOn, shelfChoices, sitsOnThings, standingOn, surfacesFor } from "@/lib/furniture/placeOn";
 import { typeName } from "@/lib/furniture/catalog";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { FurnitureIcon } from "./FurnitureIcon";
@@ -16,6 +16,7 @@ export function PutOnSelect({ room, item, disabled, onPlace }: { room: Room; ite
   if (!sitsOnThings(item)) return null;
   const targets = surfacesFor(item, room);
   const on = standingOn(item, room);
+  const shelves = shelfChoices(item, on);
   return (
     <div className="mt-3" data-testid="put-on">
       <Select<string>
@@ -30,6 +31,17 @@ export function PutOnSelect({ room, item, disabled, onPlace }: { room: Room; ite
         }}
         options={[{ value: "floor", label: "The floor" }, ...targets.map((o) => ({ value: o.id, label: label(o) }))]}
       />
+      {on && shelves && (
+        <div className="mt-2">
+          <Select<string>
+            label="Which shelf"
+            value={String(shelves.row)}
+            disabled={disabled}
+            onChange={(row) => onPlace(placeOn(item, on, room, Number(row)))}
+            options={[...shelves.options].reverse().map((o) => ({ value: String(o.row), label: o.name }))}
+          />
+        </div>
+      )}
       {targets.length === 0 && <p className="mt-1 text-[11px] text-muted">Add a table, sideboard, sofa or shelf to put it on.</p>}
     </div>
   );
@@ -40,6 +52,7 @@ export function PutOnMenu({ room, item, onPlace }: { room: Room; item: Furniture
   if (!sitsOnThings(item)) return null;
   const targets = surfacesFor(item, room);
   const on = standingOn(item, room);
+  const shelves = shelfChoices(item, on);
   const row = "flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink outline-none data-[highlighted]:bg-panel";
   return (
     <DropdownMenu.Root>
@@ -53,6 +66,17 @@ export function PutOnMenu({ room, item, onPlace }: { room: Room; item: Furniture
       </Tooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="start" sideOffset={6} collisionPadding={8} className="z-50 max-h-[min(60vh,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
+          {on && shelves && (
+            <DropdownMenu.Group>
+              <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-1.5">Which shelf</DropdownMenu.Label>
+              {[...shelves.options].reverse().map((o) => (
+                <DropdownMenu.Item key={o.row} className={row} onSelect={() => onPlace(placeOn(item, on, room, o.row))}>
+                  <span className="min-w-0 flex-1 truncate">{o.name}</span>
+                  {shelves.row === o.row && <span className="text-[11px] text-muted">here now</span>}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Group>
+          )}
           <DropdownMenu.Label className="label-caps px-2 pb-0.5 pt-1.5">Put it on</DropdownMenu.Label>
           {targets.map((o) => (
             <DropdownMenu.Item key={o.id} className={row} onSelect={() => onPlace(placeOn(item, o, room))}>

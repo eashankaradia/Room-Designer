@@ -121,7 +121,7 @@ const hangsOn = (p: Piece, panel: Piece, furniture: Piece[]) => {
   return !!a && panelBehind(p, furniture)?.id === panel.id && p.elevationCm > 1 && Math.abs(a.across) <= panel.widthCm / 2 && mid >= panel.elevationCm && mid <= panel.elevationCm + panel.heightCm && isHung(p);
 };
 const isHung = (p: Pick<FurniturePlacement, "category" | "params">) =>
-  p.category === "tv" ? p.params.tvMount === "wall" : p.category === "lighting" ? !["table", "floor"].includes(p.params.lamp ?? "") : !!CATEGORY_META[p.category].wallMounted && p.params.mount !== "leaning";
+  p.params.mount === "wall" || (p.category === "tv" ? p.params.tvMount === "wall" : p.category === "lighting" ? !["table", "floor"].includes(p.params.lamp ?? "") : !!CATEGORY_META[p.category].wallMounted && p.params.mount !== "leaning");
 
 /** The TV hanging on a panel. */
 export function tvOnPanel(panel: FurniturePlacement, furniture: FurniturePlacement[]) {
@@ -146,8 +146,10 @@ const moved = <T extends { xCm: number; zCm: number }>(at: T, deg: number, by: n
   return { ...at, xCm: r1(at.xCm + f.nx * by), zCm: r1(at.zCm + f.nz * by) };
 };
 
-/** Pieces hanging on a panel, moved the way the panel was moved. Locked ones stay. */
-function carryHung(before: FurniturePlacement[], after: FurniturePlacement[], id: string): FurniturePlacement[] {
+type Move = (all: FurniturePlacement[], id: string, to: Partial<FurniturePlacement>) => FurniturePlacement[];
+
+/** Pieces hanging on a panel, moved the way the panel was moved (a shelf takes what is on it). Locked ones stay. */
+function carryHung(before: FurniturePlacement[], after: FurniturePlacement[], id: string, move: Move): FurniturePlacement[] {
   const old = before.find((f) => f.id === id);
   const now = after.find((f) => f.id === id);
   if (!old || !now || !isTvPanel(old) || !isTvPanel(now)) return after;
@@ -156,20 +158,20 @@ function carryHung(before: FurniturePlacement[], after: FurniturePlacement[], id
   if (!riders.size) return after;
   const from = frame(old.rotationDeg);
   const to = frame(now.rotationDeg);
-  return after.map((p) => {
-    if (!riders.has(p.id)) return p;
+  return [...riders].reduce((all, rid) => {
+    const p = all.find((f) => f.id === rid);
+    if (!p) return all;
     const dx = p.xCm - old.xCm;
     const dz = p.zCm - old.zCm;
     const u = dx * from.ax + dz * from.az;
     const n = dx * from.nx + dz * from.nz;
-    return {
-      ...p,
+    return move(all, rid, {
       xCm: r1(now.xCm + to.ax * u + to.nx * n),
       zCm: r1(now.zCm + to.az * u + to.nz * n),
       rotationDeg: r1((((p.rotationDeg + now.rotationDeg - old.rotationDeg) % 360) + 360) % 360),
       elevationCm: r1(Math.max(0, p.elevationCm + now.elevationCm - old.elevationCm)),
-    };
-  });
+    });
+  }, after);
 }
 
 /**
@@ -182,10 +184,10 @@ export function settlePanels(
   before: FurniturePlacement[],
   after: FurniturePlacement[],
   carryId?: string,
-  move: (all: FurniturePlacement[], id: string, to: { xCm: number; zCm: number }) => FurniturePlacement[] = (all, id, to) => all.map((f) => (f.id === id ? { ...f, ...to } : f)),
+  move: Move = (all, id, to) => all.map((f) => (f.id === id ? { ...f, ...to } : f)),
 ): FurniturePlacement[] {
   if (before === after || !(before.some(isTvPanel) || after.some(isTvPanel))) return after;
-  let out = carryId ? carryHung(before, after, carryId) : after;
+  let out = carryId ? carryHung(before, after, carryId, move) : after;
   const was = new Map(before.map((f) => [f.id, f]));
   // from the floor up, so what stands on a sideboard has moved with it before its own turn comes
   for (const { id } of [...out].sort((a, b) => a.elevationCm - b.elevationCm)) {
