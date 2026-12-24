@@ -112,7 +112,8 @@ function flameTexture() {
 
 function Flames({ r, y }: { r: number; y: number }) {
   const ref = React.useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
+  useFrame(({ clock, invalidate }) => {
+    invalidate();
     const t = clock.elapsedTime;
     ref.current?.children.forEach((m, i) => {
       m.scale.set(1 + 0.08 * Math.sin(t * 7 + i * 2), 1 + 0.14 * Math.sin(t * 9.3 + i * 1.7) + 0.07 * Math.sin(t * 17 + i), 1);

@@ -18,7 +18,8 @@ import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "./Person";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
-import { forgetCutaway, markCutaway } from "../cutaway";
+import { cutAway, forgetCutaway } from "../cutaway";
+import { SafeBoundary } from "@/components/ui/SafeBoundary";
 import { alongWall } from "@/lib/views";
 import { wallById, type Wall } from "@/lib/geometry/shape";
 import { flatDrag, gapsOf, onWallForFlat, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -81,7 +82,18 @@ export function FurnitureLayer({ room }: { room: Room }) {
   );
 }
 
-function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
+/** Stands in for a piece that can't be drawn, at its real size, so it can still be selected, changed or removed. */
+function BrokenPiece({ p }: { p: FurniturePlacement }) {
+  return (
+    <mesh position={[0, p.heightCm / 2, 0]}>
+      <boxGeometry args={[p.widthCm, p.heightCm, p.depthCm]} />
+      <meshStandardMaterial color={p.color} roughness={0.9} />
+    </mesh>
+  );
+}
+
+/** Memoised: dragging one piece leaves the others alone. */
+const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
   const ref = React.useRef<THREE.Group>(null!);
   const house = useHouseRoom();
   const selectedInUi = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
@@ -101,17 +113,19 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
   useFrame(({ camera }) => {
     if (!ref.current) return;
     if (!backWall) {
-      if (!ref.current.visible) ref.current.visible = true;
-      markCutaway(ref.current, false);
+      cutAway(ref.current, false);
       return;
     }
-    ref.current.visible = selected || !wallHidden(camera, root, room, backWall, !!house);
+    const hide = !selected && wallHidden(camera, root, room, backWall, !!house);
     // hidden with its wall, but still seen by mirrors
-    markCutaway(ref.current, !ref.current.visible);
+    cutAway(ref.current, hide);
   });
   React.useEffect(() => {
     const g = ref.current;
-    return () => forgetCutaway(g);
+    return () => {
+      if (g) cutAway(g, false);
+      forgetCutaway(g);
+    };
   }, []);
 
   const editable = !house && !p.locked && !designLocked && viewMode !== "walk";
@@ -266,7 +280,10 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
         }}
         onPointerOut={() => (document.body.style.cursor = "")}
       >
-        <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+        {/* one piece that can't be drawn mustn't take the whole room with it */}
+        <SafeBoundary name={`Piece ${p.name}`} resetKey={JSON.stringify([p.category, p.modelKind, p.params])} fallback={() => <BrokenPiece p={p} />}>
+          <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+        </SafeBoundary>
       </group>
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}
       {selected && editable && !flatMode && target && createPortal(
@@ -285,7 +302,7 @@ function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
       )}
     </>
   );
-}
+});
 
 function Segment({ a, b, y, color, dashed }: { a: { x: number; z: number }; b: { x: number; z: number }; y: number; color: string; dashed?: boolean }) {
   const geometry = React.useMemo(() => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(b.x, y, b.z)]), [a.x, a.z, b.x, b.z, y]);

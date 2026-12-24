@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { touchShadows } from "../redraw";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { footprintParts, partsOverlap, footprint } from "@/lib/geometry/furniture";
@@ -199,7 +200,10 @@ export function Walker({ p, room, onSelect }: { p: FurniturePlacement; room: Pic
     state.current.path = [];
   }, [p.xCm, p.zCm, grid]);
 
-  useFrame((_, dt0) => {
+  useFrame(({ invalidate }, dt0) => {
+    // out for a stroll: keep drawing, shadow and all
+    invalidate();
+    touchShadows();
     const dt = Math.min(dt0, 0.05);
     const s = state.current;
     const cellOf = (x: number, z: number) => Math.max(0, Math.min(grid.nx - 1, Math.floor(x / grid.cx))) * grid.nz + Math.max(0, Math.min(grid.nz - 1, Math.floor(z / grid.cz)));

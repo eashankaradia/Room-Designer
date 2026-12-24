@@ -188,11 +188,16 @@ export function LightSwitches({ room }: { room: Room }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const [pos, setPos] = React.useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = React.useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number } | null>(null);
   const toggle = () => {
     if (open) return setOpen(false);
     // Placed against the screen (not the toolbar) so it always fits: under the button on a
-    // wide screen, the full width of the screen on a phone.
+    // wide screen. On a phone it sits along the bottom and leaves the room in sight, so you can
+    // watch it change as you switch the lights.
+    if (window.innerWidth < 640) {
+      setPos({ left: 12, bottom: 12, width: window.innerWidth - 24, maxHeight: Math.max(240, window.innerHeight * 0.42) });
+      return setOpen(true);
+    }
     const r = ref.current!.getBoundingClientRect();
     const width = Math.min(320, window.innerWidth - 24);
     const left = Math.min(Math.max(12, r.right - width), window.innerWidth - width - 12);

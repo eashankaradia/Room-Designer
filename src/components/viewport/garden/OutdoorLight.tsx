@@ -9,7 +9,7 @@ import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
 import { daylightSetup, type SkyKind } from "@/lib/realisticLight";
 import { groundLux, lampLux, outdoorExposure, outdoorLight, skyColours, type Rgb } from "@/lib/garden/outdoorLight";
 import { useUIStore } from "@/lib/store/uiStore";
-import { useProjectStore } from "@/lib/store/projectStore";
+import { useSettledShadows } from "../redraw";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
 import { groundMaterial } from "./groundMaterial";
 
@@ -140,22 +140,7 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
     cam.updateProjectionMatrix();
     l.shadow.needsUpdate = true;
   }, [r, dist]);
-  // The sun's shadows are drawn again only while something changes (and now and then, for pictures and models still
-  // loading), not on every frame: with trees and hedges they are the slowest part of the picture on a phone.
-  const settle = React.useRef(0);
-  React.useEffect(() => {
-    const wake = () => void (settle.current = 0);
-    const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake)];
-    return () => offs.forEach((off) => off());
-  }, []);
-  React.useEffect(() => void (settle.current = 0));
-  useFrame(() => {
-    const l = lightRef.current;
-    if (!l) return;
-    l.shadow.autoUpdate = false;
-    settle.current += 1;
-    if (settle.current < 4 || settle.current % 45 === 0) l.shadow.needsUpdate = true;
-  });
+  useSettledShadows(lightRef);
   React.useEffect(() => {
     if (!expose) return;
     const before = { t: gl.toneMapping, e: gl.toneMappingExposure };

@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import { touchShadows } from "./redraw";
 
 /** Layer only the sun's shadow camera sees: things on it cast shadows but are never drawn or clicked. */
 export const SHADOW_ONLY_LAYER = 2;
@@ -16,8 +17,50 @@ const stubs = new Set<THREE.Object3D>();
 /** Record whether `obj` is hidden by a cut-away right now. */
 export function markCutaway(obj: THREE.Object3D | null, isHidden: boolean) {
   if (!obj) return;
+  // what is out of view casts no shadow, so the sun's shadows need drawing again
+  if (isHidden !== hidden.has(obj)) touchShadows();
   if (isHidden) hidden.add(obj);
   else hidden.delete(obj);
+}
+
+const holdsLight = (o: THREE.Object3D): boolean => (o as THREE.Light).isLight === true || o.children.some(holdsLight);
+
+/** Hide what is drawn of `obj`, but not the lights in it. */
+function hideDrawn(obj: THREE.Object3D, parts: THREE.Object3D[]) {
+  for (const c of obj.children) {
+    if ((c as THREE.Light).isLight) continue;
+    // a light's own holder stays; the shade and stand beside it go
+    if (!(c as THREE.Mesh).isMesh && holdsLight(c)) hideDrawn(c, parts);
+    else if (c.visible) {
+      c.visible = false;
+      parts.push(c);
+      markCutaway(c, true);
+    }
+  }
+}
+
+/**
+ * Hide a piece along with the wall behind it. A lamp, TV or mirror leaves its
+ * light on: the room stays lit the same as you turn it, and the number of
+ * lights doesn't change. When it does, every shader in the room is built
+ * again, which froze a phone in the middle of a turn.
+ */
+export function cutAway(obj: THREE.Object3D, isHidden: boolean) {
+  const parts: THREE.Object3D[] = (obj.userData.cutParts ??= []);
+  if (isHidden) {
+    const lit = holdsLight(obj);
+    obj.visible = lit;
+    markCutaway(obj, !lit);
+    if (lit) hideDrawn(obj, parts);
+    return;
+  }
+  obj.visible = true;
+  markCutaway(obj, false);
+  for (const c of parts) {
+    c.visible = true;
+    markCutaway(c, false);
+  }
+  parts.length = 0;
 }
 
 /** Record the stand-in stub drawn where a wall is cut away (hidden again in reflections). */

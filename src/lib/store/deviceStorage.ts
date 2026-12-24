@@ -13,21 +13,32 @@ export const useDeviceStorage = create<{ full: boolean; bytes: number }>(() => (
 /** Roughly how much of the usual 5 MB a save of this size uses. */
 export const LIMIT_BYTES = 5 * 1024 * 1024;
 
+/** What each key last saved, so saving the same again (every step of a drag did) costs nothing. */
+const lastSaved = new Map<string, string>();
+
 export const safeLocalStorage: Storage = {
   get length() {
     return localStorage.length;
   },
-  clear: () => localStorage.clear(),
+  clear: () => {
+    lastSaved.clear();
+    localStorage.clear();
+  },
   key: (i) => localStorage.key(i),
   getItem: (k) => localStorage.getItem(k),
-  removeItem: (k) => localStorage.removeItem(k),
+  removeItem: (k) => {
+    lastSaved.delete(k);
+    localStorage.removeItem(k);
+  },
   setItem: (k, v) => {
+    if (lastSaved.get(k) === v) return;
     // localStorage keeps UTF-16, two bytes a character
     const bytes = v.length * 2;
     // the warning is about your work: a small settings save that fits mustn't clear it
     const main = k === "room-designer:v1";
     try {
       localStorage.setItem(k, v);
+      lastSaved.set(k, v);
       if (main) useDeviceStorage.setState({ full: false, bytes });
     } catch (e) {
       if (main) useDeviceStorage.setState({ full: true, bytes });

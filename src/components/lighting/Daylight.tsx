@@ -76,7 +76,7 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
         options={(["spring", "summer", "autumn", "winter"] as Season[]).map((v) => ({ value: v, label: SEASON_LABEL[v] }))}
       />
       {compact ? (
-        <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Time of day">
+        <div className="flex gap-1" role="radiogroup" aria-label="Time of day">
           {TIMES.map((t) => {
             const on = !!room.lighting.sunTime && Math.abs(current.hour - t.hour) < 1.5;
             return (
@@ -86,7 +86,7 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
                 role="radio"
                 aria-checked={on}
                 onClick={() => apply(current.season, t.hour)}
-                className={cx("rounded-md border px-1 py-1.5 text-[11.5px]", on ? "border-ink bg-panel font-medium text-ink" : "border-line text-ink-soft")}
+                className={cx("flex-auto rounded-md border px-1 py-1.5 text-[11.5px]", on ? "border-ink bg-panel font-medium text-ink" : "border-line text-ink-soft")}
               >
                 {t.label}
               </button>
