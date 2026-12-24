@@ -6,6 +6,7 @@ import { pageStorage } from "./deviceStorage";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import * as D from "../designs";
+import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import * as SE from "../geometry/shapeEdit";
@@ -95,6 +96,9 @@ export interface ProjectState {
   removeMockup: (roomId: string, designId: string, mockupId: string) => void;
   markStarterOwned: (roomId: string) => void;
   setOwned: (roomId: string, furnitureId: string, owned: boolean) => void;
+  /** Tick pieces off a design's shopping list (they join the starter room), or take a tick back. */
+  markBought: (roomId: string, designId: string, ids: string[]) => void;
+  unmarkBought: (roomId: string, designId: string, before: BeforeBought) => void;
   /** Say you own a library product (or not): every placement of it follows, in every room and design. */
   setProductOwned: (productId: string, owned: boolean) => void;
   /** Put a piece straight into a room's starter (owned), whichever design is open. */
@@ -405,6 +409,8 @@ export const useProjectStore = create<ProjectState>()(
         addMockup: (roomId, designId, mockup) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addMockup(r, designId, mockup)) })),
         removeMockup: (roomId, designId, mockupId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.removeMockup(r, designId, mockupId)) })),
         setOwned: (roomId, furnitureId, owned) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setOwned(r, furnitureId, owned)) })),
+        markBought: (roomId, designId, ids) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => markBought(r, designId, ids)) })),
+        unmarkBought: (roomId, designId, before) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => unmarkBought(r, designId, before)) })),
         setProductOwned: (productId, owned) =>
           set((s) => ({
             products: s.products.map((p) => (p.id === productId ? { ...p, owned, updatedAt: stamp() } : p)),
