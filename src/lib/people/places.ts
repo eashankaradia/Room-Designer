@@ -172,7 +172,7 @@ function thingPlaces(room: FloorRoom, floor: Floor): ThingPlace[] {
       out.push(...wardrobeThings(f, floor));
       continue;
     }
-    const doing = f.category === "garden" ? (f.params.garden === "bbq" || f.params.garden === "kettleBbq" || f.params.garden === "pizzaOven" ? "cook" : ["flowers", "lavender", "hydrangea", "raisedBed", "planter", "shrub", "birdBath"].includes(f.params.garden ?? "") ? "tend" : undefined) : DOING[f.category];
+    const doing = f.category === "garden" ? (f.params.garden === "bbq" || f.params.garden === "kettleBbq" || f.params.garden === "pizzaOven" ? "cook" : ["flowers", "lavender", "hydrangea", "raisedBed", "planter", "shrub", "birdBath"].includes(f.params.garden ?? "") ? "tend" : undefined) : f.category === "appliance" && ["cooker", "hob"].includes(f.params.appliance ?? "") ? "cook" : DOING[f.category];
     if (!doing || (f.category === "dressingRoom" && f.params.dressing === "chaise")) continue;
     const top = f.elevationCm + (f.category === "tv" || f.category === "wallArt" ? f.heightCm / 2 : Math.min(f.heightCm, surfaceHeight(f)));
     if (f.elevationCm > 190) continue;
