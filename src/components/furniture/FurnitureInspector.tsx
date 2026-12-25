@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
+import { StairRailSection } from "./StairRail";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -137,6 +138,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {f.category === "staircase" && f.modelKind !== "manufacturer" && <StairRailSection stairs={f} set={set} locked={locked} nearby={roomColours} />}
       {tvOnArm(f) && f.modelKind !== "manufacturer" && <TvArmSection room={room} tv={f} setParams={setParams} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
 
@@ -332,7 +334,7 @@ function PieceDetails({ children }: { children: React.ReactNode }) {
   );
 }
 
-function FinishSelect({ label, value, onChange, disabled }: { label: string; value: SurfaceFinishId | undefined; onChange: (id: SurfaceFinishId) => void; disabled?: boolean }) {
+export function FinishSelect({ label, value, onChange, disabled }: { label: string; value: SurfaceFinishId | undefined; onChange: (id: SurfaceFinishId) => void; disabled?: boolean }) {
   return (
     <Select<SurfaceFinishId>
       label={label}
@@ -397,6 +399,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "mirror" || c === "wallArt") return "Frame";
   if (c === "lighting") return "Shade";
   if (c === "tvPanel") return "Panel";
+  if (c === "staircase") return "Steps";
   if (c === "garden") return "Main colour";
   if (c === "gardenWall") return "Colour";
   if (c === "person") return "Top";
@@ -410,6 +413,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
   if (c === "tvPanel") return "Backing & gaps";
+  if (c === "staircase") return "Rail posts & sides";
   if (c === "curtains") return "Pole";
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
@@ -677,9 +681,6 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       </Row>,
       <Row key="understairs" label="Under the stairs">
         <Segmented ariaLabel="Under the stairs" value={p.understairs ?? "open"} onChange={guard((understairs) => setParams({ understairs }))} options={[{ value: "open", label: "Nothing" }, { value: "cupboard", label: "Cupboard" }]} />
-      </Row>,
-      <Row key="banister" label="Banister">
-        <Segmented ariaLabel="Banister" value={p.banister ?? "right"} onChange={guard((banister) => setParams({ banister }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both" }, { value: "none", label: "None" }]} />
       </Row>,
     );
     const lay = stairLayout(f);

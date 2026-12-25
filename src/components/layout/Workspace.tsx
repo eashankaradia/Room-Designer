@@ -52,6 +52,7 @@ import { Fence, Check,
   Image as ImageIcon,
   House as HouseIcon,
 } from "lucide-react";
+import { StairRailMenu } from "@/components/furniture/StairRail";
 import { openHome } from "../home/HomePage";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
@@ -1171,6 +1172,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
       </IconButton>
     );
   }
+  if (item.category === "staircase" && item.modelKind !== "manufacturer") return <StairRailMenu item={item} onChange={(patch) => updateFurniture(room.id, item.id, patch)} />;
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
   if (storageSpaces(item).length) {
     const open = !!item.params.doorsOpen;

@@ -132,6 +132,9 @@ export interface WindowDressing {
 }
 
 /** Surface finishes for generated furniture (manufacturer 3D files keep their own). */
+/** What fills a stair banister between its posts. */
+export type RailStyle = "spindles" | "turned" | "metal" | "bars" | "glass" | "panel";
+
 export type SurfaceFinishId =
   | "plain"
   | "linen"
@@ -583,6 +586,19 @@ export interface ProceduralParams {
   understairs?: "open" | "cupboard";
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
+  /** Staircases: what fills the banister (left out, square spindles), and its height above the steps' front edges (cm). */
+  railStyle?: RailStyle;
+  railHeightCm?: number;
+  /** Staircases: the handrail's profile, colour and finish. The posts take the accent colour, and so does a handrail with no colour of its own. */
+  railShape?: "square" | "round" | "flat";
+  railColor?: string;
+  railFinish?: SurfaceFinishId;
+  /** Staircases: spindle or bar colour, when it isn't the style's own. */
+  barColor?: string;
+  /** Staircases: the top of the banister's posts. */
+  postTop?: "plain" | "cap" | "ball";
+  /** Staircases: a handrail on the wall, on the sides with no banister. */
+  wallHandrail?: boolean;
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
   pedestal?: "none" | "left" | "right";
   /** Dressing tables: a mirror on top. */
