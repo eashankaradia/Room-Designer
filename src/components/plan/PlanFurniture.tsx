@@ -10,6 +10,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
+import { ringRadius } from "@/lib/furniture/swivel";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const STROKE = "#2a2724";
@@ -323,6 +324,18 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   );
 }
 
+/** The ring round a selected piece that turns on its base: drag it anywhere to turn the piece. */
+export function PlanTurnRing({ p, px }: { p: FurniturePlacement; px: Px }) {
+  const r = ringRadius(p);
+  return (
+    <g transform={`translate(${p.xCm} ${p.zCm}) rotate(${p.rotationDeg})`} data-turn={p.id} className="cursor-grab">
+      <circle r={r} fill="none" stroke="transparent" strokeWidth={px(26)} pointerEvents="stroke" />
+      <circle r={r} fill="none" stroke="#a8683f" strokeWidth={px(2)} strokeOpacity={0.55} />
+      <circle cx={0} cy={r} r={px(9)} fill="#a8683f" stroke="#fff" strokeWidth={px(2)} />
+    </g>
+  );
+}
+
 /** Snap guides while dragging. */
 export function PlanGuides({ px }: { px: Px }) {
   const guides = useUIStore((s) => s.guides);
@@ -382,6 +395,14 @@ function curtainPath(w: number, d: number) {
   return path;
 }
 
+const SEAT_SYMBOLS: ReadonlySet<string> = new Set(["swivelTub", "swivelWing", "swivelCocoon", "loungeChair", "steelChair"]);
+
+/** A curved sofa from above: a thick arc, its ends forward. */
+function bend(w: number, d: number) {
+  const t = d * 0.68;
+  return `M ${-w / 2} ${d / 2 - t * 0.6} Q 0 ${-d / 2 - (d - t) * 0.95} ${w / 2} ${d / 2 - t * 0.6} L ${w * 0.36} ${d / 2} Q 0 ${d / 2 - (d - t) * 1.6} ${-w * 0.36} ${d / 2} Z`;
+}
+
 /** Household pieces: a box, with what makes the bigger ones easy to tell apart (piano keys, bed pillows, a running belt). */
 function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
   const w = p.widthCm;
@@ -390,7 +411,22 @@ function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; strok
   const kind = p.params.household;
   return (
     <>
-      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
+      {kind && SEAT_SYMBOLS.has(kind) ? (
+        <>
+          {/* a rounded seat with its back drawn round it */}
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) * 0.42} fill={p.color} stroke={stroke} strokeWidth={sw} />
+          <path d={`M ${-w / 2 + 9} ${d * 0.18} V ${-d / 2 + w * 0.32} A ${w / 2 - 9} ${w * 0.32 - 9} 0 0 1 ${w / 2 - 9} ${-d / 2 + w * 0.32} V ${d * 0.18}`} {...line} />
+        </>
+      ) : kind === "curvedSofa" ? (
+        <path d={bend(w, d)} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      ) : kind === "pebbleTables" ? (
+        <>
+          <ellipse cx={-w * 0.16} cy={-d * 0.06} rx={w * 0.34} ry={d * 0.44} fill={p.color} stroke={stroke} strokeWidth={sw} />
+          <ellipse cx={w * 0.275} cy={d * 0.19} rx={w * 0.225} ry={d * 0.31} fill={p.accentColor} fillOpacity={0.7} stroke={stroke} strokeWidth={sw} />
+        </>
+      ) : (
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
+      )}
       {kind === "piano" && <rect x={-w / 2 + 6} y={d / 2 - 20} width={w - 12} height={15} {...line} fill="#fbf9f5" />}
       {kind === "poolTable" && <rect x={-w / 2 + 11} y={-d / 2 + 11} width={w - 22} height={d - 22} {...line} fill={p.accentColor} />}
       {kind === "bunkBed" && <rect x={-w / 2 + 12} y={-d / 2 + 10} width={w - 24} height={30} rx={6} {...line} fill="#fbf9f5" />}
