@@ -156,6 +156,21 @@ describe("starter room holds only what you own", () => {
     expect(D.describeDesign(r, id, "  Green walls  ").designs[0].description).toBe("Green walls");
     expect(D.describeDesign(r, id, " ").designs[0].description).toBeUndefined();
   });
+
+  it("steps round the designs in both directions", () => {
+    let r = D.addDesign(room(), "Option A", "starter").room;
+    r = D.addDesign(r, "Option B", "starter").room;
+    const names = (step: 1 | -1) => {
+      let x = r;
+      return [1, 2, 3].map(() => {
+        x = D.switchDesign(x, D.neighbourDesign(x, step)!.id);
+        return D.activeDesign(x)!.name;
+      });
+    };
+    const first = r.designs[0].name;
+    expect(names(1)).toEqual([first, "Option A", "Option B"]);
+    expect(names(-1)).toEqual(["Option A", first, "Option B"]);
+  });
 });
 
 describe("owning a library product", () => {

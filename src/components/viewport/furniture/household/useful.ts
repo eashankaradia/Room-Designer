@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import type { HouseholdKind } from "@/lib/types";
-import { dressKit, foldedStack, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
+import { dressKit, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
 import { BLACK, C, STEEL, bottle, front, openBox, pick, tube, type Recipe } from "./parts";
 
 /** Kitchen, bathroom, laundry, office and hallway pieces, and things that hang on the wall. */
@@ -301,30 +301,6 @@ export const USEFUL = {
       }
       k.pad("leather", pick(["#b8473f", "#2f5d62", "#8a5a3a"], i), x + 0.8, x + 2.6, y - h * 0.42, y - 5, z - 0.6, z - 0.2, 0.15, { rot: [0, 0, 0.14] });
     }
-  },
-
-  wallClock(k, { w, d, h }) {
-    const r = Math.min(w, h) / 2;
-    const cy = h / 2;
-    const back = -d / 2;
-    const zF = d / 2;
-    k.rod("accent", C, [0, cy, back], [0, cy, zF - 1.6], r * 0.93, r * 0.93, 48);
-    k.ring("main", C, [0, cy, 0], r - d * 0.36, d * 0.36, { seg: 56, tubeSeg: 12 });
-    k.rod("main", C, [0, cy, back], [0, cy, back + 1], r * 0.98, r * 0.98, 48);
-    const z = zF - 1.6;
-    for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * Math.PI * 2;
-      const big = i % 5 === 0;
-      const len = big ? r * 0.12 : r * 0.04;
-      const wide = big ? 0.55 : 0.16;
-      const m = dressKit(1);
-      m.box("main", C, -wide, wide, r * 0.88 - len, r * 0.88, 0, 0.12);
-      k.absorb(m, new THREE.Matrix4().makeTranslation(0, cy, z).multiply(new THREE.Matrix4().makeRotationZ(-a)));
-    }
-    // ten past ten
-    for (const [ang, len, t] of [[-Math.PI / 3 + 0.09, 0.48, 1.3], [Math.PI / 3, 0.7, 0.9]] as const) k.beam("main", C, [-Math.sin(ang) * r * 0.1, cy - Math.cos(ang) * r * 0.1, z + 0.5], [Math.sin(ang) * r * len, cy + Math.cos(ang) * r * len, z + 0.5], t, 0.3);
-    k.rod("leather", "#b8473f", [0, cy - r * 0.16, z + 0.9], [0, cy + r * 0.76, z + 0.9], 0.22, 0.22, 6);
-    k.rod("main", C, [0, cy, z], [0, cy, z + 1.1], 1.2, 1.2, 16);
   },
 
   noticeboard(k, { w, d, h, full }) {

@@ -34,7 +34,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   // while the day plays, the whole house has a few lights of its own (HouseLamps)
   if (house && live && !house.lit) return null;
   if (house && !live && (level <= 0 || light.lumens <= 0)) return null;
-  const shadows = shadowIds.has(p.id);
+  const shadows = shadowIds.has(p.id) && !source.soft;
   const lumens = light.lumens * source.share;
   const { at, dir } = source;
   if (source.kind === "spot") {
@@ -86,7 +86,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   );
 }
 
-/** Every light source of a styled fitting or a lit picture. */
+/** Every light source of a styled fitting, a pendant or a lit picture. */
 export function StyledBulbs({ p }: { p: FurniturePlacement }) {
   return <>{styledSources(p)?.map((s, i) => <Bulb key={i} p={p} source={s} />)}</>;
 }

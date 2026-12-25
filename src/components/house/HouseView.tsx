@@ -25,6 +25,7 @@ import { PlayButton } from "../live/LiveBar";
 import { HouseClock, HouseLamps, houseLights } from "../live/HouseLife";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { EaseLights } from "../viewport/EaseLights";
+import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { RoomScene } from "../viewport/RoomScene";
 import { SmoothRender, SteadyCoast } from "../viewport/redraw";
@@ -344,6 +345,7 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
           <MinimiseButton label="Minimise" onClick={() => setMinimised(true)} />
         </div>
       </div>
+      <DesignCycler room={r} className="mb-2" />
       <div className="grid grid-cols-2 gap-2">
         <NumberField label="From west" hint="cm" value={r.house.xCm} disabled={locked} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
         <NumberField label="From north" hint="cm" value={r.house.zCm} disabled={locked} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />

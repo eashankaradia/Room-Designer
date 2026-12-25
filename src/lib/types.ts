@@ -564,6 +564,9 @@ export interface ProceduralParams {
   decor?: DecorKind;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
+  /** Wall clocks: the design (left out, the plain round one) and what marks the hours. */
+  clock?: ClockStyle;
+  clockFace?: ClockFace;
   /** Bathroom pieces: which kind (see lib/furniture/bathroom.ts). */
   basin?: BasinKind;
   toilet?: ToiletKind;
@@ -672,7 +675,7 @@ export type GardenKind =
 export type ShelfKind = "floating" | "ledge" | "bracket" | "hooks" | "cube" | "tiered" | "rails" | "pipe" | "corner";
 /** Shelving that stands on the floor. */
 export type BookcaseKind = "classic" | "cubes" | "ladder" | "frame" | "cupboard";
-export type CabinetKind = "cupboard" | "display" | "arched" | "shoe" | "drawers";
+export type CabinetKind = "cupboard" | "display" | "arched" | "curved" | "niche" | "modular" | "shoe" | "drawers";
 
 /** Wardrobe and cabinet door looks. */
 export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror" | "rattan";
@@ -814,7 +817,25 @@ export type HouseholdKind =
   | "noticeboard"
   // Christmas
   | "christmasTree"
-  | "wreath";
+  | "wreath"
+  // designer pieces
+  | "swivelTub"
+  | "swivelWing"
+  | "swivelCocoon"
+  | "loungeChair"
+  | "loungeStool"
+  | "steelChair"
+  | "curvedSofa"
+  | "daybed"
+  | "pebbleTables"
+  | "sculptedTable"
+  | "archConsole"
+  | "stackedTable"
+  | "ribbonTable";
+
+/** Wall clock designs, and what shows the hours: see lib/furniture/clocks.ts. */
+export type ClockStyle = "classic" | "station" | "porthole" | "skeleton" | "sunburst" | "ballSpoke" | "disc" | "hoop" | "square" | "pendulum" | "stickOn" | "digital";
+export type ClockFace = "marks" | "numbers" | "roman" | "dots" | "plain";
 
 /** Things that furnish a dressing room: see lib/furniture/dressing.ts. */
 export type DressingKind =
