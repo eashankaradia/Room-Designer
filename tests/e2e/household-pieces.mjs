@@ -36,7 +36,7 @@ await page.locator("canvas").waitFor();
 
 const piano = await add("piano", "Upright piano");
 check(piano.category === "household" && piano.params.household === "piano", "a piano is found by searching and added");
-const clock = await add("clock", "Wall clock");
+const clock = await add("clock", /^Wall clock/);
 check(clock.elevationCm === 165 && clock.params.mount === "wall", "a wall clock goes up on the wall");
 await add("trolley", "Kitchen trolley with worktop");
 const mixer = await add("mixer", "Stand mixer");

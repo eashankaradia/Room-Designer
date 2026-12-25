@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { PRESETS, placementFromPreset } from "../src/lib/furniture/catalog";
-import { LIGHT_STYLES, lightGroups, pictureLightLayout, styledSources } from "../src/lib/furniture/lights";
-import { LAMP_META, applyPreset, isLight, lampOf, lightOf, switchLights } from "../src/lib/lighting";
-import { emittersOf } from "../src/lib/lightMap";
+import { LIGHT_STYLES, lightGroups, pictureLightLayout, shadowSources, styledSources } from "../src/lib/furniture/lights";
+import { LAMP_META, applyPreset, isLight, lampOf, lightOf, pointCandela, switchLights } from "../src/lib/lighting";
+import { directLux, emittersOf } from "../src/lib/lightMap";
 import { emitterLuxOn } from "../src/lib/mirrorGlow";
 import { needsSupport } from "../src/lib/geometry/rest";
 import { isWallPiece } from "../src/lib/geometry/drag";
@@ -36,6 +36,30 @@ describe("light designs", () => {
   it("are each in one group of the menu", () => {
     const listed = lightGroups(PRESETS).flatMap((g) => g.items.map((p) => p.id));
     expect(listed.sort()).toEqual(lit.map((p) => p.id).sort());
+  });
+});
+
+describe("pendants", () => {
+  const pendants = ["lamp-pendant", "light-chandelier", "light-cluster", "light-row", "light-bar"];
+  it.each(pendants)("%s lights what is below it far more than an even glow would", (id) => {
+    const p = { ...place(id), xCm: 200, zCm: 150 };
+    const emitters = emittersOf({ furniture: [p] }, room.lighting);
+    const lumens = emitters.reduce((n, e) => n + e.lumens, 0);
+    expect(lumens).toBeCloseTo(lightOf(p).lumens, 3);
+    const table = 75;
+    const lux = emitters.reduce((n, e) => n + directLux(e, 200, 150, table), 0);
+    const even = pointCandela(lumens) / ((p.elevationCm - table) / 100) ** 2;
+    expect(lux).toBeGreaterThan(2 * even);
+  });
+  it("lights a table about as well as a spotlight does", () => {
+    const lux = (id: string) => emittersOf({ furniture: [{ ...place(id), xCm: 200, zCm: 150 }] }, room.lighting).reduce((n, e) => n + directLux(e, 200, 150, 75), 0);
+    expect(lux("lamp-pendant") / lux("lamp-spot")).toBeGreaterThan(0.5);
+  });
+  it("still glows all round, and only its beam casts shadows", () => {
+    const p = { ...place("lamp-pendant"), xCm: 200, zCm: 150 };
+    const wall = { x: 0, z: 150, y: p.elevationCm + 20, n: [1, 0, 0] as [number, number, number] };
+    expect(emittersOf({ furniture: [p] }, room.lighting).reduce((n, e) => n + emitterLuxOn(e, wall), 0)).toBeGreaterThan(0);
+    expect(shadowSources(p)).toBe(1);
   });
 });
 

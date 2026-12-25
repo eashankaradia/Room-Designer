@@ -1,3 +1,4 @@
+import { hoodHeight, kitchenDesign, kitchenwarePresets } from "./kitchenware";
 import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, LightSettings, ProceduralParams, Room } from "../types";
 import { defaultLight, isLight, lampOf } from "../lighting";
@@ -9,6 +10,7 @@ import { wardrobePresets } from "./wardrobe";
 import { shelvingPresets } from "./shelving";
 import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
+import { carPresets } from "./cars";
 import { householdPresets } from "./household";
 import { gardenPresets, hangsOnFence } from "../garden/items";
 import { boundaryPresets } from "../garden/boundaries";
@@ -82,6 +84,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   garden: { label: "Garden item", plural: "Garden items" },
   gardenArea: { label: "Garden area", plural: "Garden areas", underlay: true },
   gardenWall: { label: "Garden wall or fence", plural: "Garden walls and fences" },
+  car: { label: "Car", plural: "Cars" },
   other: { label: "Other", plural: "Other" },
 };
 
@@ -163,6 +166,7 @@ export const PRESETS: FurniturePreset[] = [
   ...cabinetPresets(),
   ...dressingPresets(),
   ...householdPresets(),
+  ...carPresets(),
   { id: "blanket-box", name: "Blanket box for the end of the bed", category: "bench", widthCm: 110, depthCm: 42, heightCm: 46, color: "#cdbfa9", accentColor: WALNUT, params: { legs: "block", upholstered: true } },
   { id: "dressing-stool", name: "Dressing table stool", category: "footstool", widthCm: 45, depthCm: 35, heightCm: 46, color: "#d8c3b8", accentColor: "#b8934f", params: { legs: "metal", upholstered: true } },
   { id: "rug-large", name: "Rug 200 × 290", category: "rug", widthCm: 290, depthCm: 200, heightCm: 1.5, color: "#d8cbb6", accentColor: "#a8957a", params: { shape: "rect" } },
@@ -247,6 +251,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "sink", name: "Inset sink and tap", category: "appliance", widthCm: 58, depthCm: 48, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 1 } },
   { id: "sink-double", name: "One-and-a-half bowl sink and tap", category: "appliance", widthCm: 100, depthCm: 50, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 2 } },
   { id: "extractor", name: "Chimney cooker hood (60 cm)", category: "appliance", widthCm: 60, depthCm: 50, heightCm: 90, elevationCm: 150, color: "#c9ccce", accentColor: "#2b2b2b", params: { appliance: "extractor" } },
+  ...kitchenwarePresets(),
   { id: "media-wall-fire", name: "Media wall with fire and TV recess", category: "mediaWall", widthCm: 300, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#26221f", params: { recessInches: 65, fire: true, sideShelves: false, led: true } },
   { id: "media-wall-shelves", name: "Media wall with side shelves", category: "mediaWall", widthCm: 320, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#8a6a4d", params: { recessInches: 65, fire: false, sideShelves: true, led: true } },
   { id: "media-wall-full", name: "Media wall with fire and shelves", category: "mediaWall", widthCm: 360, depthCm: 40, heightCm: 240, color: "#3b3936", accentColor: "#8a6a4d", params: { recessInches: 75, fire: true, sideShelves: true, led: true } },
@@ -288,6 +293,8 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   if (lamp === "ceiling" || lamp === "spot") elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   // hanging plants hang from the ceiling on their ropes
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
+  // chimney hoods go up to the ceiling
+  const height = kitchenDesign(preset)?.toCeiling ? hoodHeight(elevation, room.ceilingHeightCm) : preset.heightCm;
   const meta = CATEGORY_META[preset.category];
   const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || preset.params.tvMount === "wall" || preset.params.mount === "wall" || hangsOnFence(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
@@ -309,11 +316,13 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
     rotationDeg: 0,
     widthCm: preset.widthCm,
     depthCm: preset.depthCm,
-    heightCm: preset.heightCm,
+    heightCm: height,
     color: preset.color,
     accentColor: preset.accentColor,
     params: { ...preset.params },
     ...(preset.finish ? { finish: { ...preset.finish } } : {}),
+    // the cars offered are the ones already on the drive, so they aren't something to buy
+    ...(preset.params.car ? { owned: true } : {}),
     ...(isLight(preset) ? { light: newLight(preset.params) } : {}),
   };
 }
@@ -376,7 +385,7 @@ export const FURNITURE_PRESETS = PRESETS.filter((p) => !ARCHITECTURE_CATEGORIES.
 /** Everything made for outdoors: offered in gardens. */
 export const GARDEN_PRESETS = PRESETS.filter(isGardenPreset);
 /** Indoor kinds of piece that are at home in a garden too. */
-const OUTDOORS_TOO: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["plant", "person", "cushion", "other"]);
+const OUTDOORS_TOO: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["plant", "person", "cushion", "car", "other"]);
 /** The generic pieces to offer in a room or a garden. */
 export const presetsFor = (garden: boolean): FurniturePreset[] => (garden ? [...GARDEN_PRESETS, ...FURNITURE_PRESETS.filter((p) => OUTDOORS_TOO.has(p.category))] : FURNITURE_PRESETS);
 export const ARCHITECTURE_PRESETS = PRESETS.filter((p) => ARCHITECTURE_CATEGORIES.has(p.category));

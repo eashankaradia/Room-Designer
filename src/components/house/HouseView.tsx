@@ -21,6 +21,7 @@ import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
+import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { RoomScene } from "../viewport/RoomScene";
 import { SmoothRender, SteadyCoast } from "../viewport/redraw";
@@ -260,7 +261,7 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
 /** A room's walls, doors, windows and furniture in its own plan coordinates (cm). */
 export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean }) {
   const t = room.wallThicknessCm;
-  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
+  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay) || a.elevationCm - b.elevationCm);
   return (
     <>
       {!isGarden(room) && <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />}
@@ -336,6 +337,7 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
           <MinimiseButton label="Minimise" onClick={() => setMinimised(true)} />
         </div>
       </div>
+      <DesignCycler room={r} className="mb-2" />
       <div className="grid grid-cols-2 gap-2">
         <NumberField label="From west" hint="cm" value={r.house.xCm} disabled={locked} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
         <NumberField label="From north" hint="cm" value={r.house.zCm} disabled={locked} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />

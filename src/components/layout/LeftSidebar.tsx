@@ -23,6 +23,7 @@ import { Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
+import { DesignCycler } from "../designs/DesignCycler";
 import { DesignsPanel } from "../designs/DesignsPanel";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { CreateGardenDialog } from "../garden/GardenForm";
@@ -366,31 +367,34 @@ function RoomsPanel() {
                     const active = r.id === activeRoomId;
                     return (
                       <li key={r.id}>
-                        <div className={cx("group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors", active ? "border-line-strong bg-panel" : "border-transparent hover:bg-panel/60")}>
-                          <RoomThumb length={r.lengthCm} width={r.widthCm} active={active} />
-                          <button
-                            className="min-w-0 flex-1 text-left"
-                            onClick={() => {
-                              setActiveRoom(r.id);
-                              select(null);
-                              requestFrame();
-                            }}
-                          >
-                            <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
-                            <span className="flex flex-wrap gap-x-2 text-[11.5px] tabular-nums text-muted">
-                              <span>{r.lengthCm} × {r.widthCm} cm</span>
-                              <span>{floorAreaM2(r).toFixed(1)} m²</span>
-                            </span>
-                          </button>
-                          <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                            <FloorMenu room={r} />
-                            <IconButton size="sm" label="Duplicate room" onClick={() => duplicateRoom(r.id)}>
-                              <Copy className="h-3.5 w-3.5" />
-                            </IconButton>
-                            <IconButton size="sm" label="Delete room" onClick={() => setConfirmDelete(r.id)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </IconButton>
+                        <div className={cx("group rounded-xl border px-3 py-2.5 transition-colors", active ? "border-line-strong bg-panel" : "border-transparent hover:bg-panel/60")}>
+                          <div className="flex items-center gap-3">
+                            <RoomThumb length={r.lengthCm} width={r.widthCm} active={active} />
+                            <button
+                              className="min-w-0 flex-1 text-left"
+                              onClick={() => {
+                                setActiveRoom(r.id);
+                                select(null);
+                                requestFrame();
+                              }}
+                            >
+                              <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
+                              <span className="flex flex-wrap gap-x-2 text-[11.5px] tabular-nums text-muted">
+                                <span>{r.lengthCm} × {r.widthCm} cm</span>
+                                <span>{floorAreaM2(r).toFixed(1)} m²</span>
+                              </span>
+                            </button>
+                            <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                              <FloorMenu room={r} />
+                              <IconButton size="sm" label="Duplicate room" onClick={() => duplicateRoom(r.id)}>
+                                <Copy className="h-3.5 w-3.5" />
+                              </IconButton>
+                              <IconButton size="sm" label="Delete room" onClick={() => setConfirmDelete(r.id)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </IconButton>
+                            </div>
                           </div>
+                          <DesignCycler room={r} className="mt-1.5" />
                         </div>
                       </li>
                     );
