@@ -141,7 +141,7 @@ export function copyLook(from: FurniturePlacement, to: FurniturePlacement): Part
 const OWN_KEYS = [
   "arms", "chaise", "chaiseWidthCm", "corner", "returnEnd", "seatDepthCm", "cushionDepthCm", "recliners", "reclined", "openDepthCm", "pedestal", "fittingSide",
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
-  "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "artDesign", "artImageKey",
+  "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey",
   "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm",
 ] as const satisfies ReadonlyArray<keyof ProceduralParams>;
 
