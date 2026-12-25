@@ -74,3 +74,18 @@ describe("floors that can be looked at on their own", () => {
     expect(floorsInUse([])).toEqual([]);
   });
 });
+
+describe("rooms that overlap", () => {
+  const at = (id: string, lengthCm: number, widthCm: number, xCm: number, zCm: number, points?: [number, number][]) =>
+    ({ id, name: id, lengthCm, widthCm, wallThicknessCm: 12, ceilingHeightCm: 240, house: { xCm, zCm, rotationDeg: 0 as const, level: 0 }, shape: points && { points: points.map(([x, z]) => ({ xCm: x, zCm: z })), wallIds: points.map((_, i) => `w${i}`) } });
+  const bay: [number, number][] = [[0, 0], [300, 0], [300, 100], [400, 100], [400, 300], [300, 300], [300, 400], [0, 400]];
+  const round: [number, number][] = [[0, 0], [500, 0], [500, 400], [0, 400], [0, 320], [100, 320], [100, 80], [0, 80]];
+
+  it("leaves alone a garden that goes round a bay", () => {
+    expect(overlappingRooms([at("kitchen", 400, 400, 0, 0, bay), at("garden", 500, 400, 312, 0, round)])).toEqual([]);
+  });
+  it("still finds ones that really cross", () => {
+    expect(overlappingRooms([at("kitchen", 400, 400, 0, 0, bay), at("garden", 500, 400, 270, 0, round)])).toHaveLength(1);
+    expect(overlappingRooms([at("a", 300, 300, 0, 0), at("b", 300, 300, 290, 0)])).toHaveLength(1);
+  });
+});

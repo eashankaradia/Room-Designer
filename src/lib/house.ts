@@ -1,3 +1,4 @@
+import { outline, pointInPolygon, type ShapeRoom } from "./geometry/shape";
 import type { HousePlacement, Room } from "./types";
 
 /**
@@ -147,8 +148,21 @@ export function turnRoom(r: R): HousePlacement {
   return { ...r.house, rotationDeg, xCm: Math.round(cx - d / 2), zCm: Math.round(cz - w / 2) };
 }
 
+/** Do two rooms' own outlines cross within this part of the house plan? A garden that goes round a bay doesn't overlap it. */
+function outlinesCross(a: R & ShapeRoom, b: R & ShapeRoom, x0: number, z0: number, x1: number, z1: number) {
+  const [pa, pb] = [a, b].map((r) => outline(r).map((p) => roomToHouse(r, p.x, p.z)));
+  const nx = Math.ceil((x1 - x0) / 8);
+  const nz = Math.ceil((z1 - z0) / 8);
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < nz; j++) {
+      const p = { x: x0 + ((i + 0.5) * (x1 - x0)) / nx, z: z0 + ((j + 0.5) * (z1 - z0)) / nz };
+      if (pointInPolygon(pa, p, -0.5) && pointInPolygon(pb, p, -0.5)) return true;
+    }
+  return false;
+}
+
 /** Rooms on one storey that overlap each other (interiors cross). */
-export function overlappingRooms<T extends R & { id: string; name: string }>(rooms: T[]) {
+export function overlappingRooms<T extends R & ShapeRoom & { id: string; name: string }>(rooms: T[]) {
   const out: [T, T][] = [];
   for (let i = 0; i < rooms.length; i++)
     for (let j = i + 1; j < rooms.length; j++) {
@@ -157,7 +171,7 @@ export function overlappingRooms<T extends R & { id: string; name: string }>(roo
       if (a.house.level !== b.house.level) continue;
       const ra = houseRect(a);
       const rb = houseRect(b);
-      if (ra.x0 < rb.x1 - 1 && rb.x0 < ra.x1 - 1 && ra.z0 < rb.z1 - 1 && rb.z0 < ra.z1 - 1) out.push([a, b]);
+      if (ra.x0 < rb.x1 - 1 && rb.x0 < ra.x1 - 1 && ra.z0 < rb.z1 - 1 && rb.z0 < ra.z1 - 1 && outlinesCross(a, b, Math.max(ra.x0, rb.x0), Math.max(ra.z0, rb.z0), Math.min(ra.x1, rb.x1), Math.min(ra.z1, rb.z1))) out.push([a, b]);
     }
   return out;
 }

@@ -3,7 +3,11 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { FloorMaterialId, FurniturePlacement } from "@/lib/types";
-import { steppingStones } from "@/lib/garden/ground";
+import { areaRoundHouse, steppingStones } from "@/lib/garden/ground";
+import { isGarden } from "@/lib/garden/boundaries";
+import type { Pt } from "@/lib/geometry/shape";
+import { SceneRoomContext } from "../houseContext";
+import { useProjectStore } from "@/lib/store/projectStore";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { groundMaterial } from "./groundMaterial";
 import { matFor } from "./gardenMaterials";
@@ -38,11 +42,25 @@ function topGeometry(w: number, d: number, round: boolean) {
   return g;
 }
 
+const planShape = (pts: Pt[]) => new THREE.Shape(pts.map((q) => new THREE.Vector2(q.x, -q.z)));
+
+/** The same for the pieces left round the house. */
+function cutGeometry(pieces: Pt[][]) {
+  const g = new THREE.ShapeGeometry(pieces.map(planShape)).rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), -p.getZ(i));
+  return g;
+}
+
 function Plain({ p }: { p: FurniturePlacement }) {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const round = p.params.shape === "round";
+  const garden = React.useContext(SceneRoomContext);
+  const rooms = useProjectStore((s) => s.rooms);
+  const cut = React.useMemo(() => (!round && garden && isGarden(garden) ? areaRoundHouse(p, garden, rooms) : null), [round, garden, rooms, p]);
+  const cutKey = JSON.stringify(cut);
   const ground = p.params.ground ?? "sandstone-paving";
-  const top = React.useMemo(() => topGeometry(w, d, round), [w, d, round]);
+  const top = React.useMemo(() => (cut ? cutGeometry(cut) : topGeometry(w, d, round)), [w, d, round, cutKey]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => top.dispose(), [top]);
   const edge = p.accentColor;
   const build = () => {
@@ -52,6 +70,10 @@ function Plain({ p }: { p: FurniturePlacement }) {
       g.scale(w / 2 - 0.05, 1, d / 2 - 0.05);
       g.translate(0, h / 2, 0);
       return k.add(isDeck(ground) ? "wood" : "render", edge, g).build();
+    }
+    if (cut) {
+      const g = new THREE.ExtrudeGeometry(cut.map(planShape), { depth: h - 0.4, bevelEnabled: false }).rotateX(-Math.PI / 2);
+      return (isRaised(ground) ? k.add(isDeck(ground) ? "wood" : "render", edge, g) : k.add("soil", "#5a4636", g)).build();
     }
     if (!isRaised(ground)) return k.box("soil", "#5a4636", -w / 2, w / 2, 0, h - 0.4, -d / 2, d / 2).build();
     const mat = isDeck(ground) ? "wood" : "render";
@@ -65,7 +87,7 @@ function Plain({ p }: { p: FurniturePlacement }) {
   return (
     <>
       <mesh geometry={top} position={[0, h, 0]} material={groundMaterial(ground)} receiveShadow castShadow={h > 8} />
-      <KitModel id={JSON.stringify([w, d, h, round, ground, edge])} build={build} />
+      <KitModel id={JSON.stringify([w, d, h, round, ground, edge, cutKey])} build={build} />
     </>
   );
 }

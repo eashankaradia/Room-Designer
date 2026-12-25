@@ -20,6 +20,7 @@ import { GardenSymbol } from "../plan/GardenSymbol";
 import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
+import { outdoorColours } from "../viewport/Viewport3D";
 import type { HousePlacement, Room } from "@/lib/types";
 import { PlayButton } from "../live/LiveBar";
 import { HouseClock, HouseLamps, houseLights } from "../live/HouseLife";
@@ -40,7 +41,7 @@ import { LightingContext } from "../viewport/lightingContext";
 import { HouseRoomContext } from "../viewport/houseContext";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { AddOutside } from "../garden/AddOutside";
-import { PLAN_BEYOND_CM, STREET_BEYOND_CM, roadRect, streetCorners, streetLeaders } from "@/lib/garden/street";
+import { PLAN_BEYOND_CM, streetCorners, streetLeaders } from "@/lib/garden/street";
 import { StreetPlan } from "../plan/StreetPlan";
 import { floorMaterial } from "@/lib/materials/floors";
 import { boundaryDef, boundaryOf, isGarden } from "@/lib/garden/boundaries";
@@ -593,18 +594,11 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
     () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: live ? { ...daylight, daylight: Math.max(MOONLIT, daylight.daylight), fixtures: 1, overhead: true } : daylight, features: [], furniture: lamps, compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp, lamps, live],
   );
-  const roads = React.useMemo(
-    () => streetLeaders(rooms).flatMap((r): [number, number, number, number][] => {
-      const q = roadRect(r, rooms, STREET_BEYOND_CM);
-      return q ? [[q[0] / CM_PER_UNIT - cx, q[1] / CM_PER_UNIT - cz, q[2] / CM_PER_UNIT - cx, q[3] / CM_PER_UNIT - cz]] : [];
-    }),
-    [rooms, cx, cz],
-  );
   const shadows = useUIStore((s) => s.settings.shadows);
   const { canvasKey, watch } = useContextRecovery();
   return (
     <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "percentage" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
-      <color attach="background" args={["#cfdbe4"]} />
+      <color attach="background" args={[outdoorColours(daylight.daylight).background]} />
       <DrawWhenNeeded />
       <SmoothRender />
       <SteadyCoast />
@@ -612,9 +606,9 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
       {live && <HouseClock />}
       {live && <HouseLamps rooms={rooms} storeys={storeys} floor={floor} />}
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
-      {/* the whole house stands outside, in the sun and under the sky */}
+      {/* the whole house stands in the sun, with nothing round it but what's been designed */}
       <group position={[cx, 0, cz]}>
-        <OutdoorLighting room={sunRoom} sky={sky} roads={roads} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
+        <OutdoorLighting room={sunRoom} sky={sky} open={false} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
       {rooms.map((r) => {
         const rect = houseRect(r);
