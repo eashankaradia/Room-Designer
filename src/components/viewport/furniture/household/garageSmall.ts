@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import type { DecorKind } from "@/lib/types";
 import { dressKit, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
-import { BLACK, C, STEEL, pick, tube, type Recipe } from "./parts";
+import { BLACK, C, STEEL, pick, tube } from "./parts";
 
 /** Small things for a garage shelf or a workbench. Same rules as buildSmall.ts. */
-type SmallRecipe = (k: DressKit, s: Omit<Parameters<Recipe>[1], "full">) => void;
+type SmallRecipe = (k: DressKit, s: { w: number; d: number; h: number }) => void;
 
 const RUBBER = "#232425";
 const side = Math.PI / 2;

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { TAP_DECK, cutFor, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
@@ -242,6 +243,10 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
       break;
     case "appliance":
+      if (kitchenDesign(p)) {
+        body = <KitchenSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
+        break;
+      }
       if (p.params.appliance === "extractor") {
         body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(5)} ${px(3)}`} />;
         break;
@@ -486,8 +491,9 @@ function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; strok
           <ellipse cx={w * 0.275} cy={d * 0.19} rx={w * 0.225} ry={d * 0.31} fill={p.accentColor} fillOpacity={0.7} stroke={stroke} strokeWidth={sw} />
         </>
       ) : (
-      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "islandCurved" ? d / 2 : kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
       )}
+      {kind === "islandShaker" && <line x1={-w / 2} x2={w / 2} y1={-d / 2 + d * 0.32} y2={-d / 2 + d * 0.32} {...line} strokeDasharray="4 3" />}
       {kind === "piano" && <rect x={-w / 2 + 6} y={d / 2 - 20} width={w - 12} height={15} {...line} fill="#fbf9f5" />}
       {kind === "poolTable" && <rect x={-w / 2 + 11} y={-d / 2 + 11} width={w - 22} height={d - 22} {...line} fill={p.accentColor} />}
       {kind === "bunkBed" && <rect x={-w / 2 + 12} y={-d / 2 + 10} width={w - 24} height={30} rx={6} {...line} fill="#fbf9f5" />}
@@ -496,6 +502,54 @@ function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; strok
     </>
   );
 }
+
+/** Cookers, hobs, hoods, sinks and fridges in a design, as on a kitchen plan. */
+function KitchenSymbol({ p, stroke, sw, thin, px }: { p: FurniturePlacement; stroke: string; sw: number; thin: number; px: (v: number) => number }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const kind = p.params.appliance;
+  const line = { stroke: STROKE, strokeWidth: thin, fill: "none" };
+  const cut = cutFor(p);
+  if (kind === "extractor") {
+    const look = { fill: "none", stroke, strokeWidth: sw, strokeDasharray: `${px(5)} ${px(3)}` };
+    return p.params.kitchenDesign === "tubeHood" ? <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} {...look} /> : <rect x={-w / 2} y={-d / 2} width={w} height={d} {...look} />;
+  }
+  if (kind === "sink" && cut) {
+    const round = p.params.kitchenDesign === "roundSink";
+    const n = p.params.bowls === 2 ? 2 : 1;
+    const drains = p.params.kitchenDesign === "drainerSink" || p.params.kitchenDesign === "graniteSink";
+    const right = drains ? cut.x0 + (cut.x1 - cut.x0) * (n === 2 ? 0.58 : 0.5) : cut.x1;
+    const z0 = Math.max(cut.z0, -d / 2 + TAP_DECK - 2) + 1.5;
+    const each = (right - cut.x0 - 2 * (n + 1)) / n;
+    return (
+      <>
+        <rect x={cut.x0} y={cut.z0} width={cut.x1 - cut.x0} height={cut.z1 - cut.z0} rx={round ? w * 0.4 : 2} fill="#e6e8e9" stroke={stroke} strokeWidth={sw} />
+        {Array.from({ length: n }, (_, i) => (
+          <rect key={i} x={cut.x0 + 2 + i * (each + 2)} y={z0} width={each} height={cut.z1 - z0 - 2} rx={round ? each / 2 : 4} {...line} fill="#fbfbfa" />
+        ))}
+        {drains && [0.3, 0.5, 0.7, 0.9].map((t) => <line key={t} x1={right + (cut.x1 - right) * t - 2} x2={right + (cut.x1 - right) * t - 2} y1={z0 + 2} y2={cut.z1 - 4} {...line} />)}
+        <circle cx={0} cy={-d / 2 + 5} r={1.8} fill={STROKE} />
+      </>
+    );
+  }
+  const rings = kind === "cooker" || kind === "hob";
+  const cols = p.params.kitchenDesign === "dominoHob" ? 1 : w >= 88 && kind === "cooker" && p.params.kitchenDesign !== "heatStore" ? 3 : 2;
+  const lids = p.params.kitchenDesign === "heatStore";
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={1} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      {rings &&
+        Array.from({ length: cols }, (_, c) => ((c + 0.5) / cols - 0.5) * w * 0.92).flatMap((x, c) =>
+          (lids ? [-0.08] : [-0.2, 0.16]).map((z, r) => <circle key={`${c}${r}`} cx={x} cy={z * d} r={lids ? Math.min(w * 0.2, d * 0.34) : (c + r) % 2 ? 7 : 9} {...line} stroke={isDarkHex(p.color) ? "#c9ccce" : STROKE} />),
+        )}
+    </>
+  );
+}
+
+const isDarkHex = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 < 110;
+};
 
 /** Sinks, toilets, baths and showers as drawn on a bathroom plan. */
 function BathroomSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {

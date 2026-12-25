@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, Product, Room } from "../types";
 import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalog";
 import type { ExtractionResult } from "./extract";
+import { guessAppliance } from "../furniture/kitchenware";
 import { guessDecor } from "../furniture/decor";
 import { DRESSING_BY_KIND, guessDressing } from "../furniture/dressing";
 import { garagePresetFor, guessGarage } from "../furniture/garage";
@@ -70,6 +71,8 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   // a named home item ("Pro-Ject turntable") gets that item's model
   const decor = category === "decoration" ? guessDecor(r.name ?? "") : undefined;
   if (decor) params.decor = decor;
+  // a named appliance ("Belfast sink") gets that appliance's model
+  if (category === "appliance") Object.assign(params, guessAppliance(r.name ?? ""));
   // a named dressing room piece ("Valet stand") gets that piece's model
   const dressing = category === "dressingRoom" ? guessDressing(r.name ?? "") : undefined;
   if (dressing) {

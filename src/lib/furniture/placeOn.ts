@@ -31,7 +31,7 @@ export function isSurface(o: FurniturePlacement): boolean {
   if (isShelving(o)) return true;
   if (o.params.mount === "wall") return false;
   if (!holdsThings(o)) return false;
-  if (o.category === "appliance") return ["washer", "dryer", "dishwasher"].includes(o.params.appliance ?? "");
+  if (o.category === "appliance") return ["washer", "dryer", "dishwasher", "cooker"].includes(o.params.appliance ?? "");
   return true;
 }
 

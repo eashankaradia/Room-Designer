@@ -36,9 +36,11 @@ import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingModel } from "./dressing/DressingModel";
 import { GarageModel } from "./garage/GarageModel";
+import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
+import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -1272,7 +1274,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "laptop":
       return <Laptop p={p} m={m} />;
     case "appliance":
-      return <Appliance p={p} m={m} />;
+      return kitchenDesign(p) ? <KitchenModel p={p} m={m} /> : <Appliance p={p} m={m} />;
     case "bathroomSink":
     case "toilet":
     case "bath":
@@ -1299,7 +1301,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
         </group>
       );
     case "worktop":
-      return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={0.3} />;
+      return <WorktopModel p={p} m={m} />;
     default:
       return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={2} />;
   }
