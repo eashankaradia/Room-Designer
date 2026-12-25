@@ -24,7 +24,8 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   const house = useHouseRoom();
   const live = useUIStore((s) => s.live);
   const light = lightOf(p);
-  const level = effectiveLevel(p, room);
+  const set = effectiveLevel(p, room);
+  const level = house?.away ? 0 : set;
   const color = kelvinToHex(light.kelvin);
   const targetRef = React.useRef<THREE.Object3D>(null);
   const spotRef = React.useRef<THREE.SpotLight>(null);
@@ -33,7 +34,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   });
   // while the day plays, the whole house has a few lights of its own (HouseLamps)
   if (house && live && !house.lit) return null;
-  if (house && !live && (level <= 0 || light.lumens <= 0)) return null;
+  if (house && !live && (set <= 0 || light.lumens <= 0)) return null;
   const shadows = shadowIds.has(p.id) && !source.soft;
   const lumens = light.lumens * source.share;
   const { at, dir } = source;

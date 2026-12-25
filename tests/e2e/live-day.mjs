@@ -132,6 +132,7 @@ if (!which || which === "desktop") {
 }
 
 if (!which || which === "house") {
+  home.find((r) => r.name === "Bedroom").house.level = 1;
   const page = await open({ viewport: { width: 1000, height: 700 } }, { viewMode: "house" });
   await page.getByTestId("play-house").click();
   await page.getByTestId("live-bar").waitFor();
@@ -145,6 +146,15 @@ if (!which || which === "house") {
   await shot(page, "house-cosy");
   const now = await page.evaluate(() => window.__shaders);
   check(now - built <= 2, `the whole house goes dark without building shaders (${now - built})`);
+  // one floor at a time works while it plays, too
+  const floors = page.getByRole("radiogroup", { name: "Floor shown" });
+  for (const name of ["First floor", "Ground floor", "All floors"]) {
+    await floors.getByRole("radio", { name }).click();
+    await page.waitForTimeout(2500);
+    await shot(page, `house-cosy-${name.split(" ")[0].toLowerCase()}`);
+  }
+  const after = await page.evaluate(() => window.__shaders);
+  check(after - now <= 2, `so does changing floor (${after - now})`);
   await page.getByTestId("live-stop").click();
   check(page.errors.length === 0, `no page errors ${page.errors.join("; ")}`);
   await page.close();

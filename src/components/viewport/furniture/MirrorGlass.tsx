@@ -306,12 +306,13 @@ function ImageLight({ image, at }: { image: MirrorImage; at: [number, number, nu
  */
 function ViewMirrorBounce({ w, h, shape }: { w: number; h: number; shape: MirrorShape }) {
   const L = useSceneLighting().room;
+  const away = !!useHouseRoom()?.away;
   const area = (w * h) / 10000;
   if (area < 0.02) return null;
   const day = Math.min(1, L.daylight);
   const lamps = Math.min(1.2, L.fixtures) * (L.overhead ? 1 : 0.6);
   // in scene units an area light of ~7.7 is a lit TV (220 nits); a well-lit room's walls are a fraction of that
-  const intensity = 0.9 * (2.4 * day + 1.1 * lamps + 0.5 * L.ambient);
+  const intensity = away ? 0 : 0.9 * (2.4 * day + 1.1 * lamps + 0.5 * L.ambient);
   const color = new THREE.Color(kelvinToHex(day >= lamps * 0.5 ? Math.max(L.sunKelvin, 5000) : 2900));
   const panel = glowPanel(w, h, shape);
   // area lights shine towards -Z, so turn it round to face the room

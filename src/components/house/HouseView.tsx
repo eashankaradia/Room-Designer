@@ -4,7 +4,7 @@ import { planUpBearing } from "@/lib/daylight";
 import { areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import * as React from "react";
 import * as THREE from "three";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
 import { DoorOpen, Lock, Maximize, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
@@ -12,7 +12,7 @@ import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, cx, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { houseBounds, houseRect, houseSize, isOutside, levelName, overlappingRooms, snapRoom, storeyHeights, storeyName, storeyOf, type Storey, svgTransform, turnRoom } from "@/lib/house";
+import { floorsInUse, houseBounds, houseRect, houseSize, isOutside, levelName, overlappingRooms, snapRoom, storeyHeights, storeyName, storeyOf, type Storey, svgTransform, turnRoom } from "@/lib/house";
 import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
@@ -32,7 +32,8 @@ import { usePlanCamera } from "./usePlanCamera";
 import { planPoint } from "@/lib/planView";
 import { moveRuler, newRuler, rulerEdges, type Ruler, type RulerPart } from "@/lib/ruler";
 import { RoomScene } from "../viewport/RoomScene";
-import { SmoothRender, SteadyCoast } from "../viewport/redraw";
+import { drawFrames, SmoothRender, SteadyCoast, touchShadows } from "../viewport/redraw";
+import { putAway } from "../viewport/cutaway";
 import { visiblePointerEvents } from "../viewport/pickVisible";
 import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
@@ -62,6 +63,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
     const from = rooms.find((r) => r.id === activeRoomId);
     return from ? storeyOf(from) : 0;
   });
+  const { floors, floor, setFloor } = useShownFloor(rooms);
   const [creating, setCreating] = React.useState(false);
   const setActiveRoom = useProjectStore((s) => s.setActiveRoom);
   const setViewMode = useUIStore((s) => s.setViewMode);
@@ -74,13 +76,15 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const overlaps = overlappingRooms(rooms);
   const viewOnly = isViewOnly();
   const locked = viewOnly || !!project?.houseLocked;
+  const onShow = mode === "3d" ? floor : null;
+  const shownCount = onShow === null ? rooms.length : rooms.filter((r) => r.house.level === onShow).length;
 
   return (
     <div className="absolute inset-0 bg-[#f2eee7]">
       {mode === "plan" ? (
         <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} onMeasuring={setMeasuring} />
       ) : (
-        <House3D rooms={rooms} onOpen={open} />
+        <House3D rooms={rooms} floor={floor} onOpen={open} />
       )}
       <div className="@container pointer-events-none absolute inset-x-3 top-3">
         <div className="flex flex-wrap items-start gap-2">
@@ -101,6 +105,16 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
               />
             </div>
           )}
+          {mode === "3d" && floors.length > 1 && (
+            <div className="pointer-events-auto max-w-full overflow-x-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur [&_button]:whitespace-nowrap">
+              <Segmented<string>
+                ariaLabel="Floor shown"
+                value={floor === null ? "all" : String(floor)}
+                onChange={(v) => setFloor(v === "all" ? null : Number(v))}
+                options={[{ value: "all", label: "All floors" }, ...floors.map((l) => ({ value: String(l), label: levelName(l) }))]}
+              />
+            </div>
+          )}
           {!live && <div className="pointer-events-auto ml-auto flex items-center gap-2">
             {rooms.length > 0 && <PlayButton />}
             {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
@@ -115,7 +129,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       </div>
       {!live && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
         <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur">
-          <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
+          <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {onShow === null ? "" : `${levelName(onShow)} · `}{shownCount} {shownCount === 1 ? "room" : "rooms"}
           {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : " · click a room to open it"}
         </div>
         {mode === "plan" && overlaps.length > 0 && (
@@ -526,11 +540,39 @@ function DrawWhenNeeded() {
   return null;
 }
 
+/** Which floor the 3D house shows on its own; null is all of them. Back to all if that floor's last room goes. */
+export function useShownFloor(rooms: Room[]) {
+  const [picked, setFloor] = React.useState<number | null>(null);
+  const floors = React.useMemo(() => floorsInUse(rooms), [rooms]);
+  const floor = picked !== null && floors.length > 1 && floors.includes(picked) ? picked : null;
+  return { floors, floor, setFloor };
+}
+
+/** A room in its place in the house, out of sight while another floor is being looked at. */
+function HouseSpot({ away, children, ...at }: { away: boolean; children: React.ReactNode; position: [number, number, number]; rotation: [number, number, number] }) {
+  const ref = React.useRef<THREE.Group>(null);
+  const get = useThree((s) => s.get);
+  React.useLayoutEffect(() => {
+    if (!away && ref.current) putAway(ref.current, false);
+    touchShadows();
+    drawFrames(get(), 6);
+  }, [away, get]);
+  useFrame(() => {
+    if (away && ref.current) putAway(ref.current, true);
+  });
+  return (
+    <group ref={ref} {...at}>
+      {children}
+    </group>
+  );
+}
+
 /** While its day plays, the house is never darker outside than under a full moon, or there would be nothing to see. */
 const MOONLIT = 0.0008;
 const NO_LAMPS: Room["furniture"] = [];
 
-export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
+/** Every room together, or with `floor` only that storey, stood on the ground. */
+export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?: number | null; onOpen: (id: string) => void }) {
   // the house stands in the garden's light, so its time of day shows here too
   const live = useUIStore((s) => s.live);
   const gardenLight = (rooms.find((r) => isGarden(r)) ?? (live ? rooms[0] : undefined))?.lighting;
@@ -546,7 +588,7 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
   const oriented = rooms.find((r) => r.compass);
   const houseUp = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : null;
   // the eye adjusts to the lamps that are on, when it is dark out
-  const lamps = React.useMemo(() => (live ? houseLights(rooms) : NO_LAMPS), [live, rooms]);
+  const lamps = React.useMemo(() => (live ? houseLights(rooms.filter((r) => floor === null || r.house.level === floor)) : NO_LAMPS), [live, rooms, floor]);
   const sunRoom = React.useMemo(
     () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: live ? { ...daylight, daylight: Math.max(MOONLIT, daylight.daylight), fixtures: 1, overhead: true } : daylight, features: [], furniture: lamps, compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp, lamps, live],
@@ -568,7 +610,7 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
       <SteadyCoast />
       {live && <EaseLights />}
       {live && <HouseClock />}
-      {live && <HouseLamps rooms={rooms} storeys={storeys} />}
+      {live && <HouseLamps rooms={rooms} storeys={storeys} floor={floor} />}
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands outside, in the sun and under the sky */}
       <group position={[cx, 0, cz]}>
@@ -576,15 +618,16 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
       </group>
       {rooms.map((r) => {
         const rect = houseRect(r);
-        const y = (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
+        const away = floor !== null && r.house.level !== floor;
+        const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
-          <group key={r.id} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id) }}>
+          <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>
             </HouseRoomContext.Provider>
-          </group>
+          </HouseSpot>
         );
       })}
     </Canvas>
