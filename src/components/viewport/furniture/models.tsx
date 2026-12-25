@@ -34,6 +34,7 @@ import { StairRail } from "./StairRail";
 import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
+import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingModel } from "./dressing/DressingModel";
@@ -1248,7 +1249,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "armchair":
       return <Sofa p={p} m={m} />;
     case "diningChair":
-      return <DiningChair p={p} m={m} />;
+      return p.params.seating ? <SeatingModel p={p} m={m} /> : <DiningChair p={p} m={m} />;
     case "coffeeTable":
     case "diningTable":
     case "sideTable":
@@ -1256,7 +1257,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "tv":
       return <Television p={p} m={m} />;
     case "barStool":
-      return <BarStool p={p} m={m} />;
+      return p.params.seating ? <SeatingModel p={p} m={m} /> : <BarStool p={p} m={m} />;
     case "mirrorCabinet":
       return <MirrorCabinet p={p} m={m} />;
     case "tvUnit":

@@ -3,6 +3,7 @@ import { surfaceHeight, footprintParts, type Polygon } from "../geometry/furnitu
 import { distToSegment, outline, pointInRoom, type Pt } from "../geometry/shape";
 import { standingOn } from "../furniture/placeOn";
 import type { Seat } from "../furniture/people";
+import { hasBack } from "../furniture/seating";
 import { builtIn, gapTo, inTheWay, type Floor, type FloorRoom } from "./floor";
 
 /**
@@ -100,7 +101,7 @@ export function chairMove(room: FloorRoom, floor: Floor, s: Seat): { move: Chair
   const half = { w: chair.widthCm / 2, d: chair.depthCm / 2 };
   const at = (back: number, ahead: number, side: number): Pt => ({ x: s.xCm + forward.x * (ahead - back) + right.x * side, z: s.zCm + forward.z * (ahead - back) + right.z * side });
   const base = { ids, forward, seated, table };
-  const top = chair.category === "barStool" || chair.heightCm < s.seatCm + 15 ? s.seatCm : chair.elevationCm + chair.heightCm - 4;
+  const top = (chair.category === "barStool" && !hasBack(chair)) || chair.heightCm < s.seatCm + 15 ? s.seatCm : chair.elevationCm + chair.heightCm - 4;
   const grip = { ...at(0, 5 - half.d, 0), y: top };
   const stay: ChairMove = { ...base, out: 0, end: at(0, 0, 0), grip, way: [] };
   for (const spare of [13, 9]) {

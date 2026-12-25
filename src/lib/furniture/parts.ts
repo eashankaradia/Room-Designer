@@ -1,4 +1,5 @@
 import type { FurniturePlacement, PartId, PartLook, ProceduralParams } from "../types";
+import { isSeating, seatingLook } from "./seating";
 
 /**
  * The parts of a piece that can have a colour and material of their own, on
@@ -72,6 +73,12 @@ export function partsOf(f: Input): PartDef[] {
       return p.handle === "none" ? [] : [{ ...HANDLES, label: p.cabinet === "modular" ? "Frame and handles" : "Handles" }];
     case "bench":
       return legsOf(p, "block").map((x) => ({ ...x, follows: "main" }));
+    case "diningChair":
+    case "barStool": {
+      // the main colour is the seat's; a padded back can differ from it (its height plays no part in that)
+      const look = isSeating(f) ? seatingLook({ ...f, heightCm: 90 }) : null;
+      return look?.padded && look.seat === "fabric" && look.back === "fabric" ? [{ id: "back", label: "Back", follows: "main" }] : [];
+    }
     case "officeChair":
       return [{ id: "back", label: "Back", follows: "main" }];
     case "bathroomSink":

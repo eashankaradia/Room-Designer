@@ -40,7 +40,7 @@ export interface Ring {
 }
 
 /** A smooth skin through a row of rounded sections, along "z" (a shoe) or "y" (a boot's leg, a bust). `square` makes the sections boxier. */
-export function loft(k: DressKit, mat: DressMat, color: string, axis: "z" | "y", rings: Ring[], o: { seg?: number; square?: number } = {}) {
+export function loft<M extends string>(k: Kit<M>, mat: M, color: string, axis: "z" | "y", rings: Ring[], o: { seg?: number; square?: number } = {}) {
   const seg = o.seg ?? 16;
   const e = 1 / (1 + (o.square ?? 0));
   const pos: number[] = [];
@@ -76,7 +76,7 @@ export function loft(k: DressKit, mat: DressMat, color: string, axis: "z" | "y",
 }
 
 /** A flat outline (across, up) given thickness, standing with its face to +Z, its back at z = 0; `m` moves it into place. */
-export function slab(k: DressKit, mat: DressMat, color: string, pts: Array<[number, number]>, thick: number, m: THREE.Matrix4, bevel = 0) {
+export function slab<M extends string>(k: Kit<M>, mat: M, color: string, pts: Array<[number, number]>, thick: number, m: THREE.Matrix4, bevel = 0) {
   const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: Math.max(0.05, thick - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 2 });
   if (bevel > 0) g.translate(0, 0, bevel);
   g.applyMatrix4(m);
