@@ -7,6 +7,8 @@ import { bookcaseKind, ladderDepth, shelfKind, shelvingLayout, type Board, type 
 import { DOOR_T, pairHinges } from "@/lib/furniture/wardrobe";
 import { Box, Leaf, useExtras, type WardrobeMats } from "./WardrobeModel";
 import { ShelfFill } from "./ShelfFill";
+import { Contents, Standing } from "./storage/Contents";
+import { thingsIn } from "@/lib/furniture/storage";
 
 /**
  * Wall shelves and bookcases, drawn from shelvingLayout, so the boards you see
@@ -15,6 +17,12 @@ import { ShelfFill } from "./ShelfFill";
  */
 export function ShelvingModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
   const lay = shelvingLayout(p);
+  const standing = React.useContext(Standing);
+  // no books where their own things are
+  const taken = (s: (typeof lay.spaces)[number]) => {
+    const key = `s${s.row}c${lay.spaces.filter((o) => o.row === s.row).indexOf(s)}`;
+    return thingsIn(p, key).length > 0 || standing.includes(`"${key}"`);
+  };
   const kind = p.category === "shelf" ? shelfKind(p) : bookcaseKind(p);
   return (
     <group>
@@ -23,7 +31,8 @@ export function ShelvingModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats
         <Box key={`p${i}`} {...b} m={m.main} />
       ))}
       <Fixings p={p} kind={kind} lay={lay} m={m} />
-      {p.params.filled && <ShelfFill spaces={lay.spaces.filter((s) => s.clear !== Infinity || p.category === "shelf" || s.y < 150)} seed={Math.round(p.widthCm * 7 + p.heightCm)} />}
+      <Contents p={p} />
+      {p.params.filled && <ShelfFill spaces={lay.spaces.filter((s) => !taken(s)).filter((s) => s.clear !== Infinity || p.category === "shelf" || s.y < 150)} seed={Math.round(p.widthCm * 7 + p.heightCm)} />}
     </group>
   );
 }
