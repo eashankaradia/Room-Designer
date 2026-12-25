@@ -425,6 +425,7 @@ export type FurnitureCategory =
   | "staircase"
   | "garden"
   | "gardenArea"
+  | "car"
   | "gardenWall"
   | "other";
 
@@ -564,6 +565,8 @@ export interface ProceduralParams {
   decor?: DecorKind;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
+  /** Cars: which one (see lib/furniture/cars.ts). */
+  car?: CarKind;
   /** Wall clocks: the design (left out, the plain round one) and what marks the hours. */
   clock?: ClockStyle;
   clockFace?: ClockFace;
@@ -762,6 +765,9 @@ export type DecorKind =
   | "petBowls"
   | "chessSet"
   | "presents";
+
+/** Cars for the driveway and the garage: see lib/furniture/cars.ts. */
+export type CarKind = "cClass" | "golf";
 
 /** Bigger things for every room of the house: see lib/furniture/household.ts. */
 export type HouseholdKind =
