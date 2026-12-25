@@ -17,6 +17,7 @@ import { isViewOnly, viewerMay } from "@/lib/share/viewOnly";
 export function TopBar({ onToggleLeft, onToggleRight, bare, showRight, viewOnly }: { onToggleLeft: () => void; onToggleRight: () => void; bare?: boolean; showRight?: boolean; viewOnly?: boolean }) {
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const room = useActiveRoom();
+  const onHome = useUIStore((s) => s.page === "home");
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   const updatedAt = room?.updatedAt ?? project?.updatedAt;
@@ -57,8 +58,8 @@ export function TopBar({ onToggleLeft, onToggleRight, bare, showRight, viewOnly 
       ) : (
       <div className="ml-auto flex items-center gap-1">
         <CommentsButton />
-        {room && (
-          <IconButton label="Share a view-only link" onClick={() => useShareStore.getState().openDialog("room")} data-testid="share-button">
+        {(room || onHome) && (
+          <IconButton label="Share a view-only link" onClick={() => useShareStore.getState().openDialog(onHome ? "home" : "room")} data-testid="share-button">
             <Share2 className="h-4 w-4" />
           </IconButton>
         )}

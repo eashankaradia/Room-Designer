@@ -19,6 +19,10 @@ export interface HouseRoomContextValue {
    * stay in the scene at no brightness, so changing floor never builds the shaders again (see redraw.tsx).
    */
   away?: boolean;
+  /** With `lit`: a garden drawn beside the one you're in, whose fences also step out of the way as you turn it. */
+  cutaway?: boolean;
+  /** With `lit`: the outside of the house is drawn already, so a garden leaves out its own house wall. */
+  houseDrawn?: boolean;
 }
 export const HouseRoomContext = React.createContext<HouseRoomContextValue | null>(null);
 export const useHouseRoom = () => React.useContext(HouseRoomContext);

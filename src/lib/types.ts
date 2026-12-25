@@ -551,6 +551,17 @@ export interface ProceduralParams {
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
+  /** Dining chairs and stools: the design (left out, the original plain one). See lib/furniture/seating.ts. */
+  seating?: SeatingKind;
+  /** What their seat and back are made of. Fabric takes the piece's main colour, wood the colour of the legs. */
+  seatCover?: SeatCover;
+  backCover?: BackCover;
+  seatLegs?: SeatLegs;
+  seatArms?: boolean;
+  /** How the padding is finished. */
+  seatDetail?: SeatDetail;
+  /** Tall stools: somewhere to put your feet. */
+  footrest?: Footrest;
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
   /** Appliances: a particular design (left out, the plain one of its kind). See lib/furniture/kitchenware.ts. */
@@ -854,6 +865,14 @@ export type GardenKind =
   | "evCharger"
   | "heatPump"
   | "solarPanel";
+
+/** Dining chairs and stools: the first three have no back. */
+export type SeatingKind = "round" | "square" | "saddle" | "panel" | "curved" | "tall" | "wing" | "tub" | "shell" | "wishbone" | "spindle" | "ladder" | "cross" | "cafe";
+export type SeatCover = "fabric" | "wood" | "woven";
+export type BackCover = "fabric" | "wood" | "cane";
+export type SeatLegs = "tapered" | "square" | "turned" | "slim" | "hairpin" | "sled" | "cantilever" | "swivel";
+export type SeatDetail = "plain" | "piped" | "buttoned" | "channels";
+export type Footrest = "bars" | "ring" | "none";
 
 /** Shelves that go up on a wall. */
 export type ShelfKind = "floating" | "ledge" | "bracket" | "hooks" | "cube" | "tiered" | "rails" | "pipe" | "corner";
