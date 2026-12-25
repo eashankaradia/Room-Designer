@@ -72,6 +72,15 @@ async function phone() {
   await page.getByRole("button", { name: "Home page" }).click();
   const homePage = page.getByTestId("home-page");
   await homePage.waitFor();
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: "/tmp/home-phone.png" });
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await page.getByRole("button", { name: "New room" }).click();
+  await page.getByRole("dialog").getByLabel("Room name").waitFor();
+  check(true, "a room can be added from the menu while on the home page");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Close menu" }).click();
+  await page.waitForTimeout(400);
   check((await step(page, homePage, "Next")) === "Green and calm", "a room on the home page steps to the next design");
   check((await homePage.count()) === 1, "stepping doesn't open the room");
   await step(page, homePage, "Next");
