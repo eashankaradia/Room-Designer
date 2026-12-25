@@ -55,6 +55,10 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | To add | Edit | Draw it in |
 | --- | --- | --- |
 | An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
+| A material (fabric, wood, metal, stone) | `src/lib/materials/surfaces.ts` (`SURFACE_FINISHES`) | the same entry |
+| A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
+| A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
+| A choice of design for a kind of piece | `src/components/furniture/designRows.tsx`, stored in `ProceduralParams` | the piece's model |
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
 | A TV panel style or material | `src/lib/furniture/tvPanel.ts` (`PANEL_STYLES`, `PANEL_LOOKS`) | `src/components/viewport/furniture/TvPanelModel.tsx` |
 | A cooker, hob, hood, sink, fridge or other kitchen appliance design | `src/lib/furniture/kitchenware.ts` (`KITCHEN_DESIGNS`) | `src/components/viewport/furniture/kitchen/buildKitchen.ts` |
@@ -79,6 +83,8 @@ outside model or licence to keep track of. To change one, edit `scripts/cars/car
 pip install numpy scipy matplotlib scikit-image && npm i --no-save meshoptimizer
 mkdir -p /tmp/cars && python scripts/cars/build.py /tmp/cars && node scripts/cars/pack.mjs /tmp/cars public/cars
 ```
+
+Add `&tries=[{"params":{"legs":"hairpin"}},{"look":"boho"}]` (and `&only=sofa-3` for one piece) to see a piece once for each change.
 
 A garden is a room with `kind: "garden"`. Outdoors the sun is one light with real shadows, placed by the date, the time and
 the way the garden faces (`src/lib/garden/outdoorLight.ts`).
@@ -203,6 +209,14 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
 - **People**: add a standing, walking or child figure from the furniture library. Drop one on a sofa, chair, stool or bed to sit them there, or use "Sit on ..." in the inspector. Walking people wander the free floor. "Hide people" / "Show people" toggles them. People are ignored by layout warnings.
 - **Labels**: hover a button with a mouse, or long-press it on a phone, to see what it does.
 - **Inspiration**: paste a Pinterest, Instagram or web link to save the post's picture, title and author (a copy of the picture is kept in this browser). Instagram usually hides posts from servers; add a screenshot instead and the link is kept. Tag a pin to a room, add a note, open the board, or use a pin as a room reference image.
+
+## Playing the house through its day
+
+The play button (bottom right of a room, or at the top of the House view) shows the home live, for looking at only. An hour passes every half minute or so: the sun goes round, curtains close and lamps come on when it gets dark, the TV plays while somebody watches it, and everyone in the home gets something else to do each hour. Pick a vibe (cosy, film night, friends over, bedtime) or drag the clock.
+
+- `lib/live/day.ts` is the clock and the vibes, `cast.ts` decides who does what and where, `house.ts` makes copies of the rooms as they are at that hour, and `liveStore.ts` plays them. Nothing is written to the project.
+- To add something for people to do: a `Doing` in `cast.ts` (with what it needs and when they fancy it), how it goes in `lib/people/day.ts`, and its pose in `viewport/people/body.ts`.
+- The number of lights and materials must stay the same from hour to hour, or phones freeze while shaders are built: `node tests/e2e/live-day.mjs` checks it.
 
 ## Home page and product library page
 

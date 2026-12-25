@@ -11,10 +11,11 @@ import { placeNextTo, sameMoment, type RoomGlow } from "@/lib/doorways";
 import { openingsOntoGardens, outsideRect, gardensTogether, type OutsideOpening } from "@/lib/garden/outside";
 import { isGarden } from "@/lib/garden/boundaries";
 import { storeyHeights } from "@/lib/house";
-import { useProjectStore } from "@/lib/store/projectStore";
+import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useClosing } from "../features/garageMotion";
 import { RoomRootContext } from "../houseContext";
+import { EaseLights } from "../EaseLights";
 import { SmoothPortal } from "../redraw";
 import { wallHidden } from "../RoomScene";
 import { outdoorColours, realisticExposure } from "../Viewport3D";
@@ -23,7 +24,7 @@ import { OutdoorLighting, outdoorState, roadsBeside, seenFromInside } from "./Ou
 
 /** The garden seen through a room's windows and open or glazed doors, or nothing if none of them looks onto one. */
 export function OutsideView({ room, realistic, here }: { room: Room; realistic: boolean; here: RoomGlow }) {
-  const rooms = useProjectStore((s) => s.rooms);
+  const rooms = useShownRooms();
   // a garage door coming down still shows the drive until it's shut
   const closing = useClosing((s) => s.ids);
   const seen = React.useMemo(() => openingsOntoGardens(room, rooms, closing), [room, rooms, closing]);
@@ -86,6 +87,7 @@ function lighten(mesh: THREE.Mesh, gl: THREE.WebGLRenderer) {
  */
 function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Room[]; seen: ReturnType<typeof openingsOntoGardens>; realistic: boolean; here: RoomGlow }) {
   const sky = useUIStore((s) => s.settings.sky);
+  const live = useUIStore((s) => s.live);
   const root = React.useContext(RoomRootContext);
   const ref = React.useRef<THREE.Mesh>(null);
   const t = room.wallThicknessCm;
@@ -148,6 +150,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
       <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
         <color attach="background" args={[outdoor.background]} />
         <SmoothPortal>
+          {live && <EaseLights inside />}
           <group position={[place.x / CM_PER_UNIT, -down / CM_PER_UNIT, place.z / CM_PER_UNIT]} rotation={[0, (place.turnDeg * Math.PI) / 180, 0]}>
             <OutdoorLighting room={lit} sky={sky} roads={roads} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
             <HouseOutside from={lit} gardens={gardens} indoorsAt={floors.get(room.house.level) ?? 0} />

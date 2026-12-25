@@ -210,5 +210,8 @@ export function floorChoices(rooms: { house: Pick<HousePlacement, "level"> }[]) 
   return Array.from({ length: highest - lowest + 1 }, (_, i) => lowest + i);
 }
 
+/** The floors that have rooms on them, bottom to top. */
+export const floorsInUse = (rooms: { house: Pick<HousePlacement, "level"> }[]) => [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
+
 export const LEVEL_NAMES: Record<number, string> = { [-1]: "Basement", 0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor" };
 export const levelName = (l: number) => LEVEL_NAMES[l] ?? `Floor ${l}`;

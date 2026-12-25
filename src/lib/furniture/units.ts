@@ -64,7 +64,9 @@ export function unitLayout(p: Input): UnitLayout {
 }
 
 function plainLayout(p: Input): UnitLayout {
-  const { widthCm: w, depthCm: d, heightCm: h } = p;
+  const { widthCm: w, depthCm: d } = p;
+  // a thick top takes its share of the height
+  const h = p.heightCm - (p.params.topStyle === "thick" ? Math.min(4, p.heightCm * 0.1) : 0);
   const y0 = plainLegHeight(p);
   const fronts = p.params.fronts ?? "doors";
   const sections = Math.max(1, Math.round(p.params.sections ?? Math.max(1, Math.round(w / 60))));
@@ -153,7 +155,7 @@ export function drawerIsOpen(p: Pick<Input, "params">, key: string, drawers: str
 /** Can the inside of this part be seen? Its front is open, or it has none. */
 export function isHollow(p: Input, c: UnitCell, lay: UnitLayout = unitLayout(p)): boolean {
   if (c.kind === "open") return true;
-  if (c.kind === "door") return !!p.params.doorsOpen;
+  if (c.kind === "door") return !!p.params.doorsOpen || p.params.doorStyle === "glass";
   if (c.kind !== "drawer") return false;
   return drawerIsOpen(p, c.key, lay.cells.filter((o) => o.kind === "drawer").map((o) => o.key), lay.cells.some((o) => o.kind === "door"));
 }

@@ -64,7 +64,8 @@ export function surfaceMaterial(
   if (def.id === "plain") return new THREE.MeshStandardMaterial({ color, roughness: fallback.roughness, metalness: fallback.metalness ?? 0 });
   const map = surfaceTexture(def);
   const physical = def.sheen || def.clearcoat;
-  const params = { color, roughness: def.roughness, metalness: def.metalness, map };
+  const seeThrough = def.opacity === undefined ? {} : { transparent: true, opacity: def.opacity, depthWrite: false };
+  const params = { color, roughness: def.roughness, metalness: def.metalness, map, ...seeThrough };
   const mat = physical
     ? new THREE.MeshPhysicalMaterial({
         ...params,

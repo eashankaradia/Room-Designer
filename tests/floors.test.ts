@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createFeature, createRoom } from "../src/lib/defaults";
-import { floorChoices, overlappingRooms, placeOnLevel } from "../src/lib/house";
+import { floorChoices, floorsInUse, overlappingRooms, placeOnLevel } from "../src/lib/house";
 import { useProjectStore } from "../src/lib/store/projectStore";
 import type { HousePlacement, Room } from "../src/lib/types";
 
@@ -65,5 +65,12 @@ describe("moving a room to another floor", () => {
     store().setHouseLocked("home", true);
     store().moveRoomToFloor("Hall", 1);
     expect(level("Hall")).toBe(0);
+  });
+});
+
+describe("floors that can be looked at on their own", () => {
+  it("are the ones with rooms, bottom to top, once each", () => {
+    expect(floorsInUse([mk("Loft", { level: 2 }), mk("Hall"), mk("Cellar", { level: -1 }), mk("Kitchen", { xCm: 410 })])).toEqual([-1, 0, 2]);
+    expect(floorsInUse([])).toEqual([]);
   });
 });

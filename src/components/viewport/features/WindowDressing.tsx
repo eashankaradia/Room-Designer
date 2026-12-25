@@ -5,13 +5,16 @@ import * as THREE from "three";
 import type { BayWindowFeature, Room, WindowDressing, WindowFeature } from "@/lib/types";
 import { Box, useStandardMaterial } from "../primitives";
 import { surfaceMaterial } from "../surfaceMaterials";
+import { useThree } from "@react-three/fiber";
+import { useUIStore } from "@/lib/store/uiStore";
+import { touchShadows } from "../redraw";
 
 /**
  * Curtains and blinds, in the wall's local frame (cm): x along the wall, y up,
  * z out into the room from the wall face. They hang over the opening.
  */
 export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeature | BayWindowFeature; room: Room }) {
-  const d = f.dressing;
+  const d = useDrawn(f.dressing);
   if (!d || d.kind === "none") return null;
   const x0 = f.offsetCm;
   const x1 = f.offsetCm + f.widthCm;
@@ -27,6 +30,45 @@ export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeatur
     );
   if (d.kind === "shutters") return <Shutters d={d} x0={x0} x1={x1} top={top} sill={blindSill} />;
   return <Blind d={d} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />;
+}
+
+const DRAW_MS = 1800;
+const DRAW_STEPS = 16;
+/** These are made of more or fewer parts the further they are down, which costs a moment every time: straight there. */
+const STEPPED = new Set(["venetian", "roman"]);
+
+/** While the day plays, curtains and blinds are drawn over a couple of seconds instead of all at once. */
+function useDrawn(d: WindowDressing | undefined): WindowDressing | undefined {
+  const live = useUIStore((s) => s.live);
+  const get = useThree((s) => s.get);
+  const to = d?.closedPct ?? 0;
+  const [now, setNow] = React.useState(to);
+  const shown = React.useRef(to);
+  const eased = live && !!d && !STEPPED.has(d.kind) && !(d.blind && STEPPED.has(d.blind.kind));
+  React.useEffect(() => {
+    const show = (pct: number) => {
+      shown.current = pct;
+      setNow(pct);
+      touchShadows();
+      get().invalidate();
+    };
+    const from = shown.current;
+    if (from === to) return;
+    if (!eased) return show(to);
+    let step = 0;
+    const id = setInterval(() => {
+      step += 1;
+      const k = step / DRAW_STEPS;
+      show(step === DRAW_STEPS ? to : from + (to - from) * k * k * (3 - 2 * k));
+      if (step === DRAW_STEPS) clearInterval(id);
+    }, DRAW_MS / DRAW_STEPS);
+    return () => clearInterval(id);
+  }, [to, eased, get]);
+  return React.useMemo(() => {
+    const pct = eased ? now : to;
+    if (!d || pct === d.closedPct) return d;
+    return { ...d, closedPct: pct, ...(d.blind ? { blind: { ...d.blind, closedPct: pct } } : {}) };
+  }, [d, eased, now, to]);
 }
 
 /** Plantation shutters fitted across the opening: hinged panels of louvres that tilt shut. */
