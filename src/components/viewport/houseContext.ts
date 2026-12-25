@@ -14,6 +14,8 @@ export interface HouseRoomContextValue {
   lit?: boolean;
   /** With `lit`: the room you're looking from, whose own doorway needs no backing. */
   viewFrom?: string;
+  /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
+  still?: boolean;
 }
 export const HouseRoomContext = React.createContext<HouseRoomContextValue | null>(null);
 export const useHouseRoom = () => React.useContext(HouseRoomContext);

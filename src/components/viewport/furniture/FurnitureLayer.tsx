@@ -85,7 +85,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
   const flatId = useUIStore((s) => s.wallFlat?.wall ?? null);
   // looking at a wall flat: only what's on that wall, so nothing in the room stands in the way
   const flatWall = React.useMemo(() => (flatId && !house ? (wallById(room, flatId) ?? null) : null), [flatId, house, room]);
-  if (!show) return null;
+  if (!show && !house?.still) return null;
   // a wall seen flat has nobody walking in front of it
   const people = showPeople && !flatWall;
   return (

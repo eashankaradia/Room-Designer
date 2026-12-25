@@ -35,6 +35,16 @@ export function designOwner(design: { createdBy?: string }, roomOwner: string | 
 }
 
 /**
+ * Whose design it is: the people it was given to, else whoever made it. A
+ * starter room is the room as it is, so it's nobody's until someone says.
+ */
+export function designOwners(design: { createdBy?: string; owners?: string[]; isBase?: boolean }, roomOwner: string | undefined): string[] {
+  if (design.owners) return design.owners;
+  const maker = design.isBase ? undefined : designOwner(design, roomOwner);
+  return maker ? [maker] : [];
+}
+
+/**
  * Whether to show something under the "Mine" filter. Anything with no known
  * owner was made on this device and not saved yet, so it's yours.
  */

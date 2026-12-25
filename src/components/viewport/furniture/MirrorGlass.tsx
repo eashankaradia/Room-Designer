@@ -43,7 +43,7 @@ function applyGlassOffset(m: THREE.Material) {
 export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; shape?: MirrorShape }) {
   const wanted = useUIStore((s) => s.settings.mirrorReflections);
   const house = useHouseRoom();
-  const on = wanted && (!house || !!house.lit);
+  const on = wanted && (!house || !!house.lit || !!house.still);
   const wallColor = React.useContext(SceneRoomContext)?.wallFinish.color ?? "#e8e4dc";
   const reflector = React.useMemo(() => {
     if (!on) return null;

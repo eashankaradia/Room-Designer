@@ -95,6 +95,8 @@ export interface ProjectState {
   setStarterDesign: (roomId: string, designId: string) => void;
   addOwnedFromStarter: (roomId: string) => void;
   describeDesign: (roomId: string, designId: string, description: string) => void;
+  /** Say whose design it is, by account. */
+  setDesignOwners: (roomId: string, designId: string, owners: string[]) => void;
   /** Lock a design so only you can change it (needs an account), or unlock your own. */
   setDesignLock: (roomId: string, designId: string, locked: boolean) => void;
   addMockup: (roomId: string, designId: string, mockup: Mockup) => void;
@@ -429,6 +431,7 @@ export const useProjectStore = create<ProjectState>()(
         setStarterDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setStarter(r, designId)) })),
         addOwnedFromStarter: (roomId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addOwnedFromStarter(r)) })),
         describeDesign: (roomId, designId, description) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.describeDesign(r, designId, description)) })),
+        setDesignOwners: (roomId, designId, owners) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setDesignOwners(r, designId, owners)) })),
         addMockup: (roomId, designId, mockup) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addMockup(r, designId, mockup)) })),
         removeMockup: (roomId, designId, mockupId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.removeMockup(r, designId, mockupId)) })),
         setOwned: (roomId, furnitureId, owned) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.setOwned(r, furnitureId, owned)) })),

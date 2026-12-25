@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as MapIcon, Maximize2, MessageSquare, Plus, Share2 } from "lucide-react";
+import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, LayoutGrid, Map as MapIcon, Maximize2, MessageSquare, Plus, Share2 } from "lucide-react";
 import { Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -110,7 +110,7 @@ export function HomePage() {
         )}
 
         <section className="mt-8">
-          <SectionHead title="Rooms" />
+          <SectionHead title="Rooms" action={rooms.some((r) => r.designs.length > 1) ? { label: "See all designs", icon: LayoutGrid, onClick: () => ui.openDesigns(null) } : undefined} />
           {rooms.length === 0 ? (
             <p className="text-[13px] text-muted">No rooms yet. Add one with its real measurements to start.</p>
           ) : (

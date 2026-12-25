@@ -49,6 +49,8 @@ export interface Settings {
   sky: "sunny" | "overcast";
 }
 
+export type Page = "home" | "editor" | "products" | "designs";
+
 export type PlanTool = "select" | "shape" | "draw";
 export type SetupStep = "walls" | "openings";
 
@@ -114,7 +116,12 @@ interface UIState {
   /** The menu drawer on a phone or narrow screen (the sidebar is always shown on a wide screen). */
   sidebarOpen: boolean;
   /** The home page (summaries and links) or the editor. */
-  page: "home" | "editor" | "products";
+  page: Page;
+  /** The designs page: the room whose designs show (null: every room), and the page to go back to. */
+  designsRoom: string | null;
+  designsBack: Page;
+  /** Show only this person's designs (their account), or everyone's. */
+  designOwner: string | null;
   activePhotoId: string | null;
   photoOverlay: { mode: "panel" | "overlay"; opacity: number };
   settings: Settings;
@@ -164,7 +171,11 @@ interface UIState {
   setSidebarOpen: (v: boolean) => void;
   /** Show a sidebar panel from a button elsewhere (opens the drawer on a phone). */
   openSection: (s: SidebarSection) => void;
-  setPage: (page: "home" | "editor" | "products") => void;
+  setPage: (page: Page) => void;
+  /** All the designs of a room (or of the whole home) together, as pictures. */
+  openDesigns: (roomId: string | null) => void;
+  setDesignsRoom: (roomId: string | null) => void;
+  setDesignOwner: (userId: string | null) => void;
   setActivePhoto: (id: string | null) => void;
   setPhotoOverlay: (p: Partial<UIState["photoOverlay"]>) => void;
   updateSettings: (s: Partial<Settings>) => void;
@@ -218,6 +229,9 @@ export const useUIStore = create<UIState>()(
       setStorageSpace: (storageSpace) => set({ storageSpace }),
       setPieceDetails: (pieceDetails) => set({ pieceDetails }),
       page: "home",
+      designsRoom: null,
+      designsBack: "home",
+      designOwner: null,
       activePhotoId: null,
       photoOverlay: { mode: "panel", opacity: 0.5 },
       settings: {
@@ -299,6 +313,9 @@ export const useUIStore = create<UIState>()(
       // the drawer only exists below the lg breakpoint; a wide screen always shows the sidebar
       openSection: (sidebarSection) => set({ sidebarSection, page: "editor", sidebarOpen: typeof window !== "undefined" && window.innerWidth < 1024 }),
       setPage: (page) => set({ page }),
+      openDesigns: (designsRoom) => set((s) => ({ page: "designs", designsRoom, designsBack: s.page === "designs" ? s.designsBack : s.page, sidebarOpen: false })),
+      setDesignsRoom: (designsRoom) => set({ designsRoom }),
+      setDesignOwner: (designOwner) => set({ designOwner }),
       setActivePhoto: (activePhotoId) => set({ activePhotoId }),
       setPhotoOverlay: (p) => set((s) => ({ photoOverlay: { ...s.photoOverlay, ...p } })),
       updateSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),

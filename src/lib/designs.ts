@@ -226,6 +226,17 @@ export function describeDesign(room: Room, id: string, description: string): Roo
   return { ...room, designs: room.designs.map((d) => (d.id === id ? { ...d, description: description.trim() || undefined } : d)) };
 }
 
+/** Say whose design it is: any number of people in the household. */
+export function setDesignOwners(room: Room, id: string, owners: string[]): Room {
+  return { ...room, designs: room.designs.map((d) => (d.id === id ? { ...d, owners: [...new Set(owners)] } : d)) };
+}
+
+/** The room as it looks in one of its designs, whichever is open. */
+export function roomInDesign(room: Room, id: string): Room {
+  const c = designContent(room, id);
+  return c && id !== room.activeDesignId ? { ...withContent(room, c), activeDesignId: id } : room;
+}
+
 export function addMockup(room: Room, designId: string, m: Mockup): Room {
   return { ...room, designs: room.designs.map((d) => (d.id === designId ? { ...d, mockups: [m, ...(d.mockups ?? [])] } : d)) };
 }
@@ -363,7 +374,7 @@ export function setDesignLock(room: Room, id: string, locked: boolean, me: strin
   return { ...room, designs: designs.map((x) => (x.id === id ? { ...x, lockedBy: locked ? me : undefined } : x)) };
 }
 
-const DESIGN_FIELDS = ["name", "description", "mockups", "isBase", "lockedBy", "createdBy"] as const;
+const DESIGN_FIELDS = ["name", "description", "mockups", "isBase", "lockedBy", "createdBy", "owners"] as const;
 const CONTENT_FIELDS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting", "boundary", "boundaries"];
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
