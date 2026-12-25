@@ -146,7 +146,7 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {lay.arms.map((r, i) => (
         <SofaArm key={`arm${i}`} r={r} y0={legH} y1={armH} style={p.params.armStyle ?? "square"} m={m.fabric} />
       ))}
-      {p.params.throwOver && <SofaThrow lay={lay} m={m.part("throw", m.white)} />}
+      {p.params.throwOver && <SofaThrow lay={lay} round={(p.params.armStyle ?? "square") !== "square"} m={m.part("throw", m.white)} />}
       {lay.seats.map((st, i) => {
         const r = st.rect;
         const tilt = st.recliner && open ? 0.38 : 0.12;
@@ -165,10 +165,11 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
             <group rotation={[-tilt, 0, 0]}>
               <SofaBack len={len} h={cushionH} t={ct} style={p.params.backStyle ?? "cushions"} m={cushions} button={m.accentFabric} />
               {Array.from({ length: Math.min(2, cushioned) }, (_, k) => {
-                const side = k === 1 ? -1 : i < lay.seats.length / 2 ? -1 : 1;
+                const outer = i < lay.seats.length / 2 ? -1 : 1;
+                const side = k === 1 ? -outer : outer;
                 const size = Math.min(40, len * 0.62, cushionH + 6);
                 return (
-                  <group key={k} position={[(k === 1 ? -1 : 1) * side * (len / 2 - size / 2 - 3), 0, ct * 0.4 + 5]} rotation={[-0.12, 0, side * 0.12]}>
+                  <group key={k} position={[side * (len / 2 - size / 2 - 3), 0, ct * 0.4 + 5]} rotation={[-0.12, 0, side * 0.12]}>
                     <B x0={-size / 2} x1={size / 2} y0={0} y1={size} z0={-5} z1={5} m={m.part("scatter", m.accent)} r={4.5} />
                   </group>
                 );
@@ -262,13 +263,25 @@ function SofaBack({ len, h, t, style, m, button }: { len: number; h: number; t: 
 }
 
 /** A throw folded over an arm, or over the front of the last seat of a sofa without one. */
-function SofaThrow({ lay, m }: { lay: ReturnType<typeof sofaLayout>; m: THREE.Material }) {
+function SofaThrow({ lay, round, m }: { lay: ReturnType<typeof sofaLayout>; round: boolean; m: THREE.Material }) {
   const arm = lay.arms.find((a) => a.z1 - a.z0 >= a.x1 - a.x0);
   const t = 1.2;
   if (arm) {
     const z0 = arm.z0 + (arm.z1 - arm.z0) * 0.42;
     const z1 = z0 + Math.min(38, (arm.z1 - arm.z0) * 0.4);
     const drop = Math.max(lay.legHeight + 3, lay.armHeight - 38);
+    // over a rounded arm it follows the curve, then hangs from the widest point
+    const rad = (arm.x1 - arm.x0) / 2;
+    if (round && rad >= 3)
+      return (
+        <group>
+          <mesh position={[(arm.x0 + arm.x1) / 2, lay.armHeight - rad, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m} castShadow receiveShadow>
+            <cylinderGeometry args={[rad + t, rad + t, z1 - z0, 28, 1, false, -Math.PI / 2, Math.PI]} />
+          </mesh>
+          <B x0={arm.x0 - t} x1={arm.x0} y0={drop} y1={lay.armHeight - rad} z0={z0} z1={z1} m={m} r={0.5} />
+          <B x0={arm.x1} x1={arm.x1 + t} y0={drop} y1={lay.armHeight - rad} z0={z0} z1={z1} m={m} r={0.5} />
+        </group>
+      );
     return (
       <group>
         <B x0={arm.x0 - t} x1={arm.x1 + t} y0={lay.armHeight - 0.4} y1={lay.armHeight + t} z0={z0} z1={z1} m={m} r={0.6} />
@@ -342,7 +355,7 @@ function Table({ p, m }: { p: FurniturePlacement; m: Mats }) {
           <Legs w={w * f} d={d * f} h={h - top} style={legStyle} m={legStyle === "metal" ? m.metal : m.accent} inset={legStyle === "block" ? 5 : 6} size={legStyle === "block" ? 6 : 4.5} />
         )
       ) : (
-        <TableBase kind={base} w={w} d={d} h={h - top} m={m.accent} />
+        <TableBase kind={base} w={w} d={d} fit={f} h={h - top} m={m.accent} />
       )}
     </group>
   );

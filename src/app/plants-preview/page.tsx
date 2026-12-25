@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { Canvas } from "@react-three/fiber";
+import { Studio } from "@/components/viewport/Studio";
 import { FurnitureModel } from "@/components/viewport/furniture/models";
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { LOOKS, applyLook, type LookId } from "@/lib/furniture/looks";
@@ -47,7 +48,8 @@ export default function Page() {
         ) : (
           <>
             <hemisphereLight args={["#ffffff", "#b8a990", lights ? 0.9 : 1.4]} />
-            <directionalLight position={[3, 6, 4]} intensity={lights ? 1 : 2.2} castShadow />
+            <directionalLight position={[3, 6, 4]} intensity={lights ? 1 : 2.2} castShadow shadow-bias={-0.0003} shadow-normalBias={0.02} />
+            <Studio intensity={0.3} />
           </>
         )}
         <group scale={0.01}>

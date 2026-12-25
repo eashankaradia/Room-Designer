@@ -161,7 +161,7 @@ export function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0]
 }
 
 /** What holds a table's top up when it isn't four legs, up to y = h. */
-export function TableBase({ kind, w, d, h, m }: { kind: Exclude<NonNullable<ProceduralParams["tableBase"]>, "legs">; w: number; d: number; h: number; m: THREE.Material }) {
+export function TableBase({ kind, w, d, fit, h, m }: { kind: Exclude<NonNullable<ProceduralParams["tableBase"]>, "legs">; w: number; d: number; fit: number; h: number; m: THREE.Material }) {
   const s = Math.min(w, d);
   // long tables stand on two
   const xs = w > d * 1.7 ? [-w * 0.28, w * 0.28] : [0];
@@ -201,8 +201,10 @@ export function TableBase({ kind, w, d, h, m }: { kind: Exclude<NonNullable<Proc
         ))}
       </group>
     );
-  const ends = [-w / 2 + Math.min(22, w * 0.18), w / 2 - Math.min(22, w * 0.18)];
-  const foot = d / 2 - Math.min(6, d * 0.12);
+  // `fit` keeps the feet under a round top
+  const reach = (w * fit) / 2 - Math.min(22, w * 0.18) * fit;
+  const ends = [-reach, reach];
+  const foot = (d * fit) / 2 - Math.min(6, d * 0.12);
   const t = Math.min(6, s * 0.07);
   if (kind === "cross")
     return (
