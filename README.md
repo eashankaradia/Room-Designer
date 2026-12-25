@@ -61,17 +61,28 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | A choice of design for a kind of piece | `src/components/furniture/designRows.tsx`, stored in `ProceduralParams` | the piece's model |
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
 | A TV panel style or material | `src/lib/furniture/tvPanel.ts` (`PANEL_STYLES`, `PANEL_LOOKS`) | `src/components/viewport/furniture/TvPanelModel.tsx` |
+| A cooker, hob, hood, sink, fridge or other kitchen appliance design | `src/lib/furniture/kitchenware.ts` (`KITCHEN_DESIGNS`) | `src/components/viewport/furniture/kitchen/buildKitchen.ts` |
 | Something for the garden | `src/lib/garden/items.ts` (`GARDEN_ITEMS`) | `src/components/viewport/garden/buildItem.ts` |
+| A tree or plant for the garden | `src/lib/garden/plants.ts` (`GARDEN_PLANTS`) | `src/components/viewport/garden/buildPlant.ts` |
 | A patio, bed, path or pond | `src/lib/garden/items.ts` (`GARDEN_AREAS`) | nothing, unless it needs a new shape (`AreaModel.tsx`) |
 | A fence, wall or hedge | `src/lib/garden/boundaries.ts` (`BOUNDARIES`) | `src/components/viewport/garden/buildBoundary.ts` |
 | A ground covering | `src/lib/materials/grounds.ts` | the same entry |
+| A car | `src/lib/furniture/cars.ts` (`CARS`) and its lines in `scripts/cars/cars.py` | `public/cars`, made by `scripts/cars` |
 
 The Add menu's sections and the headings inside them are in `src/lib/furniture/addMenu.ts`. A new piece shows up under
 its category or home item group by itself; a whole new category or group shows under "Everything else" until it is given a
 section there.
 
-See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall` or
-`?cat=decoration`.
+See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall`, `?cat=car`,
+`?cat=decoration` or `?cat=appliance&group=sink,hob`.
+
+The cars are original shapes, built from the makers' published measurements and lines drawn for this app, so there is no
+outside model or licence to keep track of. To change one, edit `scripts/cars/cars.py` and run:
+
+```
+pip install numpy scipy matplotlib scikit-image && npm i --no-save meshoptimizer
+mkdir -p /tmp/cars && python scripts/cars/build.py /tmp/cars && node scripts/cars/pack.mjs /tmp/cars public/cars
+```
 
 Add `&tries=[{"params":{"legs":"hairpin"}},{"look":"boho"}]` (and `&only=sofa-3` for one piece) to see a piece once for each change.
 

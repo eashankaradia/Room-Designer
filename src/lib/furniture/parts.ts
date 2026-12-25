@@ -69,7 +69,7 @@ export function partsOf(f: Input): PartDef[] {
     case "wardrobe":
       return p.wardrobeDoors === "open" ? [] : [{ ...HANDLES, label: "Handles and rails" }];
     case "cabinet":
-      return p.handle === "none" ? [] : [{ ...HANDLES, label: "Handles" }];
+      return p.handle === "none" ? [] : [{ ...HANDLES, label: p.cabinet === "modular" ? "Frame and handles" : "Handles" }];
     case "bench":
       return legsOf(p, "block").map((x) => ({ ...x, follows: "main" }));
     case "officeChair":
