@@ -11,7 +11,10 @@ import { groundLux, lampLux, outdoorExposure, outdoorLight, skyColours, type Rgb
 import { useUIStore } from "@/lib/store/uiStore";
 import { useSettledShadows } from "../redraw";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
-import { groundMaterial } from "./groundMaterial";
+import { MAX_ROADS, groundMaterial } from "./groundMaterial";
+import { STREET_BEYOND_CM, streetOf, sunkFrom } from "@/lib/garden/street";
+import { wallFrame, wallToPlan } from "@/lib/geometry/room";
+import { useProjectStore } from "@/lib/store/projectStore";
 
 /**
  * Light out of doors: the sun where it really is for the garden's compass,
@@ -118,10 +121,11 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
  * `scale` dims all of it, for a garden seen from inside a room (whose exposure
  * is the room's); `spanM` is how far the sun's shadows need to reach.
  */
-export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, ground = true }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; ground?: boolean }) {
+export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, ground = true, roads }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; ground?: boolean; roads?: Road[] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
   const { o, sunDir, exposure } = outdoorState(room, sky);
+  const own = useRoad(room);
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const targetRef = React.useRef<THREE.Object3D>(null);
   const r = (spanM ?? Math.hypot(room.lengthCm, room.widthCm) / 200) + 1.5;
@@ -181,13 +185,33 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
         {surroundings}
       </Environment>
       <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />
-      {ground && <FarGround far={far} />}
+      {ground && <FarGround far={far} roads={roads ?? own} />}
     </>
   );
 }
 
+/** A sunken road the ground is left open over: its edges in metres from the middle of the scene (x0, z0, x1, z1). */
+export type Road = [number, number, number, number];
+const NO_ROADS: Road[] = [];
+
+/** The road past this front garden or driveway, in its own frame. */
+function useRoad(room: Room): Road[] {
+  const rooms = useProjectStore((s) => s.rooms);
+  return React.useMemo(() => {
+    // measured with the place unturned at the corner of the plan, as it is drawn on its own
+    const run = streetOf(room, rooms, STREET_BEYOND_CM);
+    if (!run) return NO_ROADS;
+    const f = wallFrame(room, run.side);
+    const p = wallToPlan(f, run.from, -sunkFrom(run));
+    const q = wallToPlan(f, run.to, -run.farKerb);
+    const x = (v: number) => (v - room.lengthCm / 2) / 100;
+    const z = (v: number) => (v - room.widthCm / 2) / 100;
+    return [[x(Math.min(p.x, q.x)), z(Math.min(p.z, q.z)), x(Math.max(p.x, q.x)), z(Math.max(p.z, q.z))]];
+  }, [room, rooms]);
+}
+
 /** Grass outside the garden, running off into the distance. */
-export function FarGround({ far, y = -0.03 }: { far: { value: THREE.Color }; y?: number }) {
+export function FarGround({ far, y = -0.03, roads = NO_ROADS }: { far: { value: THREE.Color }; y?: number; roads?: Road[] }) {
   const geometry = React.useMemo(() => {
     const g = new THREE.CircleGeometry(185, 72);
     g.rotateX(-Math.PI / 2);
@@ -195,11 +219,16 @@ export function FarGround({ far, y = -0.03 }: { far: { value: THREE.Color }; y?:
     for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) * 100, -p.getZ(i) * 100);
     return g;
   }, []);
+  const holes = React.useMemo(() => ({ value: Array.from({ length: MAX_ROADS }, () => new THREE.Vector4()) }), []);
   const material = React.useMemo(() => {
-    const m = groundMaterial("lawn", far);
+    const m = groundMaterial("lawn", far, holes);
     m.color.set("#e9e7de");
     return m;
-  }, [far]);
+  }, [far, holes]);
+  const roadKey = JSON.stringify(roads);
+  React.useLayoutEffect(() => {
+    holes.value.forEach((v, i) => (roads[i] ? v.set(...roads[i]) : v.set(0, 0, 0, 0)));
+  }, [roadKey, holes]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   React.useEffect(() => () => {
     material.map?.dispose();

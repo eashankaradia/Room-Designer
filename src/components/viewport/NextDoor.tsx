@@ -25,6 +25,7 @@ import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours, realisticExposure 
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, outdoorState, seenFromInside } from "./garden/OutdoorLight";
 import { useDoorways } from "./useDoorways";
+import { useClosing } from "./features/garageMotion";
 
 /**
  * The rooms on the other side of this room's doors. Each open, ajar or glazed
@@ -45,16 +46,18 @@ export function NextDoor({ room }: { room: Room }) {
   const cameraKey = useThree((s) => s.camera.uuid);
   const setup = React.useMemo(() => daylightSetup(room, room.lighting, sky), [room, sky]);
   const here = React.useMemo(() => roomGlow(room, room.lighting, setup), [room, setup]);
+  // a garage door coming down still shows what's behind it until it's shut
+  const closing = useClosing((s) => s.ids);
   const views = React.useMemo(() => {
     // every opening onto the garden in one wall shares one drawing of it, or each window would draw the whole garden again
     const by = new Map<string, Doorway[]>();
     for (const d of doorways) {
-      if (!d.seeThrough) continue;
+      if (!d.seeThrough && !(d.feature.sharedId && closing.includes(d.feature.sharedId))) continue;
       const key = isGarden(d.next) ? `${d.next.id}:${d.feature.wall}` : d.feature.id;
       by.set(key, [...(by.get(key) ?? []), d]);
     }
     return [...by].map(([key, ways]) => ({ key, ways }));
-  }, [doorways]);
+  }, [doorways, closing]);
   if (!doorways.length) return null;
   return (
     <group name="next-door">

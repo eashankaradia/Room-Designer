@@ -41,9 +41,25 @@ export type FloorMaterialId =
   | "deck-composite"
   | "gravel"
   | "bark"
-  | "soil";
+  | "soil"
+  | "tarmac"
+  | "resin-gravel"
+  | "brushed-concrete"
+  | "pavement";
 
 /* ---------------------------------- Gardens --------------------------------- */
+
+/** Places round the house besides the garden itself (see lib/garden/outside.ts). */
+export type OutsidePlace = "frontGarden" | "driveway" | "garage";
+
+/** The public pavement and road running past one side of a front garden or driveway. */
+export interface Street {
+  side: WallId;
+  pavementCm: number;
+  roadCm: number;
+  /** The kerb is lowered along this side, for cars to cross. */
+  droppedKerb?: boolean;
+}
 
 /**
  * What stands along one side of a garden (see lib/garden/boundaries.ts).
@@ -252,6 +268,20 @@ export interface DoorFeature extends FeatureBase {
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
   toGarden?: boolean;
+  /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
+  garage?: GarageDoor;
+}
+
+/** How a garage door gets out of the way. */
+export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
+/** What the outside of a garage door looks like. A roller door is always slats. */
+export type GarageDoorLook = "ribbed" | "boarded" | "georgian" | "smooth";
+
+export interface GarageDoor {
+  opens: GarageDoorOpening;
+  look: GarageDoorLook;
+  /** A row of frosted panes near the top. */
+  windows?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
@@ -1244,6 +1274,10 @@ export interface Room {
   name: string;
   /** A garden: open to the sky, lit by the sun, with fences and walls along its sides. Missing means an ordinary room. */
   kind?: "garden";
+  /** What this place outside is. A front garden and a driveway are gardens; a garage is an ordinary room. Missing on a garden means the back garden. */
+  outside?: OutsidePlace;
+  /** The road and pavement past a front garden or driveway. */
+  street?: Street;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are
