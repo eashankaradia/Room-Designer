@@ -8,6 +8,7 @@ import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { carDef } from "@/lib/furniture/cars";
 import { stairLayout } from "@/lib/furniture/stairs";
+import { POST_CM, railLayout, type RailRun } from "@/lib/furniture/stairRail";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
@@ -206,6 +207,8 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
     case "staircase": {
       // every tread, then the walking line with an arrow pointing up the stairs
       const lay = stairLayout(p);
+      const rails = railLayout(p);
+      const railLine = (r: RailRun) => ({ x1: r.at.x + r.dir.x * r.s0, y1: r.at.z + r.dir.z * r.s0, x2: r.at.x + r.dir.x * r.s1, y2: r.at.z + r.dir.z * r.s1 });
       const pts: [number, number][] = [];
       lay.flights.forEach((f, i) => {
         const a = f.treads[0];
@@ -228,6 +231,16 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
           <polyline points={pts.map((q) => q.join(",")).join(" ")} fill="none" stroke={STROKE} strokeWidth={px(1.2)} />
           <path d={`M ${last[0]} ${last[1]} L ${last[0] - ah * Math.cos(ang - 0.45)} ${last[1] - ah * Math.sin(ang - 0.45)} M ${last[0]} ${last[1]} L ${last[0] - ah * Math.cos(ang + 0.45)} ${last[1] - ah * Math.sin(ang + 0.45)}`} stroke={STROKE} strokeWidth={px(1.2)} fill="none" />
           <circle cx={pts[0][0]} cy={pts[0][1] - 4} r={2.5} fill={STROKE} />
+          {/* the banister with its posts, and a finer line for a handrail on the wall */}
+          {rails.banisters.map((r, i) => (
+            <line key={`b${i}`} {...railLine(r)} stroke={stroke} strokeWidth={4} />
+          ))}
+          {rails.posts.map((q, i) => (
+            <rect key={`p${i}`} x={q.x - POST_CM / 2} y={q.z - POST_CM / 2} width={POST_CM} height={POST_CM} fill={stroke} />
+          ))}
+          {rails.handrails.map((r, i) => (
+            <line key={`h${i}`} {...railLine(r)} stroke={stroke} strokeWidth={2} />
+          ))}
         </>
       );
       break;

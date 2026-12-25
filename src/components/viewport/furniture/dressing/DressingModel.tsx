@@ -4,9 +4,11 @@ import * as React from "react";
 import * as THREE from "three";
 import type { FurniturePlacement } from "@/lib/types";
 import { isDrawnExact, type DressingDecor } from "@/lib/furniture/dressing";
+import { hasThings } from "@/lib/furniture/storage";
 import { buildAccessory } from "./buildAccessory";
 import { buildDressing } from "./buildDressing";
 import type { DressMat } from "./shapes";
+import { Contents } from "../storage/Contents";
 
 /** The piece's own materials, made from its colours and finishes. */
 export interface DressingMats {
@@ -26,7 +28,7 @@ let shared: Record<Shared, THREE.Material> | null = null;
  * here: each of those costs a phone a redraw or a rebuild of the whole room
  * (see viewport/redraw.tsx), so mirrors are polished metal and bulbs only glow.
  */
-function sharedMats() {
+export function sharedMats() {
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   return (shared ??= {
     cloth: std({ roughness: 0.95 }),
@@ -61,7 +63,9 @@ export const TakenRows = React.createContext("");
 
 export function DressingModel({ p, m, accessory }: { p: FurniturePlacement; m: DressingMats; accessory?: DressingDecor }) {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
-  const { dressing, filled } = p.params;
+  const { dressing } = p.params;
+  // once the person says what goes in it, the ready-made clothes and shoes make way
+  const filled = hasThings(p) ? false : p.params.filled;
   const { category } = p;
   const taken = React.useContext(TakenRows);
   const parts = React.useMemo(() => {
@@ -70,7 +74,12 @@ export function DressingModel({ p, m, accessory }: { p: FurniturePlacement; m: D
     const built = buildDressing(piece, new Set(taken ? taken.split(",").map(Number) : []));
     return isDrawnExact(piece) ? built : fill(built, w, d, h);
   }, [accessory, category, dressing, filled, taken, w, d, h]);
-  return <Parts parts={parts} m={m} />;
+  return (
+    <group>
+      <Parts parts={parts} m={m} />
+      {!accessory && <Contents p={p} />}
+    </group>
+  );
 }
 
 /** What a recipe built, in the piece's own materials and the shared ones. */
