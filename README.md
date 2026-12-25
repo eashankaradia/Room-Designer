@@ -192,6 +192,7 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
 - **I already own this** on any piece marks it as owned.
 - **Options to compare**: put several TV units, coffee tables or sofas in one spot and flick between them with
   the arrows on the toolbar. Each option keeps the spot's back edge, so wall pieces stay on the wall.
+- **Pull-out TV brackets**: a wall TV can hang flat or on a bracket that pulls out and turns, up to where its corner would meet the wall. The room's checks, the plan and the light it gives follow it.
 - **TV wall mounting**: one button mounts a TV on the wall above its unit, centred and at a sensible height.
 
 ## Snapping, people and inspiration
