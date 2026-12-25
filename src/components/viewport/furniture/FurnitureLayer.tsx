@@ -130,6 +130,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const root = React.useContext(RoomRootContext);
   // Things standing on one (a vase on a shelf) go with it.
   const backWall = React.useMemo(() => {
+    // a car fills a garage wall to wall: it stays when a wall in front of it goes
+    if (p.category === "car") return null;
     let base = p;
     for (let i = 0; i < 4; i++) {
       const under = standingOn(base, room);
