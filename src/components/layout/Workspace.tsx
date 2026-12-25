@@ -52,6 +52,7 @@ import { Fence, Check,
   Image as ImageIcon,
   House as HouseIcon,
 } from "lucide-react";
+import { StairRailMenu } from "@/components/furniture/StairRail";
 import { openHome } from "../home/HomePage";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
@@ -100,6 +101,8 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { LiveBar, PlayButton } from "../live/LiveBar";
+import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
 import { SafeBoundary } from "../ui/SafeBoundary";
 
@@ -168,8 +171,12 @@ export function Workspace() {
   const setKitchenOpen = useUIStore((s) => s.setKitchenDialog);
   const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
+  const live = useUIStore((s) => s.live);
+  // the room as it is at this hour, while the day plays
+  const shown = useLive((s) => (s.on ? s.rooms.find((r) => r.id === room?.id) : undefined)) ?? room;
+
   const designLocked = useDesignLock(room).locked;
-  if (!room) return <EmptyState />;
+  if (!room || !shown) return <EmptyState />;
 
   const away = viewMode === "plan" || viewMode === "house" || onHome;
   return (
@@ -180,7 +187,7 @@ export function Workspace() {
         aria-hidden={away}
       >
         <SafeBoundary name="3D view" resetKey={room.id}>
-          <Viewport3D room={room} paused={away} />
+          <Viewport3D room={shown} paused={away} />
         </SafeBoundary>
       </div>
       {viewMode === "house" && (
@@ -197,8 +204,17 @@ export function Workspace() {
       )}
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {/* the show/hide toggle stays in the bottom-right corner either way */}
-      {viewMode !== "house" && !shaping && !openingsStep && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10">
+      {live && viewMode !== "house" && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
+          <div className="@container flex">
+            <ViewSwitcher />
+          </div>
+        </div>
+      )}
+      {live && !onHome && <LiveBar />}
+      {!live && viewMode !== "house" && !shaping && !openingsStep && (
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
+          {!controlsHidden && <PlayButton compact />}
           <Floating>
             <IconButton label={controlsHidden ? "Show buttons" : "Hide buttons (just the room)"} onClick={() => setControlsHidden(!controlsHidden)}>
               {controlsHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
@@ -216,7 +232,7 @@ export function Workspace() {
           <OpeningsBar />
         </div>
       )}
-      {viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
+      {!live && viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-3">
             {/* the views, the add buttons and the switches all on one line; names show where this row (not the window) has room */}
@@ -1171,6 +1187,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
       </IconButton>
     );
   }
+  if (item.category === "staircase" && item.modelKind !== "manufacturer") return <StairRailMenu item={item} onChange={(patch) => updateFurniture(room.id, item.id, patch)} />;
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
   if (storageSpaces(item).length) {
     const open = !!item.params.doorsOpen;
@@ -1308,7 +1325,7 @@ function BottomBar() {
     new Set(warnings.map((w) => w.featureId)).size + layout.length;
   const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-16">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-28">
       {hintDismissed ? <span /> : (
       <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
         <span className="min-w-0 py-1">

@@ -19,10 +19,12 @@ import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RoomScene, wallHidden } from "./RoomScene";
 import { Studio } from "./Studio";
+import { EaseLights } from "./EaseLights";
 import { SmoothPortal, useSettledShadows } from "./redraw";
-import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours, realisticExposure } from "./Viewport3D";
+import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours } from "./Viewport3D";
 import { isGarden } from "@/lib/garden/boundaries";
-import { OutdoorLighting, outdoorState, seenFromInside } from "./garden/OutdoorLight";
+import { outdoorState } from "./garden/OutdoorLight";
+import { OutsideView } from "./garden/OutsideView";
 import { useDoorways } from "./useDoorways";
 import { useClosing } from "./features/garageMotion";
 
@@ -45,25 +47,20 @@ export function NextDoor({ room }: { room: Room }) {
   const cameraKey = useThree((s) => s.camera.uuid);
   const setup = React.useMemo(() => daylightSetup(room, room.lighting, sky), [room, sky]);
   const here = React.useMemo(() => roomGlow(room, room.lighting, setup), [room, setup]);
+  const live = useUIStore((s) => s.live);
   // a garage door coming down still shows what's behind it until it's shut
   const closing = useClosing((s) => s.ids);
   const views = React.useMemo(() => {
-    // every opening onto the garden in one wall shares one drawing of it, or each window would draw the whole garden again
-    const by = new Map<string, Doorway[]>();
-    for (const d of doorways) {
-      if (!d.seeThrough && !(d.feature.sharedId && closing.includes(d.feature.sharedId))) continue;
-      const key = isGarden(d.next) ? `${d.next.id}:${d.feature.wall}` : d.feature.id;
-      by.set(key, [...(by.get(key) ?? []), d]);
-    }
-    return [...by].map(([key, ways]) => ({ key, ways }));
+    // gardens are seen through OutsideView, and from a garden the next one is simply there
+    return doorways.filter((d) => !isGarden(d.next) && (d.seeThrough || (!!d.feature.sharedId && closing.includes(d.feature.sharedId))));
   }, [doorways, closing]);
-  if (!doorways.length) return null;
   return (
     <group name="next-door">
       {views.map((v) => (
-        <Doorway key={`${v.key}:${cameraKey}`} room={room} d={v.ways[0]} openings={v.ways} realistic={realistic} setup={setup} here={here} />
+        <Doorway key={`${v.feature.id}:${cameraKey}`} room={room} d={v} realistic={realistic} setup={setup} here={here} />
       ))}
-      {realistic && doorways.map((d) => d.transmission > 0 && d.glow.luminance > 0 && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
+      {!isGarden(room) && <OutsideView key={cameraKey} room={room} realistic={realistic} here={here} />}
+      {realistic && doorways.map((d) => d.transmission > 0 && (d.glow.luminance > 0 || (live && !isGarden(d.next))) && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
     </group>
   );
 }
@@ -72,7 +69,7 @@ export function NextDoor({ room }: { room: Room }) {
 function DoorwayGlow({ room, d }: { room: Room; d: Doorway }) {
   const f = wallFrame(room, d.feature.wall);
   const intensity = d.glow.luminance * d.transmission * CANDELA_TO_SCENE;
-  if (intensity <= 0.0005) return null;
+  // kept in the dark while the day plays, at no brightness: a change in the number of lights rebuilds every shader
   const { x0, x1, y0, y1 } = d.rect;
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
@@ -83,20 +80,20 @@ function DoorwayGlow({ room, d }: { room: Room; d: Doorway }) {
 
 const noop = () => {};
 
-/** One doorway (or several onto the same garden): a pane in each opening that shows what's beyond, seen from wherever the camera is. */
-function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d: Doorway; openings: Doorway[]; realistic: boolean; setup: DaylightSetup; here: RoomGlow }) {
+/** One doorway: a pane in it that shows what's beyond, seen from wherever the camera is. */
+function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; realistic: boolean; setup: DaylightSetup; here: RoomGlow }) {
   const f = wallFrame(room, d.feature.wall);
   const t = room.wallThicknessCm;
-  const rects = JSON.stringify(openings.map((o) => o.rect));
+  const rect = JSON.stringify(d.rect);
   const panes = React.useMemo(() => {
     const g = new THREE.BufferGeometry();
-    const rs: Doorway["rect"][] = JSON.parse(rects);
-    g.setAttribute("position", new THREE.Float32BufferAttribute(rs.flatMap((r) => [r.x0, r.y0, 0, r.x1, r.y0, 0, r.x1, r.y1, 0, r.x0, r.y1, 0]), 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(rs.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 1]), 2));
-    g.setIndex(rs.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)));
+    const r: Doorway["rect"] = JSON.parse(rect);
+    g.setAttribute("position", new THREE.Float32BufferAttribute([r.x0, r.y0, 0, r.x1, r.y0, 0, r.x1, r.y1, 0, r.x0, r.y1, 0], 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
     g.computeVertexNormals();
     return g;
-  }, [rects]);
+  }, [rect]);
   React.useEffect(() => () => panes.dispose(), [panes]);
   const ref = React.useRef<THREE.Mesh>(null);
   const root = React.useContext(RoomRootContext);
@@ -111,6 +108,7 @@ function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d:
   const sky = useUIStore((s) => s.settings.sky);
   const daylight = Math.min(1, d.lighting.daylight);
   const outdoor = outdoorColours(daylight);
+  const live = useUIStore((s) => s.live);
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
       {/* at the far face of the wall, so the door's lining, leaf and glass are drawn in front of it */}
@@ -118,16 +116,13 @@ function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d:
         <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
           <color attach="background" args={[outdoor.background]} />
           <SmoothPortal>
-          {!isGarden(next) && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
+          {live && <EaseLights inside />}
+          <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
             <circleGeometry args={[80, 64]} />
             {realistic ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
-          </mesh>}
+          </mesh>
           <group position={[d.place.x / CM_PER_UNIT, 0, d.place.z / CM_PER_UNIT]} rotation={[0, (d.place.turnDeg * Math.PI) / 180, 0]}>
-            {isGarden(next) ? (
-              <OutdoorLighting room={next} sky={sky} expose={false} scale={seenFromInside(outdoorState(next, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
-            ) : (
-              <NextRoomLighting next={next} d={d} realistic={realistic} setup={setup} here={here} outside={isGarden(room) ? outdoorState(room, sky).groundLux : 0} />
-            )}
+            <NextRoomLighting next={next} d={d} realistic={realistic} setup={setup} here={here} outside={isGarden(room) ? outdoorState(room, sky).groundLux : 0} />
             <HouseRoomContext.Provider value={house}>
               <LightingContext.Provider value={lighting}>
                 <RoomScene room={next} />
@@ -201,20 +196,18 @@ function NextRoomLighting({ next, d, realistic, setup, here, outside }: { next: 
           <ambientLight intensity={L.ambient * 0.3 * 0.85} color={skyC} />
         </>
       )}
-      {sunIntensity > 0.001 && (
-        <directionalLight
-          ref={lightRef}
-          position={[sx * dist, sy * dist, sz * dist]}
-          intensity={sunIntensity}
-          color={kelvinToHex(realistic ? Math.min(L.sunKelvin, SUN_INDOOR_MAX_K) : L.sunKelvin)}
-          castShadow
-          shadow-mapSize={[mapSize, mapSize]}
-          shadow-bias={-0.0003}
-          shadow-normalBias={0.02}
-          shadow-radius={6}
-        />
-      )}
-      {realistic && back > 0.0005 && (
+      <directionalLight
+        ref={lightRef}
+        position={[sx * dist, sy * dist, sz * dist]}
+        intensity={sunIntensity}
+        color={kelvinToHex(realistic ? Math.min(L.sunKelvin, SUN_INDOOR_MAX_K) : L.sunKelvin)}
+        castShadow
+        shadow-mapSize={[mapSize, mapSize]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
+        shadow-radius={6}
+      />
+      {realistic && through > 0 && (
         // our light going into the next room: the doorway glows on its side too
         <group scale={1 / CM_PER_UNIT} position={[-next.lengthCm / 200, 0, -next.widthCm / 200]}>
           <group position={[twin.originX, 0, twin.originZ]} rotation={[0, twin.rotationY, 0]}>

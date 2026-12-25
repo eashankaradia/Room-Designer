@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, LayoutGrid, Map as MapIcon, Maximize2, MessageSquare, Plus, Share2 } from "lucide-react";
+import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, LayoutGrid, Map as MapIcon, Maximize2, MessageSquare } from "lucide-react";
 import { Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -12,9 +12,6 @@ import { isOutside, type Storey } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
 import { designSummary, money, moneyAll } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
-import { CreateRoomDialog } from "../room/RoomForm";
-import { CreateGardenDialog } from "../garden/GardenForm";
-import { Trees } from "lucide-react";
 import type { Room } from "@/lib/types";
 import { HouseholdInviteBanner } from "../household/HouseholdSection";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
@@ -22,7 +19,6 @@ import { House3D, HousePlan, RoomPlanFit } from "../house/HouseView";
 import { useCommentCount } from "../share/Comments";
 import { SafeBoundary } from "../ui/SafeBoundary";
 import { isViewOnly } from "@/lib/share/viewOnly";
-import { useShareStore } from "@/lib/share/shares";
 
 /**
  * The home view: the house in 3D and on a plan, then every room of this home
@@ -34,8 +30,6 @@ export function HomePage() {
   const products = useProjectStore((s) => s.products);
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const ui = useUIStore.getState();
-  const [creating, setCreating] = React.useState(false);
-  const [creatingGarden, setCreatingGarden] = React.useState(false);
   const household = useHousehold();
   const viewOnly = isViewOnly();
   if (!project) return null;
@@ -69,26 +63,11 @@ export function HomePage() {
               <HomeSwitcher name={project.name} />
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {lastRoom && (
-              <Button variant="primary" onClick={() => openRoom(lastRoom.id)}>
-                {viewOnly ? "Look inside" : "Continue with"} {lastRoom.name} <ArrowRight className="h-4 w-4" />
-              </Button>
-            )}
-            {!viewOnly && (
-              <>
-                <Button onClick={() => setCreatingGarden(true)}>
-                  <Trees className="h-4 w-4" /> Add a garden
-                </Button>
-                <Button onClick={() => setCreating(true)}>
-                  <Plus className="h-4 w-4" /> Add a room
-                </Button>
-                <Button onClick={() => useShareStore.getState().openDialog("home")} data-testid="share-home">
-                  <Share2 className="h-4 w-4" /> Share
-                </Button>
-              </>
-            )}
-          </div>
+          {viewOnly && lastRoom && (
+            <Button variant="primary" onClick={() => openRoom(lastRoom.id)}>
+              Look inside {lastRoom.name} <ArrowRight className="h-4 w-4" />
+            </Button>
+          )}
         </header>
         {!viewOnly && <HouseholdInviteBanner className="mt-5" />}
         {!viewOnly && <WhoseToggle className="mt-5" />}
@@ -112,7 +91,7 @@ export function HomePage() {
         <section className="mt-8">
           <SectionHead title="Rooms" action={rooms.some((r) => r.designs.length > 1) ? { label: "See all designs", icon: LayoutGrid, onClick: () => ui.openDesigns(null) } : undefined} />
           {rooms.length === 0 ? (
-            <p className="text-[13px] text-muted">No rooms yet. Add one with its real measurements to start.</p>
+            <p className="text-[13px] text-muted">No rooms to show here. Add one from Rooms in the menu.</p>
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {rooms.map((r, i) => (
@@ -149,8 +128,6 @@ export function HomePage() {
           </section>
         )}
       </div>
-      {!viewOnly && <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />}
-      {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={(v) => { setCreating(v); }} />}
     </div>
   );
 }

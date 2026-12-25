@@ -69,6 +69,8 @@ interface UIState {
   whose: "everyone" | "mine";
   /** Hide the buttons over the view, so only the room shows. */
   controlsHidden: boolean;
+  /** The day is playing (see lib/live): only for looking at, so nothing can be selected. */
+  live: boolean;
   /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
@@ -202,6 +204,7 @@ export const useUIStore = create<UIState>()(
       showPeople: true,
       whose: "everyone",
       controlsHidden: false,
+      live: false,
       hintDismissed: false,
       moreTools: false,
       profileOpen: false,
@@ -305,8 +308,8 @@ export const useUIStore = create<UIState>()(
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       setProductDialog: (productDialog) => set({ productDialog }),
       setShoppingList: (shoppingList) => set({ shoppingList }),
-      select: (selection) => set({ selection, askWall: null, storageSpace: null }),
-      offerWallView: (wall) => set({ selection: { kind: "wall", wall }, askWall: wall }),
+      select: (selection) => set((s) => (s.live && selection ? s : { selection, askWall: null, storageSpace: null })),
+      offerWallView: (wall) => set((s) => (s.live ? s : { selection: { kind: "wall", wall }, askWall: wall })),
       dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

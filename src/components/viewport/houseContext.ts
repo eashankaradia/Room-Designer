@@ -14,6 +14,10 @@ export interface HouseRoomContextValue {
   lit?: boolean;
   /** With `lit`: the room you're looking from, whose own doorway needs no backing. */
   viewFrom?: string;
+  /** With `lit`: a garden drawn beside the one you're in, whose fences also step out of the way as you turn it. */
+  cutaway?: boolean;
+  /** With `lit`: the outside of the house is drawn already, so a garden leaves out its own house wall. */
+  houseDrawn?: boolean;
   /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
   still?: boolean;
 }

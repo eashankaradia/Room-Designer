@@ -208,6 +208,19 @@ describe("chairs that are tucked in", () => {
     }
   });
 
+  it("work the same for the designed chairs, with arms, wings or wraparound backs", () => {
+    const room = study([girl(250, 150), guy(250, 420)]);
+    const designs: Record<string, string> = { c1: "chair-fabric-oak", c2: "chair-carver", c3: "chair-wingback", c4: "chair-tub" };
+    room.furniture = room.furniture.map((f) => (designs[f.id] ? piece(designs[f.id], f.id === "c1" || f.id === "c3" ? 375 : 465, f.zCm, { id: f.id, rotationDeg: f.rotationDeg }) : f));
+    const crowd = new Crowd(room, seeded(2));
+    const used = new Set<string>();
+    for (let i = 0; i < 20 * 60 * 15; i++) {
+      crowd.step(1 / 20);
+      for (const p of crowd.people) if (p.sit === 1 && p.seat) used.add(crowd.places.seats.find((s) => s.id === p.seat)!.pieceId);
+    }
+    expect([...used].filter((id) => designs[id]).sort()).toEqual(["c1", "c2", "c3", "c4"]);
+  });
+
   it("sit someone who was put on one clear of the desk, and go back when they are taken off", () => {
     const sitter = piece("person-standing", 140, 70, { id: "sitter", rotationDeg: 180, params: { pose: "sit", sitCm: 48 } });
     const crowd = new Crowd(study([sitter]), seeded(1));

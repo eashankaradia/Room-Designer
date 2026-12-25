@@ -150,10 +150,12 @@ await eashan.getByRole("button", { name: "Add architecture" }).click();
 await eashan.getByRole("menuitem", { name: /^Window/ }).first().click();
 await eashan.waitForTimeout(500);
 
-// a second, much smaller room, from the home view
+// a second, much smaller room, from the Rooms list beside the home view
 await eashan.getByRole("button", { name: "Home page" }).click();
 await eashan.getByTestId("home-page").waitFor();
-await eashan.getByRole("button", { name: "Add a room" }).click();
+const homePage = eashan.getByTestId("home-page");
+check(await homePage.getByRole("button", { name: /^(Continue with|Look inside|Add a|Share)/ }).count() === 0, "no row of buttons at the top of the home page");
+await eashan.getByRole("complementary", { name: "Navigation" }).getByRole("button", { name: "New room" }).click();
 await eashan.getByLabel("Room name").fill("Box room");
 const nums = eashan.getByRole("dialog").locator('input[inputmode="decimal"], input[type="number"]');
 await nums.nth(0).fill("180");
@@ -307,8 +309,12 @@ await eashan.getByTestId("share-dialog").waitFor();
 await eashan.getByTestId("make-link").click();
 const roomUrl = await eashan.getByTestId("share-url").inputValue();
 check(/\/s\/[0-9a-f-]{36}$/.test(roomUrl), `a room link is made (${roomUrl})`);
-// and one to the whole home
-await eashan.getByRole("radio", { name: "The whole home" }).click();
+// and one to the whole home, which Share offers first on the home page
+await eashan.keyboard.press("Escape");
+await eashan.getByRole("button", { name: "Home page" }).click();
+await eashan.getByTestId("home-page").waitFor();
+await eashan.getByTestId("share-button").click();
+check(await eashan.getByRole("radio", { name: "The whole home" }).getAttribute("aria-checked") === "true", "Share on the home page starts with the whole home");
 await eashan.getByTestId("make-link").click();
 const homeUrl = await eashan.getByTestId("share-url").inputValue();
 check(homeUrl !== roomUrl && shares.length === 2, "a home link is made too");
@@ -336,7 +342,7 @@ await visitor.getByTestId("home-page").waitFor();
 check(await visitor.getByTestId("view-only-badge").isVisible(), "the visitor sees View only");
 check(await visitor.getByTestId("home-room").count() === 2, "the shared home shows both rooms");
 check(await nav(visitor).count() === 0 && await props(visitor).count() === 0, "no menu and no properties panel");
-check(await visitor.getByRole("button", { name: "Add a room" }).count() === 0 && await visitor.getByTestId("share-home").count() === 0, "no Add a room or Share");
+check(await visitor.getByRole("button", { name: "New room" }).count() === 0 && await visitor.getByTestId("share-button").count() === 0, "no New room or Share");
 await visitor.getByTestId("home-house-3d").locator("canvas").waitFor();
 await visitor.waitForTimeout(2500);
 await visitor.screenshot({ path: `${out}/05-visitor-home.png` });

@@ -6,6 +6,7 @@ import { useFrame, useThree, type RootState } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { useLive } from "@/lib/live/liveStore";
 import { stirMirrors } from "./mirrorPlan";
 import { useViewProgress } from "./progress";
 
@@ -44,7 +45,7 @@ export function DrawOnChange({ paused = false }: { paused?: boolean }) {
       drawFrames(get(), SETTLE_FRAMES);
     };
     wake();
-    const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake), useProgress.subscribe(wake)];
+    const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake), useLive.subscribe(wake), useProgress.subscribe(wake)];
     const id = setInterval(() => get().invalidate(), BACKSTOP_MS);
     return () => {
       clearInterval(id);
@@ -94,7 +95,7 @@ export function useSettledShadows(ref: React.RefObject<THREE.DirectionalLight | 
   const stamp = React.useRef(-1);
   React.useEffect(() => {
     const wake = () => void (settle.current = 0);
-    const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake), useProgress.subscribe(wake)];
+    const offs = [useProjectStore.subscribe(wake), useUIStore.subscribe(wake), useLive.subscribe(wake), useProgress.subscribe(wake)];
     return () => offs.forEach((off) => off());
   }, []);
   React.useEffect(() => void (settle.current = 0));
@@ -102,6 +103,8 @@ export function useSettledShadows(ref: React.RefObject<THREE.DirectionalLight | 
     const shadow = ref.current?.shadow;
     if (!shadow) return;
     shadow.autoUpdate = false;
+    // no sun, no shadows to draw (it stays in the scene at night, so nightfall doesn't rebuild every shader)
+    if (ref.current!.intensity < 0.001 && settle.current > 4) return void (settle.current = 5);
     if (stamp.current !== shadowStamp) {
       stamp.current = shadowStamp;
       settle.current = 0;
