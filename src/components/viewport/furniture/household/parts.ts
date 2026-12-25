@@ -1,6 +1,7 @@
 "use client";
 
 import * as THREE from "three";
+import type { Cut } from "@/lib/furniture/kitchenware";
 import type { DressKit, DressMat, V3 } from "../dressing/shapes";
 
 /** Parts that several household pieces share. Same materials and units as the dressing room pieces (see dressing/shapes.ts). */
@@ -11,6 +12,8 @@ export interface Size {
   h: number;
   /** False when the piece is shown without the things on or in it. */
   full: boolean;
+  /** Holes in the worktop for sinks set into it. */
+  cuts: Cut[];
 }
 export type Recipe = (k: DressKit, s: Size) => void;
 
