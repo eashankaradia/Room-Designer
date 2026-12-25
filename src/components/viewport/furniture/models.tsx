@@ -39,6 +39,7 @@ import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingModel } from "./dressing/DressingModel";
+import { GarageModel } from "./garage/GarageModel";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
@@ -1298,6 +1299,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <CabinetModel p={p} m={m} />;
     case "dressingRoom":
       return <DressingModel p={p} m={m} />;
+    case "garageStorage":
+      return <GarageModel p={p} m={m} />;
     case "car":
       return <CarModel p={p} />;
     case "household":

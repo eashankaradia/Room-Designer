@@ -1,10 +1,11 @@
-import type { FurnitureCategory } from "../types";
+import type { FurnitureCategory, HouseholdKind, Room } from "../types";
 import { GARDEN_BY_KIND, GARDEN_GROUPS, type GardenGroup } from "../garden/items";
 import { PLANT_HEADINGS, type PlantHeading } from "../garden/plants";
 import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
 import { dressingGroups } from "./dressing";
+import { garageGroups } from "./garage";
 import { HOUSEHOLD_BY_KIND, householdGroups, type HouseholdGroup } from "./household";
 import { applianceGroups } from "./kitchenware";
 import { lightGroups } from "./lights";
@@ -46,6 +47,26 @@ const HALLWAY = {
   shoes: ["dressing-shoeRack", "cabinet-shoe", "doormat"],
 };
 
+/** What people keep in a garage, under headings of its own; the small things to stand on a shelf come last. */
+const GARAGE_THINGS: Array<[title: string, kinds: HouseholdKind[]]> = [
+  ["Bikes, sport and camping", ["bicycle", "kidsBike", "scooter", "campingGear", "golfBag", "surfboard", "skis", "punchBag", "tableTennis"]],
+  ["Workshop machines", ["trestles", "tableSaw", "pillarDrill", "airCompressor", "generator", "shopVac"]],
+  ["For the car", ["tyreStack", "trolleyJack", "carRamps", "roofBox"]],
+  ["Garden machines and ladders", ["lawnmower", "wheelbarrow", "pressureWasher", "hoseReel", "extensionLadder", "sackTruck"]],
+];
+function garageThings(items: FurniturePreset[]): AddGroup[] {
+  const placed = new Set(GARAGE_THINGS.flatMap(([, kinds]) => kinds));
+  return [
+    ...GARAGE_THINGS.map(([title, kinds]) => ({ title, items: items.filter((p) => p.params.household && kinds.includes(p.params.household)) })),
+    { title: "Freezer, boiler and safety", items: items.filter((p) => p.params.household && !placed.has(p.params.household)) },
+    { title: "Small tools and garage bits", items: items.filter((p) => !p.params.household) },
+  ];
+}
+
+/** A garage gets its own things first, then the cars; everything else follows as in any room. */
+export const isGarageRoom = (room: Pick<Room, "name" | "outside">): boolean => room.outside === "garage" || /\bgarage\b/i.test(room.name);
+const GARAGE_FIRST = ["garage", "cars"];
+
 /** A garden section's pieces: trees and plants under their headings, everything else in one list. */
 function gardenGroups(g: GardenGroup, all: FurniturePreset[]): AddGroup[] {
   const items = all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g);
@@ -54,7 +75,7 @@ function gardenGroups(g: GardenGroup, all: FurniturePreset[]): AddGroup[] {
   return headings.map((h) => ({ title: PLANT_HEADINGS[h].title, items: items.filter((p) => GARDEN_BY_KIND[p.params.garden!].heading === h) }));
 }
 
-export function addMenuSections(garden: boolean): AddSection[] {
+export function addMenuSections(garden: boolean, garage = false): AddSection[] {
   const all = presetsFor(garden);
   const of = (...cs: FurnitureCategory[]) => all.filter((p) => cs.includes(p.category));
   const group = (c: FurnitureCategory, title = CATEGORY_META[c].plural): AddGroup => ({ title, items: of(c) });
@@ -66,7 +87,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
     ...PLANT_ORDER.map((s) => ({ title: PLANT_SPECIES[s].label, items: of("plant").filter((p) => p.params.plantSpecies === s) })),
   ];
   // home item groups with a section of their own below; every other group is under Home items
-  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas"];
+  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas", "garage"];
   // the everyday pieces for each part of the house, with the small things and mats that go with them
   const everyday = householdGroups(all);
   const household = (g: HouseholdGroup, title?: string): AddGroup => {
@@ -105,6 +126,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
         { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }, household("office", "Filing and desk things")] },
         { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }, household("hallway", "Keys, umbrellas and runners")] },
         { id: "laundry", title: "Laundry and cleaning", kind: "room", groups: [household("laundry")] },
+        { id: "garage", title: "Garage", kind: "room", note: "To stand something on a shelf or worktop, tap that piece first, then add it.", groups: [...garageGroups(all), ...garageThings(household("garage").items)] },
         {
           id: "designer",
           title: "Designer pieces",
@@ -134,7 +156,10 @@ export function addMenuSections(garden: boolean): AddSection[] {
   const rest = all.filter((p) => !placed.has(p));
   const cats = [...new Set(rest.map((p) => p.category))];
   sections.push({ id: "other", title: "Everything else", kind: garden ? "garden" : "any", groups: cats.map((c) => ({ title: CATEGORY_META[c].plural, items: rest.filter((p) => p.category === c) })) });
-  return sections.map((s) => ({ ...s, groups: s.groups.filter((g) => g.items.length > 0) })).filter((s) => s.groups.length > 0);
+  const shown = sections.map((s) => ({ ...s, groups: s.groups.filter((g) => g.items.length > 0) })).filter((s) => s.groups.length > 0);
+  if (!garage || garden) return shown;
+  const first = GARAGE_FIRST.flatMap((id) => shown.filter((s) => s.id === id)).map((s) => ({ ...s, kind: "room" as const }));
+  return [...first, ...shown.filter((s) => !GARAGE_FIRST.includes(s.id))];
 }
 
 /** The words typed, without a plural "s", so "lamps" finds "Floor lamp". */

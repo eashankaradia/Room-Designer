@@ -8,7 +8,7 @@ import type { DecorKind, ProceduralParams } from "../types";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "dressing";
+export type DecorGroup = "tech" | "music" | "books" | "decor" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
   tech: "Tech",
@@ -22,6 +22,7 @@ export const DECOR_GROUPS: Record<DecorGroup, string> = {
   pets: "Pets",
   games: "Games",
   christmas: "Christmas",
+  garage: "Tools and garage bits",
   dressing: "Clothes, jewellery and make-up",
 };
 
@@ -113,6 +114,26 @@ export const DECOR: DecorPreset[] = [
   { kind: "petBowls", name: "Pet bowls on a mat", group: "pets", widthCm: 48, depthCm: 28, heightCm: 7, color: "#c9ccce", accentColor: "#6f7f78" },
   { kind: "chessSet", name: "Chess set", group: "games", widthCm: 40, depthCm: 40, heightCm: 10, color: "#6b4a33", accentColor: "#e6d3b1" },
   { kind: "presents", name: "Pile of presents", group: "christmas", widthCm: 62, depthCm: 48, heightCm: 40, color: "#a8323a", accentColor: "#d8b45a" },
+  // the garage: tools and bits to stand on a shelf or a workbench
+  { kind: "toolBox", name: "Toolbox", group: "garage", widthCm: 48, depthCm: 24, heightCm: 26, color: "#c0392b", accentColor: "#26282a" },
+  { kind: "cordlessDrill", name: "Cordless drill", group: "garage", widthCm: 8, depthCm: 21, heightCm: 23, color: "#2f7f86", accentColor: "#26282a" },
+  { kind: "benchVice", name: "Bench vice", group: "garage", widthCm: 20, depthCm: 34, heightCm: 20, color: "#2f5a86", accentColor: "#b9bcbe" },
+  { kind: "benchGrinder", name: "Bench grinder", group: "garage", widthCm: 40, depthCm: 22, heightCm: 25, color: "#3f6b4c", accentColor: "#8f8a82" },
+  { kind: "screwOrganiser", name: "Screw and nail organiser", group: "garage", widthCm: 38, depthCm: 16, heightCm: 30, color: "#26282a", accentColor: "#d9742b" },
+  { kind: "paintTins", name: "Paint tins and a brush", group: "garage", widthCm: 40, depthCm: 24, heightCm: 34, color: "#e9e6df", accentColor: "#5f7f8c" },
+  { kind: "sprayCans", name: "Spray cans", group: "garage", widthCm: 24, depthCm: 14, heightCm: 21, color: "#c0392b", accentColor: "#2f5a86" },
+  { kind: "motorOil", name: "Oil and screenwash", group: "garage", widthCm: 40, depthCm: 14, heightCm: 30, color: "#2f5a86", accentColor: "#d9a02b" },
+  { kind: "petrolCan", name: "Petrol can", group: "garage", widthCm: 28, depthCm: 16, heightCm: 32, color: "#4b7a4f", accentColor: "#26282a" },
+  { kind: "carBattery", name: "Car battery and charger", group: "garage", widthCm: 48, depthCm: 19, heightCm: 20, color: "#2b2d2f", accentColor: "#c0392b" },
+  { kind: "extensionReel", name: "Extension reel", group: "garage", widthCm: 28, depthCm: 20, heightCm: 34, color: "#d9742b", accentColor: "#26282a" },
+  { kind: "workRadio", name: "Workshop radio", group: "garage", widthCm: 32, depthCm: 22, heightCm: 27, color: "#26282a", accentColor: "#d9a02b" },
+  { kind: "storageBox", name: "Plastic storage box", group: "garage", widthCm: 60, depthCm: 40, heightCm: 34, color: "#2b2d2f", accentColor: "#e0a92e" },
+  { kind: "washBucket", name: "Car wash bucket and sponge", group: "garage", widthCm: 34, depthCm: 34, heightCm: 36, color: "#3f6f9c", accentColor: "#e0b45c" },
+  { kind: "bikeHelmet", name: "Bike helmet", group: "garage", widthCm: 21, depthCm: 28, heightCm: 17, color: "#f1efea", accentColor: "#26282a" },
+  { kind: "football", name: "Football", group: "garage", widthCm: 22, depthCm: 22, heightCm: 22, color: "#f4f2ec", accentColor: "#26282a", round: true },
+  { kind: "skateboard", name: "Skateboard", group: "garage", widthCm: 80, depthCm: 21, heightCm: 12, color: "#c58b57", accentColor: "#d9574a" },
+  { kind: "trafficCone", name: "Traffic cone", group: "garage", widthCm: 28, depthCm: 28, heightCm: 46, color: "#e2622b", accentColor: "#f4f2ec" },
+  { kind: "wateringCan", name: "Watering can", group: "garage", widthCm: 48, depthCm: 19, heightCm: 34, color: "#8d9a94", accentColor: "#8d9a94" },
   // clothes and accessories: listed under Dressing room in the Add menu (lib/furniture/dressing.ts)
   { kind: "heels", name: "High-heeled shoes", group: "dressing", widthCm: 19, depthCm: 23, heightCm: 14, color: "#8e2f36", accentColor: "#d9b98a" },
   { kind: "trainers", name: "Trainers (shoes)", group: "dressing", widthCm: 23, depthCm: 30, heightCm: 12, color: "#f1efea", accentColor: "#5d7f6d" },
@@ -155,6 +176,19 @@ export function decorPresets() {
 }
 
 const NAME_HINTS: Array<[RegExp, DecorKind]> = [
+  [/tool ?box/i, "toolBox"],
+  [/(cordless|combi) drill|drill driver|impact driver/i, "cordlessDrill"],
+  [/bench vice/i, "benchVice"],
+  [/bench grinder/i, "benchGrinder"],
+  [/(screw|nail|small parts) organi[sz]er/i, "screwOrganiser"],
+  [/petrol can|jerry ?can|fuel can/i, "petrolCan"],
+  [/car battery|battery charger/i, "carBattery"],
+  [/extension (reel|lead)|cable reel/i, "extensionReel"],
+  [/(site|workshop|jobsite) radio/i, "workRadio"],
+  [/(bike|cycle|cycling) helmet/i, "bikeHelmet"],
+  [/skateboard/i, "skateboard"],
+  [/traffic cone/i, "trafficCone"],
+  [/watering can/i, "wateringCan"],
   [/food processor/i, "foodProcessor"],
   [/slow cooker/i, "slowCooker"],
   [/juicer|citrus press/i, "juicer"],

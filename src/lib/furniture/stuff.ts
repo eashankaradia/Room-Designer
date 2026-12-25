@@ -136,6 +136,16 @@ export const STUFF: Stuff[] = [
     ["candles", "Candles", SD, { as: "round", r: 3.8, h: 8.5, high: 1 }, ["#f1e6d2", "#d8b9b6", "#aebba8"]],
     ["vases", "Vases", S, { as: "round", r: 6, h: 24, neck: 3, high: 1 }, ["#b49a7d", "#e9e3d8", "#3a3836", "#8f9a83"]],
   ]),
+  ...list("Garage and shed", [
+    ["paint", "Paint tins", SD, { as: "round", r: 8, h: 17, cap: "#c3c6c8", high: 2 }, ["#e9e6df", "#3f6f8c", "#b8432f", "#5f7a52", "#d9a02b"]],
+    ["powerTools", "Power tools", SD, { as: "box", w: 34, h: 14, d: 28, high: 2, handle: true, label: true }, ["#26282a", "#2f5a86", "#d9a02b", "#3f6f5a"]],
+    ["screws", "Screws and fixings", SD, { as: "round", r: 3.6, h: 9, cap: "#26282a", high: 2, glass: true }, ["#c9ced0", "#b8a888", "#d3d6d8"]],
+    ["sprayPaint", "Spray cans", SD, { as: "round", r: 3.3, h: 20, neck: 1.5, cap: "#f4f3ef", high: 1 }, ["#b8432f", "#2f5a86", "#26282a", "#d9a02b", "#3f7c56"]],
+    ["carCare", "Oil and car cleaning", SD, { as: "round", r: 5.2, h: 25, neck: 2, cap: "#26282a", high: 1 }, ["#2f5a86", "#b8432f", "#d9a02b", "#3a3d40", "#3f7c56"]],
+    ["sportsBalls", "Balls", SD, { as: "round", r: 11, h: 22, high: 1, flare: 0 }, ["#f1efea", "#d9742b", "#3f7cac", "#cbd84a"]],
+    ["camping", "Tents and sleeping bags", SD, { as: "roll", r: 9, len: 42 }, ["#4b6652", "#2f5a86", "#d9742b", "#6b4a63"]],
+    ["gardenBits", "Garden bits and pots", SD, { as: "round", r: 7, h: 13, high: 2, flare: 1.35 }, ["#b5653a", "#a85a33", "#c07a50"]],
+  ]),
   ...list("Around the house", [
     ["cleaning", "Cleaning products", SD, { as: "round", r: 3.8, h: 26, neck: 1.6, spray: true, high: 1 }, ["#4f9bb5", "#8cbf5a", "#e0a93b", "#e8e4dc"]],
     ["laundry", "Washing powder", S, { as: "box", w: 20, h: 25, d: 13, high: 1, label: true }, ["#3f7cac", "#f1efea", "#5f9e6e"]],

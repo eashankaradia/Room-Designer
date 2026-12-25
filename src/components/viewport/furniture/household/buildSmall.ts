@@ -3,12 +3,13 @@
 import * as THREE from "three";
 import type { DecorKind } from "@/lib/types";
 import { dressKit, foldedStack, loft, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
+import { GARAGE_SMALL } from "./garageSmall";
 import { KITCHEN_SMALL } from "./smallKitchen";
 import { BLACK, C, STEEL, openBox, pick, tube, wineGlass } from "./parts";
 
 /**
- * Small things for the kitchen, the bathroom, the desk, pets, games and
- * Christmas: home items (see lib/furniture/decor.ts), each filling w x d x h,
+ * Small things for the kitchen, the bathroom, the desk, pets, games,
+ * Christmas and the garage: home items (see lib/furniture/decor.ts), each filling w x d x h,
  * front to +Z, standing on y = 0.
  */
 export interface Dim {
@@ -559,6 +560,7 @@ const RECIPES = {
     present(-0.27, 0, 0.29, w * 0.36, d * 0.3, h * 0.2, -0.14, "#5d7f92", "#efe6d6");
     present(0.2, 0, 0.28, w * 0.26, d * 0.32, h * 0.28, 0.35, "main", "#efe6d6");
   },
+  ...GARAGE_SMALL,
 } satisfies Partial<Record<DecorKind, SmallRecipe>>;
 
 export type SmallKind = keyof typeof RECIPES;

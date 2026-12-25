@@ -55,6 +55,7 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | To add | Edit | Draw it in |
 | --- | --- | --- |
 | An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
+| Garage storage | `src/lib/furniture/garage.ts` (`garageLayout` says where every shelf, door and tool board is; `GARAGE` is what the Add menu offers) | `src/components/viewport/furniture/garage`; its controls are in `src/components/furniture/GarageFields.tsx` |
 | A material (fabric, wood, metal, stone) | `src/lib/materials/surfaces.ts` (`SURFACE_FINISHES`) | the same entry |
 | A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
 | A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
