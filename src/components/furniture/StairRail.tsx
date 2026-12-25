@@ -7,7 +7,7 @@ import { ColorField, NumberField, Section, Segmented, Select, Switch, cx } from 
 import { MIN_RAIL_CM, RAIL_LOOKS, RAIL_STYLES, banisterSides, lookOf, lookPatch, railColours } from "@/lib/furniture/stairRail";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { Row } from "../layout/RightPanel";
-import { FinishSelect } from "./FurnitureInspector";
+import { FinishSelect } from "./FinishSelect";
 
 type Patch = Partial<FurniturePlacement>;
 

@@ -125,6 +125,8 @@ export interface ProjectState {
   /** Several pieces in one step (one undo puts them all back). */
   addFurnitureMany: (roomId: string, items: FurniturePlacement[]) => void;
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>) => void;
+  /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
+  updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
   /** Lock (or unlock) every piece in the room at once, as one undo step. */
   setAllFurnitureLocked: (roomId: string, locked: boolean) => void;
   duplicateFurniture: (roomId: string, id: string) => string | null;
@@ -507,6 +509,10 @@ export const useProjectStore = create<ProjectState>()(
               // moving a TV panel takes the TV along; resizing or refitting it leaves the TV where it is
               furniture: settled(r.furniture, turnSitters(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch), id), "widthCm" in patch || "heightCm" in patch ? undefined : id),
             })),
+          })),
+        updateFurnitureMany: (roomId, patches) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (patches[f.id] ? { ...f, ...patches[f.id] } : f)) })),
           })),
         setAllFurnitureLocked: (roomId, locked) =>
           set((s) => ({
