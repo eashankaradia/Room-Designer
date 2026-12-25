@@ -23,22 +23,27 @@ import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/fur
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
+import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
+import { carDef } from "@/lib/furniture/cars";
 import { householdDef } from "@/lib/furniture/household";
 import { CLOCKS, CLOCK_FACES, clockDef, clockFace, clockPatch } from "@/lib/furniture/clocks";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
 import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
-import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
+import { MIN_OUT_CM, maxOut, maxTurn, pulledSetting, tvOnArm } from "@/lib/furniture/tvArm";
+import { alongWall, elevationForCentre, mountTvAs, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, seatToFace, turnToFace, tvMountKind, tvWall, wallLengthOf, type TvMountKind } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { CabinetKind, ClockFace, ClockStyle, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, WallId } from "@/lib/types";
+import type { CabinetKind, ClockFace, ClockStyle, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, TapStyle, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
 import { isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport } from "@/lib/geometry/rest";
 import { BOUNDARIES, boundaryDef, boundaryIn } from "@/lib/garden/boundaries";
+import { gardenItemOf } from "@/lib/garden/items";
+import type { ColourPick } from "@/lib/garden/plants";
 import { ColourChips } from "../garden/BoundaryPicker";
 import { groundOptions } from "../garden/GardenForm";
 import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
@@ -68,6 +73,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
   const outdoor = OUTDOOR_CATEGORIES.has(f.category);
+  const plant = gardenItemOf(f);
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
@@ -130,6 +136,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {tvOnArm(f) && f.modelKind !== "manufacturer" && <TvArmSection room={room} tv={f} setParams={setParams} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
 
       {f.category === "person" ? (
@@ -146,7 +153,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             f={f}
             setParams={setParams}
             locked={locked}
-            onTvMount={(m) => set((m === "wall" ? mountTvOnWall(f, room) : standTv(f, room)).patch)}
+            onTvMount={(m) => set(mountTvAs(f, room, m))}
             // a light you put up shines, even if the room's lights were dimmed to nothing
             onNewLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
           />
@@ -158,21 +165,24 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
-          {f.modelKind !== "manufacturer" && !outdoor && (
+          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
             <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
             }} />
           )}
           {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
-          {f.category !== "gardenArea" && <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
-          {f.modelKind !== "manufacturer" && !outdoor && (
+          {plant?.mainPicks && <PlantPicks part={plant.parts![0]} picks={plant.mainPicks} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+          {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+          {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
+          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
             <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
-          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+          {plant?.picks && <PlantPicks part={plant.parts![1]} picks={plant.picks} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />}
+          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
@@ -365,6 +375,19 @@ function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Part
   );
 }
 
+/** The colours a garden plant is really sold in, one tap each, with the name of the one it is now. */
+function PlantPicks({ part, picks, value, disabled, onChange }: { part: string; picks: readonly ColourPick[]; value: string; disabled?: boolean; onChange: (c: string) => void }) {
+  const on = picks.find(([, hex]) => hex.toLowerCase() === value.toLowerCase());
+  return (
+    <div data-testid="plant-picks">
+      <p className="mb-1.5 text-[12px] text-ink-soft">
+        {part}: {on ? on[0] : "your own colour"}
+      </p>
+      <ColourChips label={`${part} colours`} colours={picks.map(([, hex]) => hex)} names={picks.map(([name]) => name)} value={value} disabled={disabled} onChange={onChange} />
+    </div>
+  );
+}
+
 export function mainLabel(c: FurnitureCategory) {
   if (c === "sofa" || c === "armchair" || c === "bed" || c === "curtains") return "Fabric";
   if (c === "rug") return "Field colour";
@@ -375,6 +398,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "garden") return "Main colour";
   if (c === "gardenWall") return "Colour";
   if (c === "person") return "Top";
+  if (c === "car") return "Paint";
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory) {
@@ -388,10 +412,11 @@ export function accentLabel(c: FurnitureCategory) {
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
   if (c === "person") return "Trousers";
+  if (c === "car") return "Wheels";
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -740,7 +765,8 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
     }
     rows.push(<p key="bathnote" className="text-[11px] text-muted">{bathroomType(cat, p).note}</p>);
   }
-  if (f.category === "appliance" && p.appliance === "sink") {
+  if (f.category === "appliance") rows.push(...kitchenRows(f, setParams, locked));
+  if (f.category === "appliance" && p.appliance === "sink" && !p.kitchenDesign) {
     rows.push(
       <Row key="bowls" label="Bowls">
         <Segmented ariaLabel="Bowls" value={String(p.bowls ?? 1) as "1" | "2"} onChange={guard((v) => setParams({ bowls: Number(v) as 1 | 2 }))} options={[{ value: "1", label: "One" }, { value: "2", label: "One and a half" }]} />
@@ -796,7 +822,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   }
   if (f.category === "tv") {
     const inches = p.screenInches ?? 55;
-    const mount = p.tvMount ?? "stand";
+    const mount = tvMountKind({ params: p });
     rows.push(
       <Row key="tvsize" label="Screen">
         <Select<string>
@@ -810,7 +836,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         />
       </Row>,
       <Row key="tvmount" label="Mount">
-        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((tvMount: "wall" | "stand") => (onTvMount ? onTvMount(tvMount) : setParams({ tvMount }, tvSize(inches, tvMount))))} options={[{ value: "stand", label: "On a stand" }, { value: "wall", label: "On the wall" }]} />
+        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((m: TvMountKind) => (onTvMount ? onTvMount(m) : setParams({ tvMount: m === "stand" ? "stand" : "wall", tvArm: m === "arm", tvPulled: m === "arm" }, tvSize(inches, m))))} options={[{ value: "stand", label: "Stand" }, { value: "wall", label: "Flat on wall" }, { value: "arm", label: "Pull-out" }]} />
       </Row>,
       <Switch key="tvon" label="Screen on" checked={!!p.tvOn} disabled={locked} onChange={(tvOn) => setParams({ tvOn })} />,
       <p key="tvnote" className="text-[11px] text-muted">Size is worked out from the diagonal (16:9). Type the exact width and height above if you have the spec.</p>,
@@ -1018,6 +1044,53 @@ function SitHere({ room, p }: { room: Room; p: FurniturePlacement }) {
             {seats.length > 1 ? `Sit in seat ${i + 1}` : "Sit here"}
           </Button>
         ))}
+      </div>
+    </Section>
+  );
+}
+
+/** A TV on a pull-out bracket: out or back, how far, and which way it is turned. */
+function TvArmSection({ room, tv, setParams, locked }: { room: Room; tv: FurniturePlacement; setParams: (p: Partial<ProceduralParams>) => void; locked: boolean }) {
+  const { outCm, turnDeg } = pulledSetting(tv);
+  const furthest = maxOut(tv.widthCm);
+  const most = maxTurn(tv.widthCm, outCm);
+  const seat = seatToFace(tv, room);
+  const turn = (by: number) => setParams({ tvPulled: true, tvTurnDeg: Math.max(-most, Math.min(most, turnDeg + by)) });
+  // as you look at the screen: clockwise from above swings it to your left
+  const facing = turnDeg === 0 ? "Straight ahead" : `${Math.abs(turnDeg)}° to the ${turnDeg > 0 ? "left" : "right"}`;
+  return (
+    <Section title="Pull-out bracket">
+      <div className="space-y-3" data-testid="tv-arm-section">
+        <Switch label="Pulled out" description={tv.params.tvPulled ? "Switch off to push it back to the wall." : "Folded flat against the wall."} checked={!!tv.params.tvPulled} disabled={locked} onChange={(tvPulled) => setParams({ tvPulled })} />
+        {tv.params.tvPulled && (
+          <>
+            <NumberField label="Out from the wall" hint={`up to ${furthest} cm`} value={outCm} min={MIN_OUT_CM} max={furthest} disabled={locked} onCommit={(tvOutCm) => setParams({ tvOutCm })} />
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <Button size="sm" disabled={locked || turnDeg >= most} onClick={() => turn(10)} aria-label="Turn the TV to the left">
+                  Left
+                </Button>
+                <span className="text-[12px] tabular-nums text-ink" data-testid="tv-facing">{facing}</span>
+                <Button size="sm" disabled={locked || turnDeg <= -most} onClick={() => turn(-10)} aria-label="Turn the TV to the right">
+                  Right
+                </Button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {seat && (
+                  <Button size="sm" disabled={locked} onClick={() => setParams({ tvTurnDeg: turnToFace(tv, seat) })}>
+                    Face the {typeName(seat.category)}
+                  </Button>
+                )}
+                <Button size="sm" disabled={locked || turnDeg === 0} onClick={() => setParams({ tvTurnDeg: 0 })}>
+                  Straighten
+                </Button>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted">
+              At {outCm} cm out this screen turns up to {most}° each way{most < 60 ? " before its corner meets the wall. Pull it further out to turn it more" : ""}. Brackets differ, so check yours.
+            </p>
+          </>
+        )}
       </div>
     </Section>
   );
@@ -1448,5 +1521,45 @@ function cabinetRows(f: ShapeInput, setParams: SetParams, locked: boolean): Reac
   if (doors) rows.push(<Switch key="copen" label="Show doors open" description="Doors swing open, so you can see the shelves inside." checked={!!p.doorsOpen} onChange={(doorsOpen) => setParams({ doorsOpen })} />);
   if (lay.showInside || lay.bays.length > 0) rows.push(<Switch key="cfill" label="Show things inside" checked={p.filled !== false} disabled={locked} onChange={(filled) => setParams({ filled })} />);
   rows.push(<p key="cnote" className="text-[11px] text-muted">{CABINET_KINDS[kind].note} Main colour is the cabinet, accent the handles and legs.</p>);
+  return rows;
+}
+
+/** Appliances: the designs of the same kind, and a sink's tap. */
+function kitchenRows(f: ShapeInput & { elevationCm?: number }, setParams: SetParams, locked: boolean): React.ReactNode[] {
+  const now = kitchenDesign(f);
+  const kind = f.params.appliance ?? "washer";
+  const choices = PRESETS.filter((x) => x.category === "appliance" && (x.params.appliance ?? "washer") === kind);
+  const rows: React.ReactNode[] = [];
+  if (choices.length > 1) {
+    const plain = choices.filter((x) => !x.params.kitchenDesign);
+    const pick = (id: string) => {
+      const to = choices.find((x) => x.id === id);
+      if (!to || locked) return;
+      const def = to.params.kitchenDesign ? KITCHEN_DESIGN_BY_ID[to.params.kitchenDesign] : null;
+      // a hood keeps its height off the floor unless the new design hangs somewhere else
+      const elevationCm = kind === "extractor" ? (to.elevationCm ?? 150) : f.elevationCm;
+      const { rooms, activeRoomId } = useProjectStore.getState();
+      const ceilingCm = rooms.find((r) => r.id === activeRoomId)?.ceilingHeightCm ?? 240;
+      const heightCm = def?.toCeiling ? hoodHeight(elevationCm ?? 0, ceilingCm) : to.heightCm;
+      setParams({ kitchenDesign: undefined, tap: undefined, bowls: undefined, mount: undefined, ...to.params }, { widthCm: to.widthCm, depthCm: to.depthCm, heightCm, elevationCm, color: to.color, accentColor: to.accentColor, finish: to.finish });
+    };
+    rows.push(
+      <Row key="kdesign" label="Design">
+        <Select<string>
+          ariaLabel="Design"
+          value={now ? `appliance-${now.design}` : (plain.find((x) => (x.params.bowls ?? 1) === (f.params.bowls ?? 1)) ?? plain[0])?.id ?? ""}
+          onChange={pick}
+          options={choices.map((x) => ({ value: x.id, label: x.params.kitchenDesign ? KITCHEN_DESIGN_BY_ID[x.params.kitchenDesign].label : `${x.name} (plain)` }))}
+        />
+      </Row>,
+    );
+  }
+  if (now?.tap)
+    rows.push(
+      <Row key="ktap" label="Tap">
+        <Select<TapStyle> ariaLabel="Tap" value={f.params.tap ?? now.tap} onChange={(tap) => !locked && setParams({ tap })} options={(Object.keys(TAP_STYLES) as TapStyle[]).map((v) => ({ value: v, label: TAP_STYLES[v] }))} />
+      </Row>,
+    );
+  if (now) rows.push(<p key="knote" className="text-[11px] text-muted">{now.note}</p>);
   return rows;
 }

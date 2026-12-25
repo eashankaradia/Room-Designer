@@ -2,14 +2,17 @@
 
 import * as React from "react";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { TAP_DECK, cutFor, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { carDef } from "@/lib/furniture/cars";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
+import { TV_PANEL_CM, armLines, tvPose } from "@/lib/furniture/tvArm";
 import { ringRadius } from "@/lib/furniture/swivel";
 import { useUIStore } from "@/lib/store/uiStore";
 
@@ -35,6 +38,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   // lights that are bars, tracks or stand out from a wall: drawn square, with their front marked where they have one
   const longLight = p.category === "lighting" && (p.params.lamp === "strip" || p.params.lamp === "picture" || ["bar", "row", "track", "swing", "upDown", "ring"].includes(p.params.lampStyle ?? ""));
 
+  const pulled = tvPose(p);
   let body: React.ReactNode;
   switch (p.category) {
     case "rug":
@@ -237,6 +241,10 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
       break;
     case "appliance":
+      if (kitchenDesign(p)) {
+        body = <KitchenSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
+        break;
+      }
       if (p.params.appliance === "extractor") {
         body = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(5)} ${px(3)}`} />;
         break;
@@ -269,8 +277,27 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "tv":
+      body = pulled ? (
+        <>
+          {armLines(p, pulled).map((pts, i) => (
+            <polyline key={i} points={pts.map((q) => q.join(",")).join(" ")} fill="none" stroke={STROKE} strokeWidth={px(1.2)} strokeLinejoin="round" />
+          ))}
+          <rect x={-12} y={-d / 2} width={24} height={2} fill={STROKE} />
+          <g transform={`translate(0 ${pulled.backZ}) rotate(${pulled.turnDeg})`}>
+            <rect x={-w / 2} y={0} width={w} height={TV_PANEL_CM} fill={fill} stroke={stroke} strokeWidth={sw} />
+            <line x1={-w / 2 + 2} y1={TV_PANEL_CM} x2={w / 2 - 2} y2={TV_PANEL_CM} stroke={stroke} strokeWidth={px(selected ? 3 : 2)} strokeLinecap="round" />
+          </g>
+        </>
+      ) : (
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
+      );
+      break;
     case "wardrobe":
       body = <WardrobeSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
+      break;
+    case "car":
+      body = <CarSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
       break;
     case "household":
       body = round ? <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} /> : <HouseholdSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
@@ -294,7 +321,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !pulled && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -395,6 +422,34 @@ function curtainPath(w: number, d: number) {
   return path;
 }
 
+/** A car from above, its nose towards the front of the piece: bonnet, screens, roof, mirrors and lamps. */
+function CarSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
+  const def = carDef(p);
+  // drawn for the car's own size, then stretched to the piece's; y runs from the tail (-) to the nose (+)
+  const b = def.bodyCm / 2;
+  const L = def.size[1] / 2;
+  const [screen, roof, back, tail] = def.kind === "golf" ? [L - 116, L - 188, 50 - L, 24 - L] : [L - 124, L - 206, 151 - L, 70 - L];
+  const glass = { fill: "#39444b", stroke: STROKE, strokeWidth: thin };
+  const line = { fill: "none", stroke: STROKE, strokeWidth: thin };
+  return (
+    <g transform={`scale(${p.widthCm / def.size[0]} ${p.depthCm / def.size[1]})`}>
+      {[-1, 1].map((s) => (
+        <ellipse key={s} cx={s * (def.size[0] / 2 - 10)} cy={L - 163} rx={10} ry={6} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      ))}
+      <path d={`M ${-b + 16} ${-L + 8} Q 0 ${-L - 8} ${b - 16} ${-L + 8} Q ${b - 2} ${-L + 16} ${b} ${-L + 60} L ${b} ${L - 90} Q ${b - 3} ${L - 34} ${b - 18} ${L - 14} Q 0 ${L + 14} ${-b + 18} ${L - 14} Q ${-b + 3} ${L - 34} ${-b} ${L - 90} L ${-b} ${-L + 60} Q ${-b + 2} ${-L + 16} ${-b + 16} ${-L + 8} Z`} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      <path d={`M ${-b + 14} ${screen - 14} Q 0 ${screen + 14} ${b - 14} ${screen - 14} L ${b - 26} ${roof - 4} Q 0 ${roof + 8} ${-b + 26} ${roof - 4} Z`} {...glass} />
+      <path d={`M ${-b + 22} ${back} Q 0 ${back - 5} ${b - 22} ${back} L ${b - 16} ${tail + 10} Q 0 ${tail - 6} ${-b + 16} ${tail + 10} Z`} {...glass} />
+      {[-1, 1].map((s) => (
+        <React.Fragment key={s}>
+          <path d={`M ${s * (b - 8)} ${screen - 34} L ${s * (b - 20)} ${roof - 12} L ${s * (b - 19)} ${back + 4} L ${s * (b - 8)} ${back - 16} Z`} {...glass} />
+          <path d={`M ${s * (b - 15)} ${screen - 4} Q ${s * (b - 18)} ${L - 60} ${s * 46} ${L - 16}`} {...line} />
+          <ellipse cx={s * (b - 24)} cy={L - 21} rx={13} ry={5} transform={`rotate(${-s * 28} ${s * (b - 24)} ${L - 21})`} {...line} fill="#fbf9f5" />
+        </React.Fragment>
+      ))}
+    </g>
+  );
+}
+
 const SEAT_SYMBOLS: ReadonlySet<string> = new Set(["swivelTub", "swivelWing", "swivelCocoon", "loungeChair", "steelChair"]);
 
 /** A curved sofa from above: a thick arc, its ends forward. */
@@ -425,8 +480,9 @@ function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; strok
           <ellipse cx={w * 0.275} cy={d * 0.19} rx={w * 0.225} ry={d * 0.31} fill={p.accentColor} fillOpacity={0.7} stroke={stroke} strokeWidth={sw} />
         </>
       ) : (
-      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "islandCurved" ? d / 2 : kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
       )}
+      {kind === "islandShaker" && <line x1={-w / 2} x2={w / 2} y1={-d / 2 + d * 0.32} y2={-d / 2 + d * 0.32} {...line} strokeDasharray="4 3" />}
       {kind === "piano" && <rect x={-w / 2 + 6} y={d / 2 - 20} width={w - 12} height={15} {...line} fill="#fbf9f5" />}
       {kind === "poolTable" && <rect x={-w / 2 + 11} y={-d / 2 + 11} width={w - 22} height={d - 22} {...line} fill={p.accentColor} />}
       {kind === "bunkBed" && <rect x={-w / 2 + 12} y={-d / 2 + 10} width={w - 24} height={30} rx={6} {...line} fill="#fbf9f5" />}
@@ -435,6 +491,54 @@ function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; strok
     </>
   );
 }
+
+/** Cookers, hobs, hoods, sinks and fridges in a design, as on a kitchen plan. */
+function KitchenSymbol({ p, stroke, sw, thin, px }: { p: FurniturePlacement; stroke: string; sw: number; thin: number; px: (v: number) => number }) {
+  const w = p.widthCm;
+  const d = p.depthCm;
+  const kind = p.params.appliance;
+  const line = { stroke: STROKE, strokeWidth: thin, fill: "none" };
+  const cut = cutFor(p);
+  if (kind === "extractor") {
+    const look = { fill: "none", stroke, strokeWidth: sw, strokeDasharray: `${px(5)} ${px(3)}` };
+    return p.params.kitchenDesign === "tubeHood" ? <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} {...look} /> : <rect x={-w / 2} y={-d / 2} width={w} height={d} {...look} />;
+  }
+  if (kind === "sink" && cut) {
+    const round = p.params.kitchenDesign === "roundSink";
+    const n = p.params.bowls === 2 ? 2 : 1;
+    const drains = p.params.kitchenDesign === "drainerSink" || p.params.kitchenDesign === "graniteSink";
+    const right = drains ? cut.x0 + (cut.x1 - cut.x0) * (n === 2 ? 0.58 : 0.5) : cut.x1;
+    const z0 = Math.max(cut.z0, -d / 2 + TAP_DECK - 2) + 1.5;
+    const each = (right - cut.x0 - 2 * (n + 1)) / n;
+    return (
+      <>
+        <rect x={cut.x0} y={cut.z0} width={cut.x1 - cut.x0} height={cut.z1 - cut.z0} rx={round ? w * 0.4 : 2} fill="#e6e8e9" stroke={stroke} strokeWidth={sw} />
+        {Array.from({ length: n }, (_, i) => (
+          <rect key={i} x={cut.x0 + 2 + i * (each + 2)} y={z0} width={each} height={cut.z1 - z0 - 2} rx={round ? each / 2 : 4} {...line} fill="#fbfbfa" />
+        ))}
+        {drains && [0.3, 0.5, 0.7, 0.9].map((t) => <line key={t} x1={right + (cut.x1 - right) * t - 2} x2={right + (cut.x1 - right) * t - 2} y1={z0 + 2} y2={cut.z1 - 4} {...line} />)}
+        <circle cx={0} cy={-d / 2 + 5} r={1.8} fill={STROKE} />
+      </>
+    );
+  }
+  const rings = kind === "cooker" || kind === "hob";
+  const cols = p.params.kitchenDesign === "dominoHob" ? 1 : w >= 88 && kind === "cooker" && p.params.kitchenDesign !== "heatStore" ? 3 : 2;
+  const lids = p.params.kitchenDesign === "heatStore";
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={1} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      {rings &&
+        Array.from({ length: cols }, (_, c) => ((c + 0.5) / cols - 0.5) * w * 0.92).flatMap((x, c) =>
+          (lids ? [-0.08] : [-0.2, 0.16]).map((z, r) => <circle key={`${c}${r}`} cx={x} cy={z * d} r={lids ? Math.min(w * 0.2, d * 0.34) : (c + r) % 2 ? 7 : 9} {...line} stroke={isDarkHex(p.color) ? "#c9ccce" : STROKE} />),
+        )}
+    </>
+  );
+}
+
+const isDarkHex = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 < 110;
+};
 
 /** Sinks, toilets, baths and showers as drawn on a bathroom plan. */
 function BathroomSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
