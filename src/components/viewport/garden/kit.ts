@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mulberry32 } from "@/lib/materials/patterns";
-import { cardsGeometry, type Card } from "./foliage";
+import { cardsGeometry, stripsGeometry, type Card, type Strip } from "./foliage";
 import { leafMaterial, matFor, type LeafLook, type MatName } from "./gardenMaterials";
 
 /**
@@ -192,8 +192,14 @@ export class Kit<M extends string = MatName> {
   }
 
   /** Leaves, grass or flowers. */
-  leaves(look: LeafLook, color: string, cards: Card[], o: { upright?: boolean; hueVary?: number } = {}) {
+  leaves(look: LeafLook, color: string, cards: Card[], o: { upright?: boolean; hueVary?: number; loose?: number } = {}) {
     if (cards.length) this.foliage.push({ geometry: cardsGeometry(cards, color, Math.floor(this.rand() * 1e6), o), material: leafMaterial(look), shadow: true });
+    return this;
+  }
+
+  /** Long leaves along curves: fronds, blades, straps. */
+  strips(look: LeafLook, color: string, strips: Strip[], o: { hueVary?: number } = {}) {
+    if (strips.length) this.foliage.push({ geometry: stripsGeometry(strips, color, Math.floor(this.rand() * 1e6), o.hueVary), material: leafMaterial(look), shadow: true });
     return this;
   }
 

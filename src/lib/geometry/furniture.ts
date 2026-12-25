@@ -3,7 +3,7 @@ import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./s
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { isGarden } from "../garden/boundaries";
-import { gardenTop, isOverhead } from "../garden/items";
+import { gardenTop, isOverhead, isPlanting } from "../garden/items";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { isShelving, shelvingLayout } from "../furniture/shelving";
@@ -441,6 +441,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if (a.category === "person" || b.category === "person") continue;
       // paths cross lawns, and you sit under a parasol or a tree
       if (a.category === "gardenArea" || b.category === "gardenArea" || isOverhead(a) || isOverhead(b)) continue;
+      if (isPlanting(a) && isPlanting(b)) continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;
@@ -474,8 +475,9 @@ export function isAccessory(p: Pick<FurniturePlacement, "category" | "params" | 
   return false;
 }
 
-/** An accessory standing on another piece (a lamp on a side table, a cushion on a sofa): left off the plans, which show the floor layout. */
+/** An accessory standing on another piece (a lamp on a side table, a cushion on a sofa): left off the plans, which show the floor layout. A hob or a sink is part of the worktop, so it stays on. */
 export function sitsOnAPiece(p: Pick<FurniturePlacement, "category" | "params" | "heightCm" | "elevationCm">): boolean {
+  if (p.params.appliance === "hob" || p.params.appliance === "sink") return false;
   return isAccessory(p) && p.elevationCm > 1;
 }
 
@@ -503,7 +505,7 @@ export function surfaceHeight(o: FurniturePlacement): number {
 
 /** Garden things mostly have nothing to stand things on (a tree, a shed); tables do. */
 export const holdsThings = (o: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean =>
-  o.category !== "gardenWall" && !pieceTraits(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
+  o.category !== "gardenWall" && o.category !== "car" && !pieceTraits(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
 
 export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);

@@ -425,6 +425,7 @@ export type FurnitureCategory =
   | "staircase"
   | "garden"
   | "gardenArea"
+  | "car"
   | "gardenWall"
   | "other";
 
@@ -502,6 +503,10 @@ export interface ProceduralParams {
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
+  /** Appliances: a particular design (left out, the plain one of its kind). See lib/furniture/kitchenware.ts. */
+  kitchenDesign?: KitchenDesign;
+  /** Kitchen sinks in a design: the tap on them. */
+  tap?: TapStyle;
   /** Fitted kitchen units: an oven, fridge or other appliance built in. */
   builtIn?: KitchenBuiltIn;
   /** Cabinet and wardrobe handles (kitchen units use bar, knob or none). */
@@ -564,6 +569,8 @@ export interface ProceduralParams {
   decor?: DecorKind;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
+  /** Cars: which one (see lib/furniture/cars.ts). */
+  car?: CarKind;
   /** Wall clocks: the design (left out, the plain round one) and what marks the hours. */
   clock?: ClockStyle;
   clockFace?: ClockFace;
@@ -614,8 +621,120 @@ export interface ProceduralParams {
 
 export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
 
-/** Things that go in a garden: one entry each in lib/garden/items.ts. */
+/** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
+export type GardenPlantKind =
+  // shade
+  | "oak"
+  | "copperBeech"
+  | "weepingWillow"
+  | "sweetgum"
+  | "rowan"
+  | "pleachedTree"
+  // blossom
+  | "cherryBlossom"
+  | "magnolia"
+  | "crabApple"
+  | "hawthorn"
+  | "laburnum"
+  // fruit trees
+  | "pearTree"
+  | "plumTree"
+  | "cherryTree"
+  | "figTree"
+  | "lemonTree"
+  | "espalierApple"
+  // evergreen
+  | "scotsPine"
+  | "blueSpruce"
+  | "italianCypress"
+  | "hollyTree"
+  | "oliveTree"
+  | "eucalyptus"
+  | "bayTree"
+  // exotic
+  | "fanPalm"
+  | "datePalm"
+  | "treeFern"
+  | "bananaPlant"
+  | "bamboo"
+  | "monkeyPuzzle"
+  | "cordyline"
+  | "yucca"
+  | "agave"
+  // shrubs
+  | "roseBush"
+  | "standardRose"
+  | "rhododendron"
+  | "camellia"
+  | "buddleia"
+  | "lilac"
+  | "ceanothus"
+  | "forsythia"
+  | "photinia"
+  | "fuchsia"
+  | "dogwood"
+  // topiary
+  | "topiaryCone"
+  | "topiarySpiral"
+  | "cloudTree"
+  | "lowHedge"
+  // flowers
+  | "tulips"
+  | "daffodils"
+  | "bluebells"
+  | "irises"
+  | "alliums"
+  | "peonies"
+  | "foxgloves"
+  | "delphiniums"
+  | "lupins"
+  | "hollyhocks"
+  | "agapanthus"
+  | "daisies"
+  | "coneflowers"
+  | "dahlias"
+  | "sunflowers"
+  | "poppies"
+  | "sedum"
+  | "wildflowers"
+  // leaves
+  | "pampasGrass"
+  | "featherGrass"
+  | "blueFescue"
+  | "fern"
+  | "hosta"
+  | "heuchera"
+  | "gunnera"
+  // climbers
+  | "climbingRose"
+  | "wisteria"
+  | "clematis"
+  | "jasmine"
+  | "honeysuckle"
+  | "bougainvillea"
+  | "ivy"
+  | "virginiaCreeper"
+  // edible
+  | "tomatoes"
+  | "runnerBeans"
+  | "strawberries"
+  | "raspberries"
+  | "blueberry"
+  | "pumpkins"
+  | "sweetcorn"
+  | "grapevine"
+  | "rosemary"
+  | "herbPlanter"
+  // pots
+  | "flowerPot"
+  | "barrelPlanter"
+  | "potGroup"
+  | "hangingBasket"
+  | "windowBox";
+
+/** Things that go in a garden: one entry each in lib/garden/items.ts, or lib/garden/plants.ts. */
 export type GardenKind =
+  | GardenPlantKind
   // trees and planting
   | "tree"
   | "birch"
@@ -746,6 +865,22 @@ export type DecorKind =
   | "wineGlasses"
   | "placeSetting"
   | "cakeStand"
+  | "foodProcessor"
+  | "slowCooker"
+  | "juicer"
+  | "storageJars"
+  | "spiceRack"
+  | "saucepans"
+  | "fryingPan"
+  | "mugTree"
+  | "platesBowls"
+  | "oilBottles"
+  | "fruitStand"
+  | "herbPots"
+  | "kitchenScales"
+  | "cafetiere"
+  | "cookbookStand"
+  | "saltPepper"
   // bathroom
   | "towels"
   | "soapSet"
@@ -762,6 +897,9 @@ export type DecorKind =
   | "petBowls"
   | "chessSet"
   | "presents";
+
+/** Cars for the driveway and the garage: see lib/furniture/cars.ts. */
+export type CarKind = "cClass" | "golf";
 
 /** Bigger things for every room of the house: see lib/furniture/household.ts. */
 export type HouseholdKind =
@@ -801,6 +939,16 @@ export type HouseholdKind =
   // kitchen and bathroom
   | "kitchenTrolley"
   | "wineRack"
+  | "islandShaker"
+  | "islandWaterfall"
+  | "islandFarmhouse"
+  | "islandCurved"
+  | "butcherBlock"
+  | "potRail"
+  | "plateRack"
+  | "splashMetro"
+  | "splashHerringbone"
+  | "splashSlab"
   | "towelRail"
   | "toiletRollStand"
   // laundry and cleaning
@@ -882,7 +1030,50 @@ export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl"
 /** Ready-made wall art pictures. */
 export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
-export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor";
+export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
+
+/** Appliances in a particular design: one entry each in lib/furniture/kitchenware.ts. */
+export type KitchenDesign =
+  | "rangeClassic"
+  | "rangeSteel"
+  | "heatStore"
+  | "cookerSlim"
+  | "gasHob"
+  | "gasWide"
+  | "ventedHob"
+  | "dominoHob"
+  | "mantelHood"
+  | "angledHood"
+  | "curvedHood"
+  | "slimHood"
+  | "islandHood"
+  | "tubeHood"
+  | "belfastSink"
+  | "belfastDouble"
+  | "drainerSink"
+  | "graniteSink"
+  | "undermountSink"
+  | "roundSink"
+  | "americanFridge"
+  | "frenchFridge"
+  | "retroFridge"
+  | "retroSmall"
+  | "wineCooler"
+  | "wineTower"
+  | "retroMicrowave"
+  | "whistlingKettle"
+  | "gooseneckKettle"
+  | "glassKettle"
+  | "domeKettle"
+  | "fourSliceToaster"
+  | "retroToaster"
+  | "espressoMachine"
+  | "podMachine"
+  | "filterMachine"
+  | "mokaPot";
+
+/** Kitchen taps. */
+export type TapStyle = "swan" | "bridge" | "pullOut" | "square";
 
 /** What is built into a fitted kitchen unit, behind or instead of its doors. */
 export type KitchenBuiltIn = "none" | "oven" | "doubleOven" | "ovenMicrowave" | "dishwasher" | "washer" | "fridge" | "fridgeFreezer";

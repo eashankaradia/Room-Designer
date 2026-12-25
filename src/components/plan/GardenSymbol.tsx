@@ -33,8 +33,10 @@ export function GardenSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; s
     return outline(ground, 0.75);
   }
   const item = p.params.garden ? GARDEN_BY_KIND[p.params.garden] : undefined;
-  if (item?.group === "plants" && round) return <path d={crown(p)} fill={p.color} fillOpacity={item.overhead ? 0.5 : 0.8} stroke={stroke} strokeWidth={sw} />;
-  if (p.params.garden === "flowers") return <>{outline(p.color, 0.35)}{dots(p, p.accentColor)}</>;
+  // a climber: a strip of leaves along its wall
+  if (item?.heading && (item.onWallCm !== undefined || item.kind === "lowHedge" || item.kind === "pleachedTree")) return <>{outline(p.color, 0.75)}{bears(item.parts?.[1]) && dots(p, p.accentColor)}</>;
+  if (item?.heading && round) return <path d={crown(p)} fill={p.color} fillOpacity={item.overhead ? 0.5 : 0.8} stroke={stroke} strokeWidth={sw} />;
+  if (p.params.garden === "flowers" || (item?.heading && !round && bears(item.parts?.[1]))) return <>{outline(p.color, 0.35)}{dots(p, p.accentColor)}</>;
   // things you can walk under are drawn see-through with a dashed edge
   if (item?.overhead) return outline(p.color, 0.25, `${sw * 5} ${sw * 4}`);
   return (
@@ -45,6 +47,9 @@ export function GardenSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; s
     </>
   );
 }
+
+/** Is a plant's second colour something to dot about (flowers, fruit), rather than its bark or pot? */
+const bears = (part?: string) => !!part && !["Bark", "Stems", "Leaf edges", "Plants", "Vegetables", "Herbs"].includes(part);
 
 /** The scalloped edge a tree or shrub has on a garden plan. */
 function crown(p: FurniturePlacement) {
