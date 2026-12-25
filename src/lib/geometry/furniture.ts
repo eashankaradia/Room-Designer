@@ -474,8 +474,9 @@ export function isAccessory(p: Pick<FurniturePlacement, "category" | "params" | 
   return false;
 }
 
-/** An accessory standing on another piece (a lamp on a side table, a cushion on a sofa): left off the plans, which show the floor layout. */
+/** An accessory standing on another piece (a lamp on a side table, a cushion on a sofa): left off the plans, which show the floor layout. A hob or a sink is part of the worktop, so it stays on. */
 export function sitsOnAPiece(p: Pick<FurniturePlacement, "category" | "params" | "heightCm" | "elevationCm">): boolean {
+  if (p.params.appliance === "hob" || p.params.appliance === "sink") return false;
   return isAccessory(p) && p.elevationCm > 1;
 }
 
