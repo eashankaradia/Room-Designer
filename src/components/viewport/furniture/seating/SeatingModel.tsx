@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { FurniturePlacement } from "@/lib/types";
+import type { FurniturePlacement, PartId } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { seatingLook } from "@/lib/furniture/seating";
 import { surfaceMaterial } from "../../surfaceMaterials";
@@ -52,7 +52,7 @@ function cordPicture() {
 }
 
 /** A dining chair or stool in one of the designs of lib/furniture/seating.ts. */
-export function SeatingModel({ p, m }: { p: FurniturePlacement; m: { main: THREE.Material; fabric: THREE.Material; accent: THREE.Material; metal: THREE.Material } }) {
+export function SeatingModel({ p, m }: { p: FurniturePlacement; m: { main: THREE.Material; fabric: THREE.MeshStandardMaterial; accent: THREE.Material; metal: THREE.Material; part: (id: PartId, fallback: THREE.MeshStandardMaterial) => THREE.Material } }) {
   const { category, params, widthCm, depthCm, heightCm } = p;
   const { seating, seatCover, backCover, seatLegs, seatArms, seatDetail, footrest, seatHeightCm } = params;
   const parts = React.useMemo(
@@ -69,7 +69,7 @@ export function SeatingModel({ p, m }: { p: FurniturePlacement; m: { main: THREE
   const mats: Record<SeatPart, THREE.Material> = {
     seat: look.seat === "fabric" && look.kind !== "shell" ? m.fabric : m.main,
     cord: cord ?? m.main,
-    back: m.fabric,
+    back: m.part("back", m.fabric),
     frame,
     cane: caneMaterial(),
   };
