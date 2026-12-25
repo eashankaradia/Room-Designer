@@ -105,7 +105,7 @@ export const GARAGE_KINDS: Record<GarageStorageKind, GarageType> = {
   toolChest: { label: "Tool chest", note: "Main colour is the chest, second colour the handles.", high: { label: "Drawers", range: [3, 9] }, across: { label: "Drawers across", range: [1, 3] }, fills: "Show things on it", castors: true },
   lockers: { label: "Lockers", note: "Main colour is the lockers, second colour the handles.", across: { label: "Across", range: [1, 6] }, high: { label: "High", range: [1, 5] }, fills: "Show things inside" },
   totes: { label: "Storage box rack", note: "Main colour is the boxes, second colour the lids.", across: { label: "Boxes across", range: [1, 5] }, high: { label: "Boxes high", range: [2, 6] }, fills: "Show the boxes" },
-  overhead: { label: "Ceiling rack", note: "Hangs from the ceiling: park or walk underneath. Main colour is the frame, second colour the box lids.", fills: "Show boxes on it" },
+  overhead: { label: "Ceiling rack", note: "Hangs from the ceiling: park or walk underneath. Main colour is the frame, second colour the mesh.", fills: "Show boxes on it" },
   bikeHooks: { label: "Bike hooks", note: "Bikes hang by the front wheel. Main colour is the rail, second colour the bikes.", across: { label: "Bikes", range: [1, 6] }, fills: "Show bikes" },
   bikeStand: { label: "Bike stand", note: "Bikes stand side by side, front wheel in. Main colour is the stand, second colour the bikes.", across: { label: "Bikes", range: [1, 6] }, fills: "Show bikes" },
   binWall: { label: "Small parts bins", note: "For screws, nails and fixings. Main colour is the bins, second colour the panel.", across: { label: "Bins across", range: [2, 10] }, high: { label: "Bins high", range: [2, 10] }, fills: "Show screws in them" },
@@ -116,9 +116,9 @@ export const GARAGE_KINDS: Record<GarageStorageKind, GarageType> = {
 export const GARAGE_BAYS: Record<GarageBay, string> = {
   tall: "Tall cupboard",
   broom: "Broom cupboard",
-  cupboards: "Worktop with cupboards",
-  drawers: "Worktop with drawers",
-  desk: "Worktop with space under it",
+  cupboards: "Cupboards and worktop",
+  drawers: "Drawers and worktop",
+  desk: "Desk with a wall cupboard",
   shelves: "Open shelves",
   tools: "Tool board",
   boxes: "Storage boxes",
@@ -495,6 +495,9 @@ export function garageShelving(p: Input): { spaces: ShelfSpace[]; names: string[
   });
   return { spaces, names };
 }
+const ON_WALL: ReadonlySet<GarageStorageKind> = new Set<GarageStorageKind>(["toolWall", "bikeHooks", "binWall", "wallRack"]);
+/** Is this kind fixed to the wall, clear of the floor? */
+export const garageOnWall = (kind: GarageStorageKind): boolean => ON_WALL.has(kind);
 const FLAT: ReadonlySet<GarageStorageKind> = new Set<GarageStorageKind>(["bikeHooks", "bikeStand", "binWall", "wallRack"]);
 /** Does it have a shelf, worktop or top to stand things on? */
 export function hasGarageShelves(p: Pick<Input, "category" | "params">): boolean {
@@ -579,7 +582,7 @@ const GARAGE: GaragePreset[] = [
   make("sports", "Sports kit wall", [150, 26, 160], GREEN, BLACK, "toolWall", { toolBoard: "mesh", toolSet: "sports", shelves: 1, mount: "wall" }, 30),
   make("totes", "Storage box rack, nine boxes", [150, 65, 140], BLACK, "#e0a92e", "totes", { sections: 3, shelves: 3 }),
   make("totes-tall", "Tall storage box rack", [102, 65, 200], "#7f8a92", BLUE, "totes", { sections: 2, shelves: 5 }),
-  make("overhead", "Ceiling storage rack", [200, 100, 70], STEEL, "#e0a92e", "overhead", { hanging: true }),
+  make("overhead", "Ceiling storage rack", [200, 100, 70], STEEL, STEEL, "overhead", { hanging: true }),
   make("bikes", "Bike hooks for two", [100, 112, 190], BLACK, BLUE, "bikeHooks", { sections: 2, mount: "wall" }, 15),
   make("bikes-family", "Bike hooks for four", [180, 112, 190], BLACK, RED, "bikeHooks", { sections: 4, mount: "wall" }, 15),
   make("bike-stand", "Bike stand for three", [150, 172, 106], STEEL, BLUE, "bikeStand", { sections: 3 }),
@@ -597,7 +600,7 @@ const GROUPS: Array<[title: string, kinds: GarageStorageKind[]]> = [
   ["Garage units and cupboards", ["wallSystem", "lockers"]],
   ["Workbenches and tool chests", ["workbench", "toolChest"]],
   ["On the wall", ["toolWall", "binWall", "wallRack"]],
-  ["Bikes", ["bikeHooks", "bikeStand"]],
+  ["Bike storage", ["bikeHooks", "bikeStand"]],
 ];
 /** Garage storage under its headings in the Add menu. */
 export const garageGroups = <X extends { category: string; params: ProceduralParams }>(presets: X[]): Array<{ title: string; items: X[] }> =>

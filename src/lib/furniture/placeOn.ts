@@ -23,7 +23,7 @@ export function sitsOnThings(p: Pick<FurniturePlacement, "category" | "params" |
   return false;
 }
 
-const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall"]);
+const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
 
 /** Can things be put on this piece? */
 export function isSurface(o: FurniturePlacement): boolean {

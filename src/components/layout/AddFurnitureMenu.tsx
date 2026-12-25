@@ -4,7 +4,7 @@ import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, Link2, Package, Plus, Search, X } from "lucide-react";
 import { cx } from "@/components/ui";
-import { addMenuSections, foldsGroups, searchAddMenu, searchWords, sectionItems, type AddSection } from "@/lib/furniture/addMenu";
+import { addMenuSections, isGarageRoom, foldsGroups, searchAddMenu, searchWords, sectionItems, type AddSection } from "@/lib/furniture/addMenu";
 import type { FurniturePreset } from "@/lib/furniture/catalog";
 import { isGarden } from "@/lib/garden/boundaries";
 import { productMatches } from "@/lib/products/library";
@@ -59,6 +59,7 @@ function AddMenuBody() {
   const add = useAddFurniture();
   const room = useActiveRoom();
   const garden = isGarden(room);
+  const garage = !!room && isGarageRoom(room);
   const products = useProjectStore((s) => s.products);
   const household = useHousehold();
   const mine = products.filter((p) => household.show(household.ownerOf(p.id)));
@@ -67,7 +68,7 @@ function AddMenuBody() {
   const [opened, setOpened] = React.useState<string | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
 
-  const sections = React.useMemo(() => addMenuSections(garden), [garden]);
+  const sections = React.useMemo(() => addMenuSections(garden, garage), [garden, garage]);
   const words = searchWords(query);
   const searching = words.length > 0;
   const found = React.useMemo(() => searchAddMenu(sections, query), [sections, query]);

@@ -4,6 +4,7 @@ import { CATEGORY_META, PRESETS, placementFromPreset } from "../furniture/catalo
 import type { ExtractionResult } from "./extract";
 import { guessDecor } from "../furniture/decor";
 import { DRESSING_BY_KIND, guessDressing } from "../furniture/dressing";
+import { garagePresetFor, guessGarage } from "../furniture/garage";
 import { HOUSEHOLD_BY_KIND, guessHousehold, pieceTraits } from "../furniture/household";
 import { nearestPlantSize, plantPatch, plantSpeciesFromName } from "../furniture/plants";
 
@@ -76,6 +77,10 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
     params.dressing = dressing;
     params.mount = def.wallAtCm ? "wall" : undefined;
     params.shape = def.round ? "round" : undefined;
+  }
+  if (category === "garageStorage") {
+    const { garage, mount, hanging } = garagePresetFor(guessGarage(r.name ?? "")).params;
+    Object.assign(params, { garage, mount, hanging });
   }
   const household = category === "household" ? guessHousehold(r.name ?? "") : undefined;
   if (household) {

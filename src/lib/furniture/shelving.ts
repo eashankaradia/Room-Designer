@@ -217,6 +217,7 @@ export interface StoragePreset {
   color: string;
   accentColor: string;
   params: ProceduralParams;
+  finish?: FurniturePlacement["finish"];
 }
 
 const OAK = "#b58d62";

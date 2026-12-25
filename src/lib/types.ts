@@ -457,6 +457,7 @@ export type FurnitureCategory =
   | "staircase"
   | "garden"
   | "gardenArea"
+  | "car"
   | "gardenWall"
   | "other";
 
@@ -667,6 +668,11 @@ export interface ProceduralParams {
   vice?: boolean;
   /** Workbenches and tool chests: on wheels. */
   castors?: boolean;
+  /** Cars: which one (see lib/furniture/cars.ts). */
+  car?: CarKind;
+  /** Wall clocks: the design (left out, the plain round one) and what marks the hours. */
+  clock?: ClockStyle;
+  clockFace?: ClockFace;
   /** Bathroom pieces: which kind (see lib/furniture/bathroom.ts). */
   basin?: BasinKind;
   toilet?: ToiletKind;
@@ -777,7 +783,7 @@ export type GardenKind =
 export type ShelfKind = "floating" | "ledge" | "bracket" | "hooks" | "cube" | "tiered" | "rails" | "pipe" | "corner";
 /** Shelving that stands on the floor. */
 export type BookcaseKind = "classic" | "cubes" | "ladder" | "frame" | "cupboard";
-export type CabinetKind = "cupboard" | "display" | "arched" | "shoe" | "drawers";
+export type CabinetKind = "cupboard" | "display" | "arched" | "curved" | "niche" | "modular" | "shoe" | "drawers";
 
 /** Wardrobe and cabinet door looks. */
 export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror" | "rattan";
@@ -885,6 +891,9 @@ export type DecorKind =
   | "chessSet"
   | "presents";
 
+/** Cars for the driveway and the garage: see lib/furniture/cars.ts. */
+export type CarKind = "cClass" | "golf";
+
 /** Bigger things for every room of the house: see lib/furniture/household.ts. */
 export type HouseholdKind =
   // living room
@@ -970,7 +979,25 @@ export type HouseholdKind =
   | "fuseBox"
   // Christmas
   | "christmasTree"
-  | "wreath";
+  | "wreath"
+  // designer pieces
+  | "swivelTub"
+  | "swivelWing"
+  | "swivelCocoon"
+  | "loungeChair"
+  | "loungeStool"
+  | "steelChair"
+  | "curvedSofa"
+  | "daybed"
+  | "pebbleTables"
+  | "sculptedTable"
+  | "archConsole"
+  | "stackedTable"
+  | "ribbonTable";
+
+/** Wall clock designs, and what shows the hours: see lib/furniture/clocks.ts. */
+export type ClockStyle = "classic" | "station" | "porthole" | "skeleton" | "sunburst" | "ballSpoke" | "disc" | "hoop" | "square" | "pendulum" | "stickOn" | "digital";
+export type ClockFace = "marks" | "numbers" | "roman" | "dots" | "plain";
 
 /** Garage storage: see lib/furniture/garage.ts. */
 export type GarageStorageKind = "racking" | "wallSystem" | "workbench" | "toolWall" | "toolChest" | "lockers" | "totes" | "overhead" | "bikeHooks" | "bikeStand" | "binWall" | "wallRack";

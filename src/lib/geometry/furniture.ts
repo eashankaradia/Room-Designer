@@ -503,7 +503,7 @@ export function surfaceHeight(o: FurniturePlacement): number {
 
 /** Garden things mostly have nothing to stand things on (a tree, a shed); tables do. */
 export const holdsThings = (o: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean =>
-  o.category !== "gardenWall" && !pieceTraits(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
+  o.category !== "gardenWall" && o.category !== "car" && !pieceTraits(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
 
 export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);
@@ -529,4 +529,11 @@ function outsideRoom(parts: Polygon[], room: Room): boolean {
       // a corner of the room poking into the piece (an L-shaped room's inside corner)
       pts.some((c) => pointInPolygon(poly, c, -0.5) && !poly.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 0.5)),
   );
+}
+
+/** Where a piece must stand for its footprint to be inside the room's outer walls; one bigger than the room stays centred on it. */
+export function insideRoom(p: FurniturePlacement, room: Pick<Room, "lengthCm" | "widthCm">): Pick<FurniturePlacement, "xCm" | "zCm"> {
+  const b = bounds(footprint(p));
+  const fit = (at: number, lo: number, hi: number, size: number) => (hi - lo > size ? at + size / 2 - (lo + hi) / 2 : at + Math.max(0, -lo) - Math.max(0, hi - size));
+  return { xCm: fit(p.xCm, b.minX, b.maxX, room.lengthCm), zCm: fit(p.zCm, b.minZ, b.maxZ, room.widthCm) };
 }

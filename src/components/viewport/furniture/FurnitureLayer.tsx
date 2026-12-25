@@ -3,6 +3,8 @@
 import { SceneLabel } from "../SceneLabel";
 
 import * as React from "react";
+import { SwivelRing } from "./SwivelRing";
+import { swivels, turnOnBase } from "@/lib/furniture/swivel";
 import * as THREE from "three";
 import { createPortal, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import {TransformControls } from "@react-three/drei";
@@ -42,6 +44,9 @@ export function useLiveRoom(room: Room): Room {
     if (!preview) return room;
     const { params, ...pos } = preview;
     const furniture = room.furniture.map((f) => (f.id === preview.id ? { ...f, ...pos, ...(params ? { params } : {}) } : f));
+    const was = room.furniture.find((f) => f.id === preview.id);
+    // a chair turning on its base takes whoever and whatever is on it round with it
+    if (was && swivels(was) && was.xCm === preview.xCm && was.zCm === preview.zCm) return { ...room, furniture: turnOnBase(room.furniture, preview.id, preview.rotationDeg) };
     // a TV panel takes the TV along as it is dragged
     return { ...room, furniture: settlePanels(room.furniture, furniture, preview.id) };
   }, [room, preview]);
@@ -132,6 +137,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const root = React.useContext(RoomRootContext);
   // Things standing on one (a vase on a shelf) go with it.
   const backWall = React.useMemo(() => {
+    // a car fills a garage wall to wall: it stays when a wall in front of it goes
+    if (p.category === "car") return null;
     let base = p;
     for (let i = 0; i < 4; i++) {
       const under = standingOn(base, room);
@@ -333,8 +340,10 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
         {!house && <StorageTags p={p} selected={selected} />}
         </group>
       </group>
+      {/* turns on its base: a ring to take hold of, instead of the arrows (it is moved by dragging the piece itself) */}
+      {selected && editable && !flatMode && swivels(p) && gizmo !== "resize" && <SwivelRing room={room} p={p} />}
       {/* The gizmo lives at the scene root: inside the room's centimetre group it would be drawn 100× too small. */}
-      {selected && editable && !flatMode && target && createPortal(
+      {selected && editable && !flatMode && target && !(swivels(p) && gizmo !== "resize") && createPortal(
         <TransformControls
           object={target}
           mode={gizmo === "move" ? "translate" : gizmo === "rotate" ? "rotate" : "scale"}

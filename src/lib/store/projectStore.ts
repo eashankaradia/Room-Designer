@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
+import { turnSitters } from "../furniture/swivel";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import * as D from "../designs";
@@ -492,7 +493,7 @@ export const useProjectStore = create<ProjectState>()(
             rooms: mapRoom(s.rooms, roomId, (r) => ({
               ...r,
               // moving a TV panel takes the TV along; resizing or refitting it leaves the TV where it is
-              furniture: settled(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch), "widthCm" in patch || "heightCm" in patch ? undefined : id),
+              furniture: settled(r.furniture, turnSitters(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch), id), "widthCm" in patch || "heightCm" in patch ? undefined : id),
             })),
           })),
         updateFurnitureMany: (roomId, patches) =>

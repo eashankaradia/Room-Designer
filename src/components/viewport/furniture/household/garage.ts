@@ -200,7 +200,11 @@ export const GARAGE_THINGS = {
     }), { seg: 26 });
     // made along Z at the origin: lay it along X
     k.absorb(tank, placeAt(0, y, 0, side));
-    for (const q of [-1, 1]) wheel(k, -w / 2 + 14, q * (d / 2 - 2), 8, 4);
+    for (const q of [-1, 1]) {
+      const [x, z] = [-w / 2 + 14, q * (d / 2 - 2)];
+      k.rod("cloth", RUBBER, [x, 8, z - 2], [x, 8, z + 2], 8, 8, 22);
+      k.rod("metal", C, [x, 8, z - 2.1], [x, 8, z + 2.1], 3.4, 3.4, 14);
+    }
     k.box("cloth", BLACK, w / 2 - 18, w / 2 - 12, 0, 9, -8, 8);
     const t = y + r;
     k.box("cloth", BLACK, -w * 0.3, w * 0.3, t - 1, t + 1, -8, 8);
@@ -418,14 +422,14 @@ export const GARAGE_THINGS = {
     const len = Math.hypot(h, d - 8) - 1;
     const b = dressKit(4);
     const plan: Array<[number, number]> = [[0, 0.3], [0.04, 0.46], [0.14, 0.72], [0.3, 0.93], [0.5, 1], [0.68, 0.9], [0.84, 0.62], [0.94, 0.34], [0.985, 0.13], [1, 0.02]];
-    loft(b, "main", C, "y", plan.map(([t, r]) => ({ t: t * len, c: [0, Math.max(0, t - 0.7) * 16] as [number, number], r: [(r * w) / 2, 0.9 + r * 2.2] as [number, number] })), { seg: 26, square: 0.3 });
+    loft(b, "main", C, "y", plan.map(([t, r]) => ({ t: t * len, c: [0, Math.max(0, t - 0.7) * 8] as [number, number], r: [(r * w) / 2, 0.9 + r * 2.2] as [number, number] })), { seg: 26, square: 0.3 });
     // stripes down the deck, following its curve
     for (const x of [-4.5, 0, 4.5]) for (let i = 1; i < plan.length - 3; i++) {
       const [a, c] = [plan[i], plan[i + 1]];
-      const z = (q: [number, number]) => Math.max(0, q[0] - 0.7) * 16 + 0.9 + q[1] * 2.2;
+      const z = (q: [number, number]) => Math.max(0, q[0] - 0.7) * 8 + 0.9 + q[1] * 2.2;
       b.beam("accent", C, [x, a[0] * len, z(a)], [x, c[0] * len, z(c)], x ? 1.4 : 3, 0.5);
     }
-    k.absorb(b, leaning(len, d, 7));
+    k.absorb(b, leaning(len, d, 4));
   },
 
   skis(k, { w, d, h }) {

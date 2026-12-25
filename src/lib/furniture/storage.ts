@@ -101,8 +101,10 @@ function cabinetSpaces(p: Piece): StorageSpace[] {
     const arch = lay.kind === "arched" && i === n - 1 && y > top - 1;
     const next = lay.shelves[i + 1];
     const clear = arch ? Math.max(6, archRise(p) * 0.6) : (next !== undefined ? next - 1.4 : top) - y;
-    const half = arch ? w * 0.32 : w / 2 - 2;
-    out.push({ key: `s${i}`, name: upwards(i, n, "shelf"), kind: "shelf", x0: -half, x1: half, z0: zB + 1.8, z1: lay.zF - 1.5, y, clear, drawn: true, visible: lay.showInside });
+    const half = arch ? w * 0.32 : w / 2 - lay.curve - 2;
+    // with an open middle, that is where things show
+    const middle = lay.bays[0];
+    out.push({ key: `s${i}`, name: upwards(i, n, "shelf"), kind: "shelf", x0: middle ? middle.x0 + 2 : -half, x1: middle ? middle.x1 - 2 : half, z0: zB + 1.8, z1: lay.zF - 1.5, y, clear, drawn: true, visible: lay.showInside || !!middle });
   }
   const rows = [...new Set(lay.drawers.map((d) => d.y0))];
   const cols = rows.length ? lay.drawers.length / rows.length : 0;
@@ -174,7 +176,7 @@ function garageSpaces(p: Piece): StorageSpace[] {
   return lay.spaces.map(({ behind, shut, clear, ...s }) => ({
     ...s,
     // a bike rack's or a chest's top has no shelf above it
-    clear: Math.min(clear, s.kind === "rail" ? 180 : 60),
+    clear: Math.min(clear, s.kind === "rail" ? 180 : clear === Infinity ? 40 : 60),
     drawn: !shut,
     visible: shut ? false : s.kind === "drawer" ? drawerIsOpen(p, s.key, keys, doors) : !behind || seen,
   }));

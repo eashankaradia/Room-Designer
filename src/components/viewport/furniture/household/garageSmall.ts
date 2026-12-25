@@ -247,8 +247,8 @@ export const GARAGE_SMALL = {
     slab(deck, "cloth", "#2b2c2e", pts.map(([x, z]) => [Math.max(-cut, Math.min(cut, x)), z]), 0.15, placeAt(0, 0, 1.2));
     k.absorb(deck, new THREE.Matrix4().makeRotationX(-side).setPosition(0, y, 0));
     for (const q of [-1, 1]) {
-      k.beam("main", C, [q * cut * 0.99, y + 0.6, 0], [q * (w / 2 - 1), h - 0.8, 0], d * 0.86, 1.2);
-      k.beam("cloth", "#2b2c2e", [q * cut * 0.99, y + 1.3, 0], [q * (w / 2 - 1), h - 0.1, 0], d * 0.84, 0.2);
+      k.beam("main", C, [q * cut * 0.99, y + 0.6, 0], [q * (w / 2 - 1), h - 0.8, 0], 1.2, d * 0.86);
+      k.beam("cloth", "#2b2c2e", [q * cut * 0.99, y + 1.3, 0], [q * (w / 2 - 1), h - 0.1, 0], 0.2, d * 0.84);
       const x = q * w * 0.27;
       k.box("shiny", STEEL, x - 2.6, x + 2.6, y - 1.2, y, -3, 3);
       k.box("shiny", STEEL, x - 1, x + 1, h * 0.2, y - 1, -d * 0.3, d * 0.3);
