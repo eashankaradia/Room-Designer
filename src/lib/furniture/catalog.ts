@@ -92,14 +92,15 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
  * Real-world size of a 16:9 TV from its diagonal: panel plus a slim bezel; on a
  * stand it gains about 7 cm of height and 25 cm of footprint depth.
  */
-export function tvSize(inches: number, mount: "wall" | "stand") {
+export function tvSize(inches: number, mount: "wall" | "stand" | "arm") {
   const diag = inches * 2.54;
   const w = diag * (16 / Math.hypot(16, 9)) + 2;
   const h = diag * (9 / Math.hypot(16, 9)) + 2;
   return {
     widthCm: Math.round(w * 10) / 10,
     heightCm: Math.round((h + (mount === "stand" ? 7 : 0)) * 10) / 10,
-    depthCm: mount === "stand" ? 25 : 6,
+    // a pull-out bracket folded flat still holds the TV a little further off the wall
+    depthCm: mount === "stand" ? 25 : mount === "arm" ? 10 : 6,
   };
 }
 
@@ -190,6 +191,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "bar-stool", name: "Bar stool", category: "barStool", widthCm: 40, depthCm: 40, heightCm: 75, color: "#8a6a4c", accentColor: BLACK, params: { seatHeightCm: 75 } },
   { id: "tv-55-stand", name: "55\" TV on stand", category: "tv", ...tvSize(55, "stand"), color: "#111111", accentColor: "#2b2826", params: { screenInches: 55, tvMount: "stand", tvOn: false } },
   { id: "tv-65-wall", name: "65\" TV, wall-mounted", category: "tv", ...tvSize(65, "wall"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvOn: false } },
+  { id: "tv-65-arm", name: "65\" TV on a pull-out bracket", category: "tv", ...tvSize(65, "arm"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvArm: true, tvPulled: true, tvOn: false } },
   { id: "mirror", name: "Wall mirror", category: "mirror", widthCm: 70, depthCm: 3, heightCm: 110, elevationCm: 100, color: "#c9b48d", accentColor: "#c9b48d", params: { shape: "rect" } },
   { id: "mirror-arch", name: "Arched mirror", category: "mirror", widthCm: 60, depthCm: 3, heightCm: 90, elevationCm: 110, color: "#b8934f", accentColor: "#b8934f", params: { shape: "arch" } },
   { id: "mirror-arch-leaning", name: "Arched floor mirror", category: "mirror", widthCm: 80, depthCm: 25, heightCm: 180, color: "#2b2826", accentColor: "#2b2826", params: { shape: "arch", mount: "leaning" } },
