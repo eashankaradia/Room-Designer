@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type * as THREE from "three";
-import type { Room } from "@/lib/types";
+import type { Room, WallId } from "@/lib/types";
 
 /**
  * Set when a room is drawn as part of the whole-house view: the room is
@@ -14,6 +14,10 @@ export interface HouseRoomContextValue {
   lit?: boolean;
   /** With `lit`: the room you're looking from, whose own doorway needs no backing. */
   viewFrom?: string;
+  /** Walls drawn thicker (cm) so the floors of the house line up. */
+  walls?: Record<WallId, number>;
+  /** How far the walls carry on above the ceiling to meet the floor above (cm). */
+  riseCm?: number;
 }
 export const HouseRoomContext = React.createContext<HouseRoomContextValue | null>(null);
 export const useHouseRoom = () => React.useContext(HouseRoomContext);

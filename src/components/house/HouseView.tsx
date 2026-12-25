@@ -12,7 +12,7 @@ import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, snapRoom, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
+import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
 import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
@@ -23,6 +23,7 @@ import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
 import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
+import { alignFloors, snapOnPlan } from "@/lib/alignFloors";
 import { RoomScene } from "../viewport/RoomScene";
 import { SmoothRender, SteadyCoast } from "../viewport/redraw";
 import { visiblePointerEvents } from "../viewport/pickVisible";
@@ -171,7 +172,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
         const r = rooms.find((x) => x.id === drag.id)!;
         const scale = svgRef.current?.getScreenCTM()?.a ?? 1;
         const tolerance = Math.max(10, 14 / scale);
-        const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapRoom(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
+        const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapOnPlan(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
         setDrag({ ...drag, x: snap.xCm, z: snap.zCm, guides: snap.guides, moved: true });
       }}
       onPointerUp={() => {
@@ -388,6 +389,8 @@ function DrawWhenNeeded() {
 }
 
 export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
+  // the floors are drawn lined up with each other; the rooms themselves keep their size and place
+  const aligned = React.useMemo(() => alignFloors(rooms), [rooms]);
   // the house stands in the garden's light, so its time of day shows here too
   const gardenLight = rooms.find((r) => isGarden(r))?.lighting;
   const daylight = React.useMemo(() => gardenLight ?? defaultRoomLighting(), [gardenLight]);
@@ -419,11 +422,12 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
         <OutdoorLighting room={sunRoom} sky={sky} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
       {rooms.map((r) => {
-        const rect = houseRect(r);
+        const { house, walls, riseCm } = aligned.get(r.id)!;
+        const rect = houseRect({ ...r, house });
         const y = (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <group key={r.id} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id) }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), walls, riseCm }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>

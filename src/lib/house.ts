@@ -41,26 +41,30 @@ export function svgTransform(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Ho
   return `translate(${o.x} ${o.z}) rotate(${r.house.rotationDeg})`;
 }
 
-/** Height of one storey: the tallest ceiling on the floor below plus a 30 cm floor build-up. */
+/** The floor between two storeys: it sits straight on the walls below, so there is no gap to see through. */
+export const SLAB_CM = 20;
+/** A storey with no rooms on it still takes up space. */
+const EMPTY_STOREY_CM = 240;
+
+/** Height of one storey: the tallest ceiling on the floor below plus the floor above it. */
 export function storeyHeights(all: R[]) {
   const rooms = all.filter((r) => r.kind !== "garden");
   const levels = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
   const base = new Map<number, number>();
   let y = 0;
+  const tallestOn = (l: number) => Math.max(...rooms.filter((r) => r.house.level === l).map((r) => r.ceilingHeightCm), levels.includes(l) ? 0 : EMPTY_STOREY_CM);
   const min = Math.min(0, ...levels);
   const max = Math.max(0, ...levels);
   for (let l = min; l <= max; l++) {
     if (l === 0) y = 0;
     base.set(l, y);
-    const tallest = Math.max(240, ...rooms.filter((r) => r.house.level === l).map((r) => r.ceilingHeightCm));
-    y += tallest + 30;
+    y += tallestOn(l) + SLAB_CM;
   }
   // levels below ground count down from 0
   if (min < 0) {
     let down = 0;
     for (let l = -1; l >= min; l--) {
-      const tallest = Math.max(240, ...rooms.filter((r) => r.house.level === l).map((r) => r.ceilingHeightCm));
-      down -= tallest + 30;
+      down -= tallestOn(l) + SLAB_CM;
       base.set(l, down);
     }
   }
