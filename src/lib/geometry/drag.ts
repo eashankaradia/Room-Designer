@@ -7,7 +7,7 @@ import { nearestSeat } from "../furniture/people";
 import { inFrontOfPanels } from "../furniture/tvPanel";
 import { needsSupport, restHeight } from "./rest";
 import { isShelving } from "../furniture/shelving";
-import { shelfHeightFor, shelfUnder } from "./shelves";
+import { onAShelf, shelfHeightFor } from "./shelves";
 import { holdsThings, footprint, footprintParts, isAccessory, partsOverlap, round, snapPosition, surfaceHeight, type SnapResult } from "./furniture";
 
 /**
@@ -88,7 +88,7 @@ function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, o
   if (isTopPiece(p)) {
     const at = { ...p, xCm: x, zCm: z };
     // moved along the shelves it is already on, it stays on them, whatever stands below
-    const along = others.some((o) => shelfUnder(p, o)) ? shelfHeightFor(at, others, { climb: false }) : null;
+    const along = others.some((o) => onAShelf(p, o)) ? shelfHeightFor(at, others, { climb: false }) : null;
     const under = along === null ? pieceUnder(at, others) : null;
     const shelf = along ?? (under ? null : shelfHeightFor(at, others, { climb: true }));
     if (shelf !== null) return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: round(shelf) };

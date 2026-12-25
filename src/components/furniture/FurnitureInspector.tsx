@@ -21,6 +21,7 @@ import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
 import { PutOnSelect } from "./PutOn";
+import { StorageSection } from "./StorageSection";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { ArtPicker } from "./ArtPicker";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
@@ -171,6 +172,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
       )}
 
+      <StorageSection room={room} item={f} />
       {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
 
       {!outdoor && f.category !== "person" && f.modelKind !== "manufacturer" && <LooksSection room={room} f={f} set={set} locked={locked} />}

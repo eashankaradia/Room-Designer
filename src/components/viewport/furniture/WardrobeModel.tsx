@@ -3,7 +3,11 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { DoorHandle, DoorStyle, FurniturePlacement } from "@/lib/types";
-import { DOOR_T, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
+import { DOOR_T, bayInside, drawerColumns, openRail, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
+import { hasThings } from "@/lib/furniture/storage";
+import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
+import { Contents, Standing } from "./storage/Contents";
+import { DrawerBox } from "./UnitBody";
 import { MirrorGlass } from "./MirrorGlass";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { SceneRoomContext } from "../houseContext";
@@ -77,14 +81,14 @@ export function WardrobeModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats
     <group>
       {lay.runs.map((run, i) => (
         <group key={i} position={[run.cx, 0, run.cz]} rotation={[0, run.yaw, 0]}>
-          <Run run={run} lay={lay} p={p} m={m} x={x} opened={opened ? inside : null} onSwing={onSwing} />
+          <Run run={run} index={i} lay={lay} p={p} m={m} x={x} opened={opened ? inside : null} onSwing={onSwing} />
         </group>
       ))}
     </group>
   );
 }
 
-function Run({ run, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; lay: WardrobeLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras; opened: Set<THREE.Group> | null; onSwing: (door: number, open: boolean) => void }) {
+function Run({ run, index, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; index: number; lay: WardrobeLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras; opened: Set<THREE.Group> | null; onSwing: (door: number, open: boolean) => void }) {
   const insideRef = React.useCallback(
     (g: THREE.Group | null) => {
       if (!g || !opened) return;
@@ -104,6 +108,13 @@ function Run({ run, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; lay: Wa
   const top = h - lay.corniceH;
   const sliding = lay.doors === "sliding";
   const dividers = run.bays.slice(1).map((b) => b.x0);
+  const standing = React.useContext(Standing);
+  // its own clothes are only a stand-in until the person says what goes in it
+  const ready = p.params.filled !== false && !hasThings(p);
+  const cols = drawerColumns(run);
+  const allDrawers = lay.runs.flatMap((r, ri) => drawerColumns(r).flatMap((_, c) => Array.from({ length: lay.drawerCount }, (_, i) => `r${ri}d${i}c${c}`)));
+  const isOut = (i: number, c: number) => drawerIsOpen(p, `r${index}d${i}c${c}`, allDrawers, true);
+  const anyOut = Array.from({ length: lay.drawerCount }, (_, i) => cols.some((_, c) => isOut(i, c))).some(Boolean);
   return (
     <group>
       {/* base */}
@@ -114,7 +125,8 @@ function Run({ run, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; lay: Wa
       <Box x0={-L / 2} x1={-L / 2 + t} y0={lay.baseH} y1={top} z0={zB} z1={zF} m={m.main} />
       <Box x0={L / 2 - t} x1={L / 2} y0={lay.baseH} y1={top} z0={zB} z1={zF} m={m.main} />
       <Box x0={-L / 2} x1={L / 2} y0={top - t} y1={top} z0={zB} z1={zF} m={m.main} />
-      <Box x0={-L / 2} x1={L / 2} y0={lay.baseH} y1={lay.doorY0 + t} z0={zB} z1={zF} m={m.main} />
+      <Box x0={-L / 2} x1={L / 2} y0={anyOut ? lay.doorY0 : lay.baseH} y1={lay.doorY0 + t} z0={zB} z1={zF} m={m.main} />
+      {anyOut && <Box x0={-L / 2} x1={L / 2} y0={lay.baseH} y1={lay.baseH + 1} z0={zB} z1={zF} m={m.main} />}
       {/* the corner part of a back run, behind the return, is closed off */}
       {run.doorX0 > -L / 2 + 1 && <Box x0={-L / 2} x1={run.doorX0} y0={lay.doorY0} y1={top} z0={zF - t} z1={zF} m={m.main} />}
       {run.doorX1 < L / 2 - 1 && <Box x0={run.doorX1} x1={L / 2} y0={lay.doorY0} y1={top} z0={zF - t} z1={zF} m={m.main} />}
@@ -132,20 +144,28 @@ function Run({ run, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; lay: Wa
             <Box key={i} x0={dx - t / 2} x1={dx + t / 2} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 0.5} m={m.white} />
           ))}
           {run.bays.map((b, i) => (
-            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} m={m} x={x} seed={i * 7 + Math.round(L)} />
+            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} m={m} x={x} seed={i * 7 + Math.round(L)} clothes={ready} empty={(j) => standing.includes(`"r${index}b${i}s${j}"`)} />
           ))}
+          <Contents p={p} shut={!!opened} only={(s) => s.key.startsWith(`r${index}b`)} />
         </group>
       )}
       {/* drawers below the doors */}
       {Array.from({ length: lay.drawerCount }, (_, i) => {
         const y0 = lay.baseH + i * lay.drawerH;
-        const span = run.doorX1 - run.doorX0;
-        const cols = Math.max(1, Math.round(span / 90));
-        return Array.from({ length: cols }, (_, c) => {
-          const a = run.doorX0 + (c * span) / cols;
-          const b = a + span / cols;
+        return cols.map(({ x0: a, x1: b }, c) => {
+          const out = isOut(i, c);
           return (
-            <group key={`${i}-${c}`}>
+            <group key={`${i}-${c}`} position={[0, 0, out ? drawerPull(zF - zB, i, lay.drawerCount) : 0]}>
+              {out ? (
+                <>
+                  <group position={[0, 0, zF]}>
+                    <DrawerBox x0={a + t} x1={b - t} y0={y0 + 1.6} y1={y0 + lay.drawerH - 1.6} depth={zF - zB - 2 * t} m={m} />
+                  </group>
+                  <Contents p={p} only={(s) => s.key === `r${index}d${i}c${c}`} />
+                </>
+              ) : (
+                anyOut && <Box x0={a + 0.2} x1={b - 0.2} y0={y0} y1={y0 + lay.drawerH} z0={zB + t} z1={zF} m={m.main} />
+              )}
               <Box x0={a + 0.2} x1={b - 0.2} y0={y0 + 0.2} y1={y0 + lay.drawerH - 0.2} z0={zF} z1={zF + DOOR_T} m={m.main} />
               <Handle kind={lay.handle} at={[(a + b) / 2, y0 + lay.drawerH / 2, zF + DOOR_T]} horizontal len={Math.min(lay.handle === "long" ? 40 : 18, (b - a) * 0.5)} m={m} x={x} />
             </group>
@@ -186,13 +206,13 @@ export function WardrobeLegs({ L, zB, zF, h, style, m }: { L: number; zB: number
 }
 
 /** Inside one bay: a rail with clothes under a hat shelf, or shelves of folded clothes. */
-function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; m: WardrobeMats; x: Extras; seed: number; shelf?: boolean }) {
+function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true, clothes = true, empty }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; m: WardrobeMats; x: Extras; seed: number; shelf?: boolean; clothes?: boolean; empty?: (shelf: number) => boolean }) {
   const w = x1 - x0;
   if (w < 8) return null;
   const zc = (z0 + z1) / 2;
   const depth = z1 - z0;
   if (fill === "shelves") {
-    const n = Math.max(2, Math.min(6, Math.floor((y1 - y0) / 38)));
+    const n = bayInside(y0, y1, fill).shelves.length;
     const gap = (y1 - y0) / n;
     return (
       <group>
@@ -203,7 +223,7 @@ function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true }: { x0: n
           return (
             <group key={i}>
               {i > 0 && <Box x0={x0} x1={x1} y0={sy - 0.9} y1={sy + 0.9} z0={z0} z1={z1} m={m.white} />}
-              {Array.from({ length: stacks }, (_, s) => {
+              {clothes && !empty?.(i) && Array.from({ length: stacks }, (_, s) => {
                 const c = x.clothes[(seed + i * 3 + s) % x.clothes.length];
                 const sh = Math.min(gap - 8, 10 + ((seed + i + s) % 3) * 6);
                 return <Box key={s} x0={x0 + 2 + s * sw + 2} x1={x0 + 2 + (s + 1) * sw - 2} y0={sy + 0.9} y1={sy + 0.9 + sh} z0={zc - depth * 0.35} z1={zc + depth * 0.3} m={c} />;
@@ -214,16 +234,16 @@ function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true }: { x0: n
       </group>
     );
   }
-  const railY = y1 - 12;
+  const railY = shelf ? bayInside(y0, y1, fill).rail! : y1 - 12;
   const count = Math.max(1, Math.min(14, Math.floor((w - 6) / 6)));
   const step = (w - 6) / count;
   return (
     <group>
-      {shelf && <Box x0={x0} x1={x1} y0={y1 - 6} y1={y1 - 4.2} z0={z0} z1={z1} m={m.white} />}
+      {shelf && <Box x0={x0} x1={x1} y0={railY + 6} y1={railY + 7.8} z0={z0} z1={z1} m={m.white} />}
       {shelf && <mesh position={[(x0 + x1) / 2, railY, zc]} rotation={[0, 0, Math.PI / 2]} material={m.metal}>
         <cylinderGeometry args={[0.8, 0.8, w, 10]} />
       </mesh>}
-      {Array.from({ length: count }, (_, i) => {
+      {clothes && Array.from({ length: count }, (_, i) => {
         const gx = x0 + 3 + (i + 0.5) * step;
         const len = Math.min(railY - y0 - 6, 70 + ((seed + i * 5) % 4) * 14);
         const c = x.clothes[(seed + i) % x.clothes.length];
@@ -420,6 +440,7 @@ function ClothesRail({ p, m, x }: { p: FurniturePlacement; m: WardrobeMats; x: E
   const d = p.depthCm;
   const h = p.heightCm;
   const r = 1.4;
+  const rail = openRail(p);
   return (
     <group>
       {[-w / 2 + r, w / 2 - r].map((ux, i) => (
@@ -434,7 +455,8 @@ function ClothesRail({ p, m, x }: { p: FurniturePlacement; m: WardrobeMats; x: E
         <cylinderGeometry args={[r, r, w, 12]} />
       </mesh>
       <Box x0={-w / 2 + 2 * r} x1={w / 2 - 2 * r} y0={14} y1={16} z0={-d / 2 + 2} z1={d / 2 - 2} m={m.main} />
-      <Bay x0={-w / 2 + 2 * r + 1} x1={w / 2 - 2 * r - 1} y0={16} y1={h + 8 - r} z0={-d / 2} z1={d / 2} fill="hang" m={m} x={x} seed={Math.round(w)} shelf={false} />
+      <Contents p={p} />
+      <Bay clothes={p.params.filled !== false && !hasThings(p)} x0={rail.x0} x1={rail.x1} y0={16} y1={h + 8 - r} z0={-d / 2} z1={d / 2} fill="hang" m={m} x={x} seed={Math.round(w)} shelf={false} />
     </group>
   );
 }
