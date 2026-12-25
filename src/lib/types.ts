@@ -526,6 +526,11 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
+  tvArm?: boolean;
+  tvPulled?: boolean;
+  tvOutCm?: number;
+  tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */

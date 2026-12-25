@@ -200,13 +200,15 @@ const viewerMayIf = (allowed: boolean, set: Setter, fn: (s: ProjectState) => Par
 const onlyTvSwitch = (rooms: Room[], roomId: string, id: string, patch: Partial<FurniturePlacement>) => {
   const f = rooms.find((r) => r.id === roomId)?.furniture.find((x) => x.id === id);
   if (!f || Object.keys(patch).some((k) => k !== "params") || !patch.params) return false;
-  // switching a TV on or off, or opening a wardrobe's doors
-  const { tvOn: _a, doorsOpen: _c, ...rest } = patch.params;
-  const { tvOn: _b, doorsOpen: _d, ...was } = f.params;
+  // switching a TV on or off, pulling it out on its bracket, or opening a wardrobe's doors
+  const { tvOn: _a, doorsOpen: _c, tvPulled: _e, ...rest } = patch.params;
+  const { tvOn: _b, doorsOpen: _d, tvPulled: _f, ...was } = f.params;
   void _a;
   void _b;
   void _c;
   void _d;
+  void _e;
+  void _f;
   return JSON.stringify(rest) === JSON.stringify(was);
 };
 

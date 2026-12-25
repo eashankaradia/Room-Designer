@@ -1,6 +1,7 @@
 import type { FurniturePlacement, Room } from "../types";
 import { CATEGORY_META } from "../furniture/catalog";
 import { isOverhead } from "../garden/items";
+import { tvPose } from "../furniture/tvArm";
 import { footprintParts, type Polygon } from "../geometry/furniture";
 import { featureDepth, wallFrame, wallToPlan } from "../geometry/room";
 import { distToSegment, outline, pointInPolygon, pointInRoom, type Pt } from "../geometry/shape";
@@ -28,8 +29,8 @@ export function inTheWay(f: FurniturePlacement): boolean {
   if (f.category === "gardenArea") return f.params.area === "pond" || f.params.area === "flowerBed";
   if (CATEGORY_META[f.category].underlay || f.category === "person" || f.category === "curtains") return false;
   if (f.elevationCm >= HEAD_ROOM || isOverhead(f)) return false;
-  // flat on the wall: a picture, a mirror
-  if (f.elevationCm > 20 && f.depthCm < 12) return false;
+  // flat on the wall: a picture, a mirror, a TV unless it is pulled out
+  if (f.elevationCm > 20 && f.depthCm < 12 && !tvPose(f)) return false;
   return true;
 }
 

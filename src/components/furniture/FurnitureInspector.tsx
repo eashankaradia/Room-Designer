@@ -31,7 +31,8 @@ import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor
 import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
-import { alongWall, elevationForCentre, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, standTv, tvWall, wallLengthOf } from "@/lib/furniture/tvMount";
+import { MIN_OUT_CM, maxOut, maxTurn, pulledSetting, tvOnArm } from "@/lib/furniture/tvArm";
+import { alongWall, elevationForCentre, mountTvAs, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, seatToFace, turnToFace, tvMountKind, tvWall, wallLengthOf, type TvMountKind } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
 import type { CabinetKind, ClockFace, ClockStyle, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, SurfaceFinishId, TapStyle, WallId } from "@/lib/types";
@@ -135,6 +136,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {tvOnArm(f) && f.modelKind !== "manufacturer" && <TvArmSection room={room} tv={f} setParams={setParams} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
 
       {f.category === "person" ? (
@@ -151,7 +153,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             f={f}
             setParams={setParams}
             locked={locked}
-            onTvMount={(m) => set((m === "wall" ? mountTvOnWall(f, room) : standTv(f, room)).patch)}
+            onTvMount={(m) => set(mountTvAs(f, room, m))}
             // a light you put up shines, even if the room's lights were dimmed to nothing
             onNewLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
           />
@@ -414,7 +416,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -820,7 +822,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   }
   if (f.category === "tv") {
     const inches = p.screenInches ?? 55;
-    const mount = p.tvMount ?? "stand";
+    const mount = tvMountKind({ params: p });
     rows.push(
       <Row key="tvsize" label="Screen">
         <Select<string>
@@ -834,7 +836,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         />
       </Row>,
       <Row key="tvmount" label="Mount">
-        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((tvMount: "wall" | "stand") => (onTvMount ? onTvMount(tvMount) : setParams({ tvMount }, tvSize(inches, tvMount))))} options={[{ value: "stand", label: "On a stand" }, { value: "wall", label: "On the wall" }]} />
+        <Segmented ariaLabel="TV mount" value={mount} onChange={guard((m: TvMountKind) => (onTvMount ? onTvMount(m) : setParams({ tvMount: m === "stand" ? "stand" : "wall", tvArm: m === "arm", tvPulled: m === "arm" }, tvSize(inches, m))))} options={[{ value: "stand", label: "Stand" }, { value: "wall", label: "Flat on wall" }, { value: "arm", label: "Pull-out" }]} />
       </Row>,
       <Switch key="tvon" label="Screen on" checked={!!p.tvOn} disabled={locked} onChange={(tvOn) => setParams({ tvOn })} />,
       <p key="tvnote" className="text-[11px] text-muted">Size is worked out from the diagonal (16:9). Type the exact width and height above if you have the spec.</p>,
@@ -1042,6 +1044,53 @@ function SitHere({ room, p }: { room: Room; p: FurniturePlacement }) {
             {seats.length > 1 ? `Sit in seat ${i + 1}` : "Sit here"}
           </Button>
         ))}
+      </div>
+    </Section>
+  );
+}
+
+/** A TV on a pull-out bracket: out or back, how far, and which way it is turned. */
+function TvArmSection({ room, tv, setParams, locked }: { room: Room; tv: FurniturePlacement; setParams: (p: Partial<ProceduralParams>) => void; locked: boolean }) {
+  const { outCm, turnDeg } = pulledSetting(tv);
+  const furthest = maxOut(tv.widthCm);
+  const most = maxTurn(tv.widthCm, outCm);
+  const seat = seatToFace(tv, room);
+  const turn = (by: number) => setParams({ tvPulled: true, tvTurnDeg: Math.max(-most, Math.min(most, turnDeg + by)) });
+  // as you look at the screen: clockwise from above swings it to your left
+  const facing = turnDeg === 0 ? "Straight ahead" : `${Math.abs(turnDeg)}° to the ${turnDeg > 0 ? "left" : "right"}`;
+  return (
+    <Section title="Pull-out bracket">
+      <div className="space-y-3" data-testid="tv-arm-section">
+        <Switch label="Pulled out" description={tv.params.tvPulled ? "Switch off to push it back to the wall." : "Folded flat against the wall."} checked={!!tv.params.tvPulled} disabled={locked} onChange={(tvPulled) => setParams({ tvPulled })} />
+        {tv.params.tvPulled && (
+          <>
+            <NumberField label="Out from the wall" hint={`up to ${furthest} cm`} value={outCm} min={MIN_OUT_CM} max={furthest} disabled={locked} onCommit={(tvOutCm) => setParams({ tvOutCm })} />
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <Button size="sm" disabled={locked || turnDeg >= most} onClick={() => turn(10)} aria-label="Turn the TV to the left">
+                  Left
+                </Button>
+                <span className="text-[12px] tabular-nums text-ink" data-testid="tv-facing">{facing}</span>
+                <Button size="sm" disabled={locked || turnDeg <= -most} onClick={() => turn(-10)} aria-label="Turn the TV to the right">
+                  Right
+                </Button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {seat && (
+                  <Button size="sm" disabled={locked} onClick={() => setParams({ tvTurnDeg: turnToFace(tv, seat) })}>
+                    Face the {typeName(seat.category)}
+                  </Button>
+                )}
+                <Button size="sm" disabled={locked || turnDeg === 0} onClick={() => setParams({ tvTurnDeg: 0 })}>
+                  Straighten
+                </Button>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted">
+              At {outCm} cm out this screen turns up to {most}° each way{most < 60 ? " before its corner meets the wall. Pull it further out to turn it more" : ""}. Brackets differ, so check yours.
+            </p>
+          </>
+        )}
       </div>
     </Section>
   );
