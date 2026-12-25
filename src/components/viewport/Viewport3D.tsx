@@ -14,6 +14,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, ViewOutside } from "./garden/OutdoorLight";
+import { GardenSurroundings } from "./garden/HouseOutside";
 import { visiblePointerEvents } from "./pickVisible";
 import { OUTDOOR_GROUND } from "./lightingContext";
 import { LightingContext } from "./lightingContext";
@@ -111,6 +112,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       {!garden && walking && <ViewOutside room={room} sky={settings.sky} />}
       <LightingContext.Provider value={lighting}>
         <RoomScene room={room} />
+        {garden && <GardenSurroundings garden={room} />}
       </LightingContext.Provider>
       {!garden && !walking && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow={!settings.realisticLighting}>
         <circleGeometry args={[80, 64]} />

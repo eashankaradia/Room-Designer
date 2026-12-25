@@ -23,7 +23,7 @@ import { groundMaterial } from "./groundMaterial";
 import { Kit } from "./kit";
 import { KitModel } from "./KitModel";
 
-type Hidden = (camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean) => boolean;
+type Hidden = (camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean | "beside") => boolean;
 type Select = (s: { kind: "wall"; wall: WallId } | { kind: "feature"; id: string } | { kind: "room" }) => void;
 
 /** The ground of a garden, with real blades of grass standing on a lawn. */
@@ -104,7 +104,7 @@ export function FenceSide({ room, side, select, hidden }: { room: Room; side: Wa
   const ref = React.useRef<THREE.Group>(null);
   const root = React.useContext(RoomRootContext);
   const house = useHouseRoom();
-  useFrame(({ camera }) => hideButKeepShadow(ref.current, hidden(camera, root, room, side, !!house)));
+  useFrame(({ camera }) => hideButKeepShadow(ref.current, hidden(camera, root, room, side, house?.cutaway ? "beside" : !!house)));
   const gates = room.features.filter((f): f is DoorFeature => f.type === "door" && f.wall === side);
   const gaps = gates.map((f): [number, number] => [f.offsetCm, f.offsetCm + f.widthCm]);
   const corner = outsideCorner(room, side);
@@ -194,7 +194,7 @@ export function Eaves({ room, side, hidden }: { room: Room; side: WallId; hidden
   const ref = React.useRef<THREE.Group>(null);
   const root = React.useContext(RoomRootContext);
   const house = useHouseRoom();
-  useFrame(({ camera }) => hideButKeepShadow(ref.current, hidden(camera, root, room, side, !!house)));
+  useFrame(({ camera }) => hideButKeepShadow(ref.current, hidden(camera, root, room, side, house?.cutaway ? "beside" : !!house)));
   const L = frame.length;
   const H = room.ceilingHeightCm;
   const doors = room.features.filter((f) => f.wall === side).map((f): [number, number] => [f.offsetCm - 14, f.offsetCm + f.widthCm + 14]);

@@ -1,0 +1,256 @@
+"use client";
+
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { BayWindowFeature, DoorFeature, WallFinish, WindowFeature } from "@/lib/types";
+import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
+import type { Pt } from "@/lib/geometry/shape";
+import { openingRect } from "@/lib/geometry/room";
+import { decomposeWall } from "@/lib/geometry/walls";
+import { DOOR_GLASS } from "@/lib/realisticLight";
+import { matFor, type MatName } from "./gardenMaterials";
+import { Kit } from "./kit";
+
+/**
+ * The outside of the house as a handful of meshes, whatever its size: one per
+ * material, for every wall and roof together. Each wall keeps its own stretch
+ * of them, so walls can be left out as the camera goes round without a mesh of
+ * their own (see HouseOutside).
+ */
+
+/** How deep the bricks go in at windows and doors. */
+const SKIN = 24;
+const DARK = "#1b2024";
+const STONE = "#cfc6b8";
+const WHITE = "#eeece6";
+
+export interface HouseMesh {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  /** Which corners of the mesh belong to which part (by its place in `parts`). */
+  runs: { part: number; start: number; count: number }[];
+}
+
+/** What can be shown or left out on its own: a wall (seen from in front of it) or a room's roof. */
+export interface HousePart {
+  room: OutsideRoom;
+  wall: OutsideWall | null;
+}
+
+/** Walls in the finish chosen for the garden's house wall, as near as the outdoor materials come. */
+function wallLook(f: WallFinish): [MatName, string] {
+  if (f.kind === "decorative" && f.decorative === "brick") return ["brick", f.color];
+  return ["render", f.color];
+}
+
+function flat(edge: Pt[], y0: number, y1: number): THREE.BufferGeometry {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(edge.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: y1 - y0, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, y0, 0);
+  return g;
+}
+
+/** An outline moved out by `d` all round. */
+export function grown(edge: Pt[], d: number): Pt[] {
+  const n = edge.length;
+  return edge.map((p, i) => {
+    const a = edge[(i + n - 1) % n];
+    const b = edge[(i + 1) % n];
+    const e = Math.hypot(p.x - a.x, p.z - a.z) || 1;
+    const f = Math.hypot(b.x - p.x, b.z - p.z) || 1;
+    // outward normals of the two sides (rooms run clockwise from above)
+    const n1 = { x: (p.z - a.z) / e, z: -(p.x - a.x) / e };
+    const n2 = { x: (b.z - p.z) / f, z: -(b.x - p.x) / f };
+    const k = Math.max(0.3, 1 + n1.x * n2.x + n1.z * n2.z);
+    return { x: p.x + ((n1.x + n2.x) * d) / k, z: p.z + ((n1.z + n2.z) * d) / k };
+  });
+}
+
+/** A glazed frame with its bars, in front of a dark inside. z runs into the house from the brick's face at `face`. */
+function glazed(k: Kit, color: string, x0: number, x1: number, y0: number, y1: number, face: number, cols: number, rows: number, bar = 5) {
+  const a = face + 5;
+  const b = face + 11;
+  k.box("plastic", color, x0, x0 + bar, y0, y1, a, b);
+  k.box("plastic", color, x1 - bar, x1, y0, y1, a, b);
+  k.box("plastic", color, x0 + bar, x1 - bar, y0, y0 + bar, a, b);
+  k.box("plastic", color, x0 + bar, x1 - bar, y1 - bar, y1, a, b);
+  for (let i = 1; i < cols; i++) {
+    const x = x0 + ((x1 - x0) * i) / cols;
+    k.box("plastic", color, x - 2, x + 2, y0 + bar, y1 - bar, a + 0.5, b - 0.5);
+  }
+  for (let i = 1; i < rows; i++) {
+    const y = y0 + ((y1 - y0) * i) / rows;
+    k.box("plastic", color, x0 + bar, x1 - bar, y - 2, y + 2, a + 1, b - 1);
+  }
+  k.box("glass", "#ffffff", x0 + bar, x1 - bar, y0 + bar, y1 - bar, a + 2.5, a + 3);
+}
+
+const isOpen = (f: DoorFeature | WindowFeature) => (f.openAngleDeg ?? 0) > 0;
+
+function opening(k: Kit, f: WindowFeature | DoorFeature, face: number) {
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  k.box("felt", DARK, x0, x1, y0, y1, face + SKIN - 2, face + SKIN - 1);
+  if (f.type === "window") {
+    const glassDoors = f.style === "frenchDoors" || f.style === "slidingDoors";
+    // open doors leave a clear way in
+    if (!(glassDoors && isOpen(f))) glazed(k, f.frameColor, x0, x1, y0, y1, face, glassDoors ? Math.max(f.leaves ?? 2, 1) : f.paneColumns, f.paneRows, glassDoors ? 7 : 5);
+    if (y0 > 3) k.box("render", STONE, x0 - 4, x1 + 4, y0 - 5, y0, face - 5, face + 6);
+    return;
+  }
+  k.box("plastic", WHITE, x0, x0 + 6, y0, y1, face + 4, face + 12);
+  k.box("plastic", WHITE, x1 - 6, x1, y0, y1, face + 4, face + 12);
+  k.box("plastic", WHITE, x0, x1, y1 - 6, y1, face + 4, face + 12);
+  k.box("render", STONE, x0 - 2, x1 + 2, -4, Math.max(0.5, y0), face - 6, face + 12);
+  if (isOpen(f)) return;
+  if (f.garage) {
+    // five sections, or the slats of a roller door
+    const rows = f.garage.opens === "roller" ? 14 : 5;
+    const h = (y1 - 6 - y0) / rows;
+    for (let i = 0; i < rows; i++) k.box("plastic", f.color, x0 + 6, x1 - 6, y0 + i * h + 0.8, y0 + (i + 1) * h, face + 7, face + 11, { vary: 0 });
+    if (f.garage.windows && rows === 5) {
+      const n = Math.max(2, Math.round(f.widthCm / 58));
+      const w = (x1 - x0 - 12) / n;
+      for (let i = 0; i < n; i++) k.box("glass", "#ffffff", x0 + 6 + i * w + 9, x0 + 6 + (i + 1) * w - 9, y0 + 3 * h + 9, y0 + 4 * h - 9, face + 6.4, face + 7);
+    }
+    return;
+  }
+  const leaves = Math.max(1, f.leaves);
+  const w = (x1 - x0 - 12) / leaves;
+  const h = y1 - 6 - y0;
+  for (let i = 0; i < leaves; i++) {
+    const a = x0 + 6 + i * w + 0.4;
+    const b = a + w - 0.8;
+    const z = face + 7;
+    const g = f.glazing && f.glazing !== "none" ? DOOR_GLASS[f.glazing] : null;
+    if (g) {
+      const gw = (b - a) * g.w;
+      const gx0 = (a + b) / 2 - gw / 2;
+      const [gy0, gy1] = [y0 + h * g.y0, y0 + h * g.y1];
+      for (const r of decomposeWall(a, b, y0 + h, [{ x0: gx0, x1: gx0 + gw, y0: gy0, y1: gy1 }])) k.box("plastic", f.color, r.x0, r.x1, Math.max(y0 + 1, r.y0), r.y1, z, z + 4, { vary: 0 });
+      k.box("glass", "#ffffff", gx0, gx0 + gw, gy0, gy1, z + 1.8, z + 2.2);
+    } else {
+      k.box("plastic", f.color, a, b, y0 + 1, y0 + h, z, z + 4, { vary: 0 });
+      // two raised panels
+      for (const [p, q] of [[0.09, 0.42], [0.5, 0.92]]) k.box("plastic", f.color, a + 11, b - 11, y0 + h * p, y0 + h * q, z - 0.9, z, { vary: 0 });
+    }
+    const hx = leaves === 2 ? (i === 0 ? b - 6 : a + 6) : f.hinge === "left" ? b - 7 : a + 7;
+    k.box("metal", "#b9b4ac", hx - 1.2, hx + 1.2, y0 + 92, y0 + 110, z - 3.5, z - 1);
+  }
+}
+
+function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string]) {
+  const out = Math.max(10, t * 0.75);
+  const d = Math.max(1, f.projectionCm);
+  const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
+  if (x1 - x0 - 2 * d < 10) return;
+  const top = f.elevationCm + f.heightCm;
+  const pts: Pt[] = [{ x: x0, z: 0 }, { x: x0 + d, z: -d }, { x: x1 - d, z: -d }, { x: x1, z: 0 }];
+  for (let i = 0; i < 3; i++) {
+    const [a, b] = [pts[i], pts[i + 1]];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const side = new Kit(11 + i);
+    side.box(look[0], look[1], 0, len, -4, f.elevationCm, -out, 0);
+    side.box("render", STONE, -2, len + 2, f.elevationCm - 5, f.elevationCm, -out - 4, 0);
+    side.box("felt", DARK, 0, len, f.elevationCm, top, -1, -0.5);
+    glazed(side, f.frameColor, 0, len, f.elevationCm, top, -out, len > 110 ? 2 : 1, 1);
+    k.absorb(side, new THREE.Matrix4().makeRotationY(Math.atan2(-(b.z - a.z), b.x - a.x)).setPosition(a.x, 0, a.z));
+  }
+  const e = out + 4;
+  k.add("felt", "#5f6266", flat([{ x: x0 - e, z: -t * 0.5 }, { x: x0 + d - e * 0.41, z: -d - e }, { x: x1 - d + e * 0.41, z: -d - e }, { x: x1 + e, z: -t * 0.5 }], top, top + 14));
+}
+
+function wallKit(w: OutsideWall, look: [MatName, string]): Kit | null {
+  const t = w.room.wallThicknessCm;
+  const face = -t;
+  const holes = [...w.gaps, ...w.features.map((f) => openingRect(f)!)].map((r) => ({ ...r, y0: r.y0 - w.y0, y1: r.y1 - w.y0 }));
+  const solids = decomposeWall(w.x0 + 0.4, w.x1 - 0.4, w.y1 - w.y0, holes);
+  if (!solids.length && !w.features.length) return null;
+  const k = new Kit(3);
+  for (const r of solids) k.box(look[0], look[1], r.x0, r.x1, r.y0 + w.y0, r.y1 + w.y0, face, face + SKIN, { vary: 0 });
+  for (const f of w.features) {
+    if (f.type === "bayWindow") bay(k, f, t, look);
+    else opening(k, f, face);
+  }
+  return k;
+}
+
+/** Everything seen of the house from outdoors, in house plan centimetres. */
+export function buildHouse(rooms: OutsideRoom[], finish: WallFinish): { meshes: HouseMesh[]; parts: HousePart[] } {
+  const look = wallLook(finish);
+  const parts: HousePart[] = [];
+  const by = new Map<string, { material: THREE.Material; geos: THREE.BufferGeometry[]; runs: HouseMesh["runs"]; at: number }>();
+  const take = (kit: Kit, part: HousePart) => {
+    parts.push(part);
+    for (const { geometry, mat, color } of kit.merged()) {
+      const key = `${mat}:${color ?? ""}`;
+      const slot = by.get(key) ?? { material: matFor(mat, color), geos: [], runs: [], at: 0 };
+      const count = geometry.attributes.position.count;
+      slot.runs.push({ part: parts.length - 1, start: slot.at, count });
+      slot.at += count;
+      slot.geos.push(geometry);
+      by.set(key, slot);
+    }
+  };
+  for (const room of rooms) {
+    for (const wall of room.walls) {
+      const k = wallKit(wall, look);
+      if (!k) continue;
+      const placed = new Kit(1);
+      const { a, dir } = wall.wall;
+      placed.absorb(k, new THREE.Matrix4().makeRotationY(-Math.atan2(dir.z, dir.x)).setPosition(a.x, room.floor, a.z));
+      take(placed, { room, wall });
+    }
+    const y = room.floor + room.top;
+    const roof = new Kit(2);
+    if (room.under) roof.add("felt", "#5a5d61", flat(grown(room.edge, -1), y, y + 6), 0);
+    else {
+      roof.add("plastic", WHITE, flat(grown(room.edge, 18), y + 1, y + 17), 0);
+      roof.add("felt", "#5a5d61", flat(grown(room.edge, 20), y + 17, y + 20.5), 0);
+    }
+    take(roof, { room, wall: null });
+  }
+  const meshes = [...by.values()].map(({ material, geos, runs, at }) => {
+    const geometry = mergeGeometries(geos, false)!;
+    geos.forEach((g) => g.dispose());
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(at), 1));
+    geometry.setDrawRange(0, 0);
+    return { geometry, material, runs };
+  });
+  return { meshes, parts };
+}
+
+/** Draw only these parts. */
+export function showParts(meshes: HouseMesh[], shown: boolean[]) {
+  for (const m of meshes) {
+    const index = m.geometry.index!;
+    let n = 0;
+    for (const r of m.runs) {
+      if (!shown[r.part]) continue;
+      for (let i = 0; i < r.count; i++) index.setX(n++, r.start + i);
+    }
+    index.needsUpdate = true;
+    m.geometry.setDrawRange(0, n);
+  }
+}
+
+/** Solid blocks the shape of the rooms, a little smaller than their walls: all the sun needs to know of the house. */
+export function houseShadow(rooms: OutsideRoom[]): THREE.BufferGeometry | null {
+  if (!rooms.length) return null;
+  const geos = rooms.map((r) => flat(grown(r.edge, -3), r.floor - (r.floor > 0 ? 30 : 0), r.floor + r.top + 14));
+  const g = mergeGeometries(geos, false);
+  geos.forEach((x) => x.dispose());
+  return g;
+}
+
+/** The ground the house stands on, left when its walls are out of the way. */
+export function houseFootprint(rooms: OutsideRoom[]): THREE.BufferGeometry | null {
+  const ground = rooms.filter((r) => r.floor === 0);
+  if (!ground.length) return null;
+  const geos = ground.map((r) => flat(grown(r.edge, -1), -4, 3));
+  const g = mergeGeometries(geos, false);
+  geos.forEach((x) => x.dispose());
+  return g;
+}
