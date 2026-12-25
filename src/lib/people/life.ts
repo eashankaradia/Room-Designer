@@ -20,7 +20,9 @@ import { placesIn, type DoorPlace, type MirrorPlace, type Places, type Point, ty
  * radians as three.js turns about Y (0 faces +Z).
  */
 
-export type Act = "stand" | "walk" | "sit" | "phone" | "mirror" | "outfit" | "reach" | "read" | "tend" | "cook" | "talk" | "listen" | "wave" | "ponder" | "work" | "haul";
+export type Act = "stand" | "walk" | "sit" | "phone" | "mirror" | "outfit" | "reach" | "read" | "tend" | "cook" | "talk" | "listen" | "wave" | "ponder" | "work" | "haul"
+  // the longer day of the play mode (lib/people/day.ts)
+  | "sleep" | "recline" | "remote" | "laugh" | "drink" | "snack" | "eat" | "laptop" | "game" | "brush" | "sweep" | "stretch" | "exercise" | "dance" | "yoga" | "call";
 
 export interface Agent {
   id: string;
@@ -40,6 +42,14 @@ export interface Agent {
   /** Seats: from their middle to the front edge, and whether there's a soft back to lean on. */
   frontCm: number;
   soft: boolean;
+  /** 0 upright, 1 lying on their back with their feet the way they are heading; how high their feet are off the floor; and how far their knees are drawn up, 0 to 1. */
+  lie: number;
+  y: number;
+  knees: number;
+  /** Under the covers. */
+  covered: boolean;
+  /** Not in this room just now. */
+  gone: boolean;
   act: Act;
   /** Seconds they have been at it. */
   actFor: number;
@@ -48,7 +58,7 @@ export interface Agent {
   hand: Point | null;
 }
 
-interface Mind extends Agent {
+export interface Mind extends Agent {
   script: Generator<void, void, void> | null;
   /** Free to be talked to. */
   open: boolean;
@@ -61,24 +71,25 @@ interface Mind extends Agent {
   metAt: number;
 }
 
-type Script<T = void> = Generator<void, T, void>;
+export type Script<T = void> = Generator<void, T, void>;
 
 const PACE = 0.58; // of their height, each second
 /** Distance covered in one full stride (left and right), as a share of height. Shared with the pose. */
 export const STRIDE = 0.66;
 const TURN = 3.4; // radians a second
 /** Kept between two people (cm, centre to centre). */
-const APART = 46;
+export const APART = 46;
 const MIRROR_AGAIN = 45;
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (t: number) => t * t * (3 - 2 * t);
-const part = (t: number, a: number, b: number) => ease(Math.min(1, Math.max(0, (t - a) / (b - a))));
-const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
-const towards = (from: Pt, to: Pt) => Math.atan2(to.x - from.x, to.z - from.z);
+export const part = (t: number, a: number, b: number) => ease(Math.min(1, Math.max(0, (t - a) / (b - a))));
+export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
+export const towards = (from: Pt, to: Pt) => Math.atan2(to.x - from.x, to.z - from.z);
 
 /** Where someone's eyes are. */
 export function eyesOf(a: Agent): Point {
+  if (a.lie > 0.5) return { x: a.x - Math.sin(a.heading) * 0.93 * a.heightCm, z: a.z - Math.cos(a.heading) * 0.93 * a.heightCm, y: a.y + 0.08 * a.heightCm };
   const y = a.sit > 0.5 ? a.seatCm + 0.44 * a.heightCm : 0.935 * a.heightCm;
   return { x: a.x, z: a.z, y };
 }
@@ -103,12 +114,12 @@ export class Crowd {
   readonly doors = new Map<string, { now: number; want: number; rest: number }>();
   /** How far chairs people are using are from their place, in the plan. Someone put on such a chair moves with it. */
   readonly slides = new Map<string, Pt>();
-  private room!: FloorRoom;
-  private dt = 0;
+  protected room!: FloorRoom;
+  protected dt = 0;
   private rest = new Map<string, number>();
 
   /** `still`: ids of people who aren't to move, whatever their pose (the one being edited). */
-  constructor(room: FloorRoom, private readonly random: () => number = Math.random, still: ReadonlySet<string> = new Set()) {
+  constructor(room: FloorRoom, protected readonly random: () => number = Math.random, still: ReadonlySet<string> = new Set()) {
     this.setRoom(room, still);
   }
 
@@ -125,7 +136,7 @@ export class Crowd {
     for (const f of room.furniture) if (f.category === "person") this.people.push(this.enter(f, still.has(f.id), before.get(f.id)));
   }
 
-  private enter(f: FurniturePlacement, held: boolean, was?: Mind): Mind {
+  protected enter(f: FurniturePlacement, held: boolean, was?: Mind): Mind {
     const still = held || f.params.pose !== "walk";
     const sits = still && f.params.pose === "sit";
     const home = { x: f.xCm, z: f.zCm };
@@ -144,6 +155,11 @@ export class Crowd {
       seatCm: f.params.sitCm ?? 45,
       frontCm: 25,
       soft: false,
+      lie: 0,
+      y: 0,
+      knees: 0,
+      covered: false,
+      gone: false,
       act: sits ? "sit" : "stand",
       actFor: 0,
       look: null,
@@ -210,7 +226,7 @@ export class Crowd {
 
   /** Nobody is on the move or doing anything with their hands: only breathing. */
   get calm() {
-    return this.doors.size === 0 && this.people.every((p) => p.pace < 0.02 && (p.sit === 0 || p.sit === 1) && p.actFor > 1.5 && (p.act === "sit" || p.act === "phone" || p.act === "work" || p.act === "stand" || p.act === "ponder" || p.act === "listen"));
+    return this.doors.size === 0 && this.people.every((p) => p.gone || p.pace < 0.02 && (p.sit === 0 || p.sit === 1) && (p.lie === 0 || p.lie === 1) && p.actFor > 1.5 && (p.act === "sit" || p.act === "phone" || p.act === "work" || p.act === "stand" || p.act === "ponder" || p.act === "listen" || p.act === "sleep" || p.act === "recline" || p.act === "read"));
   }
 
   step(dt: number) {
@@ -240,34 +256,34 @@ export class Crowd {
 
   /* -------------------------------- Scripts -------------------------------- */
 
-  private do(a: Mind, act: Act) {
+  protected do(a: Mind, act: Act) {
     if (a.act === act) return;
     a.act = act;
     a.actFor = 0;
   }
 
-  private *wait(seconds: number, each?: (t: number) => void): Script {
+  protected *wait(seconds: number, each?: (t: number) => void): Script {
     for (let t = 0; t < seconds; t += this.dt) {
       each?.(t);
       yield;
     }
   }
 
-  private chance(p: number) {
+  protected chance(p: number) {
     return this.random() < p;
   }
-  private between(a: number, b: number) {
+  protected between(a: number, b: number) {
     return a + this.random() * (b - a);
   }
-  private pick<T>(list: T[]): T | undefined {
+  protected pick<T>(list: T[]): T | undefined {
     return list[Math.floor(this.random() * list.length)];
   }
-  private others(a: Mind) {
-    return this.people.filter((b) => b !== a);
+  protected others(a: Mind) {
+    return this.people.filter((b) => b !== a && !b.gone);
   }
 
   /** One of these that hasn't been done lately. */
-  private fresh<T extends { id: string; area: number }>(a: Mind, list: T[]): T | undefined {
+  protected fresh<T extends { id: string; area: number }>(a: Mind, list: T[]): T | undefined {
     const area = this.floor.areaBy(a);
     const near = list.filter((p) => p.area === area);
     const not = near.filter((p) => !a.recent.includes(p.id));
@@ -276,45 +292,48 @@ export class Crowd {
     return chosen;
   }
 
-  private *live(a: Mind): Script {
+  protected *live(a: Mind): Script {
     a.look = a.hand = null;
     a.sit = 0;
     a.seat = null;
     a.open = true;
     this.do(a, "stand");
     yield* this.wait(this.between(0.3, 1.2));
-    for (;;) {
-      const now = this.time;
-      const area = this.floor.areaBy(a);
-      const has = (l: Array<{ area: number }>) => l.some((p) => p.area === area);
-      const company = this.others(a).length > 0 && now - a.metAt > 14;
-      const mirrors = this.places.mirrors.filter((m) => m.area === area && now - (a.seen.get(m.id) ?? -999) > MIRROR_AGAIN);
-      const could: Array<[number, () => Script<unknown>]> = [
-        [0.16, () => this.stroll(a)],
-        [has(this.places.things) ? 0.26 : 0, () => this.useThing(a)],
-        [has(this.places.doors) ? 0.13 : 0, () => this.useDoor(a)],
-        [mirrors.length ? 0.12 : 0, () => this.lookInMirror(a, this.pick(mirrors)!)],
-        // sooner or later everybody sits down, and says hello
-        [has(this.places.seats) && now - a.satAt > 9 ? (now - a.satAt > 40 ? 3 : 0.26) : 0, () => this.sitAWhile(a)],
-        [company ? (now - a.metAt > 45 ? 3 : 0.3) : 0, () => this.meet(a)],
-      ];
-      let n = this.random() * could.reduce((s, [w]) => s + w, 0);
-      const [, go] = could.find(([w]) => (n -= w) < 0) ?? could[0];
-      yield* go();
-      a.open = true;
-      a.look = a.hand = null;
-      this.do(a, "stand");
-      yield* this.wait(this.between(0.4, 1.6));
-    }
+    for (;;) yield* this.potter(a);
   }
 
-  private turn(a: Mind, to: number, rate = TURN) {
+  /** One thing after another, as it takes them. */
+  protected *potter(a: Mind): Script {
+    const now = this.time;
+    const area = this.floor.areaBy(a);
+    const has = (l: Array<{ area: number }>) => l.some((p) => p.area === area);
+    const company = this.others(a).length > 0 && now - a.metAt > 14;
+    const mirrors = this.places.mirrors.filter((m) => m.area === area && now - (a.seen.get(m.id) ?? -999) > MIRROR_AGAIN);
+    const could: Array<[number, () => Script<unknown>]> = [
+      [0.16, () => this.stroll(a)],
+      [has(this.places.things) ? 0.26 : 0, () => this.useThing(a)],
+      [has(this.places.doors) ? 0.13 : 0, () => this.useDoor(a)],
+      [mirrors.length ? 0.12 : 0, () => this.lookInMirror(a, this.pick(mirrors)!)],
+      // sooner or later everybody sits down, and says hello
+      [has(this.places.seats) && now - a.satAt > 9 ? (now - a.satAt > 40 ? 3 : 0.26) : 0, () => this.sitAWhile(a)],
+      [company ? (now - a.metAt > 45 ? 3 : 0.3) : 0, () => this.meet(a)],
+    ];
+    let n = this.random() * could.reduce((s, [w]) => s + w, 0);
+    const [, go] = could.find(([w]) => (n -= w) < 0) ?? could[0];
+    yield* go();
+    a.open = true;
+    a.look = a.hand = null;
+    this.do(a, "stand");
+    yield* this.wait(this.between(0.4, 1.6));
+  }
+
+  protected turn(a: Mind, to: number, rate = TURN) {
     const off = wrap(to - a.heading);
     a.heading = wrap(a.heading + Math.sign(off) * Math.min(Math.abs(off), rate * this.dt * Math.min(1, 0.25 + Math.abs(off) * 1.6)));
     return Math.abs(off);
   }
 
-  private *face(a: Mind, to: number): Script {
+  protected *face(a: Mind, to: number): Script {
     for (let t = 0; t < 2.5 && this.turn(a, to) > 0.04; t += this.dt) yield;
   }
 
@@ -332,7 +351,7 @@ export class Crowd {
   }
 
   /** Walk there over the floor. False if there's no way, or someone is in it for good. */
-  private *walkTo(a: Mind, to: Pt, glance = true): Script<boolean> {
+  protected *walkTo(a: Mind, to: Pt, glance = true): Script<boolean> {
     let held = 0;
     for (let tries = 0; tries < 8; tries++) {
       if (this.others(a).some((b) => b.pace < 0.1 && dist(b, to) < APART - 8)) return false;
@@ -406,7 +425,7 @@ export class Crowd {
     return this.places.mirrors.find((m) => m.area === area && this.time - (a.seen.get(m.id) ?? -999) > MIRROR_AGAIN && this.inFront(a, m) && !this.others(a).some((b) => dist(b, m.stand) < APART));
   }
 
-  private *lookInMirror(a: Mind, m: MirrorPlace): Script {
+  protected *lookInMirror(a: Mind, m: MirrorPlace): Script {
     a.seen.set(m.id, this.time);
     if (dist(a, m.stand) > 12 && !(yield* this.walkTo(a, m.stand, false))) return;
     a.seen.set(m.id, this.time);
@@ -432,7 +451,7 @@ export class Crowd {
     a.seen.set(m.id, this.time);
   }
 
-  private *stroll(a: Mind): Script {
+  protected *stroll(a: Mind): Script {
     const area = this.floor.areaBy(a);
     let to: Pt | null = null;
     for (let i = 0; i < 6 && (!to || dist(a, to) < 90); i++) to = this.floor.anywhere(area, this.random);
@@ -444,19 +463,19 @@ export class Crowd {
 
   /* ------------------------------ Sitting down ------------------------------ */
 
-  private taken(s: SeatPlace, a: Mind) {
+  protected taken(s: SeatPlace, a: Mind) {
     return this.others(a).some((b) => b.seat === s.id || (b.sit > 0 && Math.hypot(b.x - s.xCm, b.z - s.zCm) < 30));
   }
 
   /** Take the shape of a seat. */
-  private settle(a: Mind, s: SeatPlace | undefined) {
+  protected settle(a: Mind, s: SeatPlace | undefined) {
     if (!s) return;
     a.seatCm = s.seatCm;
     a.frontCm = s.frontCm;
     a.soft = s.soft;
   }
 
-  private *sitOn(a: Mind, s: SeatPlace): Script<boolean> {
+  protected *sitOn(a: Mind, s: SeatPlace): Script<boolean> {
     a.seat = s.id;
     if (!(yield* this.walkTo(a, s.stand)) || this.taken(s, a)) {
       a.seat = null;
@@ -562,7 +581,7 @@ export class Crowd {
     return true;
   }
 
-  private *getUp(a: Mind, s: SeatPlace): Script {
+  protected *getUp(a: Mind, s: SeatPlace): Script {
     const c = s.chair?.out ? s.chair : null;
     for (let t = 0; t < 6 && this.others(a).some((b) => dist(b, c ? c.end : s.stand) < APART); t += this.dt) yield;
     a.open = false;
@@ -613,14 +632,14 @@ export class Crowd {
 
   /* ------------------------------ Using things ------------------------------ */
 
-  private *reachFor(a: Mind, at: Point, seconds: number): Script {
+  protected *reachFor(a: Mind, at: Point, seconds: number): Script {
     this.do(a, "reach");
     a.look = at;
     a.hand = at;
     yield* this.wait(seconds, () => this.turn(a, towards(a, at)));
   }
 
-  private *useThing(a: Mind): Script {
+  protected *useThing(a: Mind): Script {
     const t = this.fresh(a, this.places.things);
     if (!t || !(yield* this.walkTo(a, t.stand))) return;
     yield* this.face(a, towards(a, t.at));
@@ -646,14 +665,14 @@ export class Crowd {
     a.hand = a.look = null;
   }
 
-  private swing(id: string, want: number) {
+  protected swing(id: string, want: number) {
     const rest = this.rest.get(id) ?? 0;
     const d = this.doors.get(id);
     if (d) d.want = want;
     else this.doors.set(id, { now: rest, want, rest });
   }
 
-  private *openCupboard(a: Mind, t: ThingPlace): Script {
+  protected *openCupboard(a: Mind, t: ThingPlace): Script {
     a.open = false;
     yield* this.reachFor(a, t.at, 0.8);
     this.swing(t.opens!, 1);
@@ -693,7 +712,7 @@ export class Crowd {
 
   /* --------------------------------- Company -------------------------------- */
 
-  private *meet(a: Mind): Script {
+  protected *meet(a: Mind): Script {
     const area = this.floor.areaBy(a);
     const about = this.others(a).filter((b) => b.open && (b.still || b.sit === 1 || this.floor.areaBy(b) === area));
     const b = this.pick(about);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Agent } from "@/lib/people/life";
+import type { Act, Agent } from "@/lib/people/life";
 import { STRIDE } from "@/lib/people/life";
 import { DEFAULT_HAIR, DEFAULT_SKIN, type FigureName } from "@/lib/people/figure";
 
@@ -119,8 +119,10 @@ interface Stance {
   lx: number; ly: number; lz: number; lOut: number;
   rx: number; ry: number; rz: number; rOut: number;
   curl: number;
+  /** Sinking down (or, more than 0, rising), jumping, feet apart, feet stretched out in front, and knees drawn up when lying. */
+  dip: number; hop: number; wide: number; out: number; knees: number;
 }
-const KEYS: Array<keyof Stance> = ["hipX", "hipY", "hipZ", "hipYaw", "lean", "tilt", "twist", "headYaw", "headPitch", "headRoll", "lx", "ly", "lz", "lOut", "rx", "ry", "rz", "rOut", "curl"];
+const KEYS: Array<keyof Stance> = ["hipX", "hipY", "hipZ", "hipYaw", "lean", "tilt", "twist", "headYaw", "headPitch", "headRoll", "lx", "ly", "lz", "lOut", "rx", "ry", "rz", "rOut", "curl", "dip", "hop", "wide", "out", "knees"];
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -162,6 +164,9 @@ export class Body {
   /** What they hold: shown while they use it. */
   readonly phone: THREE.Object3D;
   readonly book: THREE.Object3D;
+  private readonly kit: Kit;
+  /** Which side they sleep on. */
+  private readonly side: number;
   private readonly bones: Record<string, THREE.Bone> = {};
   private readonly at: Record<string, THREE.Vector3> = {};
   private readonly material: THREE.MeshStandardMaterial;
@@ -202,7 +207,9 @@ export class Body {
     this.mesh.raycast = () => {};
     this.phone = phone();
     this.book = book();
-    this.mesh.add(this.phone, this.book);
+    this.kit = kit();
+    this.side = seed % 2 ? 1 : -1;
+    this.mesh.add(this.phone, this.book, ...Object.values(this.kit));
   }
 
   recolour(looks: Looks) {
@@ -235,6 +242,7 @@ export class Body {
       lx: mix(hand.x, 0.066, sit), ly: mix(hand.y, sitHipY + 0.062, sit), lz: mix(hand.z, sitHipZ + 0.17, sit), lOut: 0.1 + 0.25 * sit,
       rx: mix(-hand.x, -0.066, sit), ry: mix(hand.y, sitHipY + 0.062, sit), rz: mix(hand.z, sitHipZ + 0.165, sit), rOut: 0.1 + 0.25 * sit,
       curl: 0.25,
+      dip: 0, hop: 0, wide: 0, out: 0, knees: a.knees,
     };
     if (w > 0) {
       const c = Math.cos(2 * Math.PI * a.strides);
@@ -256,7 +264,7 @@ export class Body {
         const y = clamp(yaw, -1.35, 1.35);
         s.twist += y * 0.3;
         s.headYaw += y * 0.7;
-        s.headPitch += clamp(Math.atan2(eyes - l.y, Math.max(0.15, Math.hypot(l.x, l.z))), -0.6, 0.75);
+        s.headPitch += clamp(Math.atan2(eyes - l.y, Math.max(0.15, Math.hypot(l.x, l.z))), -0.6, 0.75 + 0.35 * a.lie);
       }
     }
     const put = (side: "l" | "r", x: number, y: number, z: number, out: number, k = 1) => {
@@ -339,15 +347,15 @@ export class Body {
         }
         break;
       case "read":
-        put("r", -0.05, 0.655, 0.165, 0.35);
-        put("l", 0.055, 0.655, 0.17, 0.35);
+        put("r", -0.05, up(0.655) + 0.09 * a.lie, ahead + 0.165 + 0.05 * a.lie, 0.35);
+        put("l", 0.055, up(0.655) + 0.09 * a.lie, ahead + 0.17 + 0.05 * a.lie, 0.35);
         s.headPitch = 0.55 + 0.02 * Math.sin(t * 0.8);
         s.headYaw = 0.1 * Math.sin(t * 0.9);
         s.curl = 0.5;
         break;
       case "phone":
-        put("r", -0.03, up(0.655), ahead + 0.16, 0.3);
-        put("l", 0.04, up(0.6), ahead + 0.13, 0.3);
+        put("r", -0.03, up(0.655) + 0.1 * a.lie, ahead + 0.16 + 0.06 * a.lie, 0.3);
+        put("l", 0.04, up(0.6) + 0.1 * a.lie, ahead + 0.13 + 0.06 * a.lie, 0.3);
         s.headPitch = 0.5 + 0.02 * Math.sin(t * 0.7);
         s.headYaw = 0;
         s.curl = 0.6;
@@ -379,6 +387,179 @@ export class Body {
         s.headRoll += 0.04;
         s.curl = 0.8;
         break;
+      case "sleep":
+        // hands on the chest, head to one side, breathing slowly
+        put("r", -0.03, 0.6, 0.085 + 0.004 * Math.sin(t * 1.1), 0.7);
+        put("l", 0.1, 0.52, 0.03, 0.4);
+        s.lean = 0.02 * Math.sin(t * 1.1);
+        s.headYaw = this.side * 0.7;
+        s.headPitch = sit > 0.5 ? 0.45 : 0.05;
+        s.headRoll = sit > 0.5 ? this.side * 0.25 : 0;
+        s.hipX = 0;
+        break;
+      case "recline":
+        // sunk back with legs stretched out, one arm along the top of the head now and then
+        s.lean -= 0.2 * sit;
+        s.out = 1;
+        put("r", -0.09, up(0.9), ahead - 0.05, 1, during(t % 24, 6, 17, 1.2));
+        put("l", 0.03, up(0.6), ahead + 0.1, 0.5);
+        break;
+      case "remote":
+        put("r", -0.07, up(0.67), ahead + 0.24, 0.15);
+        s.lean -= 0.08 * sit;
+        break;
+      case "laugh": {
+        const k = during(for_, 0.1, 2.2);
+        s.lean += (-0.1 + 0.035 * Math.sin(t * 17)) * k;
+        s.headPitch -= 0.22 * k;
+        s.headRoll += 0.06 * Math.sin(t * 3) * k;
+        put("r", -0.03, up(0.62), ahead + 0.1, 0.5, k);
+        break;
+      }
+      case "drink": {
+        // a sip every so often, the mug held in front the rest of the time
+        const k = during(t % 6, 0.4, 2.4, 0.6);
+        put("r", mix(-0.05, -0.02, k), up(mix(0.655, 0.835, k)), ahead + mix(0.15, 0.105, k), 0.4);
+        s.headPitch -= 0.18 * k;
+        s.curl = 0.6;
+        break;
+      }
+      case "snack": {
+        const k = during(t % 3.4, 0.3, 1.5, 0.45);
+        put("l", 0.05, up(0.6), ahead + 0.14, 0.35);
+        put("r", mix(0.0, -0.01, k), up(mix(0.63, 0.85, k)), ahead + mix(0.15, 0.085, k), 0.45);
+        s.curl = 0.7;
+        break;
+      }
+      case "eat":
+        if (hold) {
+          const k = during(t % 3.6, 0.3, 1.6, 0.5);
+          put("r", mix(hold.x - 0.05, -0.012, k), mix(hold.y + 0.045, up(0.85), k), mix(hold.z - 0.05, ahead + 0.1, k), 0.35);
+          put("l", hold.x + 0.09, hold.y + 0.025, hold.z - 0.07, 0.35);
+          s.lean += 0.1;
+          s.headPitch = mix(0.4, 0.12, k);
+          s.curl = 0.6;
+        }
+        break;
+      case "laptop":
+        put("r", -0.05 + 0.004 * Math.sin(t * 9.1), sitHipY + 0.105 + 0.004 * Math.sin(t * 11), ahead + 0.2, 0.4);
+        put("l", 0.05 + 0.004 * Math.sin(t * 7.3), sitHipY + 0.105 + 0.004 * Math.sin(t * 10 + 1), ahead + 0.2, 0.4);
+        s.headPitch = 0.42;
+        s.headYaw = 0.04 * Math.sin(t * 0.7);
+        break;
+      case "game": {
+        const j = Math.sin(t * 1.7) * Math.sin(t * 0.61);
+        put("r", -0.045, up(0.6) + 0.006 * Math.sin(t * 13), ahead + 0.17, 0.35);
+        put("l", 0.045, up(0.6) + 0.006 * Math.sin(t * 11), ahead + 0.17, 0.35);
+        s.lean += 0.32 * sit;
+        s.tilt += 0.07 * j;
+        s.headRoll += 0.08 * j;
+        s.curl = 0.6;
+        break;
+      }
+      case "brush":
+        put("r", -0.075 + 0.014 * Math.sin(t * 15), 0.862, 0.115, 0.85);
+        put("l", 0.09, 0.6, 0.13, 0.3);
+        s.lean += 0.05;
+        s.headYaw += 0.12 * Math.sin(t * 0.9);
+        s.curl = 0.7;
+        break;
+      case "sweep": {
+        const k = Math.sin(t * 2.6);
+        put("r", -0.03 + 0.07 * k, 0.7, 0.17, 0.4);
+        put("l", 0.05 + 0.09 * k, 0.52, 0.19, 0.4);
+        s.lean += 0.14;
+        s.twist += 0.16 * k;
+        s.headPitch = 0.45;
+        s.curl = 0.8;
+        break;
+      }
+      case "stretch": {
+        const k = during(for_ % 9, 0.2, 4.2, 0.9);
+        const o = during(for_ % 9, 4.6, 8.6, 0.8);
+        put("r", -0.05, up(1.13), ahead + 0.01, 0.8, k);
+        put("l", 0.05, up(1.13), ahead + 0.01, 0.8, k);
+        s.lean -= 0.12 * k;
+        s.headPitch -= 0.25 * k;
+        s.tilt += 0.32 * Math.sin((for_ % 9) * 1.55) * o * (1 - sit);
+        put("r", -0.12, up(0.58), ahead + 0.02, 1, o);
+        put("l", 0.12, up(0.58), ahead + 0.02, 1, o);
+        break;
+      }
+      case "exercise": {
+        const at_ = for_ % 14;
+        if (at_ < 7) {
+          // squats
+          const k = 0.5 - 0.5 * Math.cos(at_ * 2.7);
+          s.dip = -0.17 * k;
+          s.hipZ = -0.09 * k;
+          s.lean += 0.5 * k;
+          s.wide = 0.35;
+          put("r", -0.05, mix(0.55, 0.62, k), mix(0.06, 0.3, k), 0.3);
+          put("l", 0.05, mix(0.55, 0.62, k), mix(0.06, 0.3, k), 0.3);
+        } else {
+          // star jumps
+          const p = at_ * 5.5;
+          const k = 0.5 - 0.5 * Math.cos(p);
+          s.hop = 0.035 * Math.abs(Math.sin(p));
+          s.wide = k;
+          put("r", -mix(0.14, 0.12, k) - 0.18 * Math.sin(Math.PI * k), mix(0.46, 1.16, k), 0.03, 0.9);
+          put("l", mix(0.14, 0.12, k) + 0.18 * Math.sin(Math.PI * k), mix(0.46, 1.16, k), 0.03, 0.9);
+        }
+        break;
+      }
+      case "yoga": {
+        const at_ = for_ % 18;
+        const tall = during(at_, 0.3, 5.6, 1.4);
+        const fold = during(at_, 5.8, 11.4, 1.6);
+        const warrior = during(at_, 11.8, 17.6, 1.4);
+        put("r", -0.012, 1.15, 0, 0.8, tall);
+        put("l", 0.012, 1.15, 0, 0.8, tall);
+        s.lean += 1.45 * fold;
+        s.hipZ -= 0.07 * fold;
+        put("r", -0.06, 0.16, 0.2, 0.3, fold);
+        put("l", 0.06, 0.16, 0.2, 0.3, fold);
+        s.headPitch += 1.3 * fold;
+        s.wide += 1.3 * warrior;
+        s.dip -= 0.07 * warrior;
+        put("r", -0.42, 0.81, 0.01, 0.5, warrior);
+        put("l", 0.42, 0.81, 0.01, 0.5, warrior);
+        s.headYaw += 1.1 * warrior;
+        s.curl = 0.02;
+        break;
+      }
+      case "dance": {
+        const b = t * 7.2;
+        const k = Math.sin(b / 2);
+        s.dip = -0.025 - 0.02 * Math.cos(b);
+        s.hipX = 0.035 * k;
+        s.hipYaw = 0.22 * k;
+        s.twist -= 0.25 * k;
+        s.tilt += 0.07 * k;
+        s.headRoll += 0.08 * k;
+        s.wide = 0.35;
+        const high = 0.5 + 0.5 * Math.sin(t * 0.7);
+        put("r", -0.17, 0.68 + 0.05 * Math.sin(b) + 0.26 * high * (0.5 + 0.5 * k), 0.12, 0.7);
+        put("l", 0.17, 0.68 + 0.05 * Math.sin(b + 2) + 0.26 * high * (0.5 - 0.5 * k), 0.12, 0.7);
+        s.curl = 0.4;
+        break;
+      }
+      case "call": {
+        const k = 0.5 + 0.5 * Math.sin(t * 0.8);
+        put("r", -0.072, up(0.885), ahead + 0.035, 0.3);
+        put("l", 0.09, up(0.62) + 0.02 * Math.sin(t * 2.4), ahead + 0.13, 0.35, k);
+        s.headRoll -= 0.08;
+        s.headYaw += 0.25 * Math.sin(t * 0.5);
+        s.curl = 0.6;
+        break;
+      }
+    }
+    if (a.lie > 0) {
+      // head and shoulders on the pillow, or propped on the arm of the sofa
+      const up_ = a.act === "sleep" ? 0.06 : a.knees > 0.2 ? 0.42 : 0.34;
+      s.lean = mix(s.lean, s.lean + up_, a.lie);
+      if (a.act === "sit") s.headPitch += 0.15 * a.lie;
+      s.hipX *= 1 - a.lie;
     }
     return s;
   }
@@ -388,7 +569,11 @@ export class Body {
     const s = Math.sin(a.heading);
     const dx = (p.x - a.x) / a.heightCm;
     const dz = (p.z - a.z) / a.heightCm;
-    return { x: dx * c - dz * s, y: p.y / a.heightCm, z: dx * s + dz * c };
+    const y = (p.y - a.y) / a.heightCm;
+    const z = dx * s + dz * c;
+    // lying down, what is above them is in front of them
+    const tip = 0.5 * Math.PI * a.lie;
+    return { x: dx * c - dz * s, y: y * Math.cos(tip) - z * Math.sin(tip), z: y * Math.sin(tip) + z * Math.cos(tip) };
   }
 
   /** Move on by `dt` seconds. `settled`: straight into the pose, for someone who isn't being animated. */
@@ -415,7 +600,7 @@ export class Body {
     const sitHipY = a.seatCm / H + 0.05;
     const sitHipZ = Math.max(-0.1, a.frontCm / H - 0.215);
     const bob = w * (-0.034 - 0.009 * Math.cos(4 * Math.PI * cycle));
-    const hips = new THREE.Vector3(s.hipX * (1 - sit), mix(at.hips.y - 0.006 + bob, sitHipY, sit), mix(at.hips.z, sitHipZ, ease(sit)));
+    const hips = new THREE.Vector3(s.hipX * (1 - sit), mix(at.hips.y - 0.006 + bob + s.dip + s.hop, sitHipY, sit), mix(at.hips.z + s.hipZ, sitHipZ + 0.035 * s.out, ease(sit)));
     bones.hips.position.copy(hips);
     const qHips = turnBy(Y, s.hipYaw).multiply(turnBy(X, s.lean * 0.25 * (1 - sit) + (a.soft ? -0.1 : 0) * sit));
     bones.hips.quaternion.copy(qHips);
@@ -454,12 +639,22 @@ export class Body {
       const step = footAt(phase);
       const rest = at[`foot${side}`];
       const hip = hips.clone().add(_v.copy(at[`thigh${side}`]).sub(at.hips).applyQuaternion(qHips));
-      const foot = new THREE.Vector3(mix(rest.x * (1 - 0.35 * w), rest.x * 1.05, sit), ankle + step.y * w, rest.z + step.z * w);
+      const foot = new THREE.Vector3(mix(rest.x * (1 - 0.35 * w), rest.x * 1.05, sit), ankle + step.y * w + s.hop, rest.z + step.z * w);
+      foot.x += sgn * 0.13 * s.wide * (1 - sit);
+      if (a.lie > 0) {
+        // one knee higher than the other
+        const k = a.lie * s.knees * (side === "L" ? 1 : 0.8);
+        foot.y += 0.27 * k;
+        foot.z -= 0.02 * k;
+      }
       if (sit > 0) {
         const shin = at[`shin${side}`].distanceTo(rest);
         // feet flat on the floor, or hanging from a high stool
         foot.y = mix(foot.y, Math.max(ankle, sitHipY - shin - 0.03), sit);
-        foot.z = mix(foot.z, sitHipZ + 0.24 + (side === "L" ? 0.035 : -0.01), sit);
+        foot.z = mix(foot.z, sitHipZ + 0.24 + (side === "L" ? 0.035 : -0.01) + 0.17 * s.out, sit);
+        // crossed at the ankles
+        if (s.out > 0) foot.x = mix(foot.x, sgn * 0.012, 0.8 * s.out * sit);
+        if (s.out > 0 && side === "R") foot.y += 0.03 * s.out * sit;
       }
       const leg = this.limb(hip, foot, `thigh${side}`, `shin${side}`, `foot${side}`, Z, new THREE.Vector3(sgn * mix(0.08, 0.14, sit), 0.15 * sit, 1).normalize());
       bones[`thigh${side}`].quaternion.copy(qHips.clone().invert().multiply(leg.upper));
@@ -467,12 +662,67 @@ export class Body {
       // the foot is level with the floor, tipping as it lands and leaves it
       bones[`foot${side}`].quaternion.copy(leg.lower.clone().invert().multiply(turnBy(Y, sgn * 0.08).multiply(turnBy(X, step.tip * w))));
     }
+    this.hold(a, s, sitHipY);
+    if (a.act === "call") return;
     this.phone.visible = a.act === "phone" && a.actFor > 0.5;
     this.book.visible = a.act === "read";
     // held between the hands, facing the eyes
     const held = this.phone.visible ? this.phone : this.book;
     held.position.set(this.phone.visible ? s.rx + 0.022 : (s.lx + s.rx) / 2, (s.ly + s.ry) / 2 + 0.05, (s.lz + s.rz) / 2 + 0.05);
     held.quaternion.setFromUnitVectors(Z, _v.set(0, at.eye.y - at.hips.y + hips.y - held.position.y, hips.z - held.position.z).normalize());
+  }
+
+  /** The other things in their hands, and the covers over someone in bed. */
+  private hold(a: Agent, s: Stance, sitHipY: number) {
+    const k = this.kit;
+    const on = a.actFor > 0.35;
+    const has: Partial<Record<Act, THREE.Object3D>> = { drink: k.mug, snack: k.bowl, eat: k.plate, laptop: k.laptop, game: k.pad, brush: k.brush, sweep: k.broom, remote: k.remote };
+    const now = on ? has[a.act] : undefined;
+    for (const o of Object.values(k)) if (o !== k.cover) o.visible = o === now;
+    const between_ = (o: THREE.Object3D, up: number, out: number) => o.position.set((s.lx + s.rx) / 2, (s.ly + s.ry) / 2 + up, (s.lz + s.rz) / 2 + out);
+    switch (now) {
+      case k.mug:
+        k.mug.position.set(s.rx + 0.03, s.ry + 0.03, s.rz + 0.03);
+        k.mug.rotation.x = -4.5 * Math.max(0, s.ry - (sitHipY * a.sit + this.at.hips.y * (1 - a.sit)) - 0.29);
+        break;
+      case k.bowl:
+        k.bowl.position.set(s.lx - 0.03, s.ly + 0.02, s.lz + 0.04);
+        break;
+      case k.plate:
+        if (a.hand) {
+          const h = this.toBody(a, a.hand);
+          k.plate.position.set(h.x, h.y + 0.004, h.z + 0.02);
+        } else k.plate.visible = false;
+        break;
+      case k.laptop:
+        k.laptop.position.set(0, sitHipY + 0.085, (s.lz + s.rz) / 2 + 0.03);
+        break;
+      case k.pad:
+        between_(k.pad, 0.02, 0.035);
+        break;
+      case k.brush:
+        k.brush.position.set(s.rx + 0.045, s.ry + 0.012, s.rz + 0.0);
+        break;
+      case k.remote:
+        k.remote.position.set(s.rx + 0.01, s.ry + 0.015, s.rz + 0.06);
+        break;
+      case k.broom: {
+        // from the hands down to the floor in front
+        const top = new THREE.Vector3(s.rx, s.ry + 0.12, s.rz + 0.02);
+        const foot = new THREE.Vector3(s.rx + (s.lx - s.rx) * 2.4, 0.01, 0.34);
+        k.broom.position.copy(foot);
+        k.broom.quaternion.setFromUnitVectors(Y, top.sub(foot).normalize());
+        break;
+      }
+    }
+    k.cover.visible = a.covered && a.lie > 0.85;
+    if (k.cover.visible) k.cover.scale.set(1, clamp((a.lie - 0.85) / 0.15, 0.05, 1), 1);
+    if (a.act === "call") {
+      this.phone.visible = on;
+      this.book.visible = false;
+      this.phone.position.set(-0.062, s.ry + 0.022, s.rz + 0.015);
+      this.phone.rotation.set(0.35, -Math.PI / 2, 0);
+    }
   }
 
   /** An arm or a leg: how its two halves turn so that it ends at `goal`, bending towards `pole`. */
@@ -536,4 +786,89 @@ function book() {
   }
   g.visible = false;
   return g;
+}
+
+interface Kit {
+  mug: THREE.Object3D;
+  bowl: THREE.Object3D;
+  plate: THREE.Object3D;
+  laptop: THREE.Object3D;
+  pad: THREE.Object3D;
+  brush: THREE.Object3D;
+  broom: THREE.Object3D;
+  remote: THREE.Object3D;
+  cover: THREE.Object3D;
+}
+
+/** Shapes and materials shared by everybody, made the first time. */
+let shared: { [k in "mug" | "tea" | "bowl" | "disc" | "food" | "handle" | "bristles" | "cover"]: THREE.BufferGeometry } & { wood: THREE.Material; food_: THREE.Material; linen: THREE.Material } | null = null;
+function parts() {
+  if (shared) return shared;
+  return (shared = {
+    mug: new THREE.CylinderGeometry(0.022, 0.02, 0.05, 14, 1, true),
+    tea: new THREE.CircleGeometry(0.021, 14).rotateX(-Math.PI / 2),
+    bowl: new THREE.SphereGeometry(0.045, 16, 8, 0, 2 * Math.PI, Math.PI / 2, Math.PI / 2),
+    disc: new THREE.CylinderGeometry(0.07, 0.05, 0.008, 24),
+    food: new THREE.SphereGeometry(0.036, 12, 6, 0, 2 * Math.PI, 0, Math.PI / 2),
+    handle: new THREE.CylinderGeometry(0.007, 0.007, 0.72, 8).translate(0, 0.4, 0),
+    bristles: new THREE.BoxGeometry(0.17, 0.07, 0.035).translate(0, 0.03, 0),
+    cover: coverGeometry(),
+    wood: new THREE.MeshStandardMaterial({ color: "#b98a57", roughness: 0.7 }),
+    food_: new THREE.MeshStandardMaterial({ color: "#c98f4a", roughness: 0.9 }),
+    linen: new THREE.MeshStandardMaterial({ color: "#e9e4da", roughness: 0.95, side: THREE.DoubleSide }),
+  });
+}
+
+/** Covers lying over someone from the feet to the chest: raised over the body and down to the mattress at the sides. */
+function coverGeometry() {
+  const wide = 0.42;
+  const g = new THREE.PlaneGeometry(wide, 0.82, 24, 34);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i) + 0.29;
+    // tucked in below the feet
+    const end = ease(clamp((y + 0.1) / 0.085, 0, 1));
+    const over = Math.exp(-Math.pow(Math.abs(x) / 0.15, 2.8)) * end;
+    const feet = 0.05 * Math.exp(-Math.pow((y - 0.02) / 0.09, 2));
+    const fold = 0.004 * Math.sin(x * 60 + y * 23) + 0.003 * Math.sin(y * 71 - x * 19);
+    p.setXYZ(i, x, y, -0.058 + (0.19 + feet) * over + fold);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function kit(): Kit {
+  const m = propMaterials();
+  const s = parts();
+  const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, y = 0) => {
+    const x = new THREE.Mesh(g, mat);
+    x.position.y = y;
+    x.raycast = () => {};
+    return x;
+  };
+  const group = (...of: THREE.Object3D[]) => {
+    const g = new THREE.Group();
+    g.add(...of);
+    g.visible = false;
+    return g;
+  };
+  const lid = slab(0.18, 0.115, 0.004, m.dark, 0, 0.055, 0.085);
+  lid.rotation.x = 0.3;
+  const glass = slab(0.168, 0.1, 0.001, m.screen, 0, 0.055, 0.0822);
+  glass.rotation.x = 0.3;
+  const cover = mesh(s.cover, s.linen);
+  cover.castShadow = cover.receiveShadow = true;
+  cover.visible = false;
+  return {
+    mug: group(mesh(s.mug, s.linen), mesh(s.tea, m.cover, 0.017), mesh(s.tea, s.linen, -0.024)),
+    bowl: group(mesh(s.bowl, s.linen, 0.03), mesh(s.food, s.food_, 0.024)),
+    plate: group(mesh(s.disc, s.linen), mesh(s.food, s.food_, 0.004)),
+    laptop: group(slab(0.18, 0.006, 0.12, m.dark), lid, glass),
+    pad: group(slab(0.085, 0.022, 0.045, m.dark)),
+    brush: group(slab(0.1, 0.006, 0.006, m.screen)),
+    broom: group(mesh(s.handle, s.wood), mesh(s.bristles, s.food_)),
+    remote: group(slab(0.018, 0.01, 0.075, m.dark)),
+    cover,
+  };
 }

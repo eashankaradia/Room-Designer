@@ -30,6 +30,7 @@ import { useDoorwayGlow } from "./useDoorways";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { Studio } from "./Studio";
 import { thoroughMirrors } from "./mirrorPass";
+import { EaseLights } from "./EaseLights";
 import { DrawOnChange, SmoothRender, SteadyCoast, useSettledShadows } from "./redraw";
 
 RectAreaLightUniformsLib.init();
@@ -76,9 +77,10 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const rendering = render.status === "rendering";
   const shadowIds = useShadowIds(room, rendering ? "high" : settings.quality);
   const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
-  const outdoor = outdoorColours(room.lighting.daylight);
   const garden = isGarden(room);
   const walking = useUIStore((s) => s.viewMode === "walk");
+  const live = useUIStore((s) => s.live);
+  const outdoor = outdoorColours(room.lighting.daylight, live ? (settings.realisticLighting ? "#1c2338" : "#39456b") : undefined);
   const { canvasKey, watch } = useContextRecovery();
   return (
     <>
@@ -105,6 +107,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       <Handles />
       <DrawOnChange paused={paused} />
       <SteadyCoast />
+      {live && <EaseLights />}
       {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
       <Cameras room={room} />
       {garden ? <OutdoorLighting room={room} sky={settings.sky} /> : <Lighting room={room} realistic={settings.realisticLighting} />}
@@ -119,7 +122,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
         {/* realistic lighting exposes for indoors, so the sunlit ground outside would glare white */}
         {settings.realisticLighting ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
       </mesh>}
-      {settings.showGrid && outdoor.grid && !garden && !walking && (
+      {settings.showGrid && outdoor.grid && !live && !garden && !walking && (
         <Grid
           position={[0, -0.009, 0]}
           infiniteGrid
@@ -220,6 +223,11 @@ export const ADAPT_FROM_LUX = 150;
 export function realisticExposure(roomLux: number) {
   return REALISTIC_EXPOSURE * Math.sqrt(ADAPT_FROM_LUX / Math.max(ADAPT_FROM_LUX, roomLux));
 }
+/** Light left on a sleeping house while the day plays, so there is something to see: realistic lighting (lux) and the plain view. */
+const MOON_LUX = 9;
+const MOONLIGHT = 1.1;
+const MOON_BLUE = new THREE.Color("#a9bbe0");
+const MOST_OPEN = 4;
 /** The sun patch is drawn at most this bright (lux), so it reads as warm sunlight, not a white hole. */
 export const SUN_PATCH_MAX_LUX = 1800;
 /** Sunlight indoors drawn no cooler than this (K): through glass, off a wooden floor, it reads warm. */
@@ -250,11 +258,16 @@ function RealisticLighting({ room }: { room: Room }) {
   // nothing coming in and nothing on: no light at all
   // plus light coming through open doors from the next rooms
   const doorways = useDoorwayGlow(room);
-  const bounce = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)) + doorways.bounce;
+  // while the day plays there is always a little moonlight to see people by
+  const moon = useUIStore((s) => (s.live ? MOON_LUX : 0));
+  const lit = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)) + doorways.bounce;
+  const bounce = lit + moon;
+  const warmth = React.useMemo(() => new THREE.Color(), []);
   const ambient = bounce * CANDELA_TO_SCENE;
   const sunIntensity = Math.min(setup.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE;
   // what the eye adjusts to: the even light in the room plus a share of the sky panels' glow
-  const exposure = realisticExposure(bounce * 1.3);
+  // (and, while the day plays, further into the dark than a camera would)
+  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(150 / bounce))) : 1);
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;
@@ -290,20 +303,19 @@ function RealisticLighting({ room }: { room: Room }) {
   const [sx, sy, sz] = setup.sunDir;
   return (
     <>
-      <ambientLight intensity={ambient} color="#ffeedd" />
-      {sunIntensity > 0.001 && (
-        <directionalLight
-          ref={lightRef}
-          position={[sx * dist, sy * dist, sz * dist]}
-          intensity={sunIntensity}
-          color={kelvinToHex(Math.min(L.sunKelvin, SUN_INDOOR_MAX_K))}
-          castShadow
-          shadow-mapSize={[mapSize, mapSize]}
-          shadow-bias={-0.0003}
-          shadow-normalBias={0.02}
-          shadow-radius={6}
-        />
-      )}
+      <ambientLight intensity={ambient} color={moon ? warmth.set("#ffe3c2").lerp(MOON_BLUE, moon / (moon + lit)) : "#ffeedd"} />
+      {/* at night it stays, at no brightness: a change in the number of lights rebuilds every shader */}
+      <directionalLight
+        ref={lightRef}
+        position={[sx * dist, sy * dist, sz * dist]}
+        intensity={sunIntensity}
+        color={kelvinToHex(Math.min(L.sunKelvin, SUN_INDOOR_MAX_K))}
+        castShadow
+        shadow-mapSize={[mapSize, mapSize]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
+        shadow-radius={6}
+      />
       <Studio intensity={envIntensity} />
     </>
   );
@@ -314,6 +326,7 @@ function ViewLighting({ room }: { room: Room }) {
   const L = room.lighting;
   const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
+  const moon = useUIStore((s) => (s.live ? MOONLIGHT : 0));
   const { gl } = useThree();
   const r = span / 2 + 2;
   React.useEffect(() => {
@@ -343,43 +356,46 @@ function ViewLighting({ room }: { room: Room }) {
   const dist = span * 2 + 8;
   const sunPos: [number, number, number] = [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist];
   const sunIntensity = 2.2 * L.daylight * Math.sqrt(Math.max(0.05, Math.sin(el)));
-  const sky = new THREE.Color("#2a3346").lerp(new THREE.Color("#fff8ee"), day);
-  const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#e2d6c4"), day);
+  // the plain view leaves out what lamps throw back off the walls; by lamplight all evening that is most of the light
+  const lamps = React.useMemo(() => (moon ? Math.min(0.9, bounceLux(room, emittersOf(room, room.lighting)) / 70) : 0), [moon, room]);
+  const sky = new THREE.Color(moon ? "#56648c" : "#2a3346").lerp(new THREE.Color("#ffd9a8"), Math.min(1, lamps * 2.2)).lerp(new THREE.Color("#fff8ee"), day);
+  const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#c79a6b"), Math.min(1, lamps * 2.2)).lerp(new THREE.Color("#e2d6c4"), day);
   return (
     <>
-      <hemisphereLight args={[sky, ground, 0.03 + L.ambient * (0.45 + 0.95 * day) * (glassM2 > 0 ? 0.25 + 0.75 * openness : 1)]} />
+      <hemisphereLight args={[sky, ground, (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * (glassM2 > 0 ? 0.25 + 0.75 * openness : 1)]} />
       <ambientLight intensity={L.ambient * 0.3 * (glassM2 > 0 ? 0.3 + 0.7 * openness : 1)} color={sky} />
-      {sunIntensity > 0.001 && (
-        <directionalLight
-          ref={lightRef}
-          position={sunPos}
-          intensity={sunIntensity}
-          color={kelvinToHex(L.sunKelvin)}
-          castShadow
-          shadow-mapSize={[mapSize, mapSize]}
-          shadow-bias={-0.0003}
-          shadow-normalBias={0.02}
-        />
-      )}
+      {/* at night it stays, at no brightness: a change in the number of lights rebuilds every shader */}
+      <directionalLight
+        ref={lightRef}
+        position={sunPos}
+        intensity={sunIntensity}
+        color={kelvinToHex(L.sunKelvin)}
+        castShadow
+        shadow-mapSize={[mapSize, mapSize]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
+      />
       <Studio intensity={0.08 + 0.92 * day} />
     </>
   );
 }
 
 /** Background and ground follow the time of day. */
-export function outdoorColours(daylight: number) {
+export function outdoorColours(daylight: number, night?: string) {
   const day = Math.min(1, daylight);
   return {
-    background: "#" + new THREE.Color("#161b26").lerp(new THREE.Color("#ece7df"), day).getHexString(),
-    ground: "#" + new THREE.Color("#25272c").lerp(new THREE.Color("#e3ddd3"), day).getHexString(),
+    background: "#" + new THREE.Color(night ?? "#161b26").lerp(new THREE.Color("#ece7df"), day).getHexString(),
+    ground: "#" + new THREE.Color(night ?? "#25272c").lerp(new THREE.Color("#e3ddd3"), day).getHexString(),
     grid: day > 0.4,
   };
 }
 
 /** Which fittings may cast shadows: the brightest, up to four point and spot lights between them, in high quality only. */
 function useShadowIds(room: Room, quality: "balanced" | "high") {
+  const live = useUIStore((s) => s.live);
   return React.useMemo(() => {
-    if (quality !== "high") return new Set<string>();
+    // lamps go on and off as the day plays: which cast shadows must not change, so none do
+    if (quality !== "high" || live) return new Set<string>();
     const ranked = room.furniture
       .filter((f) => isLight(f) && f.params.lamp !== "strip")
       // light bars can't cast shadows; a track has three lights, each with its own
@@ -394,7 +410,7 @@ function useShadowIds(room: Room, quality: "balanced" | "high") {
       ids.add(x.id);
     }
     return ids;
-  }, [room.furniture, room.lighting, quality]);
+  }, [room.furniture, room.lighting, quality, live]);
 }
 
 /* --------------------------------- Cameras --------------------------------- */
