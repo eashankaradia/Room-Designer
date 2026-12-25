@@ -496,6 +496,11 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
+  tvArm?: boolean;
+  tvPulled?: boolean;
+  tvOutCm?: number;
+  tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
@@ -621,8 +626,120 @@ export interface ProceduralParams {
 
 export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
 
-/** Things that go in a garden: one entry each in lib/garden/items.ts. */
+/** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
+export type GardenPlantKind =
+  // shade
+  | "oak"
+  | "copperBeech"
+  | "weepingWillow"
+  | "sweetgum"
+  | "rowan"
+  | "pleachedTree"
+  // blossom
+  | "cherryBlossom"
+  | "magnolia"
+  | "crabApple"
+  | "hawthorn"
+  | "laburnum"
+  // fruit trees
+  | "pearTree"
+  | "plumTree"
+  | "cherryTree"
+  | "figTree"
+  | "lemonTree"
+  | "espalierApple"
+  // evergreen
+  | "scotsPine"
+  | "blueSpruce"
+  | "italianCypress"
+  | "hollyTree"
+  | "oliveTree"
+  | "eucalyptus"
+  | "bayTree"
+  // exotic
+  | "fanPalm"
+  | "datePalm"
+  | "treeFern"
+  | "bananaPlant"
+  | "bamboo"
+  | "monkeyPuzzle"
+  | "cordyline"
+  | "yucca"
+  | "agave"
+  // shrubs
+  | "roseBush"
+  | "standardRose"
+  | "rhododendron"
+  | "camellia"
+  | "buddleia"
+  | "lilac"
+  | "ceanothus"
+  | "forsythia"
+  | "photinia"
+  | "fuchsia"
+  | "dogwood"
+  // topiary
+  | "topiaryCone"
+  | "topiarySpiral"
+  | "cloudTree"
+  | "lowHedge"
+  // flowers
+  | "tulips"
+  | "daffodils"
+  | "bluebells"
+  | "irises"
+  | "alliums"
+  | "peonies"
+  | "foxgloves"
+  | "delphiniums"
+  | "lupins"
+  | "hollyhocks"
+  | "agapanthus"
+  | "daisies"
+  | "coneflowers"
+  | "dahlias"
+  | "sunflowers"
+  | "poppies"
+  | "sedum"
+  | "wildflowers"
+  // leaves
+  | "pampasGrass"
+  | "featherGrass"
+  | "blueFescue"
+  | "fern"
+  | "hosta"
+  | "heuchera"
+  | "gunnera"
+  // climbers
+  | "climbingRose"
+  | "wisteria"
+  | "clematis"
+  | "jasmine"
+  | "honeysuckle"
+  | "bougainvillea"
+  | "ivy"
+  | "virginiaCreeper"
+  // edible
+  | "tomatoes"
+  | "runnerBeans"
+  | "strawberries"
+  | "raspberries"
+  | "blueberry"
+  | "pumpkins"
+  | "sweetcorn"
+  | "grapevine"
+  | "rosemary"
+  | "herbPlanter"
+  // pots
+  | "flowerPot"
+  | "barrelPlanter"
+  | "potGroup"
+  | "hangingBasket"
+  | "windowBox";
+
+/** Things that go in a garden: one entry each in lib/garden/items.ts, or lib/garden/plants.ts. */
 export type GardenKind =
+  | GardenPlantKind
   // trees and planting
   | "tree"
   | "birch"
