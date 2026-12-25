@@ -74,7 +74,7 @@ export const GARDEN_PLANTS = [
   plant("copperBeech", "Copper beech", "shade", [380, 380, 480], "#5b3530", GREY_BARK, { ...tree, mainPicks: [["Copper", "#5b3530"], ["Green", "#5f8a3a"], ["Autumn", "#b8702c"]] }),
   plant("weepingWillow", "Weeping willow", "shade", [440, 440, 460], "#9bab4e", BARK, tree),
   plant("sweetgum", "Sweet gum", "shade", [280, 280, 480], "#b84e28", BARK, { ...tree, mainPicks: [["Red", "#b84e28"], ["Orange", "#d17a2a"], ["Plum", "#6d2c3f"], ["Summer green", "#5d8a3e"]] }),
-  plant("rowan", "Rowan", "shade", [260, 260, 420], "#618a40", "#d2451f", { parts: ["Leaves", "Berries"], picks: [["Red", "#c92f1f"], ["Orange", "#e0702a"], ["Yellow", "#e6b43c"], ["White", "#f1ece2"]], overhead: true }),
+  plant("rowan", "Rowan", "shade", [260, 260, 420], "#618a40", "#d2451f", { parts: ["Leaves", "Berries"], picks: [["Red", "#d2451f"], ["Orange", "#e0702a"], ["Yellow", "#e6b43c"], ["White", "#f1ece2"]], overhead: true }),
   plant("pleachedTree", "Pleached screening tree", "shade", [180, 45, 330], "#5f8a3a", BARK, { ...tree, square: true }),
 
   // blossom
@@ -106,7 +106,7 @@ export const GARDEN_PLANTS = [
   plant("datePalm", "Date palm", "exotic", [380, 380, 420], "#66895a", "#7b6248", tree),
   plant("treeFern", "Tree fern", "exotic", [280, 280, 240], "#5d9040", "#4a3527", tree),
   plant("bananaPlant", "Banana plant", "exotic", [240, 240, 300], "#74a344", "#8a8f4e", { parts: ["Leaves", "Stems"], overhead: true }),
-  plant("bamboo", "Bamboo", "exotic", [150, 150, 380], "#7fa04a", "#a8a243", { parts: ["Leaves", "Canes"], picks: [["Golden", "#c9a93f"], ["Green", "#7c9a48"], ["Black", "#2f2b2a"]] }),
+  plant("bamboo", "Bamboo", "exotic", [150, 150, 380], "#7fa04a", "#c9a93f", { parts: ["Leaves", "Canes"], picks: [["Golden", "#c9a93f"], ["Green", "#7c9a48"], ["Black", "#2f2b2a"]] }),
   plant("monkeyPuzzle", "Monkey puzzle", "exotic", [260, 260, 460], "#3d6340", GREY_BARK, tree),
   plant("cordyline", "Cordyline", "exotic", [130, 130, 200], "#6f8a4a", "#7d6a54", { parts: ["Leaves", "Trunk"], mainPicks: [["Green", "#6f8a4a"], ["Red", "#7a2f3d"], ["Pink", "#b8577a"]] }),
   plant("yucca", "Yucca in flower", "exotic", [120, 120, 180], "#6d8b63", "#f3eedd", flowering([["Cream", "#f3eedd"]])),
@@ -116,7 +116,7 @@ export const GARDEN_PLANTS = [
   plant("roseBush", "Rose bush", "shrubs", [90, 90, 110], "#4d7436", "#e58fa8", flowering(ROSES)),
   plant("standardRose", "Standard rose", "shrubs", [60, 60, 150], "#4d7436", "#b3202e", flowering(ROSES)),
   plant("rhododendron", "Rhododendron", "shrubs", [170, 170, 160], "#3d6335", "#c05a9a", flowering([["Pink", "#c05a9a"], ["Purple", "#8a5cb0"], ["Red", "#c0303c"], ["White", "#f5f1ec"]])),
-  plant("camellia", "Camellia", "shrubs", [130, 130, 180], "#2f5a30", "#d63f5c", flowering([["Red", "#c0273c"], ["Pink", "#e78aa4"], ["White", "#f6f2ea"]])),
+  plant("camellia", "Camellia", "shrubs", [130, 130, 180], "#2f5a30", "#c0273c", flowering([["Red", "#c0273c"], ["Pink", "#e78aa4"], ["White", "#f6f2ea"]])),
   plant("buddleia", "Butterfly bush", "shrubs", [200, 200, 220], "#728c5e", "#7a4fa8", flowering([["Purple", "#7a4fa8"], ["Magenta", "#b03f88"], ["White", "#f3f0ea"], ["Blue", "#6c7fc4"]])),
   plant("lilac", "Lilac", "shrubs", [200, 200, 260], "#5f8a46", "#a487cc", flowering([["Lilac", "#a487cc"], ["White", "#f5f2ec"], ["Purple", "#7a4390"]])),
   plant("ceanothus", "Californian lilac", "shrubs", [180, 180, 170], "#42683a", "#4763b8", flowering([["Blue", "#4763b8"], ["Pale blue", "#8fa8dc"]])),

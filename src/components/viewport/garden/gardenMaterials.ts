@@ -346,10 +346,10 @@ function leafTexture(look: LeafLook) {
         ctx.fill();
       } else if (look === "frond") {
         // a feather of leaflets on a midrib, stalk at the bottom
-        for (let i = 0; i < 30; i++) {
-          const y = w * (0.96 - (i / 30) * 0.9);
-          const len = w * 0.5 * Math.pow(Math.sin(Math.PI * (0.12 + (i / 30) * 0.84)), 0.7);
-          for (const q of [-1, 1]) leaf(c + q * len * 0.46, y - len * 0.2, len, 11, q > 0 ? -0.42 : Math.PI + 0.42, 160 + rand() * 60);
+        for (let i = 0; i < 18; i++) {
+          const y = w * (0.96 - (i / 18) * 0.9);
+          const len = w * 0.5 * Math.pow(Math.sin(Math.PI * (0.12 + (i / 18) * 0.84)), 0.7);
+          for (const q of [-1, 1]) leaf(c + q * len * 0.46, y - len * 0.2, len, 12, q > 0 ? -0.42 : Math.PI + 0.42, 160 + rand() * 60);
         }
         ctx.fillStyle = grey(170);
         ctx.fillRect(c - 3, w * 0.03, 6, w * 0.97);

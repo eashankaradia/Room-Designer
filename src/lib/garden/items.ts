@@ -146,6 +146,8 @@ export const gardenItemOf = (p: Pick<FurniturePlacement, "category" | "params">)
 
 /** Something you walk or sit under (a tree, a pergola), which doesn't get in the way of what's below it. */
 export const isOverhead = (p: Pick<FurniturePlacement, "category" | "params">): boolean => !!gardenItemOf(p)?.overhead;
+/** A tree or plant. Planted close together they grow into each other, which is how a border is meant to look. */
+export const isPlanting = (p: Pick<FurniturePlacement, "category" | "params">): boolean => !!gardenItemOf(p)?.heading;
 /** Fixed to a wall or fence. */
 export const hangsOnFence = (p: Pick<FurniturePlacement, "category" | "params">): boolean => gardenItemOf(p)?.onWallCm !== undefined;
 /** Height of the top things can stand on, or null when nothing can. A table made taller keeps its top in proportion. */

@@ -122,7 +122,7 @@ export function stripsGeometry(strips: Strip[], color: string, seed: number, hue
       for (const e of [-1, 0, 1]) {
         const drop = e === 0 ? 0 : (s.fold ?? 0) * s.width;
         pos.push(p.x + (side.x * e * s.width) / 2 - up.x * drop, p.y - up.y * drop, p.z + (side.z * e * s.width) / 2 - up.z * drop);
-        const N = up.clone().addScaledVector(side, e * (s.fold ?? 0)).addScaledVector(UP, 0.5).normalize();
+        const N = up.clone().addScaledVector(side, e * (s.fold ?? 0)).addScaledVector(UP, 0.9).normalize();
         nor.push(N.x, N.y, N.z);
         col.push(c.r * shade, c.g * shade, c.b * shade);
         uv.push((e + 1) / 2, t);

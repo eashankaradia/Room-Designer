@@ -663,7 +663,7 @@ export const PLANT_RECIPES: Record<GardenPlantKind, Recipe> = {
     const plumes: Strip[] = [];
     clump(k, { ...s, w: s.w * 0.62, d: s.d * 0.62 }, { n: 17, spread: 0.4, stem: 0.9, stemColor: "#b9ac7c", top: [0.7, 0.86], head: (tip, i, rand) => {
       const a = Math.atan2(tip[2], tip[0]);
-      for (let j = 0; j < 3; j++) plumes.push({ path: bow([tip[0], tip[1] - s.h * 0.12, tip[2]], a + j * 2.1, 9, 6, s.h * (0.25 + rand() * 0.02), 6), width: 15, light: 0.95, fold: 0.1 });
+      for (let j = 0; j < 3; j++) plumes.push({ path: bow([tip[0], tip[1] - s.h * 0.12, tip[2]], a + j * 2.1, 9, 6, s.h * (0.25 + rand() * 0.02), 6), width: 11, light: 0.95, fold: 0.1 });
     } });
     k.strips("frond", s.a, plumes, { hueVary: 0.01 });
   },
