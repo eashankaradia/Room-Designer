@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { Room } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
-import { useProjectStore } from "@/lib/store/projectStore";
+import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { placeNextTo, sameMoment } from "@/lib/doorways";
 import { gardensTogether, houseFromOutside, houseInRoom, inTheWay, keepInView, outsideFinish } from "@/lib/garden/outside";
@@ -20,7 +20,7 @@ import { buildHouse, houseFootprint, houseShadow, showParts } from "./buildHouse
  * on to it. Drawn beside the garden's own scene, in metres from its centre.
  */
 export function GardenSurroundings({ garden }: { garden: Room }) {
-  const rooms = useProjectStore((s) => s.rooms);
+  const rooms = useShownRooms();
   const gardens = React.useMemo(() => gardensTogether(garden, rooms), [garden, rooms]);
   return (
     <>
@@ -64,7 +64,7 @@ const _eye = new THREE.Vector3();
  * underneath: from above you look into the room through them.
  */
 export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity }: { from: Room; gardens: Room[]; open?: boolean; indoorsAt?: number }) {
-  const rooms = useProjectStore((s) => s.rooms);
+  const rooms = useShownRooms();
   const outside = React.useMemo(() => houseFromOutside(rooms, gardens, !open), [rooms, gardens, open]);
   // furniture moving about indoors changes nothing out here
   const finish = outsideFinish(gardens);
