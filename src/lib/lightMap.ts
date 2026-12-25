@@ -41,9 +41,10 @@ export function bulbHeightCm(p: FurniturePlacement): number {
       return p.elevationCm + 0.2;
     case "strip":
       return p.elevationCm;
-    case "pendant":
     case "ceiling":
-      return p.elevationCm + (h - (p.params.lamp === "ceiling" ? Math.min(4, h * 0.2) : 0)) * 0.35;
+      return p.elevationCm + (h - Math.min(4, h * 0.2)) * 0.35;
+    case "pendant":
+      return p.elevationCm + h * 0.35;
     case "wall":
       return p.elevationCm + h / 2;
     case "table":
