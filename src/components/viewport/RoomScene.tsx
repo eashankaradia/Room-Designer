@@ -27,7 +27,7 @@ import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
-import { useProjectStore } from "@/lib/store/projectStore";
+import { useShownRooms } from "@/lib/live/liveStore";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { hideButKeepShadow } from "./cutaway";
 
@@ -43,12 +43,13 @@ export function RoomScene({ room }: { room: Room }) {
 
 /** A garden: ground, sky above, and fences, walls and hedges round it; a side against the house is a real wall with its doors and windows. */
 function GardenScene({ room }: { room: Room }) {
-  const rooms = useProjectStore((s) => s.rooms);
+  const rooms = useShownRooms();
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
-  const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const viewMode = useUIStore((s) => s.viewMode);
+  const live = useUIStore((s) => s.live);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
@@ -74,7 +75,7 @@ function GardenScene({ room }: { room: Room }) {
       {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
-      {!house && <CommentPins room={room} />}
+      {!house && !live && <CommentPins room={room} />}
       {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
@@ -88,8 +89,9 @@ function IndoorScene({ room }: { room: Room }) {
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
-  const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const viewMode = useUIStore((s) => s.viewMode);
+  const live = useUIStore((s) => s.live);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
@@ -113,7 +115,7 @@ function IndoorScene({ room }: { room: Room }) {
       {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
-      {!house && <CommentPins room={room} />}
+      {!house && !live && <CommentPins room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
       {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
     </group>

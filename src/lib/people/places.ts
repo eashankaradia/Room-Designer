@@ -7,6 +7,7 @@ import { surfaceHeight } from "../geometry/furniture";
 import { wallFrame, wallToPlan } from "../geometry/room";
 import type { Pt } from "../geometry/shape";
 import { chairMove, type ChairMove } from "./chairs";
+import { lyingIn, type Lying } from "./lying";
 import type { Floor, FloorRoom } from "./floor";
 
 /** What there is to do in a room: seats, mirrors, doors and things to use, each with a place to stand that can be walked to. */
@@ -41,6 +42,7 @@ export type Doing = "use" | "read" | "tend" | "cook" | "look" | "open";
 export interface ThingPlace {
   id: string;
   doing: Doing;
+  category?: FurniturePlacement["category"];
   /** What the hands or eyes go to. */
   at: Point;
   stand: Pt;
@@ -62,7 +64,17 @@ export interface DoorPlace {
   through: Point;
 }
 
+export interface LyingPlace extends Lying {
+  stand: Pt;
+  area: number;
+  /** Where they sit first, and facing which way. */
+  edge: Pt;
+  facing: number;
+}
+
 export interface Places {
+  /** Beds, and sofas long enough to lie on. */
+  lying: LyingPlace[];
   seats: SeatPlace[];
   mirrors: MirrorPlace[];
   things: ThingPlace[];
@@ -169,7 +181,7 @@ function thingPlaces(room: FloorRoom, floor: Floor): ThingPlace[] {
     if (doing === "look") {
       const far = f.category === "tv" ? 190 : 120;
       const s = standAt(floor, [far, far - 30, far + 40, 80].map((n) => toPlan(f, 0, d + n)), 20);
-      if (s) out.push({ id: f.id, doing, at: { ...toPlan(f, 0, d), y: top }, ...s });
+      if (s) out.push({ id: f.id, doing, category: f.category, at: { ...toPlan(f, 0, d), y: top }, ...s });
       continue;
     }
     // the front, or any side of something that stands clear of the walls
@@ -186,7 +198,7 @@ function thingPlaces(room: FloorRoom, floor: Floor): ThingPlace[] {
     for (const [spot, hand] of sides) {
       const s = standAt(floor, [spot], 10);
       if (!s) continue;
-      out.push({ id: f.id, doing, at: { ...hand, y }, ...s });
+      out.push({ id: f.id, doing, category: f.category, at: { ...hand, y }, ...s });
       break;
     }
   }
@@ -215,7 +227,7 @@ function wardrobeThings(f: FurniturePlacement, floor: Floor): ThingPlace[] {
         return toPlan(f, c.x, c.z);
       };
       const s = standAt(floor, [spot(edge + away * 12, 48), spot(edge + away * 4, 55)], 8);
-      if (s) out.push({ id: `${f.id}:${d.index}`, doing: "open", at: { ...spot(edge, 3), y: f.elevationCm + Math.max(lay.doorY0 + 12, Math.min(lay.doorY1 - 12, 105)) }, opens: `${f.id}:${d.index}`, ...s });
+      if (s) out.push({ id: `${f.id}:${d.index}`, doing: "open", category: f.category, at: { ...spot(edge, 3), y: f.elevationCm + Math.max(lay.doorY0 + 12, Math.min(lay.doorY1 - 12, 105)) }, opens: `${f.id}:${d.index}`, ...s });
     }
   return out;
 }
@@ -253,6 +265,16 @@ function doorPlaces(room: FloorRoom, floor: Floor): DoorPlace[] {
   return out;
 }
 
+function lyingPlaces(room: FloorRoom, floor: Floor): LyingPlace[] {
+  return lyingIn(room).flatMap((l) => {
+    for (const w of l.ways) {
+      const s = standAt(floor, [w.stand], 18);
+      if (s) return [{ ...l, ...s, edge: w.edge, facing: w.heading }];
+    }
+    return [];
+  });
+}
+
 export function placesIn(room: FloorRoom, floor: Floor): Places {
-  return { seats: seatPlaces(room, floor), mirrors: mirrorPlaces(room, floor), things: thingPlaces(room, floor), doors: doorPlaces(room, floor) };
+  return { lying: lyingPlaces(room, floor), seats: seatPlaces(room, floor), mirrors: mirrorPlaces(room, floor), things: thingPlaces(room, floor), doors: doorPlaces(room, floor) };
 }

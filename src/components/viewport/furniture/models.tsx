@@ -9,6 +9,7 @@ import { PersonBody } from "../people/Person";
 
 import * as React from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
@@ -31,6 +32,7 @@ import { CabinetModel } from "./CabinetModel";
 import { DressingModel } from "./dressing/DressingModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
+import { programmeTexture, showProgramme } from "./programme";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -886,6 +888,8 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
+/** Its brightness follows the picture, so it isn't eased from hour to hour with the other lights. */
+const NO_EASE = { noEase: true };
 let tvPicture: THREE.CanvasTexture | null = null;
 /** A switched-on TV shows a streaming app's home menu as its holding screen. */
 function tvPictureTexture() {
@@ -896,6 +900,22 @@ function tvPictureTexture() {
   return tvPicture;
 }
 
+/** A screen that shows programmes while the day plays. One material, on or off: switching it builds nothing. */
+function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, live: boolean, realistic: boolean) {
+  const screen = React.useMemo(
+    () => (live ? new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.25 }) : null),
+    [live],
+  );
+  React.useEffect(() => () => screen?.dispose(), [screen]);
+  useFrame(() => {
+    if (!screen) return;
+    const glow = on ? showProgramme() : 0;
+    screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
+    if (light.current) light.current.intensity = on ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
+  });
+  return screen;
+}
+
 function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
@@ -904,16 +924,20 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const on = !!p.params.tvOn;
   const house = useHouseRoom();
   const realistic = useUIStore((s) => s.settings.realisticLighting);
+  const live = useUIStore((s) => s.live);
+  const light = React.useRef<THREE.RectAreaLight>(null);
+  const playing = useLiveScreen(light, on, live, realistic);
   const panelT = Math.min(4, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
   const bezel = 1;
-  const screen = React.useMemo(() => {
+  const still = React.useMemo(() => {
     const pic = on ? tvPictureTexture() : null;
     return on
       ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: tvScreenIntensity(realistic), roughness: 0.25, toneMapped: true })
       : new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.12, metalness: 0.4 });
   }, [on, realistic]);
-  React.useEffect(() => () => screen.dispose(), [screen]);
+  React.useEffect(() => () => still.dispose(), [still]);
+  const screen = playing ?? still;
   const zBack = stand ? -panelT / 2 : d / 2 - panelT;
   return (
     <group>
@@ -923,7 +947,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {(on || !house) && <rectAreaLight position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
+      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
       {stand ? (
         <>
           <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />

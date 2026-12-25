@@ -19,6 +19,7 @@ import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RoomScene, wallHidden } from "./RoomScene";
 import { Studio } from "./Studio";
+import { EaseLights } from "./EaseLights";
 import { SmoothPortal, useSettledShadows } from "./redraw";
 import { SUN_INDOOR_MAX_K, SUN_PATCH_MAX_LUX, outdoorColours, realisticExposure } from "./Viewport3D";
 import { isGarden } from "@/lib/garden/boundaries";
@@ -60,7 +61,7 @@ export function NextDoor({ room }: { room: Room }) {
       {views.map((v) => (
         <Doorway key={`${v.key}:${cameraKey}`} room={room} d={v.ways[0]} openings={v.ways} realistic={realistic} setup={setup} here={here} />
       ))}
-      {realistic && doorways.map((d) => d.transmission > 0 && d.glow.luminance > 0 && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
+      {realistic && doorways.map((d) => d.transmission > 0 && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
     </group>
   );
 }
@@ -69,7 +70,7 @@ export function NextDoor({ room }: { room: Room }) {
 function DoorwayGlow({ room, d }: { room: Room; d: Doorway }) {
   const f = wallFrame(room, d.feature.wall);
   const intensity = d.glow.luminance * d.transmission * CANDELA_TO_SCENE;
-  if (intensity <= 0.0005) return null;
+  // kept in the dark, at no brightness: a change in the number of lights rebuilds every shader
   const { x0, x1, y0, y1 } = d.rect;
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
@@ -108,6 +109,7 @@ function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d:
   const sky = useUIStore((s) => s.settings.sky);
   const daylight = Math.min(1, d.lighting.daylight);
   const outdoor = outdoorColours(daylight);
+  const live = useUIStore((s) => s.live);
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
       {/* at the far face of the wall, so the door's lining, leaf and glass are drawn in front of it */}
@@ -115,6 +117,7 @@ function Doorway({ room, d, openings, realistic, setup, here }: { room: Room; d:
         <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
           <color attach="background" args={[outdoor.background]} />
           <SmoothPortal>
+          {live && <EaseLights inside />}
           {!isGarden(next) && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
             <circleGeometry args={[80, 64]} />
             {realistic ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
@@ -198,20 +201,18 @@ function NextRoomLighting({ next, d, realistic, setup, here, outside }: { next: 
           <ambientLight intensity={L.ambient * 0.3 * 0.85} color={skyC} />
         </>
       )}
-      {sunIntensity > 0.001 && (
-        <directionalLight
-          ref={lightRef}
-          position={[sx * dist, sy * dist, sz * dist]}
-          intensity={sunIntensity}
-          color={kelvinToHex(realistic ? Math.min(L.sunKelvin, SUN_INDOOR_MAX_K) : L.sunKelvin)}
-          castShadow
-          shadow-mapSize={[mapSize, mapSize]}
-          shadow-bias={-0.0003}
-          shadow-normalBias={0.02}
-          shadow-radius={6}
-        />
-      )}
-      {realistic && back > 0.0005 && (
+      <directionalLight
+        ref={lightRef}
+        position={[sx * dist, sy * dist, sz * dist]}
+        intensity={sunIntensity}
+        color={kelvinToHex(realistic ? Math.min(L.sunKelvin, SUN_INDOOR_MAX_K) : L.sunKelvin)}
+        castShadow
+        shadow-mapSize={[mapSize, mapSize]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
+        shadow-radius={6}
+      />
+      {realistic && through > 0 && (
         // our light going into the next room: the doorway glows on its side too
         <group scale={1 / CM_PER_UNIT} position={[-next.lengthCm / 200, 0, -next.widthCm / 200]}>
           <group position={[twin.originX, 0, twin.originZ]} rotation={[0, twin.rotationY, 0]}>
