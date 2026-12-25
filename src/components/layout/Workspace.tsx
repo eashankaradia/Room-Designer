@@ -24,6 +24,8 @@ import { Fence, Check,
   Blinds,
   Armchair,
   MonitorUp,
+  FoldHorizontal,
+  UnfoldHorizontal,
   Trash2,
   Unlock,
   Eye,
@@ -58,6 +60,7 @@ import { HouseView } from "../house/HouseView";
 import { canOpen, opens, storageSpaces } from "@/lib/furniture/storage";
 import { StoragePanel } from "../furniture/StorageSection";
 import { freePanel } from "@/lib/furniture/tvPanel";
+import { tvOnArm } from "@/lib/furniture/tvArm";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
@@ -1144,6 +1147,11 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
         >
           <MonitorUp className="h-4 w-4" />
         </IconButton>
+        {tvOnArm(item) && item.modelKind !== "manufacturer" && (
+          <IconButton label={item.params.tvPulled ? "Push the TV back to the wall" : "Pull the TV out"} active={!!item.params.tvPulled} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvPulled: !item.params.tvPulled } })} data-testid="tv-pull">
+            {item.params.tvPulled ? <FoldHorizontal className="h-4 w-4 rotate-90" /> : <UnfoldHorizontal className="h-4 w-4 rotate-90" />}
+          </IconButton>
+        )}
       </>
     );
   }
