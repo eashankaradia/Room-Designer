@@ -287,7 +287,7 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
 /** A room's walls, doors, windows and furniture in its own plan coordinates (cm). */
 export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean }) {
   const t = room.wallThicknessCm;
-  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay));
+  const items = room.furniture.filter((f) => !sitsOnAPiece(f)).sort((a, b) => Number(!CATEGORY_META[a.category].underlay) - Number(!CATEGORY_META[b.category].underlay) || a.elevationCm - b.elevationCm);
   return (
     <>
       {!isGarden(room) && <polygon points={outerCorners(room, t).map((p) => `${p.x},${p.z}`).join(" ")} fill={active ? "#3d342c" : "#5b524a"} />}
