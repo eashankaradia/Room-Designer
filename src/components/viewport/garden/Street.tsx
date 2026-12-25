@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { Room, WallId } from "@/lib/types";
-import { FAR_PAVEMENT_CM, KERB_CM, KERB_WIDTH_CM, STREET_BEYOND_CM, kerbDrop, streetOf, sunkFrom, type StreetRun } from "@/lib/garden/street";
+import { FAR_PAVEMENT_CM, KERB_CM, KERB_WIDTH_CM, kerbDrop, streetOf, sunkFrom, type StreetRun } from "@/lib/garden/street";
 import { wallFrame } from "@/lib/geometry/room";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { clickHandler } from "../primitives";
@@ -17,8 +17,8 @@ const paintMaterial = new THREE.MeshStandardMaterial({ color: "#e4e2da", roughne
 const drainMaterial = new THREE.MeshStandardMaterial({ color: "#2b2c2d", roughness: 0.7, metalness: 0.4 });
 
 /** The road and pavement past a front garden or driveway, drawn in the frame of the side they run past (cm). */
-export function StreetModel({ room, rooms, whole, onSelect }: { room: Room; rooms: Room[]; whole: boolean; onSelect: (side: WallId) => void }) {
-  const run = React.useMemo(() => streetOf(room, rooms, STREET_BEYOND_CM), [room, rooms]);
+export function StreetModel({ room, rooms, whole, beyond, onSelect }: { room: Room; rooms: Room[]; whole: boolean; beyond: number; onSelect: (side: WallId) => void }) {
+  const run = React.useMemo(() => streetOf(room, rooms, beyond), [room, rooms, beyond]);
   const id = JSON.stringify(run);
   const parts = React.useMemo(() => (run ? build(run) : null), [id]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => {

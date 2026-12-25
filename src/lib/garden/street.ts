@@ -20,6 +20,8 @@ export const FAR_PAVEMENT_CM = 180;
 /** How far the road carries on past the plots in 3D, and on the plans. */
 export const STREET_BEYOND_CM = 6000;
 export const PLAN_BEYOND_CM = 150;
+/** The same, looking at the place as a model with nothing round it. */
+export const MODEL_BEYOND_CM = 300;
 
 export interface StreetRun {
   side: WallId;

@@ -32,7 +32,7 @@ import { storeyAbove } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
-import { streetOf } from "@/lib/garden/street";
+import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
 import { hideButKeepShadow } from "./cutaway";
 
 /**
@@ -66,13 +66,15 @@ function GardenScene({ room }: { room: Room }) {
     const from = beside && rooms.find((r) => r.id === beside);
     return !from || streetOf(from, rooms, 0)?.leader !== streetOf(room, rooms, 0)?.leader;
   }, [room, rooms, beside]);
+  // standing outside or looking out of a window, the road runs off into the distance
+  const standing = house?.lit ? !!house.houseDrawn || viewMode === "walk" : !house && viewMode === "walk";
   return (
     <RoomRootContext.Provider value={rootRef}>
     <SceneRoomContext.Provider value={room}>
     <SelectContext.Provider value={select}>
     <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <GardenGround room={room} onSelect={() => select({ kind: "room" })} />
-      {street && <StreetModel room={room} rooms={rooms} whole={whole} onSelect={(wall) => select({ kind: "wall", wall })} />}
+      {street && <StreetModel room={room} rooms={rooms} whole={whole} beyond={standing ? STREET_BEYOND_CM : MODEL_BEYOND_CM} onSelect={(wall) => select({ kind: "wall", wall })} />}
       {wallsOf(room).map((w) =>
         isFenceSide(room, w.id) ? (
           <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
