@@ -12,8 +12,8 @@ import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
-import { placeOnLevel } from "../house";
-import { createGarden, type GardenInput } from "../garden/garden";
+import { isOutside, placeOnLevel } from "../house";
+import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
 import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
@@ -57,6 +57,8 @@ export interface ProjectState {
   addRoom: (input: RoomInput) => string;
   /** Add a garden beside the house, with its fences and its door to the house joined up. */
   addGarden: (input: GardenInput) => string;
+  /** A garage beside the house, with its door onto the driveway if there is one. */
+  addGarage: (input: GarageInput) => string;
   /** What stands along the sides of a garden: one side, or every side but the house's (wall = null). */
   setBoundary: (roomId: string, wall: WallId | null, boundary: Boundary) => void;
   updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
@@ -123,6 +125,8 @@ export interface ProjectState {
   /** Several pieces in one step (one undo puts them all back). */
   addFurnitureMany: (roomId: string, items: FurniturePlacement[]) => void;
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>) => void;
+  /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
+  updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
   /** Lock (or unlock) every piece in the room at once, as one undo step. */
   setAllFurnitureLocked: (roomId: string, locked: boolean) => void;
   duplicateFurniture: (roomId: string, id: string) => string | null;
@@ -198,13 +202,15 @@ const viewerMayIf = (allowed: boolean, set: Setter, fn: (s: ProjectState) => Par
 const onlyTvSwitch = (rooms: Room[], roomId: string, id: string, patch: Partial<FurniturePlacement>) => {
   const f = rooms.find((r) => r.id === roomId)?.furniture.find((x) => x.id === id);
   if (!f || Object.keys(patch).some((k) => k !== "params") || !patch.params) return false;
-  // switching a TV on or off, or opening a wardrobe's doors
-  const { tvOn: _a, doorsOpen: _c, ...rest } = patch.params;
-  const { tvOn: _b, doorsOpen: _d, ...was } = f.params;
+  // switching a TV on or off, pulling it out on its bracket, or opening a wardrobe's doors
+  const { tvOn: _a, doorsOpen: _c, tvPulled: _e, ...rest } = patch.params;
+  const { tvOn: _b, doorsOpen: _d, tvPulled: _f, ...was } = f.params;
   void _a;
   void _b;
   void _c;
   void _d;
+  void _e;
+  void _f;
   return JSON.stringify(rest) === JSON.stringify(was);
 };
 
@@ -276,6 +282,16 @@ export const useProjectStore = create<ProjectState>()(
           const room = createGarden(projectId, input, home);
           // patio doors on that side of the house get their other side straight away
           set((s) => ({ rooms: reconcileSharedDoors([...s.rooms, room], projectId), activeRoomId: room.id }));
+          return room.id;
+        },
+        addGarage: (input) => {
+          const projectId = get().ensureProject();
+          const { rooms, projects } = get();
+          const home = rooms.filter((r) => r.projectId === projectId);
+          const room = createGarage(projectId, input, home);
+          const meet = projects.find((p) => p.id === projectId)?.houseLocked ? null : driveToMeet(room, input.side, home);
+          const met = meet ? mapRoom(rooms, meet.id, (r) => ({ ...r, house: { ...r.house, xCm: meet.xCm, zCm: meet.zCm } })) : rooms;
+          set({ rooms: reconcileSharedDoors([...met, room], projectId, { movedRoomId: meet?.id }), activeRoomId: room.id });
           return room.id;
         },
         setBoundary: (roomId, wall, boundary) =>
@@ -438,7 +454,7 @@ export const useProjectStore = create<ProjectState>()(
         moveRoomToFloor: (roomId, level) => {
           const { rooms, projects } = get();
           const room = rooms.find((r) => r.id === roomId);
-          if (!room || room.kind === "garden" || room.house.level === level || projects.find((p) => p.id === room.projectId)?.houseLocked) return;
+          if (!room || isOutside(room) || room.house.level === level || projects.find((p) => p.id === room.projectId)?.houseLocked) return;
           get().setHousePlacement(roomId, placeOnLevel(room, level, rooms.filter((r) => r.id !== roomId && r.projectId === room.projectId)));
         },
 
@@ -493,6 +509,10 @@ export const useProjectStore = create<ProjectState>()(
               // moving a TV panel takes the TV along; resizing or refitting it leaves the TV where it is
               furniture: settled(r.furniture, turnSitters(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : moveResting(r.furniture, id, patch), id), "widthCm" in patch || "heightCm" in patch ? undefined : id),
             })),
+          })),
+        updateFurnitureMany: (roomId, patches) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (patches[f.id] ? { ...f, ...patches[f.id] } : f)) })),
           })),
         setAllFurnitureLocked: (roomId, locked) =>
           set((s) => ({

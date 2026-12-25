@@ -7,7 +7,15 @@ import type { HousePlacement, Room } from "./types";
  * above) and a storey. Rooms never change size or shape here.
  */
 
-type R = Pick<Room, "lengthCm" | "widthCm" | "wallThicknessCm" | "ceilingHeightCm"> & Partial<Pick<Room, "kind">> & { house: HousePlacement };
+type R = Pick<Room, "lengthCm" | "widthCm" | "wallThicknessCm" | "ceilingHeightCm"> & Partial<Pick<Room, "kind" | "outside">> & { house: HousePlacement };
+
+/** Outdoors, or the garage: these have their own place on the house plan, "Outside", though they stand on the ground floor. */
+export const isOutside = (r: Partial<Pick<Room, "kind" | "outside">>): boolean => r.kind === "garden" || !!r.outside;
+
+/** A page of the house plan: a floor of the house, or everything outside it. */
+export type Storey = number | "outside";
+export const storeyOf = (r: Partial<Pick<Room, "kind" | "outside">> & { house: Pick<HousePlacement, "level"> }): Storey => (isOutside(r) ? "outside" : r.house.level);
+export const storeyName = (s: Storey) => (s === "outside" ? "Outside" : levelName(s));
 
 /** Interior size as laid out in the house (turned a quarter turn swaps length and width). */
 export function houseSize(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Pick<HousePlacement, "rotationDeg"> }) {
@@ -48,7 +56,7 @@ const EMPTY_STOREY_CM = 240;
 
 /** Height of one storey: the tallest ceiling on the floor below plus the floor above it. */
 export function storeyHeights(all: R[]) {
-  const rooms = all.filter((r) => r.kind !== "garden");
+  const rooms = all.filter((r) => !isOutside(r));
   const levels = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
   const base = new Map<number, number>();
   let y = 0;
@@ -205,6 +213,9 @@ export function floorChoices(rooms: { house: Pick<HousePlacement, "level"> }[]) 
   const highest = Math.max(0, ...levels) + 1;
   return Array.from({ length: highest - lowest + 1 }, (_, i) => lowest + i);
 }
+
+/** The floors that have rooms on them, bottom to top. */
+export const floorsInUse = (rooms: { house: Pick<HousePlacement, "level"> }[]) => [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
 
 export const LEVEL_NAMES: Record<number, string> = { [-1]: "Basement", 0: "Ground floor", 1: "First floor", 2: "Second floor", 3: "Third floor" };
 export const levelName = (l: number) => LEVEL_NAMES[l] ?? `Floor ${l}`;

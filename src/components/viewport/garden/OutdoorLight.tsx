@@ -11,7 +11,12 @@ import { groundLux, lampLux, outdoorExposure, outdoorLight, skyColours, type Rgb
 import { useUIStore } from "@/lib/store/uiStore";
 import { useSettledShadows } from "../redraw";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
-import { groundMaterial } from "./groundMaterial";
+import { MAX_ROADS, groundMaterial } from "./groundMaterial";
+import { STREET_BEYOND_CM, roadRect, streetOf } from "@/lib/garden/street";
+import { gardensTogether, houseInRoom } from "@/lib/garden/outside";
+import { isGarden } from "@/lib/garden/boundaries";
+import { turnY } from "@/lib/doorways";
+import { useShownRooms } from "@/lib/live/liveStore";
 
 /**
  * Light out of doors: the sun where it really is for the garden's compass,
@@ -80,6 +85,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
   const G = ((groundLux(o) * CANDELA_TO_SCENE) / Math.PI) * scale;
   const night = Math.max(0, 1 - o.day * 6);
   const key = JSON.stringify([o, sunDir, scale, disc, fill]);
+  // one material for good, with new colours as the day goes on: a new one would have its shader built again
   const material = React.useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -87,20 +93,23 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
         fragmentShader: SKY_FRAG,
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: {
-          uK: { value: 1 },
-          uZenith: { value: times(c.zenith, L) },
-          uHorizon: { value: times(c.horizon, L) },
-          uGlow: { value: times(c.glow, L) },
-          uGround: { value: times([0.13, 0.15, 0.09], G) },
-          uSun: { value: new THREE.Vector3(...sunDir) },
-          uDisc: { value: disc && !o.overcast ? 60 : 0 },
-          uCloud: { value: o.overcast ? 1 : 0.18 },
-          uStars: { value: disc && !o.overcast ? night * L * 6 : 0 },
-        },
+        uniforms: Object.fromEntries([...["uK", "uDisc", "uCloud", "uStars"].map((k) => [k, { value: 1 }]), ...["uZenith", "uHorizon", "uGlow", "uGround", "uSun"].map((k) => [k, { value: new THREE.Vector3() }])]),
       }),
-    [key], // eslint-disable-line react-hooks/exhaustive-deps
+    [],
   );
+  React.useLayoutEffect(() => {
+    const now: Record<string, number | THREE.Vector3> = {
+      uZenith: times(c.zenith, L),
+      uHorizon: times(c.horizon, L),
+      uGlow: times(c.glow, L),
+      uGround: times([0.13, 0.15, 0.09], G),
+      uSun: new THREE.Vector3(...sunDir),
+      uDisc: disc && !o.overcast ? 60 : 0,
+      uCloud: o.overcast ? 1 : 0.18,
+      uStars: disc && !o.overcast ? night * L * 6 : 0,
+    };
+    for (const [k, v] of Object.entries(now)) material.uniforms[k].value = v;
+  }, [key, material]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => material.dispose(), [material]);
   return (
     <mesh name="sky" material={material} raycast={() => null} renderOrder={-10} frustumCulled={false}>
@@ -114,10 +123,11 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
  * `scale` dims all of it, for a garden seen from inside a room (whose exposure
  * is the room's); `spanM` is how far the sun's shadows need to reach.
  */
-export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, ground = true }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; ground?: boolean }) {
+export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, ground = true, roads }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; ground?: boolean; roads?: Road[] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
   const { o, sunDir, exposure } = outdoorState(room, sky);
+  const own = useRoads(room);
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const targetRef = React.useRef<THREE.Object3D>(null);
   const r = (spanM ?? Math.hypot(room.lengthCm, room.widthCm) / 200) + 1.5;
@@ -177,13 +187,42 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
         {surroundings}
       </Environment>
       <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />
-      {ground && <FarGround far={far} />}
+      {ground && <FarGround far={far} roads={roads ?? own} />}
     </>
   );
 }
 
+/** A sunken road the ground is left open over: its edges in metres from the middle of the scene (x0, z0, x1, z1). */
+export type Road = [number, number, number, number];
+const NO_ROADS: Road[] = [];
+
+/** The roads past these gardens, in the frame of `from` (which is drawn unturned round its middle). */
+export function roadsBeside(from: Room, gardens: Room[], rooms: Room[]): Road[] {
+  const at = houseInRoom(from);
+  const place = (x: number, z: number) => {
+    const p = turnY(x, z, at.turnDeg);
+    return [(p.x + at.x - from.lengthCm / 2) / 100, (p.z + at.z - from.widthCm / 2) / 100];
+  };
+  const seen = new Set<string>();
+  return gardens.flatMap((g): Road[] => {
+    const road = streetOf(g, rooms, STREET_BEYOND_CM)?.leader;
+    const q = road && !seen.has(road) ? roadRect(g, rooms, STREET_BEYOND_CM) : null;
+    if (!q) return [];
+    seen.add(road!);
+    const [ax, az] = place(q[0], q[1]);
+    const [bx, bz] = place(q[2], q[3]);
+    return [[Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)]];
+  });
+}
+
+/** The roads past this garden and the ones that join on to it. */
+function useRoads(room: Room): Road[] {
+  const rooms = useShownRooms();
+  return React.useMemo(() => (isGarden(room) && room.house ? roadsBeside(room, gardensTogether(room, rooms), rooms) : NO_ROADS), [room, rooms]);
+}
+
 /** Grass outside the garden, running off into the distance. */
-export function FarGround({ far, y = -0.03 }: { far: { value: THREE.Color }; y?: number }) {
+export function FarGround({ far, y = -0.03, roads = NO_ROADS }: { far: { value: THREE.Color }; y?: number; roads?: Road[] }) {
   const geometry = React.useMemo(() => {
     const g = new THREE.CircleGeometry(185, 72);
     g.rotateX(-Math.PI / 2);
@@ -191,11 +230,16 @@ export function FarGround({ far, y = -0.03 }: { far: { value: THREE.Color }; y?:
     for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) * 100, -p.getZ(i) * 100);
     return g;
   }, []);
+  const holes = React.useMemo(() => ({ value: Array.from({ length: MAX_ROADS }, () => new THREE.Vector4()) }), []);
   const material = React.useMemo(() => {
-    const m = groundMaterial("lawn", far);
+    const m = groundMaterial("lawn", far, holes);
     m.color.set("#e9e7de");
     return m;
-  }, [far]);
+  }, [far, holes]);
+  const roadKey = JSON.stringify(roads);
+  React.useLayoutEffect(() => {
+    holes.value.forEach((v, i) => (roads[i] ? v.set(...roads[i]) : v.set(0, 0, 0, 0)));
+  }, [roadKey, holes]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   React.useEffect(() => () => {
     material.map?.dispose();

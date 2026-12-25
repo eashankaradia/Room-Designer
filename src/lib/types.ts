@@ -41,9 +41,25 @@ export type FloorMaterialId =
   | "deck-composite"
   | "gravel"
   | "bark"
-  | "soil";
+  | "soil"
+  | "tarmac"
+  | "resin-gravel"
+  | "brushed-concrete"
+  | "pavement";
 
 /* ---------------------------------- Gardens --------------------------------- */
+
+/** Places round the house besides the garden itself (see lib/garden/outside.ts). */
+export type OutsidePlace = "frontGarden" | "driveway" | "garage";
+
+/** The public pavement and road running past one side of a front garden or driveway. */
+export interface Street {
+  side: WallId;
+  pavementCm: number;
+  roadCm: number;
+  /** The kerb is lowered along this side, for cars to cross. */
+  droppedKerb?: boolean;
+}
 
 /**
  * What stands along one side of a garden (see lib/garden/boundaries.ts).
@@ -116,6 +132,9 @@ export interface WindowDressing {
 }
 
 /** Surface finishes for generated furniture (manufacturer 3D files keep their own). */
+/** What fills a stair banister between its posts. */
+export type RailStyle = "spindles" | "turned" | "metal" | "bars" | "glass" | "panel";
+
 export type SurfaceFinishId =
   | "plain"
   | "linen"
@@ -133,9 +152,40 @@ export type SurfaceFinishId =
   | "chrome"
   | "marble"
   | "travertine"
-  | "rattan";
+  | "rattan"
+  // patterned and textured fabrics
+  | "stripe"
+  | "check"
+  | "herringbone"
+  | "corduroy"
+  | "tweed"
+  | "suede"
+  | "quilted"
+  // more woods
+  | "pine"
+  | "teak"
+  | "cherry"
+  | "whitewashed"
+  | "reclaimed"
+  | "bamboo"
+  | "chalkPaint"
+  // more metals
+  | "gold"
+  | "copper"
+  | "steel"
+  | "bronze"
+  // more stone
+  | "blackMarble"
+  | "greenMarble"
+  | "terrazzo"
+  | "concrete"
+  | "slate"
+  // the rest
+  | "wicker"
+  | "tiles"
+  | "clearGlass";
 
-export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract";
+export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
 /* --------------------------------- Lighting --------------------------------- */
 
@@ -252,6 +302,20 @@ export interface DoorFeature extends FeatureBase {
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
   toGarden?: boolean;
+  /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
+  garage?: GarageDoor;
+}
+
+/** How a garage door gets out of the way. */
+export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
+/** What the outside of a garage door looks like. A roller door is always slats. */
+export type GarageDoorLook = "ribbed" | "boarded" | "georgian" | "smooth";
+
+export interface GarageDoor {
+  opens: GarageDoorOpening;
+  look: GarageDoorLook;
+  /** A row of frosted panes near the top. */
+  windows?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
@@ -445,8 +509,64 @@ export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
 export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
+/** Something kept in storage: a kind from lib/furniture/stuff.ts, in its usual colours unless given one. */
+export interface StoredThing {
+  kind: string;
+  color?: string;
+}
+
+/** One shelf, rail or drawer: a label in your own words, and the things drawn in it. */
+export interface SpaceContents {
+  label?: string;
+  things?: StoredThing[];
+}
+
 /** Shape options for the procedural generators. Every field is optional. */
+/** Parts of a piece that can have a colour and material of their own (see lib/furniture/parts.ts for which pieces have which). */
+export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin";
+export interface PartLook {
+  color: string;
+  finish?: SurfaceFinishId;
+}
+
+export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
+
 export interface ProceduralParams {
+  /** Parts given their own colour and material. A part left out follows the piece's main or second colour. */
+  parts?: Partial<Record<PartId, PartLook>>;
+  /** Sofas and armchairs: the back (loose cushions unless set), the shape of the arms, scatter cushions, and a throw over the arm or seat. */
+  backStyle?: "cushions" | "smooth" | "buttoned" | "channelled";
+  armStyle?: "square" | "round" | "rolled";
+  scatter?: number;
+  throwOver?: boolean;
+  /** Tables: what holds the top up (left out: legs, or a pedestal under a round top), its thickness, its corners, and a shelf underneath. */
+  tableBase?: "legs" | "pedestal" | "tulip" | "drum" | "trestle" | "cross";
+  topThickness?: "thin" | "standard" | "chunky";
+  corners?: "square" | "rounded";
+  lowerShelf?: boolean;
+  /** Storage: how the top sits on the body. */
+  topStyle?: "flush" | "overhang" | "thick";
+  /** Beds: how many pillows, and cushions and a throw on top. */
+  pillowCount?: number;
+  bedCushions?: boolean;
+  bedThrow?: boolean;
+  /** Mirrors: how wide the frame is. Pictures: the same, with "standard" as each frame's own width. */
+  frameWidth?: "none" | "slim" | "standard" | "wide";
+  /** Rugs: tassels at the short ends, and a deep pile. */
+  fringe?: boolean;
+  shaggy?: boolean;
+  /** Curtains that are pieces of their own: how far they are drawn, and thin see-through fabric. */
+  drawn?: "open" | "half" | "closed";
+  sheer?: boolean;
+  /** Cushions: the shape, and a trimmed edge in the second colour. */
+  cushionShape?: "square" | "round" | "bolster";
+  piping?: boolean;
+  /** Office chairs: a headrest. */
+  headrest?: boolean;
+  /** Footstools: buttons on the top. */
+  buttoned?: boolean;
+  /** Table lamps: the shape of the base. */
+  lampBase?: "ball" | "column" | "bottle" | "cone" | "block";
   /** People: standing, seated (on a sofa, chair or stool) or walking round the room. */
   pose?: "stand" | "sit" | "walk";
   /** People sitting: height of the seat they sit on (cm). */
@@ -496,13 +616,33 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
+  tvArm?: boolean;
+  tvPulled?: boolean;
+  tvOutCm?: number;
+  tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
-  legs?: "tapered" | "block" | "metal" | "plinth" | "none";
+  legs?: LegStyle;
+  /** Dining chairs and stools: the design (left out, the original plain one). See lib/furniture/seating.ts. */
+  seating?: SeatingKind;
+  /** What their seat and back are made of. Fabric takes the piece's main colour, wood the colour of the legs. */
+  seatCover?: SeatCover;
+  backCover?: BackCover;
+  seatLegs?: SeatLegs;
+  seatArms?: boolean;
+  /** How the padding is finished. */
+  seatDetail?: SeatDetail;
+  /** Tall stools: somewhere to put your feet. */
+  footrest?: Footrest;
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
+  /** Appliances: a particular design (left out, the plain one of its kind). See lib/furniture/kitchenware.ts. */
+  kitchenDesign?: KitchenDesign;
+  /** Kitchen sinks in a design: the tap on them. */
+  tap?: TapStyle;
   /** Fitted kitchen units: an oven, fridge or other appliance built in. */
   builtIn?: KitchenBuiltIn;
   /** Cabinet and wardrobe handles (kitchen units use bar, knob or none). */
@@ -532,8 +672,21 @@ export interface ProceduralParams {
   understairs?: "open" | "cupboard";
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
+  /** Staircases: what fills the banister (left out, square spindles), and its height above the steps' front edges (cm). */
+  railStyle?: RailStyle;
+  railHeightCm?: number;
+  /** Staircases: the handrail's profile, colour and finish. The posts take the accent colour, and so does a handrail with no colour of its own. */
+  railShape?: "square" | "round" | "flat";
+  railColor?: string;
+  railFinish?: SurfaceFinishId;
+  /** Staircases: spindle or bar colour, when it isn't the style's own. */
+  barColor?: string;
+  /** Staircases: the top of the banister's posts. */
+  postTop?: "plain" | "cap" | "ball";
+  /** Staircases: a handrail on the wall, on the sides with no banister. */
+  wallHandrail?: boolean;
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
-  pedestal?: "none" | "left" | "right";
+  pedestal?: "none" | "left" | "right" | "both";
   /** Dressing tables: a mirror on top. */
   withMirror?: boolean;
   /** Dressing tables: lights on the mirror's frame (their bulb is the piece's `light`). */
@@ -584,8 +737,10 @@ export interface ProceduralParams {
   /** Wardrobes: the look of every door, and doors (numbered from 0, left to right) that are mirrors whatever the style. */
   doorStyle?: DoorStyle;
   mirrorDoors?: number[];
-  /** Wardrobes: show the doors open, with the rail and shelves inside. */
+  /** Wardrobes, cabinets, chests, sideboards and kitchen units: show the doors and drawers open, with what is inside. */
   doorsOpen?: boolean;
+  /** Storage: what is kept in each part of it, by the part's key (see lib/furniture/storage.ts). */
+  contents?: Record<string, SpaceContents>;
   /** Wardrobes: drawers below the doors (0 to 3). */
   drawers?: number;
   /** Wardrobes: a moulded cornice round the top. */
@@ -603,7 +758,7 @@ export interface ProceduralParams {
   /** Shelving: shown with books and ornaments on it. Dressing room pieces: with clothes and shoes (on unless false). */
   filled?: boolean;
   /** Beds: the headboard, and what the mattress sits on. */
-  headboard?: "panel" | "buttoned" | "wingback" | "slatted" | "fourPoster" | "none";
+  headboard?: "panel" | "buttoned" | "wingback" | "channelled" | "arched" | "slatted" | "rattan" | "metalBars" | "fourPoster" | "none";
   bedBase?: "frame" | "divan" | "drawers";
   /** Garden items: what the thing is (see lib/garden/items.ts). */
   garden?: GardenKind;
@@ -617,8 +772,120 @@ export interface ProceduralParams {
 
 export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
 
-/** Things that go in a garden: one entry each in lib/garden/items.ts. */
+/** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
+export type GardenPlantKind =
+  // shade
+  | "oak"
+  | "copperBeech"
+  | "weepingWillow"
+  | "sweetgum"
+  | "rowan"
+  | "pleachedTree"
+  // blossom
+  | "cherryBlossom"
+  | "magnolia"
+  | "crabApple"
+  | "hawthorn"
+  | "laburnum"
+  // fruit trees
+  | "pearTree"
+  | "plumTree"
+  | "cherryTree"
+  | "figTree"
+  | "lemonTree"
+  | "espalierApple"
+  // evergreen
+  | "scotsPine"
+  | "blueSpruce"
+  | "italianCypress"
+  | "hollyTree"
+  | "oliveTree"
+  | "eucalyptus"
+  | "bayTree"
+  // exotic
+  | "fanPalm"
+  | "datePalm"
+  | "treeFern"
+  | "bananaPlant"
+  | "bamboo"
+  | "monkeyPuzzle"
+  | "cordyline"
+  | "yucca"
+  | "agave"
+  // shrubs
+  | "roseBush"
+  | "standardRose"
+  | "rhododendron"
+  | "camellia"
+  | "buddleia"
+  | "lilac"
+  | "ceanothus"
+  | "forsythia"
+  | "photinia"
+  | "fuchsia"
+  | "dogwood"
+  // topiary
+  | "topiaryCone"
+  | "topiarySpiral"
+  | "cloudTree"
+  | "lowHedge"
+  // flowers
+  | "tulips"
+  | "daffodils"
+  | "bluebells"
+  | "irises"
+  | "alliums"
+  | "peonies"
+  | "foxgloves"
+  | "delphiniums"
+  | "lupins"
+  | "hollyhocks"
+  | "agapanthus"
+  | "daisies"
+  | "coneflowers"
+  | "dahlias"
+  | "sunflowers"
+  | "poppies"
+  | "sedum"
+  | "wildflowers"
+  // leaves
+  | "pampasGrass"
+  | "featherGrass"
+  | "blueFescue"
+  | "fern"
+  | "hosta"
+  | "heuchera"
+  | "gunnera"
+  // climbers
+  | "climbingRose"
+  | "wisteria"
+  | "clematis"
+  | "jasmine"
+  | "honeysuckle"
+  | "bougainvillea"
+  | "ivy"
+  | "virginiaCreeper"
+  // edible
+  | "tomatoes"
+  | "runnerBeans"
+  | "strawberries"
+  | "raspberries"
+  | "blueberry"
+  | "pumpkins"
+  | "sweetcorn"
+  | "grapevine"
+  | "rosemary"
+  | "herbPlanter"
+  // pots
+  | "flowerPot"
+  | "barrelPlanter"
+  | "potGroup"
+  | "hangingBasket"
+  | "windowBox";
+
+/** Things that go in a garden: one entry each in lib/garden/items.ts, or lib/garden/plants.ts. */
 export type GardenKind =
+  | GardenPlantKind
   // trees and planting
   | "tree"
   | "birch"
@@ -673,6 +940,14 @@ export type GardenKind =
   | "evCharger"
   | "heatPump"
   | "solarPanel";
+
+/** Dining chairs and stools: the first three have no back. */
+export type SeatingKind = "round" | "square" | "saddle" | "panel" | "curved" | "tall" | "wing" | "tub" | "shell" | "wishbone" | "spindle" | "ladder" | "cross" | "cafe";
+export type SeatCover = "fabric" | "wood" | "woven";
+export type BackCover = "fabric" | "wood" | "cane";
+export type SeatLegs = "tapered" | "square" | "turned" | "slim" | "hairpin" | "sled" | "cantilever" | "swivel";
+export type SeatDetail = "plain" | "piped" | "buttoned" | "channels";
+export type Footrest = "bars" | "ring" | "none";
 
 /** Shelves that go up on a wall. */
 export type ShelfKind = "floating" | "ledge" | "bracket" | "hooks" | "cube" | "tiered" | "rails" | "pipe" | "corner";
@@ -749,6 +1024,22 @@ export type DecorKind =
   | "wineGlasses"
   | "placeSetting"
   | "cakeStand"
+  | "foodProcessor"
+  | "slowCooker"
+  | "juicer"
+  | "storageJars"
+  | "spiceRack"
+  | "saucepans"
+  | "fryingPan"
+  | "mugTree"
+  | "platesBowls"
+  | "oilBottles"
+  | "fruitStand"
+  | "herbPots"
+  | "kitchenScales"
+  | "cafetiere"
+  | "cookbookStand"
+  | "saltPepper"
   // bathroom
   | "towels"
   | "soapSet"
@@ -807,6 +1098,16 @@ export type HouseholdKind =
   // kitchen and bathroom
   | "kitchenTrolley"
   | "wineRack"
+  | "islandShaker"
+  | "islandWaterfall"
+  | "islandFarmhouse"
+  | "islandCurved"
+  | "butcherBlock"
+  | "potRail"
+  | "plateRack"
+  | "splashMetro"
+  | "splashHerringbone"
+  | "splashSlab"
   | "towelRail"
   | "toiletRollStand"
   // laundry and cleaning
@@ -888,7 +1189,50 @@ export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl"
 /** Ready-made wall art pictures. */
 export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
-export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor";
+export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
+
+/** Appliances in a particular design: one entry each in lib/furniture/kitchenware.ts. */
+export type KitchenDesign =
+  | "rangeClassic"
+  | "rangeSteel"
+  | "heatStore"
+  | "cookerSlim"
+  | "gasHob"
+  | "gasWide"
+  | "ventedHob"
+  | "dominoHob"
+  | "mantelHood"
+  | "angledHood"
+  | "curvedHood"
+  | "slimHood"
+  | "islandHood"
+  | "tubeHood"
+  | "belfastSink"
+  | "belfastDouble"
+  | "drainerSink"
+  | "graniteSink"
+  | "undermountSink"
+  | "roundSink"
+  | "americanFridge"
+  | "frenchFridge"
+  | "retroFridge"
+  | "retroSmall"
+  | "wineCooler"
+  | "wineTower"
+  | "retroMicrowave"
+  | "whistlingKettle"
+  | "gooseneckKettle"
+  | "glassKettle"
+  | "domeKettle"
+  | "fourSliceToaster"
+  | "retroToaster"
+  | "espressoMachine"
+  | "podMachine"
+  | "filterMachine"
+  | "mokaPot";
+
+/** Kitchen taps. */
+export type TapStyle = "swan" | "bridge" | "pullOut" | "square";
 
 /** What is built into a fitted kitchen unit, behind or instead of its doors. */
 export type KitchenBuiltIn = "none" | "oven" | "doubleOven" | "ovenMicrowave" | "dishwasher" | "washer" | "fridge" | "fridgeFreezer";
@@ -1054,6 +1398,10 @@ export interface Room {
   name: string;
   /** A garden: open to the sky, lit by the sun, with fences and walls along its sides. Missing means an ordinary room. */
   kind?: "garden";
+  /** What this place outside is. A front garden and a driveway are gardens; a garage is an ordinary room. Missing on a garden means the back garden. */
+  outside?: OutsidePlace;
+  /** The road and pavement past a front garden or driveway. */
+  street?: Street;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are

@@ -34,6 +34,8 @@ export interface Settings {
   shadows: boolean;
   showGrid: boolean;
   showDimensions: boolean;
+  /** Say on every cupboard, wardrobe and chest what is kept in it. Off: only on the selected one. */
+  showStorageLabels: boolean;
   quality: "balanced" | "high";
   snapping: boolean;
   /** Pieces stay wherever they are let go, in mid-air too. Off: moved pieces always rest on the floor, furniture or the stairs. */
@@ -65,6 +67,8 @@ interface UIState {
   whose: "everyone" | "mine";
   /** Hide the buttons over the view, so only the room shows. */
   controlsHidden: boolean;
+  /** The day is playing (see lib/live): only for looking at, so nothing can be selected. */
+  live: boolean;
   /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
@@ -102,6 +106,12 @@ interface UIState {
   sidebarSection: SidebarSection;
   /** The piece panel's "Position and more" fold is open. */
   pieceDetails: boolean;
+  /** The "What's inside" panel is showing, for the selected storage piece. */
+  storageOpen: boolean;
+  /** The part of the selected piece (a shelf, a drawer) being filled or labelled, marked in 3D. */
+  storageSpace: string | null;
+  setStorageOpen: (v: boolean) => void;
+  setStorageSpace: (key: string | null) => void;
   setPieceDetails: (v: boolean) => void;
   /** The menu drawer on a phone or narrow screen (the sidebar is always shown on a wide screen). */
   sidebarOpen: boolean;
@@ -183,6 +193,7 @@ export const useUIStore = create<UIState>()(
       showPeople: true,
       whose: "everyone",
       controlsHidden: false,
+      live: false,
       hintDismissed: false,
       moreTools: false,
       profileOpen: false,
@@ -204,6 +215,10 @@ export const useUIStore = create<UIState>()(
       sidebarSection: "rooms",
       sidebarOpen: false,
       pieceDetails: false,
+      storageOpen: false,
+      storageSpace: null,
+      setStorageOpen: (storageOpen) => set({ storageOpen }),
+      setStorageSpace: (storageSpace) => set({ storageSpace }),
       setPieceDetails: (pieceDetails) => set({ pieceDetails }),
       page: "home",
       activePhotoId: null,
@@ -215,6 +230,7 @@ export const useUIStore = create<UIState>()(
         shadows: true,
         showGrid: true,
         showDimensions: true,
+        showStorageLabels: false,
         quality: "balanced",
         snapping: true,
         floating: false,
@@ -278,8 +294,8 @@ export const useUIStore = create<UIState>()(
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       setProductDialog: (productDialog) => set({ productDialog }),
       setShoppingList: (shoppingList) => set({ shoppingList }),
-      select: (selection) => set({ selection, askWall: null }),
-      offerWallView: (wall) => set({ selection: { kind: "wall", wall }, askWall: wall }),
+      select: (selection) => set((s) => (s.live && selection ? s : { selection, askWall: null, storageSpace: null })),
+      offerWallView: (wall) => set((s) => (s.live ? s : { selection: { kind: "wall", wall }, askWall: wall })),
       dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

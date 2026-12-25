@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoom } from "../src/lib/defaults";
 import { alignFloors, ALIGN_CM, snapOnPlan, wallLines } from "../src/lib/alignFloors";
+import { houseFromOutside } from "../src/lib/garden/outside";
 import { storeyHeights } from "../src/lib/house";
 import type { HousePlacement, Room } from "../src/lib/types";
 
@@ -111,5 +112,17 @@ describe("dragging a room on the house plan", () => {
     const bath = mk("Bath", { level: 1, xCm: 195 }, { lengthCm: 200 });
     const bed = mk("Bed", { level: 1 }, { lengthCm: 175 });
     expect(snapOnPlan(bed, 12, 100, [kitchen, bath], 20).xCm).toBe(10);
+  });
+});
+
+describe("the house seen from the garden", () => {
+  it("is lined up the same way, each floor meeting the one below", () => {
+    const rooms = [mk("Kitchen"), mk("Bedroom", { level: 1, xCm: 15, zCm: 0 }, { lengthCm: 375 })];
+    const garden = mk("Garden", { xCm: 450 }, { kind: "garden" });
+    const [kitchen, bedroom] = houseFromOutside([...rooms, garden], [garden], true);
+    const box = (e: { x: number; z: number }[]) => [Math.min(...e.map((p) => p.x)), Math.max(...e.map((p) => p.x)), Math.min(...e.map((p) => p.z)), Math.max(...e.map((p) => p.z))];
+    expect(box(bedroom.edge)).toEqual(box(kitchen.edge));
+    expect(bedroom.walls.find((w) => w.wall.id === "east")!.thick).toBe(20);
+    expect(bedroom.floor + bedroom.walls[0].y0).toBe(kitchen.floor + kitchen.top);
   });
 });

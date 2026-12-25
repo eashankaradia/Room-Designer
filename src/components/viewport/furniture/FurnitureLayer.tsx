@@ -18,7 +18,13 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
 import { standingOn } from "@/lib/furniture/placeOn";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
-import { takenRows } from "@/lib/geometry/shelves";
+import { hasInside, standingIn, takenRows } from "@/lib/geometry/shelves";
+import { isShelving } from "@/lib/furniture/shelving";
+import { Standing } from "./storage/Contents";
+import { useFillingStorage } from "../../furniture/StorageSection";
+import { StorageTags } from "./storage/StorageTags";
+import { kitchenFit } from "@/lib/furniture/kitchenware";
+import { KitchenFit } from "./kitchen/fit";
 import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
@@ -71,10 +77,11 @@ function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
  * the floor; use the gizmo to move on any axis, rotate or resize.
  */
 export function FurnitureLayer({ room }: { room: Room }) {
-  const show = useUIStore((s) => s.showFurniture);
+  const show = useUIStore((s) => s.showFurniture || s.live);
   const live = useLiveRoom(room);
   const house = useHouseRoom();
-  const showPeople = useUIStore((s) => s.showPeople);
+  const showPeople = useUIStore((s) => s.showPeople || s.live);
+  const filling = useFillingStorage(room);
   const flatId = useUIStore((s) => s.wallFlat?.wall ?? null);
   // looking at a wall flat: only what's on that wall, so nothing in the room stands in the way
   const flatWall = React.useMemo(() => (flatId && !house ? (wallById(room, flatId) ?? null) : null), [flatId, house, room]);
@@ -92,7 +99,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
         ))}
       {!house && <Guides />}
       {/* drei <Html> labels must stay mounted (unmounting them mid-render breaks the page): they hide instead */}
-      {!house && <Measurements room={live} hidden={!!flatWall} />}
+      {!house && <Measurements room={live} hidden={!!flatWall || filling} />}
       {!house && <FlatGaps room={live} wall={flatWall} />}
     </group>
     </CrowdLife>
@@ -125,6 +132,10 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   React.useEffect(() => setTarget(ref.current), []);
 
   const taken = React.useMemo(() => (hasDressingShelves(p) ? takenRows(p, room.furniture) : ""), [p, room.furniture]);
+  // where their own things stand on its shelves, so what is drawn there makes room
+  const standing = React.useMemo(() => (isShelving(p) || hasInside(p) ? standingIn(p, room.furniture) : ""), [p, room.furniture]);
+  // worktops open up for the sinks and cookers set into them
+  const fit = React.useMemo(() => kitchenFit(p, room.furniture), [p, room.furniture]);
 
   // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
   const root = React.useContext(RoomRootContext);
@@ -325,9 +336,14 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
         {/* one piece that can't be drawn mustn't take the whole room with it */}
         <SafeBoundary name={`Piece ${p.name}`} resetKey={JSON.stringify([p.category, p.modelKind, p.params])} fallback={() => <BrokenPiece p={p} />}>
           <TakenRows.Provider value={taken}>
-            <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+            <Standing.Provider value={standing}>
+              <KitchenFit.Provider value={fit}>
+                <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+              </KitchenFit.Provider>
+            </Standing.Provider>
           </TakenRows.Provider>
         </SafeBoundary>
+        {!house && <StorageTags p={p} selected={selected} />}
         </group>
       </group>
       {/* turns on its base: a ring to take hold of, instead of the arrows (it is moved by dragging the piece itself) */}

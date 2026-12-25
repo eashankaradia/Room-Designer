@@ -9,14 +9,21 @@ import { PersonBody } from "../people/Person";
 
 import * as React from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
-import type { FurniturePlacement } from "@/lib/types";
+import type { DoorHandle, DoorStyle, FurniturePlacement, PartId, SurfaceFinishId } from "@/lib/types";
+import { HEADBOARD_OAK } from "@/lib/furniture/parts";
 import { mulberry32 } from "@/lib/materials/patterns";
-import { sofaLayout } from "@/lib/furniture/sofa";
+import { sofaLayout, type LRect } from "@/lib/furniture/sofa";
+import { KITCHEN_DOOR_T, unitLayout, type UnitCell } from "@/lib/furniture/units";
+import { UnitBody } from "./UnitBody";
+import { StyledFront, frontStyle } from "./StyledFront";
+import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
+import { drawFringe, drawRugPattern } from "./rugPatterns";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
@@ -24,14 +31,20 @@ import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dr
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
+import { StairRail } from "./StairRail";
 import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
+import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
+import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingModel } from "./dressing/DressingModel";
+import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
+import { programmeTexture, showProgramme } from "./programme";
+import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -61,12 +74,21 @@ type Mats = {
   mirror: THREE.MeshStandardMaterial;
   soil: THREE.MeshStandardMaterial;
   leaf: THREE.MeshStandardMaterial;
+  /** The material of a part given its own colour (see lib/furniture/parts.ts), or `fallback` until it is. */
+  part: (id: PartId, fallback: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial;
 };
 
 function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
   const mainId = p.finish?.main;
   const accentId = p.finish?.accent;
-  const mats = React.useMemo<Mats>(() => {
+  const own = p.params.parts;
+  const parts = React.useMemo(() => {
+    const out: Partial<Record<PartId, THREE.MeshStandardMaterial>> = {};
+    for (const [id, look] of Object.entries(own ?? {})) out[id as PartId] = surfaceMaterial(look.color, look.finish, { roughness: id === "handles" ? 0.35 : 0.7, metalness: id === "handles" ? 0.8 : 0 });
+    return out;
+  }, [own]);
+  React.useEffect(() => () => Object.values(parts).forEach((x) => x.dispose()), [parts]);
+  const mats = React.useMemo<Omit<Mats, "part">>(() => {
     const main = new THREE.Color(p.color);
     const fabric = photo
       ? new THREE.MeshStandardMaterial({ map: photo, roughness: 0.95 })
@@ -83,7 +105,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       wood: surfaceMaterial(p.color, mainId, { roughness: 0.55 }),
       metal: surfaceMaterial(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }),
       white: new THREE.MeshStandardMaterial({ color: "#f3f0ea", roughness: 0.85 }),
-      glow: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.9, emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, side: THREE.DoubleSide }),
+      glow: shadeMaterial(p.color, mainId, { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, side: THREE.DoubleSide }),
       bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0 }),
       mirror: new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 }),
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
@@ -91,57 +113,20 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
     };
   }, [p.color, p.accentColor, photo, mainId, accentId]);
   React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
-  return mats;
+  // handles are drawn in `metal` by every model, so theirs is swapped here
+  return React.useMemo(() => ({ ...mats, metal: parts.handles ?? mats.metal, part: (id, fallback) => parts[id] ?? fallback }), [mats, parts]);
+}
+
+/** A lamp shade: plain, or in the weave of the chosen finish, and lit from inside by its bulb. */
+function shadeMaterial(color: string, id: SurfaceFinishId | undefined, glow: THREE.MeshStandardMaterialParameters) {
+  const m = surfaceMaterial(color, id, { roughness: 0.9 });
+  m.setValues(glow);
+  return m;
 }
 
 function isDark(hex: string) {
   const c = new THREE.Color(hex);
   return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 < 0.3;
-}
-
-/** Box by extents in the local frame. */
-function B({ x0, x1, y0, y1, z0, z1, m, r = 0 }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; r?: number }) {
-  const w = x1 - x0;
-  const h = y1 - y0;
-  const d = z1 - z0;
-  if (w <= 0.01 || h <= 0.01 || d <= 0.01) return null;
-  const pos: [number, number, number] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
-  const radius = Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01);
-  if (radius > 0.2) {
-    return (
-      <RoundedBox args={[w, h, d]} radius={radius} smoothness={3} position={pos} material={m} castShadow receiveShadow />
-    );
-  }
-  return (
-    <mesh position={pos} material={m} castShadow receiveShadow>
-      <boxGeometry args={[w, h, d]} />
-    </mesh>
-  );
-}
-
-function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0] }: { w: number; d: number; h: number; style: string | undefined; m: THREE.Material; inset?: number; size?: number; offset?: [number, number] }) {
-  if (h <= 0.5 || style === "none" || style === "plinth") return null;
-  const xs = [offset[0] - w / 2 + inset, offset[0] + w / 2 - inset];
-  const zs = [offset[1] - d / 2 + inset, offset[1] + d / 2 - inset];
-  return (
-    <group>
-      {xs.flatMap((x) =>
-        zs.map((z) =>
-          style === "tapered" ? (
-            <mesh key={`${x}${z}`} position={[x, h / 2, z]} material={m} castShadow>
-              <cylinderGeometry args={[size * 0.32, size * 0.5, h, 12]} />
-            </mesh>
-          ) : style === "metal" ? (
-            <mesh key={`${x}${z}`} position={[x, h / 2, z]} material={m} castShadow>
-              <cylinderGeometry args={[0.8, 0.8, h, 10]} />
-            </mesh>
-          ) : (
-            <B key={`${x}${z}`} x0={x - size / 2} x1={x + size / 2} y0={0} y1={h} z0={z - size / 2} z1={z + size / 2} m={m} />
-          ),
-        ),
-      )}
-    </group>
-  );
 }
 
 /* ---------------------------------- Seating --------------------------------- */
@@ -153,6 +138,7 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const cushionT = Math.min(14, (seatH - legH) * 0.45);
   const baseTop = seatH - cushionT;
   const backTop = h - 2;
+  const cushions = m.part("cushions", m.soft);
   const open = !!p.params.reclined;
   const openExtra = Math.max(0, (p.params.openDepthCm ?? lay.sectionDepth + 60) - lay.sectionDepth);
   return (
@@ -167,36 +153,39 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <B key={`back${i}`} x0={r.x0} x1={r.x1} y0={baseTop} y1={Math.max(armH, backTop - 12)} z0={r.z0} z1={r.z1} m={m.fabric} r={4} />
       ))}
       {lay.arms.map((r, i) => (
-        <B key={`arm${i}`} x0={r.x0} x1={r.x1} y0={legH} y1={armH} z0={r.z0} z1={r.z1} m={m.fabric} r={5} />
+        <SofaArm key={`arm${i}`} r={r} y0={legH} y1={armH} style={p.params.armStyle ?? "square"} m={m.fabric} />
       ))}
+      {p.params.throwOver && <SofaThrow lay={lay} round={(p.params.armStyle ?? "square") !== "square"} m={m.part("throw", m.white)} />}
       {lay.seats.map((st, i) => {
         const r = st.rect;
         const tilt = st.recliner && open ? 0.38 : 0.12;
         // back cushion sits against the seat's back edge and leans away from it
         const cushionH = Math.max(5, backTop - seatH - 2);
         const ct = Math.min(bt * 0.8, 18);
-        let back: React.ReactNode = null;
-        {
-          if (st.facing === "front") {
-            back = (
-              <group position={[(r.x0 + r.x1) / 2, seatH, r.z0]} rotation={[-tilt, 0, 0]}>
-                <B x0={-(r.x1 - r.x0) / 2 + 1} x1={(r.x1 - r.x0) / 2 - 1} y0={0} y1={cushionH} z0={-ct * 0.6} z1={ct * 0.4} m={m.soft} r={5} />
-              </group>
-            );
-          } else if (st.facing === "towardLeft") {
-            back = (
-              <group position={[r.x1, seatH, (r.z0 + r.z1) / 2]} rotation={[0, 0, -tilt]}>
-                <B x0={-ct * 0.4} x1={ct * 0.6} y0={0} y1={cushionH} z0={-(r.z1 - r.z0) / 2 + 1} z1={(r.z1 - r.z0) / 2 - 1} m={m.soft} r={5} />
-              </group>
-            );
-          } else if (st.facing === "towardRight") {
-            back = (
-              <group position={[r.x0, seatH, (r.z0 + r.z1) / 2]} rotation={[0, 0, tilt]}>
-                <B x0={-ct * 0.6} x1={ct * 0.4} y0={0} y1={cushionH} z0={-(r.z1 - r.z0) / 2 + 1} z1={(r.z1 - r.z0) / 2 - 1} m={m.soft} r={5} />
-              </group>
-            );
-          }
-        }
+        // turned to face the way the seat does; "left" and "right" returns face along the sofa
+        const turn = st.facing === "front" ? 0 : st.facing === "towardLeft" ? -Math.PI / 2 : Math.PI / 2;
+        const at: [number, number, number] = st.facing === "front" ? [(r.x0 + r.x1) / 2, seatH, r.z0] : [st.facing === "towardLeft" ? r.x1 : r.x0, seatH, (r.z0 + r.z1) / 2];
+        const len = st.facing === "front" ? r.x1 - r.x0 : r.z1 - r.z0;
+        const scatter = p.params.scatter ?? 0;
+        // one at each end first, then the seats between
+        const cushioned = [0, lay.seats.length - 1, 1, lay.seats.length - 2].slice(0, scatter).filter((n) => n === i).length;
+        const back = (
+          <group position={at} rotation={[0, turn, 0]}>
+            <group rotation={[-tilt, 0, 0]}>
+              <SofaBack len={len} h={cushionH} t={ct} style={p.params.backStyle ?? "cushions"} m={cushions} button={m.accentFabric} />
+              {Array.from({ length: Math.min(2, cushioned) }, (_, k) => {
+                const outer = i < lay.seats.length / 2 ? -1 : 1;
+                const side = k === 1 ? -outer : outer;
+                const size = Math.min(40, len * 0.62, cushionH + 6);
+                return (
+                  <group key={k} position={[side * (len / 2 - size / 2 - 3), 0, ct * 0.4 + 5]} rotation={[-0.12, 0, side * 0.12]}>
+                    <B x0={-size / 2} x1={size / 2} y0={0} y1={size} z0={-5} z1={5} m={m.part("scatter", m.accent)} r={4.5} />
+                  </group>
+                );
+              })}
+            </group>
+          </group>
+        );
         // footrest: a panel under the seat front that swings out when the recliner is open
         let foot: React.ReactNode = null;
         if (st.recliner) {
@@ -225,12 +214,99 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
         }
         return (
           <group key={`seat${i}`}>
-            <B x0={r.x0 + 0.5} x1={r.x1 - 0.5} y0={baseTop} y1={seatH} z0={r.z0} z1={r.z1} m={m.soft} r={4} />
+            <B x0={r.x0 + 0.5} x1={r.x1 - 0.5} y0={baseTop} y1={seatH} z0={r.z0} z1={r.z1} m={cushions} r={4} />
             {back}
             {foot}
           </group>
         );
       })}
+    </group>
+  );
+}
+
+/** An arm: square, with a rounded top, or rolled. Lies along whichever way it is longer. */
+function SofaArm({ r, y0, y1, style, m }: { r: LRect; y0: number; y1: number; style: "square" | "round" | "rolled"; m: THREE.Material }) {
+  const alongZ = r.z1 - r.z0 >= r.x1 - r.x0;
+  const t = alongZ ? r.x1 - r.x0 : r.z1 - r.z0;
+  const len = alongZ ? r.z1 - r.z0 : r.x1 - r.x0;
+  const rad = Math.min(t / 2, (y1 - y0) / 2);
+  if (style === "square" || rad < 3) return <B x0={r.x0} x1={r.x1} y0={y0} y1={y1} z0={r.z0} z1={r.z1} m={m} r={5} />;
+  // a rolled arm is thinner below the roll
+  const thin = style === "rolled" ? t * 0.16 : 0;
+  return (
+    <group>
+      <B x0={r.x0 + (alongZ ? thin : 0)} x1={r.x1 - (alongZ ? thin : 0)} y0={y0} y1={y1 - rad} z0={r.z0 + (alongZ ? 0 : thin)} z1={r.z1 - (alongZ ? 0 : thin)} m={m} />
+      <mesh position={[(r.x0 + r.x1) / 2, y1 - rad, (r.z0 + r.z1) / 2]} rotation={alongZ ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2]} material={m} castShadow receiveShadow>
+        <cylinderGeometry args={[rad, rad, len, 28]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The back of one seat, `len` wide, standing on y = 0 and facing +Z. */
+function SofaBack({ len, h, t, style, m, button }: { len: number; h: number; t: number; style: NonNullable<FurniturePlacement["params"]["backStyle"]>; m: THREE.Material; button: THREE.Material }) {
+  const z0 = -t * 0.6;
+  const z1 = t * 0.4;
+  if (style === "channelled") {
+    const n = Math.max(3, Math.round(len / 11));
+    const step = len / n;
+    return (
+      <group>
+        {Array.from({ length: n }, (_, i) => (
+          <B key={i} x0={-len / 2 + i * step + 0.15} x1={-len / 2 + (i + 1) * step - 0.15} y0={0} y1={h} z0={z0} z1={z1} m={m} r={Math.min(4.5, step * 0.45)} />
+        ))}
+      </group>
+    );
+  }
+  if (style === "cushions") return <B x0={-len / 2 + 1} x1={len / 2 - 1} y0={0} y1={h} z0={z0} z1={z1} m={m} r={5} />;
+  return (
+    <group>
+      <B x0={-len / 2} x1={len / 2} y0={0} y1={h} z0={z0} z1={z1} m={m} r={2.5} />
+      {style === "buttoned" && (
+        <group position={[0, h / 2, z1]}>
+          <Buttons w={len} h={h} m={button} />
+        </group>
+      )}
+    </group>
+  );
+}
+
+/** A throw folded over an arm, or over the front of the last seat of a sofa without one. */
+function SofaThrow({ lay, round, m }: { lay: ReturnType<typeof sofaLayout>; round: boolean; m: THREE.Material }) {
+  const arm = lay.arms.find((a) => a.z1 - a.z0 >= a.x1 - a.x0);
+  const t = 1.2;
+  if (arm) {
+    const z0 = arm.z0 + (arm.z1 - arm.z0) * 0.42;
+    const z1 = z0 + Math.min(38, (arm.z1 - arm.z0) * 0.4);
+    const drop = Math.max(lay.legHeight + 3, lay.armHeight - 38);
+    // over a rounded arm it follows the curve, then hangs from the widest point
+    const rad = (arm.x1 - arm.x0) / 2;
+    if (round && rad >= 3)
+      return (
+        <group>
+          <mesh position={[(arm.x0 + arm.x1) / 2, lay.armHeight - rad, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m} castShadow receiveShadow>
+            <cylinderGeometry args={[rad + t, rad + t, z1 - z0, 28, 1, false, -Math.PI / 2, Math.PI]} />
+          </mesh>
+          <B x0={arm.x0 - t} x1={arm.x0} y0={drop} y1={lay.armHeight - rad} z0={z0} z1={z1} m={m} r={0.5} />
+          <B x0={arm.x1} x1={arm.x1 + t} y0={drop} y1={lay.armHeight - rad} z0={z0} z1={z1} m={m} r={0.5} />
+        </group>
+      );
+    return (
+      <group>
+        <B x0={arm.x0 - t} x1={arm.x1 + t} y0={lay.armHeight - 0.4} y1={lay.armHeight + t} z0={z0} z1={z1} m={m} r={0.6} />
+        <B x0={arm.x0 - t} x1={arm.x0} y0={drop} y1={lay.armHeight} z0={z0} z1={z1} m={m} r={0.5} />
+        <B x0={arm.x1} x1={arm.x1 + t} y0={drop} y1={lay.armHeight} z0={z0} z1={z1} m={m} r={0.5} />
+      </group>
+    );
+  }
+  const s = [...lay.seats].reverse().find((q) => q.facing === "front")?.rect;
+  if (!s) return null;
+  const x1 = s.x1 - 5;
+  const x0 = Math.max(s.x0 + 5, x1 - 42);
+  return (
+    <group>
+      <B x0={x0} x1={x1} y0={lay.seatHeight - 0.4} y1={lay.seatHeight + t} z0={s.z0 + 4} z1={s.z1 + t} m={m} r={0.6} />
+      <B x0={x0} x1={x1} y0={Math.max(lay.legHeight + 3, lay.seatHeight - 26)} y1={lay.seatHeight} z0={s.z1} z1={s.z1 + t} m={m} r={0.5} />
     </group>
   );
 }
@@ -256,106 +332,81 @@ function DiningChair({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /* ---------------------------------- Tables ---------------------------------- */
 
+const TOP_T = { thin: 2, standard: 4, chunky: 8 } as const;
+
 function Table({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
-  const top = Math.min(4, h * 0.12);
-  const shape = p.params.shape ?? "rect";
+  const top = Math.min(TOP_T[p.params.topThickness ?? "standard"], h * (p.params.topThickness === "chunky" ? 0.2 : 0.12));
+  const round = (p.params.shape ?? "rect") !== "rect";
   const legStyle = p.params.legs ?? "block";
-  if (shape !== "rect") {
-    return (
-      <group>
+  const base = p.params.tableBase ?? (round ? "pedestal" : "legs");
+  // legs under a round top stand in the square that fits inside it
+  const f = round ? 0.74 : 1;
+  const shelf = !round && base === "legs" && h > 30 && (p.params.lowerShelf ?? p.category === "coffeeTable");
+  return (
+    <group>
+      {round ? (
         <mesh position={[0, h - top / 2, 0]} scale={[w / 2, 1, d / 2]} material={m.wood} castShadow receiveShadow>
           <cylinderGeometry args={[1, 1, top, 48]} />
         </mesh>
-        <mesh position={[0, (h - top) / 2, 0]} material={m.accent} castShadow>
-          <cylinderGeometry args={[Math.min(w, d) * 0.08, Math.min(w, d) * 0.1, h - top, 24]} />
-        </mesh>
-        <mesh position={[0, 1, 0]} scale={[Math.min(w, d) * 0.3, 1, Math.min(w, d) * 0.3]} material={m.accent} castShadow receiveShadow>
-          <cylinderGeometry args={[1, 1, 2, 32]} />
-        </mesh>
-      </group>
-    );
-  }
-  return (
-    <group>
-      <B x0={-w / 2} x1={w / 2} y0={h - top} y1={h} z0={-d / 2} z1={d / 2} m={m.wood} r={0.8} />
-      {p.category === "coffeeTable" && h > 30 && (
-        <B x0={-w / 2 + 6} x1={w / 2 - 6} y0={h * 0.25} y1={h * 0.25 + 2} z0={-d / 2 + 6} z1={d / 2 - 6} m={m.wood} />
+      ) : p.params.corners === "rounded" ? (
+        <Slab w={w} d={d} y0={h - top} y1={h} r={Math.min(w, d) * 0.16} m={m.wood} />
+      ) : (
+        <B x0={-w / 2} x1={w / 2} y0={h - top} y1={h} z0={-d / 2} z1={d / 2} m={m.wood} r={0.8} />
       )}
-      <Legs w={w} d={d} h={h - top} style={legStyle} m={legStyle === "metal" ? m.metal : m.accent} inset={legStyle === "block" ? 5 : 6} size={legStyle === "block" ? 6 : 4.5} />
+      {shelf && <B x0={-w / 2 + 6} x1={w / 2 - 6} y0={h * 0.25} y1={h * 0.25 + 2} z0={-d / 2 + 6} z1={d / 2 - 6} m={m.part("shelf", m.wood)} />}
+      {base === "legs" ? (
+        legStyle === "plinth" ? (
+          <B x0={(-w * f) / 2 + 6} x1={(w * f) / 2 - 6} y0={0} y1={h - top} z0={(-d * f) / 2 + 6} z1={(d * f) / 2 - 6} m={m.accent} />
+        ) : (
+          <Legs w={w * f} d={d * f} h={h - top} style={legStyle} m={legStyle === "metal" ? m.metal : m.accent} inset={legStyle === "block" ? 5 : 6} size={legStyle === "block" ? 6 : 4.5} />
+        )
+      ) : (
+        <TableBase kind={base} w={w} d={d} fit={f} h={h - top} m={m.accent} />
+      )}
     </group>
   );
 }
 
 /* --------------------------------- Storage ---------------------------------- */
 
+/** Handle and face of one front of a TV unit, sideboard, bedside table or chest, with its back at z = 0. */
+function UnitFront({ c, m, style, handle }: { c: UnitCell; m: Mats; style?: DoorStyle; handle?: DoorHandle }) {
+  const gap = 0.4;
+  // a piece whose door style and handles were never chosen keeps its simple fronts
+  if (handle || (style && style !== "flat")) return <StyledFront c={c} gap={gap} style={frontStyle(style, c)} handle={handle ?? "bar"} at={c.handleAt} m={m} />;
+  const w = c.x1 - c.x0;
+  const h = c.y1 - c.y0;
+  const drawer = c.kind === "drawer";
+  const x = drawer ? (c.x0 + c.x1) / 2 : c.handleAt === "right" ? c.x1 - 4 : c.x0 + 4;
+  const y = drawer ? (c.y0 + c.y1) / 2 : c.y0 - 1 + h * 0.75;
+  const len = drawer ? Math.min(14, w * 0.4) : 12;
+  return (
+    <group>
+      <B x0={c.x0 + gap} x1={c.x1 - gap} y0={c.y0 + gap} y1={c.y1 - gap} z0={0} z1={1.6} m={m.main} r={0.3} />
+      {drawer ? <B x0={x - len / 2} x1={x + len / 2} y0={y - 0.6} y1={y + 0.6} z0={1.6} z1={3.4} m={m.metal} /> : <B x0={x - 0.6} x1={x + 0.6} y0={y - len / 2} y1={y + len / 2} z0={1.6} z1={3.4} m={m.metal} />}
+    </group>
+  );
+}
+
 function Cabinet({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
-  const h = p.heightCm;
   const style = p.params.legs ?? "plinth";
-  const legH = style === "plinth" ? Math.min(7, h * 0.06) : style === "none" ? 0 : Math.min(p.category === "tvUnit" ? 12 : 16, h * 0.25);
-  const fronts = p.params.fronts ?? "doors";
-  const sections = Math.max(1, Math.round(p.params.sections ?? Math.max(1, Math.round(w / 60))));
-  const gap = 0.4;
-  const bodyY0 = legH;
-  const frontZ = d / 2;
-  const innerH = h - bodyY0 - 2;
-  const colW = (w - 2) / sections;
-  const handle = (x: number, y: number, vertical: boolean, len = 12) =>
-    vertical ? (
-      <B x0={x - 0.6} x1={x + 0.6} y0={y - len / 2} y1={y + len / 2} z0={frontZ + 1.6} z1={frontZ + 3.4} m={m.metal} />
-    ) : (
-      <B x0={x - len / 2} x1={x + len / 2} y0={y - 0.6} y1={y + 0.6} z0={frontZ + 1.6} z1={frontZ + 3.4} m={m.metal} />
-    );
-
-  const columns = Array.from({ length: sections }, (_, i) => {
-    const x0 = -w / 2 + 1 + i * colW;
-    const x1 = x0 + colW;
-    const kind = fronts === "mixed" ? (sections >= 3 && i === Math.floor(sections / 2) ? "drawers" : "doors") : fronts;
-    if (kind === "open") {
-      return (
-        <group key={i}>
-          <B x0={x0 + gap} x1={x1 - gap} y0={bodyY0 + 1} y1={bodyY0 + 1 + innerH} z0={frontZ - 1.5} z1={frontZ - 1} m={m.main} />
-          <B x0={x0 + 1} x1={x1 - 1} y0={bodyY0 + innerH / 2 - 1} y1={bodyY0 + innerH / 2 + 1} z0={-d / 2 + 2} z1={frontZ - 1} m={m.main} />
-        </group>
-      );
-    }
-    if (kind === "drawers") {
-      const n = Math.max(1, Math.min(8, Math.round(innerH / (p.category === "chestOfDrawers" ? 20 : 18))));
-      const dh = innerH / n;
-      return (
-        <group key={i}>
-          {Array.from({ length: n }, (_, j) => {
-            const y0 = bodyY0 + 1 + j * dh;
-            return (
-              <group key={j}>
-                <B x0={x0 + gap} x1={x1 - gap} y0={y0 + gap} y1={y0 + dh - gap} z0={frontZ} z1={frontZ + 1.6} m={m.main} r={0.3} />
-                {handle((x0 + x1) / 2, y0 + dh / 2, false, Math.min(14, colW * 0.4))}
-              </group>
-            );
-          })}
-        </group>
-      );
-    }
-    const tall = p.category === "wardrobe";
-    const hy = tall ? bodyY0 + Math.min(110, innerH * 0.55) : bodyY0 + innerH * 0.75;
-    return (
-      <group key={i}>
-        <B x0={x0 + gap} x1={x1 - gap} y0={bodyY0 + 1 + gap} y1={bodyY0 + 1 + innerH - gap} z0={frontZ} z1={frontZ + 1.6} m={m.main} r={0.3} />
-        {handle(i % 2 === 0 ? x1 - 4 : x0 + 4, hy, true, tall ? 28 : 12)}
-      </group>
-    );
-  });
-
+  const lay = unitLayout(p);
+  const legH = lay.y0;
+  const fm = { ...m, main: m.part("fronts", m.main) };
+  const topStyle = p.params.topStyle ?? "flush";
+  // how far the top reaches past the sides
+  const out = topStyle === "overhang" ? 1.5 : 0.05;
   return (
     <group>
-      {style === "plinth" && legH > 0 && <B x0={-w / 2 + 3} x1={w / 2 - 3} y0={0} y1={legH} z0={-d / 2 + 3} z1={frontZ - 4} m={m.accent} />}
-      {style !== "plinth" && <Legs w={w} d={d} h={legH} style={style} m={style === "metal" ? m.metal : m.accent} inset={5} size={4.5} />}
-      <B x0={-w / 2} x1={w / 2} y0={bodyY0} y1={h} z0={-d / 2} z1={frontZ} m={m.main} r={0.5} />
-      {columns}
+      {style === "plinth" && legH > 0 && <B x0={-w / 2 + 3} x1={w / 2 - 3} y0={0} y1={legH} z0={-d / 2 + 3} z1={d / 2 - 4} m={m.part("legs", m.accent)} />}
+      {style !== "plinth" && <Legs w={w} d={d} h={legH} style={style} m={m.part("legs", style === "metal" ? m.metal : m.accent)} inset={5} size={4.5} />}
+      <UnitBody p={p} lay={lay} m={m} r={0.5} front={(c) => <UnitFront c={c} m={fm} style={p.params.doorStyle} handle={p.params.handle} />} />
+      {(topStyle !== "flush" || p.params.parts?.top) && <B x0={-w / 2 - out} x1={w / 2 + out} y0={lay.y1 - 1} y1={p.heightCm + 0.05} z0={-d / 2 - 0.05} z1={d / 2 + (out > 1 ? out + 1.6 : out)} m={m.part("top", m.main)} r={0.4} />}
     </group>
   );
 }
@@ -377,23 +428,30 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const md = d - head - (base === "frame" ? 10 : 2);
   const mz0 = -d / 2 + head + (base === "frame" ? 2 : 0);
   const mTop = frameTop + mattressT;
-  const pillows = w >= 120 ? 2 : 1;
-  const pw = (mw - 10) / pillows;
+  const across = w >= 120 ? 2 : 1;
+  // any more than fit side by side stand up behind the first ones
+  const pillows = Math.max(0, Math.min(across * 2, p.params.pillowCount ?? across));
+  const pw = (mw - 10) / across;
   // the headboard's height: a four-poster's posts are the full height, its headboard lower
   const headTop = posts ? Math.min(h, mTop + 60) : h;
   const postR = 3;
-  // wooden headboards and posts are oak, so the accent stays the bedding
-  const wood = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#9b7350", roughness: 0.55 }), []);
-  React.useEffect(() => () => wood.dispose(), [wood]);
+  // wooden headboards and posts are oak until given their own look, so the accent stays the bedding
+  const oak = React.useMemo(() => new THREE.MeshStandardMaterial({ color: HEADBOARD_OAK, roughness: 0.55 }), []);
+  React.useEffect(() => () => oak.dispose(), [oak]);
+  const wood = m.part("headboard", oak);
+  const padded = m.part("headboard", m.fabric);
+  const linen = m.part("pillows", m.white);
+  const cane = React.useMemo(() => surfaceMaterial("#dcc296", "rattan", { roughness: 0.7 }), []);
+  React.useEffect(() => () => cane.dispose(), [cane]);
   let headboard: React.ReactNode = null;
   if (style === "panel" || style === "fourPoster") {
-    headboard = <B x0={-w / 2} x1={w / 2} y0={legH} y1={headTop} z0={-d / 2} z1={-d / 2 + head} m={posts ? wood : m.fabric} r={3} />;
+    headboard = <B x0={-w / 2} x1={w / 2} y0={legH} y1={headTop} z0={-d / 2} z1={-d / 2 + head} m={posts ? wood : padded} r={3} />;
   } else if (style === "buttoned") {
     const cols = Math.max(3, Math.round(w / 18));
     const rows = Math.max(2, Math.round((h - mTop) / 16));
     headboard = (
       <group>
-        <B x0={-w / 2} x1={w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={m.fabric} r={4} />
+        <B x0={-w / 2} x1={w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={padded} r={4} />
         {Array.from({ length: rows }, (_, r) =>
           Array.from({ length: cols - (r % 2) }, (_, c) => (
             <mesh key={`${r}-${c}`} position={[-w / 2 + (w / cols) * (c + 0.5 + (r % 2) * 0.5), mTop + 8 + r * ((h - mTop - 14) / Math.max(1, rows - 1)), -d / 2 + head + 0.2]} material={m.accentFabric}>
@@ -406,9 +464,9 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
   } else if (style === "wingback") {
     headboard = (
       <group>
-        <B x0={-w / 2 + 8} x1={w / 2 - 8} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={m.fabric} r={4} />
+        <B x0={-w / 2 + 8} x1={w / 2 - 8} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={padded} r={4} />
         {[-1, 1].map((sgn) => (
-          <B key={sgn} x0={sgn < 0 ? -w / 2 : w / 2 - 9} x1={sgn < 0 ? -w / 2 + 9 : w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head + 14} m={m.fabric} r={4} />
+          <B key={sgn} x0={sgn < 0 ? -w / 2 : w / 2 - 9} x1={sgn < 0 ? -w / 2 + 9 : w / 2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head + 14} m={padded} r={4} />
         ))}
       </group>
     );
@@ -423,10 +481,59 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
         ))}
       </group>
     );
+  } else if (style === "channelled") {
+    const n = Math.max(4, Math.round(w / 14));
+    const step = w / n;
+    headboard = (
+      <group>
+        {Array.from({ length: n }, (_, i) => (
+          <B key={i} x0={-w / 2 + i * step + 0.2} x1={-w / 2 + (i + 1) * step - 0.2} y0={legH} y1={h} z0={-d / 2} z1={-d / 2 + head} m={padded} r={Math.min(3.8, step * 0.4)} />
+        ))}
+      </group>
+    );
+  } else if (style === "arched") {
+    headboard = (
+      <group position={[0, legH, -d / 2 + head / 2]}>
+        <ArchPanel w={w} h={h - legH} d={head} m={padded} />
+      </group>
+    );
+  } else if (style === "rattan") {
+    const f = 5;
+    headboard = (
+      <group>
+        <B x0={-w / 2 + f} x1={w / 2 - f} y0={legH} y1={h - f} z0={-d / 2 + 2} z1={-d / 2 + head - 2} m={cane} />
+        {[-w / 2, w / 2 - f, -f / 2].map((x) => (
+          <B key={x} x0={x} x1={x + f} y0={legH} y1={h - f} z0={-d / 2} z1={-d / 2 + head} m={wood} />
+        ))}
+        <B x0={-w / 2} x1={w / 2} y0={h - f} y1={h} z0={-d / 2} z1={-d / 2 + head} m={wood} r={1} />
+      </group>
+    );
+  } else if (style === "metalBars") {
+    const n = Math.max(5, Math.round(w / 14));
+    const metal = m.part("headboard", m.metal);
+    const z = -d / 2 + head / 2;
+    headboard = (
+      <group>
+        {Array.from({ length: n + 1 }, (_, i) => {
+          const end = i === 0 || i === n;
+          const r = end ? 1.8 : 0.8;
+          return (
+            <mesh key={i} position={[-w / 2 + 2 + (i * (w - 4)) / n, (h - 2) / 2, z]} material={metal} castShadow>
+              <cylinderGeometry args={[r, r, h - 2, 10]} />
+            </mesh>
+          );
+        })}
+        {[h - 2, mTop + 4].map((y) => (
+          <mesh key={y} position={[0, y, z]} rotation={[0, 0, Math.PI / 2]} material={metal} castShadow>
+            <cylinderGeometry args={[1.6, 1.6, w - 1, 10]} />
+          </mesh>
+        ))}
+      </group>
+    );
   }
   return (
     <group>
-      {base === "frame" && <Legs w={w} d={d} h={legH} style={p.params.legs ?? "block"} m={m.accent} inset={6} size={6} />}
+      {base === "frame" && <Legs w={w} d={d} h={legH} style={p.params.legs ?? "block"} m={m.part("legs", m.accent)} inset={6} size={6} />}
       {base === "frame" ? (
         <B x0={-w / 2} x1={w / 2} y0={legH} y1={frameTop} z0={-d / 2 + head} z1={d / 2} m={m.fabric} r={3} />
       ) : (
@@ -466,13 +573,31 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
           <B x0={w / 2 - 4} x1={w / 2} y0={h - 4} y1={h} z0={-d / 2} z1={d / 2} m={wood} />
         </group>
       )}
-      <B x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={m.white} r={5} />
+      <B x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={linen} r={5} />
       {/* duvet over the lower two thirds */}
       <B x0={-mw / 2 - 3} x1={mw / 2 + 3} y0={frameTop + 6} y1={mTop + 4} z0={mz0 + md * 0.32} z1={mz0 + md + 3} m={m.accent} r={4} />
       {Array.from({ length: pillows }, (_, i) => {
-        const x0 = -mw / 2 + 5 + i * pw;
-        return <B key={i} x0={x0 + 2} x1={x0 + pw - 2} y0={mTop} y1={mTop + 13} z0={mz0 + 4} z1={mz0 + 40} m={m.white} r={6} />;
+        const x0 = -mw / 2 + 5 + (i % across) * pw;
+        if (i >= across)
+          return (
+            <group key={i} position={[x0 + pw / 2, mTop + 2, mz0 + 7]} rotation={[-0.25, 0, 0]}>
+              <B x0={-pw / 2 + 3} x1={pw / 2 - 3} y0={0} y1={34} z0={-6} z1={6} m={linen} r={5.5} />
+            </group>
+          );
+        // room behind for the ones standing up
+        const z = mz0 + (pillows > across ? 14 : 4);
+        return <B key={i} x0={x0 + 2} x1={x0 + pw - 2} y0={mTop} y1={mTop + 13} z0={z} z1={z + 36} m={linen} r={6} />;
       })}
+      {p.params.bedCushions &&
+        [-1, 0, 1].slice(across === 2 ? 0 : 1, across === 2 ? 3 : 2).map((k) => {
+          const size = k === 0 ? 34 : 42;
+          return (
+            <group key={k} position={[k * Math.min(38, mw * 0.24), mTop + 4, mz0 + (pillows > across ? 60 : 50) + (k === 0 ? 9 : 0)]} rotation={[-0.5, 0, 0]}>
+              <B x0={-size / 2} x1={size / 2} y0={0} y1={k === 0 ? 24 : size - 6} z0={-5} z1={5} m={m.part("scatter", m.fabric)} r={4.5} />
+            </group>
+          );
+        })}
+      {p.params.bedThrow && <B x0={-mw / 2 - 4} x1={mw / 2 + 4} y0={frameTop + 5} y1={mTop + 5.2} z0={mz0 + md * 0.68} z1={mz0 + md * 0.93} m={m.part("throw", m.fabric)} r={3} />}
     </group>
   );
 }
@@ -481,8 +606,8 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 const rugCache = new Map<string, THREE.CanvasTexture>();
 /** A woven pattern for a rug, drawn across the whole rug (so a border is a border). */
-function rugTexture(pattern: NonNullable<FurniturePlacement["params"]["rugPattern"]>, field: string, accent: string, w: number, d: number, round: boolean) {
-  const key = [pattern, field, accent, Math.round(w), Math.round(d), round].join("|");
+function rugTexture(pattern: NonNullable<FurniturePlacement["params"]["rugPattern"]>, field: string, accent: string, w: number, d: number, round: boolean, shaggy = false) {
+  const key = [pattern, field, accent, Math.round(w), Math.round(d), round, shaggy].join("|");
   const hit = rugCache.get(key);
   if (hit) return hit;
   const ppc = Math.min(4, 1024 / Math.max(w, d));
@@ -528,9 +653,23 @@ function rugTexture(pattern: NonNullable<FurniturePlacement["params"]["rugPatter
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-  }
+  } else if (pattern !== "plain") drawRugPattern(ctx, pattern, accent, c.width, c.height, cm);
   // pile texture
   const rand = mulberry32(5);
+  if (shaggy) {
+    // long strands lying every way
+    ctx.lineWidth = cm(0.7);
+    for (let i = 0; i < (c.width * c.height) / 60; i++) {
+      const x = rand() * c.width;
+      const y = rand() * c.height;
+      const a = rand() * Math.PI * 2;
+      ctx.strokeStyle = rand() < 0.5 ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.15)";
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * cm(3.5), y + Math.sin(a) * cm(3.5));
+      ctx.stroke();
+    }
+  }
   for (let i = 0; i < (c.width * c.height) / 18; i++) {
     ctx.fillStyle = rand() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
     ctx.fillRect(rand() * c.width, rand() * c.height, 1.5, 1.5);
@@ -544,16 +683,20 @@ function rugTexture(pattern: NonNullable<FurniturePlacement["params"]["rugPatter
 }
 
 function Rug({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo?: THREE.Texture | null }) {
-  const w = p.widthCm;
-  const d = p.depthCm;
-  const h = Math.max(0.5, p.heightCm);
   const round = (p.params.shape ?? "rect") !== "rect";
+  // tassels are part of the rug's size, at its two short ends
+  const tassel = p.params.fringe && !round && !photo ? Math.min(6, Math.max(p.widthCm, p.depthCm) * 0.05) : 0;
+  const alongX = p.widthCm >= p.depthCm;
+  const w = p.widthCm - (alongX ? 2 * tassel : 0);
+  const d = p.depthCm - (alongX ? 0 : 2 * tassel);
+  const shaggy = !!p.params.shaggy;
+  const h = Math.max(0.5, p.heightCm);
   const pattern = p.params.rugPattern ?? "border";
   const top = React.useMemo(() => {
     if (photo) return null;
-    const map = rugTexture(pattern, p.color, p.accentColor, w, d, round);
-    return new THREE.MeshStandardMaterial({ map, roughness: 1, bumpMap: map, bumpScale: 0.4 });
-  }, [photo, pattern, p.color, p.accentColor, w, d, round]);
+    const map = rugTexture(pattern, p.color, p.accentColor, w, d, round, shaggy);
+    return new THREE.MeshStandardMaterial({ map, roughness: 1, bumpMap: map, bumpScale: shaggy ? 2.5 : 0.4 });
+  }, [photo, pattern, p.color, p.accentColor, w, d, round, shaggy]);
   React.useEffect(() => () => top?.dispose(), [top]);
   if (photo) {
     const border = Math.min(10, w * 0.05, d * 0.05);
@@ -594,6 +737,29 @@ function Rug({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo?: THREE.Te
       <mesh position={[0, h + 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} material={top!} receiveShadow>
         <planeGeometry args={[w, d]} />
       </mesh>
+      {tassel > 0 && <Tassels across={alongX ? d : w} out={(alongX ? w : d) / 2} len={tassel} y={h / 2} alongX={alongX} color={p.accentColor} />}
+    </group>
+  );
+}
+
+/** A row of tassels lying on the floor at each end of a rug. */
+function Tassels({ across, out, len, y, alongX, color }: { across: number; out: number; len: number; y: number; alongX: boolean; color: string }) {
+  const mat = React.useMemo(() => {
+    const map = new THREE.CanvasTexture(drawFringe(document.createElement("canvas")));
+    map.wrapS = THREE.RepeatWrapping;
+    map.repeat.set(Math.max(1, Math.round(across / 24)), 1);
+    return new THREE.MeshStandardMaterial({ color, map, alphaTest: 0.5, roughness: 1, side: THREE.DoubleSide });
+  }, [across, color]);
+  React.useEffect(() => () => { mat.map?.dispose(); mat.dispose(); }, [mat]);
+  return (
+    <group rotation={[0, alongX ? Math.PI / 2 : 0, 0]}>
+      {[0, Math.PI].map((a) => (
+        <group key={a} rotation={[0, a, 0]}>
+          <mesh position={[0, y, out + len / 2]} rotation={[-Math.PI / 2, 0, 0]} material={mat} receiveShadow>
+            <planeGeometry args={[across, len]} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -602,7 +768,11 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
-  const panelW = w * 0.28;
+  const panelW = w * { open: 0.28, half: 0.38, closed: 0.5 }[p.params.drawn ?? "open"];
+  // thin fabric lets the view and the light through
+  const net = React.useMemo(() => new THREE.MeshStandardMaterial({ color: p.color, roughness: 1, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }), [p.color]);
+  React.useEffect(() => () => net.dispose(), [net]);
+  const fabric = p.params.sheer ? net : m.fabric;
   const folds = Math.max(3, Math.round(panelW / 9));
   const r = Math.min(d * 0.35, panelW / folds / 1.6);
   return (
@@ -614,7 +784,7 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {[-1, 1].map((side) => (
         <group key={side} position={[side * (w / 2 - panelW / 2), 0, -d / 2 + 4 + r]}>
           {Array.from({ length: folds }, (_, i) => (
-            <mesh key={i} position={[-panelW / 2 + (i + 0.5) * (panelW / folds), (h - 4) / 2, (i % 2) * r * 0.6]} material={m.fabric} castShadow receiveShadow>
+            <mesh key={i} position={[-panelW / 2 + (i + 0.5) * (panelW / folds), (h - 4) / 2, (i % 2) * r * 0.6]} material={fabric} castShadow={!p.params.sheer} receiveShadow>
               <cylinderGeometry args={[r, r * 1.15, h - 4, 10, 1, true]} />
             </mesh>
           ))}
@@ -648,6 +818,30 @@ function Shade({ style, r, h, y0, m }: { style: NonNullable<FurniturePlacement["
   return (
     <mesh position={[0, y0 + h / 2, 0]} material={m}>
       <cylinderGeometry args={[top, r, h, 40, 1, true]} />
+    </mesh>
+  );
+}
+
+/** What a table lamp stands on, up to y = h. */
+function LampBase({ kind, r, h, m }: { kind: NonNullable<FurniturePlacement["params"]["lampBase"]>; r: number; h: number; m: THREE.Material }) {
+  const profile = React.useMemo(() => {
+    const at: Record<string, Array<[number, number]>> = {
+      column: [[0, 0], [1, 0], [1, 0.05], [0.4, 0.08], [0.4, 1], [0, 1]],
+      bottle: [[0, 0], [0.75, 0], [1, 0.14], [1, 0.45], [0.8, 0.62], [0.3, 0.78], [0.22, 1], [0, 1]],
+      cone: [[0, 0], [1, 0], [0.98, 0.04], [0.16, 1], [0, 1]],
+    };
+    return at[kind]?.map(([x, y]) => new THREE.Vector2(x * r, y * h));
+  }, [kind, r, h]);
+  if (kind === "block") return <B x0={-r * 0.8} x1={r * 0.8} y0={0} y1={h} z0={-r * 0.8} z1={r * 0.8} m={m} r={0.8} />;
+  if (profile)
+    return (
+      <mesh material={m} castShadow receiveShadow>
+        <latheGeometry args={[profile, 32]} />
+      </mesh>
+    );
+  return (
+    <mesh position={[0, h / 2, 0]} material={m} castShadow>
+      <sphereGeometry args={[r, 24, 16]} />
     </mesh>
   );
 }
@@ -744,9 +938,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
     const shadeH = h - baseH;
     return (
       <group>
-        <mesh position={[0, baseH / 2, 0]} material={m.accent} castShadow>
-          <sphereGeometry args={[Math.min(w * 0.28, baseH / 2), 24, 16]} />
-        </mesh>
+        <LampBase kind={p.params.lampBase ?? "ball"} r={Math.min(w * 0.28, baseH / 2)} h={baseH} m={m.accent} />
         <mesh position={[0, baseH + 2, 0]} material={m.metal}>
           <cylinderGeometry args={[0.6, 0.6, 4, 8]} />
         </mesh>
@@ -787,7 +979,7 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
   // a leaning mirror stands on the floor with its top against the wall: the tilt follows from the depth
   const tilt = leaning ? Math.asin(Math.min(0.5, Math.max(0, (p.depthCm - t) / h))) : 0;
   const body = (
-    <MirrorBody w={w} h={h} d={t} shape={mirrorShape(p)} m={m} />
+    <MirrorBody w={w} h={h} d={t} shape={mirrorShape(p)} m={m} band={mirrorBand(p)} />
   );
   if (!leaning) return <group position={[0, 0, -p.depthCm / 2 + t / 2]}>{body}</group>;
   return (
@@ -795,6 +987,13 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {body}
     </group>
   );
+}
+
+/** Width of a mirror's frame, or undefined for the usual one. */
+function mirrorBand(p: FurniturePlacement) {
+  const small = Math.min(p.widthCm, p.heightCm);
+  const style = p.params.frameWidth ?? "standard";
+  return style === "none" ? 0.4 : style === "slim" ? Math.min(1.5, small * 0.04) : style === "wide" ? Math.min(9, small * 0.14) : undefined;
 }
 
 function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: number; shape: MirrorShape; m: Mats; band?: number }) {
@@ -807,7 +1006,7 @@ function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: numb
         </mesh>
       </group>
       <group position={[0, h / 2, d / 2 + 0.06]}>
-        <MirrorGlass w={w - 6} h={h - 6} shape="round" />
+        <MirrorGlass w={w - 2 * (band ?? 3)} h={h - 2 * (band ?? 3)} shape="round" />
       </group>
       </group>
     );
@@ -887,6 +1086,8 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
+/** Its brightness follows the picture, so it isn't eased from hour to hour with the other lights. */
+const NO_EASE = { noEase: true };
 let tvPicture: THREE.CanvasTexture | null = null;
 /** A switched-on TV shows a streaming app's home menu as its holding screen. */
 function tvPictureTexture() {
@@ -897,6 +1098,62 @@ function tvPictureTexture() {
   return tvPicture;
 }
 
+/** A screen that shows programmes while the day plays. One material, on or off: switching it builds nothing. */
+function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, live: boolean, realistic: boolean) {
+  const screen = React.useMemo(
+    () => (live ? new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.25 }) : null),
+    [live],
+  );
+  React.useEffect(() => () => screen?.dispose(), [screen]);
+  useFrame(() => {
+    if (!screen) return;
+    const glow = on ? showProgramme() : 0;
+    screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
+    if (light.current) light.current.intensity = on ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
+  });
+  return screen;
+}
+
+/** A pull-out bracket: a plate on the wall, two folding arms, and the rails on the back of the TV. */
+function TvArms({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const pose = tvPose(p);
+  const y = p.heightCm / 2;
+  const back = -p.depthCm / 2;
+  const plate = Math.min(11, p.heightCm * 0.2);
+  const rail = Math.min(21, p.heightCm * 0.32);
+  const reach = Math.min(20, p.widthCm * 0.2);
+  return (
+    <group>
+      <B x0={-12} x1={12} y0={y - plate} y1={y + plate} z0={back} z1={back + 1.2} m={m.metal} />
+      {armLines(p, pose).map((pts, i) => (
+        <group key={i}>
+          {pts.slice(1).map((b, j) => {
+            const a = pts[j];
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            return (
+              // the outer half sits just above the inner one, so they fold past each other
+              <mesh key={j} position={[(a[0] + b[0]) / 2, y + (i ? 5 : -5) + (j ? 1.6 : -1.6), (a[1] + b[1]) / 2]} rotation={[0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0]} material={m.metal} castShadow receiveShadow>
+                <boxGeometry args={[len + 2, 3, 1.8]} />
+              </mesh>
+            );
+          })}
+          {pts.map(([x, z], j) => (
+            <mesh key={`p${j}`} position={[x, y + (i ? 5 : -5), z]} material={m.metal} castShadow>
+              <cylinderGeometry args={[1.4, 1.4, 7.4, 12]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <group position={[0, 0, pose?.backZ ?? p.depthCm / 2 - TV_PANEL_CM]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
+        <B x0={-reach} x1={reach} y0={y - 4} y1={y + 4} z0={-1} z1={0} m={m.metal} />
+        {[-1, 1].map((s) => (
+          <B key={s} x0={s * reach - 1.5} x1={s * reach + 1.5} y0={y - rail} y1={y + rail} z0={-1.5} z1={0} m={m.metal} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
 function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
@@ -905,27 +1162,38 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const on = !!p.params.tvOn;
   const house = useHouseRoom();
   const realistic = useUIStore((s) => s.settings.realisticLighting);
-  const panelT = Math.min(4, d);
+  const live = useUIStore((s) => s.live);
+  const light = React.useRef<THREE.RectAreaLight>(null);
+  const playing = useLiveScreen(light, on, live, realistic);
+  const arm = tvOnArm(p);
+  const pose = tvPose(p);
+  const panelT = Math.min(TV_PANEL_CM, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
   const bezel = 1;
-  const screen = React.useMemo(() => {
+  const still = React.useMemo(() => {
     const pic = on ? tvPictureTexture() : null;
     return on
       ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: tvScreenIntensity(realistic), roughness: 0.25, toneMapped: true })
       : new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.12, metalness: 0.4 });
   }, [on, realistic]);
-  React.useEffect(() => () => screen.dispose(), [screen]);
-  const zBack = stand ? -panelT / 2 : d / 2 - panelT;
+  React.useEffect(() => () => still.dispose(), [still]);
+  const screen = playing ?? still;
+  // pulled out on its bracket, the screen is drawn round the middle of its back
+  const zBack = pose ? 0 : stand ? -panelT / 2 : d / 2 - panelT;
   return (
     <group>
+      <group position={[0, 0, pose?.backZ ?? 0]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
       {/* panel and screen */}
       <B x0={-w / 2} x1={w / 2} y0={panelY0} y1={h} z0={zBack} z1={zBack + panelT} m={m.accent} r={0.6} />
       <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen}>
         <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {(on || !house) && <rectAreaLight position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
-      {stand ? (
+      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on && !house?.away ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
+      </group>
+      {arm ? (
+        <TvArms p={p} m={m} />
+      ) : stand ? (
         <>
           <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />
           <B x0={-2} x1={2} y0={1.2} y1={panelY0 + 4} z0={-2} z1={1} m={m.accent} />
@@ -1005,7 +1273,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "armchair":
       return <Sofa p={p} m={m} />;
     case "diningChair":
-      return <DiningChair p={p} m={m} />;
+      return p.params.seating ? <SeatingModel p={p} m={m} /> : <DiningChair p={p} m={m} />;
     case "coffeeTable":
     case "diningTable":
     case "sideTable":
@@ -1013,7 +1281,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "tv":
       return <Television p={p} m={m} />;
     case "barStool":
-      return <BarStool p={p} m={m} />;
+      return p.params.seating ? <SeatingModel p={p} m={m} /> : <BarStool p={p} m={m} />;
     case "mirrorCabinet":
       return <MirrorCabinet p={p} m={m} />;
     case "tvUnit":
@@ -1077,7 +1345,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "laptop":
       return <Laptop p={p} m={m} />;
     case "appliance":
-      return <Appliance p={p} m={m} />;
+      return kitchenDesign(p) ? <KitchenModel p={p} m={m} /> : <Appliance p={p} m={m} />;
     case "bathroomSink":
     case "toilet":
     case "bath":
@@ -1104,7 +1372,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
         </group>
       );
     case "worktop":
-      return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={0.3} />;
+      return <WorktopModel p={p} m={m} />;
     default:
       return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={2} />;
   }
@@ -1125,13 +1393,14 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const pedW = Math.min(42, w * 0.35);
   const legStyle = p.params.legs ?? "tapered";
   const drawerH = dressing ? 12 : 0;
-  const pedX0 = ped === "left" ? -w / 2 : w / 2 - pedW;
+  const banks = ped === "both" ? [-w / 2, w / 2 - pedW] : ped === "left" ? [-w / 2] : ped === "right" ? [w / 2 - pedW] : [];
+  const fronts = m.part("fronts", m.main);
   return (
     <group>
       <B x0={-w / 2} x1={w / 2} y0={h - top} y1={h} z0={-d / 2} z1={d / 2} m={m.wood} r={0.5} />
       {dressing && (
         <group>
-          <B x0={-w / 2 + 2} x1={w / 2 - 2} y0={h - top - drawerH} y1={h - top} z0={-d / 2 + 1} z1={d / 2 - 1} m={m.main} />
+          <B x0={-w / 2 + 2} x1={w / 2 - 2} y0={h - top - drawerH} y1={h - top} z0={-d / 2 + 1} z1={d / 2 - 1} m={fronts} />
           {[-1, 1].map((sd) => (
             <B key={sd} x0={sd * w * 0.25 - 6} x1={sd * w * 0.25 + 6} y0={h - top - drawerH / 2 - 0.6} y1={h - top - drawerH / 2 + 0.6} z0={d / 2 - 1} z1={d / 2 + 1} m={m.metal} />
           ))}
@@ -1139,19 +1408,23 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
       )}
       {ped !== "none" ? (
         <group>
+          {banks.map((pedX0) => (
+            <group key={pedX0}>
           <B x0={pedX0} x1={pedX0 + pedW} y0={0} y1={h - top} z0={-d / 2 + 2} z1={d / 2 - 2} m={m.main} />
           {[0, 1, 2].map((i) => {
             const dh = (h - top - 4) / 3;
             const y0 = 2 + i * dh;
             return (
               <group key={i}>
-                <B x0={pedX0 + 0.8} x1={pedX0 + pedW - 0.8} y0={y0 + 0.4} y1={y0 + dh - 0.4} z0={d / 2 - 2} z1={d / 2 - 0.6} m={m.main} />
+                <B x0={pedX0 + 0.8} x1={pedX0 + pedW - 0.8} y0={y0 + 0.4} y1={y0 + dh - 0.4} z0={d / 2 - 2} z1={d / 2 - 0.6} m={fronts} />
                 <B x0={pedX0 + pedW / 2 - 6} x1={pedX0 + pedW / 2 + 6} y0={y0 + dh / 2 - 0.6} y1={y0 + dh / 2 + 0.6} z0={d / 2 - 0.6} z1={d / 2 + 1} m={m.metal} />
               </group>
             );
           })}
+            </group>
+          ))}
           {/* legs at the open end */}
-          {[-1, 1].map((sd) => {
+          {ped !== "both" && [-1, 1].map((sd) => {
             const x = ped === "left" ? w / 2 - 4 : -w / 2 + 4;
             return <B key={sd} x0={x - 2} x1={x + 2} y0={0} y1={h - top} z0={sd * (d / 2 - 4) - 2} z1={sd * (d / 2 - 4) + 2} m={legStyle === "metal" ? m.metal : m.accent} />;
           })}
@@ -1177,6 +1450,10 @@ function OfficeChair({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const r = Math.min(w, d) / 2;
   const seatW = Math.min(w - 8, 52);
   const seatD = Math.min(d - 8, 50);
+  // a headrest takes the top of the chair's height
+  const headrest = p.params.headrest ? Math.min(14, (h - seatH) * 0.25) : 0;
+  const backTop = headrest ? h - headrest - 3 : h;
+  const back = m.part("back", m.fabric);
   return (
     <group>
       {/* five-star base on castors */}
@@ -1199,8 +1476,14 @@ function OfficeChair({ p, m }: { p: FurniturePlacement; m: Mats }) {
       <B x0={-seatW / 2} x1={seatW / 2} y0={seatH - 7} y1={seatH} z0={-seatD / 2 + 2} z1={seatD / 2 + 2} m={m.fabric} r={2.5} />
       {/* curved back on a spine */}
       <B x0={-2} x1={2} y0={seatH - 5} y1={seatH + 10} z0={-seatD / 2 - 2} z1={-seatD / 2 + 2} m={m.accent} />
-      <B x0={-seatW / 2 + 2} x1={seatW / 2 - 2} y0={seatH + 8} y1={h} z0={-d / 2 + 2} z1={-d / 2 + 8} m={m.fabric} r={3} />
-      {[-1, 1].map((sd) => (
+      <B x0={-seatW / 2 + 2} x1={seatW / 2 - 2} y0={seatH + 8} y1={backTop} z0={-d / 2 + 2} z1={-d / 2 + 8} m={back} r={3} />
+      {headrest > 0 && (
+        <group>
+          <B x0={-1.5} x1={1.5} y0={backTop - 2} y1={h - headrest / 2} z0={-d / 2 + 3} z1={-d / 2 + 5} m={m.accent} />
+          <B x0={-seatW * 0.27} x1={seatW * 0.27} y0={h - headrest} y1={h} z0={-d / 2 + 3} z1={-d / 2 + 10} m={back} r={3} />
+        </group>
+      )}
+      {(p.params.arms ?? "both") !== "none" && [-1, 1].map((sd) => (
         <group key={sd}>
           <B x0={sd * (seatW / 2 + 1) - 1.2} x1={sd * (seatW / 2 + 1) + 1.2} y0={seatH - 4} y1={seatH + 20} z0={-4} z1={0} m={m.accent} />
           <B x0={sd * (seatW / 2 + 1) - 3} x1={sd * (seatW / 2 + 1) + 3} y0={seatH + 20} y1={seatH + 23} z0={-12} z1={12} m={m.accent} r={1.2} />
@@ -1217,6 +1500,12 @@ function Footstool({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const round = (p.params.shape ?? "rect") !== "rect";
   const legs = p.params.legs ?? "tapered";
   const legH = legs === "none" || legs === "plinth" ? 0 : Math.min(14, h * 0.35);
+  const f = round ? 0.72 : 1;
+  const buttons = p.params.buttoned && (
+    <group position={[0, h, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <Buttons w={w * f} h={d * f} m={m.accentFabric} />
+    </group>
+  );
   if (round) {
     return (
       <group>
@@ -1224,6 +1513,7 @@ function Footstool({ p, m }: { p: FurniturePlacement; m: Mats }) {
           <cylinderGeometry args={[0.96, 1, h - legH, 40]} />
         </mesh>
         <Legs w={w * 0.7} d={d * 0.7} h={legH} style={legs} m={m.accent} inset={3} size={3.5} />
+        {buttons}
       </group>
     );
   }
@@ -1231,6 +1521,7 @@ function Footstool({ p, m }: { p: FurniturePlacement; m: Mats }) {
     <group>
       <B x0={-w / 2} x1={w / 2} y0={legH} y1={h} z0={-d / 2} z1={d / 2} m={m.fabric} r={4} />
       <Legs w={w} d={d} h={legH} style={legs} m={m.accent} inset={5} size={4} />
+      {buttons}
     </group>
   );
 }
@@ -1249,7 +1540,7 @@ function Bench({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {legs === "plinth" ? (
         <B x0={-w / 2 + 3} x1={w / 2 - 3} y0={0} y1={h - cushion - top} z0={-d / 2 + 3} z1={d / 2 - 3} m={m.wood} />
       ) : (
-        <Legs w={w} d={d} h={h - cushion - top} style={legs} m={legs === "metal" ? m.metal : m.wood} inset={4} size={4.5} />
+        <Legs w={w} d={d} h={h - cushion - top} style={legs} m={m.part("legs", legs === "metal" ? m.metal : m.wood)} inset={4} size={4.5} />
       )}
     </group>
   );
@@ -1288,9 +1579,39 @@ function Cushion({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const d = p.depthCm;
   const h = p.heightCm;
   // upright scatter cushion: plump in the middle, thin at the seams
+  const shape = p.params.cushionShape ?? "square";
+  if (shape === "bolster") {
+    const r = Math.min(d, h) / 2;
+    return (
+      <group position={[0, h / 2, 0]} scale={[1, h / 2 / r, d / 2 / r]}>
+        <mesh rotation={[0, 0, Math.PI / 2]} material={m.fabric} castShadow receiveShadow>
+          <cylinderGeometry args={[r, r, w - 1, 32]} />
+        </mesh>
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * (w / 2 - 0.5), 0, 0]} rotation={[0, 0, Math.PI / 2]} material={p.params.piping ? m.accent : m.accentFabric}>
+            <cylinderGeometry args={[r * (p.params.piping ? 1.02 : 0.4), r * (p.params.piping ? 1.02 : 0.4), 1, 32]} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+  if (shape === "round")
+    return (
+      <group position={[0, h / 2, 0]}>
+        <mesh scale={[w / 2, h / 2, d / 2]} material={m.fabric} castShadow receiveShadow>
+          <sphereGeometry args={[1, 36, 20]} />
+        </mesh>
+        {p.params.piping && (
+          <mesh scale={[w / 2, h / 2, 1]} material={m.accent}>
+            <torusGeometry args={[0.985, 0.03, 8, 48]} />
+          </mesh>
+        )}
+      </group>
+    );
   return (
     <group>
-      <RoundedBox args={[w, h, d]} radius={Math.min(d / 2 - 0.1, 6)} smoothness={4} position={[0, h / 2, 0]} scale={[1, 1, 1]} material={m.fabric} castShadow receiveShadow />
+      <RoundedBox args={[w, h, d]} radius={Math.min(d / 2 - 0.1, 6)} smoothness={4} position={[0, h / 2, 0]} material={m.fabric} castShadow receiveShadow />
+      {p.params.piping && <B x0={-w / 2 - 0.5} x1={w / 2 + 0.5} y0={-0.5} y1={h + 0.5} z0={-0.6} z1={0.6} m={m.accent} r={0.5} />}
     </group>
   );
 }
@@ -1341,7 +1662,7 @@ function Laptop({ p, m }: { p: FurniturePlacement; m: Mats }) {
 /* ------------------------------ Fitted kitchen ----------------------------- */
 
 const GAP = 0.3;
-const DOOR_T = 1.9;
+const DOOR_T = KITCHEN_DOOR_T;
 
 /** One cabinet front (a door or drawer face) with its handle. */
 function KFront({ x0, x1, y0, y1, z, m, handle, at }: { x0: number; x1: number; y0: number; y1: number; z: number; m: Mats; handle: "bar" | "knob" | "none"; at: "top" | "left" | "right" | "bottom" }) {
@@ -1389,126 +1710,27 @@ function KOven({ x0, x1, y0, y1, z, m, glass, steel }: { x0: number; x1: number;
  * units, with doors, drawers, open shelves or a built-in appliance.
  */
 function KitchenUnit({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
-  const d = p.depthCm;
-  const h = p.heightCm;
-  const kind = p.category;
-  const chosen = p.params.handle ?? "bar";
-  const handle = chosen === "knob" || chosen === "none" ? chosen : "bar";
-  const built = p.params.builtIn ?? "none";
-  const fronts = p.params.fronts ?? (kind === "kitchenBase" ? "mixed" : "doors");
-  const sections = Math.max(1, Math.round(p.params.sections ?? (w > 70 ? 2 : 1)));
+  const handle = p.params.handle ?? "bar";
+  const style = p.params.doorStyle;
+  const fm = { ...m, main: m.part("fronts", m.main) };
   const glass = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#16191c", roughness: 0.08, metalness: 0.4 }), []);
   const steel = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#a9adb0", roughness: 0.35, metalness: 0.8 }), []);
   const dark = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#3a3631", roughness: 0.9 }), []);
   React.useEffect(() => () => [glass, steel, dark].forEach((x) => x.dispose()), [glass, steel, dark]);
-  const plinth = kind === "kitchenWall" ? 0 : Math.min(15, h * 0.2);
-  const zf = d / 2 - DOOR_T; // the face of the carcass; fronts sit in front of it
-  const x0 = -w / 2;
-  const x1 = w / 2;
-  const doorsAcross = (y0: number, y1: number, n: number, hAt: "top" | "bottom" | "side") =>
-    Array.from({ length: n }, (_, i) => {
-      const a = x0 + (w * i) / n;
-      const b = x0 + (w * (i + 1)) / n;
-      // a pair of doors has handles at the meeting edges
-      const at = hAt === "side" ? (n === 1 ? "right" : i % 2 === 0 ? "right" : "left") : hAt;
-      return <KFront key={`${y0}-${i}`} x0={a} x1={b} y0={y0} y1={y1} z={zf} m={m} handle={handle} at={at} />;
-    });
-
-  let faces: React.ReactNode = null;
-  if (kind === "kitchenBase") {
-    const top = h;
-    if (built === "oven") {
-      faces = (
-        <>
-          <KFront x0={x0} x1={x1} y0={top - 14} y1={top} z={zf} m={m} handle={handle} at="top" />
-          <KOven x0={x0} x1={x1} y0={plinth} y1={top - 14} z={zf} m={m} glass={glass} steel={steel} />
-        </>
-      );
-    } else if (built !== "none") {
-      // integrated appliance behind a full-height door
-      faces = <KFront x0={x0} x1={x1} y0={plinth} y1={top} z={zf} m={m} handle={handle} at="top" />;
-    } else if (fronts === "drawers") {
-      const n = Math.max(2, Math.min(4, sections));
-      const span = top - plinth;
-      faces = Array.from({ length: n }, (_, i) => {
-        const a = plinth + (span * i) / n;
-        return <KFront key={i} x0={x0} x1={x1} y0={a} y1={a + span / n} z={zf} m={m} handle={handle} at="top" />;
-      });
-    } else if (fronts === "open") {
-      faces = null;
-    } else if (fronts === "mixed") {
-      faces = (
-        <>
-          <KFront x0={x0} x1={x1} y0={top - 16} y1={top} z={zf} m={m} handle={handle} at="top" />
-          {doorsAcross(plinth, top - 16, sections, "top")}
-        </>
-      );
-    } else faces = doorsAcross(plinth, top, sections, "top");
-  } else if (kind === "kitchenWall") {
-    faces = fronts === "open" ? null : doorsAcross(0, h, sections, "bottom");
-  } else {
-    // tall units
-    const span = h - plinth;
-    if (built === "oven" || built === "doubleOven" || built === "ovenMicrowave") {
-      const ovenTop = plinth + Math.min(span, 150);
-      const ovenBottom = ovenTop - (built === "oven" ? 60 : 98);
-      faces = (
-        <>
-          <KFront x0={x0} x1={x1} y0={plinth} y1={ovenBottom} z={zf} m={m} handle={handle} at="top" />
-          {built === "oven" ? (
-            <KOven x0={x0} x1={x1} y0={ovenBottom} y1={ovenTop} z={zf} m={m} glass={glass} steel={steel} />
-          ) : (
-            <>
-              <KOven x0={x0} x1={x1} y0={ovenBottom} y1={ovenBottom + 60} z={zf} m={m} glass={glass} steel={steel} />
-              <KOven x0={x0} x1={x1} y0={ovenBottom + 60} y1={ovenTop} z={zf} m={m} glass={glass} steel={steel} />
-            </>
-          )}
-          <KFront x0={x0} x1={x1} y0={ovenTop} y1={h} z={zf} m={m} handle={handle} at="bottom" />
-        </>
-      );
-    } else if (built === "fridgeFreezer") {
-      const split = plinth + span * 0.42;
-      faces = (
-        <>
-          <KFront x0={x0} x1={x1} y0={plinth} y1={split} z={zf} m={m} handle={handle} at="top" />
-          <KFront x0={x0} x1={x1} y0={split} y1={h} z={zf} m={m} handle={handle} at="bottom" />
-        </>
-      );
-    } else if (built === "fridge") {
-      faces = <KFront x0={x0} x1={x1} y0={plinth} y1={h} z={zf} m={m} handle={handle} at={sections > 1 ? "top" : "right"} />;
-    } else {
-      const split = plinth + span * 0.4;
-      faces = (
-        <>
-          {doorsAcross(plinth, split, sections, "top")}
-          {doorsAcross(split, h, sections, "bottom")}
-        </>
-      );
-    }
-  }
-
-  const open = (kind !== "kitchenTall" && fronts === "open" && built === "none") || (kind === "kitchenWall" && fronts === "open");
-  const shelves = open ? [1, 2].map((i) => plinth + ((h - plinth) * i) / 3) : [];
+  const lay = unitLayout(p);
+  const front = (c: UnitCell) =>
+    c.appliance === "oven" ? (
+      <KOven x0={c.x0} x1={c.x1} y0={c.y0} y1={c.y1} z={0} m={m} glass={glass} steel={steel} />
+    ) : (style && style !== "flat") || (handle !== "bar" && handle !== "knob" && handle !== "none") ? (
+      <StyledFront c={c} gap={GAP} style={frontStyle(style, c)} handle={handle} at={c.handleAt} m={fm} />
+    ) : (
+      <KFront x0={c.x0} x1={c.x1} y0={c.y0} y1={c.y1} z={0} m={fm} handle={handle} at={c.handleAt === "middle" ? "top" : c.handleAt} />
+    );
   return (
     <group>
       {/* plinth, set back from the fronts */}
-      {plinth > 0 && <B x0={x0} x1={x1} y0={0} y1={plinth} z0={-d / 2} z1={zf - 5} m={dark} />}
-      {open ? (
-        <>
-          <B x0={x0} x1={x1} y0={plinth} y1={h} z0={-d / 2} z1={-d / 2 + 1.6} m={m.main} />
-          <B x0={x0} x1={x0 + 1.8} y0={plinth} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
-          <B x0={x1 - 1.8} x1={x1} y0={plinth} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
-          <B x0={x0} x1={x1} y0={plinth} y1={plinth + 1.8} z0={-d / 2} z1={d / 2} m={m.main} />
-          <B x0={x0} x1={x1} y0={h - 1.8} y1={h} z0={-d / 2} z1={d / 2} m={m.main} />
-          {shelves.map((y) => (
-            <B key={y} x0={x0 + 1.8} x1={x1 - 1.8} y0={y - 0.9} y1={y + 0.9} z0={-d / 2 + 1.6} z1={d / 2 - 1} m={m.main} />
-          ))}
-        </>
-      ) : (
-        <B x0={x0} x1={x1} y0={plinth} y1={h} z0={-d / 2} z1={zf} m={m.main} />
-      )}
-      {faces}
+      {lay.y0 > 0 && <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={lay.y0} z0={lay.zB} z1={p.depthCm / 2 - KITCHEN_DOOR_T - 5} m={dark} />}
+      <UnitBody p={p} lay={lay} m={m} front={front} />
     </group>
   );
 }
@@ -1715,13 +1937,12 @@ function MediaWall({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-/** A staircase from treads, risers, strings and a banister with spindles. */
+/** A staircase from treads, risers, strings and its rail. */
 function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const L = stairLayout(p);
   const open = !!p.params.openRisers;
   const nose = 2;
   const t = 3.5; // tread thickness
-  const side = p.params.banister ?? "right";
   const parts: React.ReactNode[] = [];
   const cupboard = p.params.understairs === "cupboard";
   L.treads.forEach((tr, i) => {
@@ -1751,37 +1972,6 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       }
     });
   }
-  // banisters: a handrail 90 cm above the pitch line, on spindles from each tread
-  L.flights.forEach((f, fi) => {
-    const sides = side === "both" ? [f.left, f.right] : side === "left" ? [f.left] : side === "right" ? [f.right] : [];
-    for (const edge of sides) {
-      const [a, b] = edge;
-      const toward = { x: f.treads[0] ? ((f.treads[0].x0 + f.treads[0].x1) / 2 - a.x) : 0, z: f.treads[0] ? ((f.treads[0].z0 + f.treads[0].z1) / 2 - a.z) : 0 };
-      const off = (v: number) => (Math.abs(v) < 1 ? 0 : Math.sign(v) * 3);
-      const ox = f.dir.x === 0 ? off(toward.x) : 0;
-      const oz = f.dir.z === 0 ? off(toward.z) : 0;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const y0 = f.y0 + 90;
-      const y1 = f.y1 + 90;
-      const mid = { x: (a.x + b.x) / 2 + ox, z: (a.z + b.z) / 2 + oz };
-      const ang = Math.atan2(y1 - y0, len);
-      parts.push(
-        <mesh key={`rail${fi}${a.x}${a.z}`} position={[mid.x, (y0 + y1) / 2, mid.z]} rotation={f.dir.x !== 0 ? [0, 0, f.dir.x > 0 ? ang : -ang] : [f.dir.z < 0 ? ang : -ang, 0, 0]} material={m.accent} castShadow>
-          <boxGeometry args={f.dir.x !== 0 ? [Math.hypot(len, y1 - y0), 5, 6] : [6, 5, Math.hypot(len, y1 - y0)]} />
-        </mesh>,
-      );
-      f.treads.forEach((tr, i) => {
-        const c = f.dir.x !== 0 ? { x: (tr.x0 + tr.x1) / 2, z: a.z + oz } : { x: a.x + ox, z: (tr.z0 + tr.z1) / 2 };
-        const frac = f.treads.length > 1 ? i / (f.treads.length - 1) : 0;
-        const top = y0 + (y1 - y0) * frac;
-        parts.push(<B key={`sp${fi}${i}${a.x}${a.z}`} x0={c.x - 1.6} x1={c.x + 1.6} y0={tr.top} y1={top} z0={c.z - 1.6} z1={c.z + 1.6} m={m.accent} />);
-      });
-      // newel posts at both ends
-      for (const [q, yb, yt] of [[a, f.y0 - L.riseCm, y0 + 8], [b, f.y1, y1 + 8]] as const) {
-        parts.push(<B key={`n${fi}${q.x}${q.z}`} x0={q.x + ox - 4.5} x1={q.x + ox + 4.5} y0={Math.max(0, yb)} y1={yt} z0={q.z + oz - 4.5} z1={q.z + oz + 4.5} m={m.accent} />);
-      }
-    }
-  });
   // under-stairs cupboard door on the open side of the first flight
   const door = cupboard ? cupboardDoor(p) : null;
   if (door) {
@@ -1807,5 +1997,10 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       </group>,
     );
   }
-  return <group>{parts}</group>;
+  return (
+    <group>
+      {parts}
+      <StairRail p={p} posts={m.accent} />
+    </group>
+  );
 }

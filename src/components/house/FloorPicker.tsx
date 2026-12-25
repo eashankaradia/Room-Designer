@@ -4,8 +4,7 @@ import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ArrowUpDown, Check } from "lucide-react";
 import { IconButton, Select } from "@/components/ui";
-import { isGarden } from "@/lib/garden/boundaries";
-import { floorChoices, levelName } from "@/lib/house";
+import { floorChoices, isOutside, levelName } from "@/lib/house";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { useProjectStore } from "@/lib/store/projectStore";
 import type { Room } from "@/lib/types";
@@ -18,10 +17,10 @@ function useFloors(room: Room) {
   return { levels, houseLocked, locked: houseLocked || isViewOnly() };
 }
 
-/** Which floor of the house a room is on; picking another moves it there. Gardens have no floor to pick. */
+/** Which floor of the house a room is on; picking another moves it there. Places outside have no floor to pick. */
 export function FloorSelect({ room, onMoved, explainLock }: { room: Room; onMoved?: (level: number) => void; explainLock?: boolean }) {
   const { levels, houseLocked, locked } = useFloors(room);
-  if (isGarden(room)) return null;
+  if (isOutside(room)) return null;
   return (
     <div data-testid="floor-select">
       <Select<string>
@@ -42,7 +41,7 @@ export function FloorSelect({ room, onMoved, explainLock }: { room: Room; onMove
 /** A small button that moves a room to another floor, for lists of rooms. */
 export function FloorMenu({ room }: { room: Room }) {
   const { levels, houseLocked, locked } = useFloors(room);
-  if (isGarden(room)) return null;
+  if (isOutside(room)) return null;
   const item = "flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel data-[disabled]:cursor-default data-[disabled]:opacity-50";
   return (
     <DropdownMenu.Root>

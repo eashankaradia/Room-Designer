@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import type { Room } from "@/lib/types";
-import { useProjectStore } from "@/lib/store/projectStore";
+import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { daylightSetup, type Glow } from "@/lib/realisticLight";
 import { doorwayBounce, doorwaysOf, type Doorway } from "@/lib/doorways";
 
 /** The doorways from this room into the next rooms, with how much of each room's light comes through. */
 export function useDoorways(room: Room): Doorway[] {
-  const rooms = useProjectStore((s) => s.rooms);
+  const rooms = useShownRooms();
   const sky = useUIStore((s) => s.settings.sky);
   return React.useMemo(() => {
     if (!room.features.some((f) => f.sharedId || f.type === "window")) return [];

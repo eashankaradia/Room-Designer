@@ -9,7 +9,7 @@ import { groundMaterial } from "./groundMaterial";
 import { matFor } from "./gardenMaterials";
 import { Kit } from "./kit";
 import { KitModel } from "./KitModel";
-import { planting, tint } from "./buildItem";
+import { planting, tint } from "./plantForms";
 
 /** A patio, deck, path, lawn, flower bed, stepping stones or pond, in the piece's own frame (cm). */
 export function AreaModel({ p }: { p: FurniturePlacement }) {

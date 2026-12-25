@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { createFeature, createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { doorwaysOf } from "../src/lib/doorways";
 import { floorsFor } from "../src/lib/materials/floors";
-import { houseBounds, houseRect } from "../src/lib/house";
+import { houseBounds, houseRect, roomToHouse } from "../src/lib/house";
+import { turnY } from "../src/lib/doorways";
 import { presetsFor } from "../src/lib/furniture/catalog";
 import { reconcileSharedDoors } from "../src/lib/sharedDoors";
 import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, sideHeight } from "../src/lib/garden/boundaries";
 import { createGarden, DEFAULT_GARDEN, likelySide } from "../src/lib/garden/garden";
 import { coversGrass, groundUnder, steppingStones } from "../src/lib/garden/ground";
+import { gardensTogether, houseFromOutside, houseInRoom, inTheWay, keepInView, openingsOntoGardens, storeyAbove } from "../src/lib/garden/outside";
 import { withHouseWindows } from "../src/lib/garden/houseWindows";
 import { GARDEN_AREAS, GARDEN_ITEMS, gardenPresets, gardenTop } from "../src/lib/garden/items";
 import { NIGHT_LUX, groundLux, outdoorExposure, outdoorLight } from "../src/lib/garden/outdoorLight";
@@ -52,10 +54,9 @@ describe("a new garden", () => {
   it("shares the patio doors, and is seen through the other windows", () => {
     const { rooms, kitchen: k, garden } = home();
     expect(garden.features.map((f) => f.sharedId)).toEqual(["fd"]);
-    const views = doorwaysOf(k, rooms, null);
-    expect(views.map((d) => [d.feature.id, d.next.id])).toEqual([["fd", garden.id], ["w1", garden.id]]);
-    // the window's daylight is counted as a window's, not twice
-    expect(views[1].transmission).toBe(0);
+    // only the doors are a doorway: a window's daylight is counted as a window's, not twice
+    expect(doorwaysOf(k, rooms, null).map((d) => d.feature.id)).toEqual(["fd"]);
+    expect(openingsOntoGardens(k, rooms).map((o) => [o.opening.id, o.gardens.map((g) => g.id)])).toEqual([["fd", [garden.id]], ["w1", [garden.id]]]);
   });
 
   it("shows the kitchen window in the house wall, only while drawing", () => {
@@ -64,6 +65,75 @@ describe("a new garden", () => {
     expect(drawn.features).toHaveLength(2);
     expect(garden.features).toHaveLength(1);
     expect(withHouseWindows(rooms[0], rooms)).toBe(rooms[0]);
+  });
+});
+
+describe("the house and garden together", () => {
+  const win = (r: Room, wall: string, id: string, at: Partial<WindowFeature> = {}): WindowFeature => ({ ...(createFeature("window", "south", r) as WindowFeature), id, wall, offsetCm: 60, widthCm: 100, ...at });
+  const room = (name: string, xCm: number, zCm: number, level = 0): Room => ({ ...createRoom("home", { ...DEFAULT_ROOM_INPUT, name, lengthCm: 400, widthCm: 300, wallThicknessCm: 12 }), id: name, house: { xCm, zCm, rotationDeg: 0, level }, features: [] });
+
+  it("a window sees a garden it doesn't touch, unless the house is in the way or it faces away", () => {
+    const a = room("a", 0, 0);
+    a.features = [win(a, "east", "east"), win(a, "west", "west"), win(a, "south", "south")];
+    const b = room("b", 0, 312);
+    // 1.5 m of nothing between the house and the garden, and every side of it open
+    const g = { ...createGarden("home", { ...DEFAULT_GARDEN, side: "east", againstHouse: false }, [a, b]), house: { xCm: 562, zCm: 0, rotationDeg: 0 as const, level: 0 } };
+    expect(openingsOntoGardens(a, [a, b, g]).map((o) => o.opening.id)).toEqual(["east"]);
+    const c = room("c", 412, 0);
+    expect(openingsOntoGardens(a, [a, b, c, { ...g, house: { ...g.house, xCm: 824 } }])).toEqual([]);
+  });
+
+  it("an upstairs window looks down on it", () => {
+    const { rooms } = home();
+    const up = room("up", 0, 0, 1);
+    up.features = [win(up, "south", "s"), win(up, "north", "n")];
+    expect(openingsOntoGardens(up, [...rooms, up]).map((o) => o.opening.id)).toEqual(["s"]);
+    const garden = rooms[1];
+    expect(storeyAbove(garden, "north", [...rooms, up])).toBe(false); // it stops short of the wall
+    expect(storeyAbove(garden, "north", [...rooms, { ...up, widthCm: 320 }])).toBe(true);
+  });
+
+  it("draws outside walls only, with their windows, and not where the garden draws the house wall", () => {
+    const a = room("a", 0, 0);
+    const b = room("b", 412, 0);
+    a.features = [win(a, "south", "s"), win(a, "east", "inside")];
+    const g = createGarden("home", DEFAULT_GARDEN, [a, b]);
+    const covered = (rs: ReturnType<typeof houseFromOutside>, name: string, side: string) => {
+      const w = rs.find((r) => r.room.id === name)!.walls.find((x) => x.wall.id === side)!;
+      return { hidden: w.gaps.some((q) => q.x0 <= 0 && q.x1 >= w.wall.length && q.y0 <= 0 && q.y1 >= 240), features: w.features.map((f) => f.id) };
+    };
+    const open = houseFromOutside([a, b, g], [{ ...g, boundaries: {}, boundary: boundaryIn("open") }]);
+    expect(covered(open, "a", "south")).toEqual({ hidden: false, features: ["s"] });
+    expect(covered(open, "a", "east")).toEqual({ hidden: true, features: [] });
+    expect(covered(open, "b", "west").hidden).toBe(true);
+    expect(covered(houseFromOutside([a, b, g], [g]), "a", "south")).toEqual({ hidden: true, features: [] });
+    expect(covered(houseFromOutside([a, b, g], [g], true), "a", "south").hidden).toBe(false);
+  });
+
+  it("the house steps out of the way when it is between you and the garden", () => {
+    const { rooms, garden } = home();
+    const [house] = houseFromOutside(rooms, [garden]);
+    const c = keepInView(garden);
+    const behind = { x: 250, y: 500, z: -900 };
+    const inFront = { x: 250, y: 500, z: 2000 };
+    expect(inTheWay(house, behind, c)).toBe(true);
+    expect(inTheWay(house, inFront, c)).toBe(false);
+  });
+
+  it("joins gardens that touch, and puts the house where the plan has it", () => {
+    const { rooms, garden } = home();
+    const b = houseRect(garden);
+    const drive = { ...garden, id: "drive", house: { ...garden.house, xCm: b.x1 + 10 } };
+    const far = { ...garden, id: "far", house: { ...garden.house, xCm: b.x1 + 3000 } };
+    expect(gardensTogether(garden, [...rooms, drive, far]).map((g) => g.id)).toEqual([garden.id, "drive"]);
+    for (const rotationDeg of [0, 90, 180, 270] as const) {
+      const r = { ...garden, house: { ...garden.house, rotationDeg } };
+      const at = houseInRoom(r);
+      const p = roomToHouse(r, 120, 340);
+      const q = turnY(p.x, p.z, at.turnDeg);
+      expect(at.x + q.x).toBeCloseTo(120);
+      expect(at.z + q.z).toBeCloseTo(340);
+    }
   });
 });
 

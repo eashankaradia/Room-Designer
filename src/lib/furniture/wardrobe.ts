@@ -216,6 +216,47 @@ export function wardrobeDoorCount(p: Input) {
   return wardrobeLayout(p).runs.reduce((n, r) => n + r.doors.length, 0);
 }
 
+/** Thickness of a wardrobe's boards. */
+export const WARDROBE_T = 1.8;
+
+export interface BayInside {
+  /** Shelf tops, lowest first, and the room over each. The first is the floor of the bay. */
+  shelves: Array<{ y: number; clear: number; name: "floor" | "shelf" | "top" }>;
+  /** Height of the clothes rail. */
+  rail: number | null;
+}
+
+/** What is inside a bay between its floor (y0) and ceiling (y1): shelves, or a rail with a shelf over it. */
+export function bayInside(y0: number, y1: number, fill: "hang" | "shelves"): BayInside {
+  if (fill === "shelves") {
+    const n = Math.max(2, Math.min(6, Math.floor((y1 - y0) / 38)));
+    const gap = (y1 - y0) / n;
+    return { rail: null, shelves: Array.from({ length: n }, (_, i) => ({ y: y0 + (i ? i * gap + WARDROBE_T / 2 : 0), clear: gap - (i ? WARDROBE_T : WARDROBE_T / 2), name: "shelf" as const })) };
+  }
+  // a hat shelf with room for a box or two, where the wardrobe is tall enough to spare it
+  const hat = y1 - y0 >= 150 ? 30 : 6;
+  const rail = y1 - hat - 6;
+  return {
+    rail,
+    shelves: [
+      { y: y0, clear: UNDER_CLOTHES, name: "floor" as const },
+      ...(hat > 6 ? [{ y: y1 - hat + WARDROBE_T, clear: hat - WARDROBE_T, name: "top" as const }] : []),
+    ],
+  };
+}
+/** Room on the floor of a wardrobe, under what hangs in it. */
+const UNDER_CLOTHES = 34;
+
+/** A wardrobe's drawers: how many across a run, and where. */
+export function drawerColumns(run: Pick<WardrobeRun, "doorX0" | "doorX1">) {
+  const span = run.doorX1 - run.doorX0;
+  const n = Math.max(1, Math.round(span / 90));
+  return Array.from({ length: n }, (_, c) => ({ x0: run.doorX0 + (c * span) / n, x1: run.doorX0 + ((c + 1) * span) / n }));
+}
+
+/** The clothes on an open rail, and the shelf under them, in the piece's frame. */
+export const openRail = (p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">) => ({ x0: -p.widthCm / 2 + 3.8, x1: p.widthCm / 2 - 3.8, z0: -p.depthCm / 2, z1: p.depthCm / 2, y0: 16, rail: p.heightCm - 5.4 });
+
 /** A point in a run's frame, in the piece's frame. */
 export function runToPiece(run: Pick<WardrobeRun, "cx" | "cz" | "yaw">, x: number, z: number) {
   const c = Math.cos(run.yaw);

@@ -1,8 +1,9 @@
 import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
 import { footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
 import { sofaLayout } from "./sofa";
-import { isShelving, rowNames, shelvingLayout } from "./shelving";
-import { shelfUnder } from "../geometry/shelves";
+import { isShelving, rowNames } from "./shelving";
+import { insideShelves } from "./storage";
+import { hasInside, shelfUnder, standSpaces } from "../geometry/shelves";
 
 /**
  * Putting small things on other pieces: a cushion on the sofa, a lamp on the
@@ -30,9 +31,16 @@ export function isSurface(o: FurniturePlacement): boolean {
   if (isShelving(o)) return true;
   if (o.params.mount === "wall") return false;
   if (!holdsThings(o)) return false;
-  if (o.category === "appliance") return ["washer", "dryer", "dishwasher"].includes(o.params.appliance ?? "");
+  if (o.category === "appliance") return ["washer", "dryer", "dishwasher", "cooker"].includes(o.params.appliance ?? "");
   return true;
 }
+
+/** Can this go on one of the shelves behind the doors of `t` (a cupboard or wardrobe)? */
+export const fitsInside = (item: FurniturePlacement, t: FurniturePlacement): boolean => item.id !== t.id && insideShelves(t).some((s) => fitsShelf(item, s));
+const fitsShelf = (item: FurniturePlacement, s: { x0: number; x1: number; z0: number; z1: number; clear: number }) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5 && item.depthCm <= s.z1 - s.z0 + 2;
+
+/** Where on a piece something goes: a shelf counted from the bottom, or any free one behind its doors. */
+export type Where = number | "inside";
 
 /** Height of the top things rest on, above the piece's own base: a sofa's seat, a bed's mattress, a table's top. */
 export function restingTop(t: FurniturePlacement): number {
@@ -50,8 +58,8 @@ interface Spot {
 }
 
 /** Where a piece could go on a target, best first. */
-function spotsOn(item: FurniturePlacement, t: FurniturePlacement, row?: number): Spot[] {
-  if (isShelving(t)) return shelfSpots(item, t, row);
+function spotsOn(item: FurniturePlacement, t: FurniturePlacement, row?: Where): Spot[] {
+  if (isShelving(t) || (row !== undefined && hasInside(t))) return shelfSpots(item, t, row);
   const iw = item.widthCm;
   const id = item.depthCm;
   if (t.category === "sofa" || t.category === "armchair") {
@@ -92,8 +100,10 @@ function spotsOn(item: FurniturePlacement, t: FurniturePlacement, row?: number):
  * first and the top of a unit last; only on the shelf `row` when that is asked for. Something too big for
  * every shelf goes on top.
  */
-function shelfSpots(item: FurniturePlacement, t: FurniturePlacement, row?: number): Spot[] {
-  const all = shelvingLayout(t).spaces;
+function shelfSpots(item: FurniturePlacement, t: FurniturePlacement, where?: Where): Spot[] {
+  const all = where === "inside" ? standSpaces(t).filter((s) => fitsShelf(item, s) && s.clear !== Infinity) : standSpaces(t);
+  const row = where === "inside" ? undefined : where;
+  if (!all.length) return spotsOn(item, t);
   const asked = row === undefined ? all : all.filter((s) => s.row === row);
   const fit = asked.filter((s) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5);
   const from = fit.length ? fit : asked.filter((s) => s.y === Math.max(...asked.map((o) => o.y)));
@@ -117,11 +127,12 @@ function shelfSpots(item: FurniturePlacement, t: FurniturePlacement, row?: numbe
 
 /** The shelves this piece could stand on, for picking one: null unless it is on shelving with more than one. */
 export function shelfChoices(item: FurniturePlacement, on: FurniturePlacement | null): { row: number; options: Array<{ row: number; name: string }> } | null {
-  if (!on || !isShelving(on)) return null;
+  if (!on || !(isShelving(on) || hasInside(on))) return null;
   const row = shelfUnder(item, on)?.row;
   if (row === undefined) return null;
-  const spaces = shelvingLayout(on).spaces;
-  const options = rowNames(on)
+  const spaces = standSpaces(on);
+  const names = isShelving(on) ? rowNames(on) : [...insideShelves(on).map((s) => s.name), ...(spaces.some((s) => s.clear === Infinity) ? ["On top"] : [])];
+  const options = names
     .map((name, i) => ({ row: i, name }))
     .filter((o) => o.row === row || spaces.some((s) => s.row === o.row && item.heightCm <= s.clear + 0.5));
   return options.length > 1 ? { row, options } : null;
@@ -136,8 +147,8 @@ function toWorld(t: FurniturePlacement, s: Spot) {
   return { xCm: Math.round((t.xCm + s.x * c - s.z * sn) * 10) / 10, zCm: Math.round((t.zCm + s.x * sn + s.z * c) * 10) / 10, rotationDeg: norm(t.rotationDeg + s.turn), elevationCm: Math.round((t.elevationCm + s.y) * 10) / 10 };
 }
 
-/** The patch that puts `item` on `target`: a free spot on its top (or on shelf `row`, counted from the bottom), turned to match. */
-export function placeOn(item: FurniturePlacement, target: FurniturePlacement, room: Pick<Room, "furniture">, row?: number): Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "elevationCm"> {
+/** The patch that puts `item` on `target`: a free spot on its top (or on shelf `row`, or a free one inside), turned to match. */
+export function placeOn(item: FurniturePlacement, target: FurniturePlacement, room: Pick<Room, "furniture">, row?: Where): Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "elevationCm"> {
   const spots = spotsOn(item, target, row);
   const tParts = footprintParts(target);
   const there = room.furniture.filter((o) => o.id !== item.id && o.id !== target.id && o.elevationCm > target.elevationCm + 1 && partsOverlap(footprintParts(o), tParts));
@@ -157,14 +168,19 @@ export function surfacesFor(item: FurniturePlacement, room: Pick<Room, "furnitur
     .sort((a, b) => Math.hypot(a.xCm - item.xCm, a.zCm - item.zCm) - Math.hypot(b.xCm - item.xCm, b.zCm - item.zCm));
 }
 
+/** Cupboards and wardrobes this one could go inside, nearest first. */
+export function cupboardsFor(item: FurniturePlacement, room: Pick<Room, "furniture">): FurniturePlacement[] {
+  return room.furniture.filter((o) => fitsInside(item, o)).sort((a, b) => Math.hypot(a.xCm - item.xCm, a.zCm - item.zCm) - Math.hypot(b.xCm - item.xCm, b.zCm - item.zCm));
+}
+
 /** The piece this one is standing on now, if any. */
 export function standingOn(item: FurniturePlacement, room: Pick<Room, "furniture">): FurniturePlacement | null {
   if (item.elevationCm <= 0.5) return null;
   const mine = footprintParts(item);
   let best: FurniturePlacement | null = null;
   for (const o of room.furniture) {
-    if (o.id === item.id || !isSurface(o) || !partsOverlap(mine, footprintParts(o))) continue;
-    if (isShelving(o)) {
+    if (o.id === item.id || !(isSurface(o) || hasInside(o)) || !partsOverlap(mine, footprintParts(o))) continue;
+    if (isShelving(o) || (hasInside(o) && shelfUnder(item, o))) {
       if (shelfUnder(item, o) && (!best || o.elevationCm > best.elevationCm)) best = o;
       continue;
     }
