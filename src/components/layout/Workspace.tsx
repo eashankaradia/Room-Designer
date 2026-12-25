@@ -57,14 +57,14 @@ import { freePanel } from "@/lib/furniture/tvPanel";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
-import { createFeature, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
+import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { AddFurnitureMenu } from "./AddFurnitureMenu";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
-import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden, placeNoun } from "@/lib/garden/boundaries";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { SlideAlongWall } from "../furniture/SlideAlongWall";
@@ -455,7 +455,7 @@ function MoreTools() {
     <div className="flex justify-end">
       <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
         <LookFromMenu />
-        {!viewOnly && <ToolButton label={isGarden(room) ? "Shape the garden" : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
+        {!viewOnly && <ToolButton label={isGarden(room) ? `Shape the ${placeNoun(room)}` : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
         {is3D && !viewOnly && <MockupButton />}
         <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
         {!viewOnly && <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />}
@@ -703,6 +703,12 @@ export function useAddFeature() {
       addFeature(room.id, f);
       select({ kind: "feature", id: f.id });
     },
+    addGarageDoor: (wall: WallId = targetWall) => {
+      if (!room) return;
+      const f = createGarageDoor(wall, room);
+      addFeature(room.id, f);
+      select({ kind: "feature", id: f.id });
+    },
     addGlazing: (style: keyof typeof GLAZING_META, wall: WallId = targetWall) => {
       if (!room) return;
       const f = createGlazing(style, wall, room);
@@ -757,7 +763,7 @@ function OpeningsBar() {
 /** What goes on the sides of a garden: a gate in a fence, doors in the house wall, or a different fence. */
 function GardenSidesMenu() {
   const room = useActiveRoom()!;
-  const { add, addGlazing, targetWall, targetName } = useAddFeature();
+  const { add, addGlazing, addGarageDoor, targetWall, targetName } = useAddFeature();
   const setBoundary = useProjectStore((s) => s.setBoundary);
   const b = boundaryOf(room, targetWall);
   const house = b.style === "house";
@@ -788,7 +794,8 @@ function GardenSidesMenu() {
           <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">{targetName}</DropdownMenu.Label>
           {house ? (
             <>
-              {door("Back door", () => add("door"))}
+              {door(room.outside ? "Front door" : "Back door", () => add("door"))}
+              {room.outside && door("Garage door", () => addGarageDoor())}
               {door("French doors", () => addGlazing("frenchDoors"))}
               {door("Sliding doors", () => addGlazing("slidingDoors"))}
             </>
@@ -810,7 +817,7 @@ function GardenSidesMenu() {
 }
 
 function AddFeatureMenu({ compact }: { compact?: boolean }) {
-  const { add, addGlazing, targetName } = useAddFeature();
+  const { add, addGlazing, addGarageDoor, targetName } = useAddFeature();
   const addPiece = useAddFurniture();
   return (
     <DropdownMenu.Root>
@@ -852,6 +859,7 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
               </DropdownMenu.Item>
             );
             const items = [item(type, type, FEATURE_META[type].label, FEATURE_META[type].description, () => add(type))];
+            if (type === "door") items.push(item("garageDoor", "door", "Garage door", "A big door that lifts up and back", () => addGarageDoor()));
             if (type === "window")
               for (const [style, meta] of Object.entries(GLAZING_META))
                 items.push(item(style, style === "glassWall" ? "window" : "door", meta.label, meta.description, () => addGlazing(style as keyof typeof GLAZING_META)));
@@ -1193,7 +1201,7 @@ function WindowTools({ room }: { room: Room }) {
   if (f && (f.type === "door" || (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors"))) && !(f.type === "window" && f.dressing && f.dressing.kind !== "none")) {
     return (
       <Floating className="flex items-center gap-0.5" data-testid="door-tools">
-        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? FEATURE_META.door.label : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
+        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? (f.garage ? "Garage door" : FEATURE_META.door.label) : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
         <DoorToggle room={room} f={f} />
       </Floating>
     );

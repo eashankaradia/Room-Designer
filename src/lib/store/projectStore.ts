@@ -11,8 +11,8 @@ import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
 import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
-import { placeOnLevel } from "../house";
-import { createGarden, type GardenInput } from "../garden/garden";
+import { isOutside, placeOnLevel } from "../house";
+import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
 import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
@@ -56,6 +56,8 @@ export interface ProjectState {
   addRoom: (input: RoomInput) => string;
   /** Add a garden beside the house, with its fences and its door to the house joined up. */
   addGarden: (input: GardenInput) => string;
+  /** A garage beside the house, with its door onto the driveway if there is one. */
+  addGarage: (input: GarageInput) => string;
   /** What stands along the sides of a garden: one side, or every side but the house's (wall = null). */
   setBoundary: (roomId: string, wall: WallId | null, boundary: Boundary) => void;
   updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
@@ -277,6 +279,16 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: reconcileSharedDoors([...s.rooms, room], projectId), activeRoomId: room.id }));
           return room.id;
         },
+        addGarage: (input) => {
+          const projectId = get().ensureProject();
+          const { rooms, projects } = get();
+          const home = rooms.filter((r) => r.projectId === projectId);
+          const room = createGarage(projectId, input, home);
+          const meet = projects.find((p) => p.id === projectId)?.houseLocked ? null : driveToMeet(room, input.side, home);
+          const met = meet ? mapRoom(rooms, meet.id, (r) => ({ ...r, house: { ...r.house, xCm: meet.xCm, zCm: meet.zCm } })) : rooms;
+          set({ rooms: reconcileSharedDoors([...met, room], projectId, { movedRoomId: meet?.id }), activeRoomId: room.id });
+          return room.id;
+        },
         setBoundary: (roomId, wall, boundary) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => {
@@ -437,7 +449,7 @@ export const useProjectStore = create<ProjectState>()(
         moveRoomToFloor: (roomId, level) => {
           const { rooms, projects } = get();
           const room = rooms.find((r) => r.id === roomId);
-          if (!room || room.kind === "garden" || room.house.level === level || projects.find((p) => p.id === room.projectId)?.houseLocked) return;
+          if (!room || isOutside(room) || room.house.level === level || projects.find((p) => p.id === room.projectId)?.houseLocked) return;
           get().setHousePlacement(roomId, placeOnLevel(room, level, rooms.filter((r) => r.id !== roomId && r.projectId === room.projectId)));
         },
 

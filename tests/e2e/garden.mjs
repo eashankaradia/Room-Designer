@@ -22,7 +22,8 @@ await kitchenHome(page, base);
 
 // add the garden
 await openPanel(page, "rooms");
-await page.getByRole("button", { name: "Garden", exact: true }).click();
+await page.getByRole("button", { name: "Add outside" }).click();
+await page.getByRole("menuitem", { name: /^Garden/ }).click();
 await page.getByTestId("garden-form").waitFor();
 check(await page.getByRole("radio", { name: "Bottom" }).isChecked(), "it suggests the side of the house with the patio doors");
 await page.getByRole("button", { name: "Create garden" }).click();

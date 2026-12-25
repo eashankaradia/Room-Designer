@@ -1,5 +1,7 @@
 "use client";
 
+import { PLAN_BEYOND_CM } from "@/lib/garden/street";
+import { StreetPlan } from "./StreetPlan";
 import { LightMapPlan } from "../lighting/LightMap";
 import { planUpBearing } from "@/lib/daylight";
 
@@ -420,6 +422,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const selectedWall: WallId | undefined = selection?.kind === "wall" ? selection.wall : selectedFeature?.wall;
   const floorDef = floorMaterial(room.floorMaterial);
   const garden = isGarden(room);
+  const allRooms = useProjectStore((s) => s.rooms);
   const showLightMap = useUIStore((s) => s.lightMap.show);
   const gridMinor = pxPerCm * 10 >= 6;
 
@@ -453,6 +456,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
 
       {showGrid && <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="url(#grid-major)" />}
 
+      {room.street && <StreetPlan room={room} rooms={allRooms} beyond={PLAN_BEYOND_CM} dataSelect={`wall:${room.street.side}`} />}
       <FloorPlanImage room={room} />
 
       {/* floor */}
@@ -601,6 +605,19 @@ function FeaturePlan({ f, room, selected, px }: { f: ArchitecturalFeature; room:
 
   switch (f.type) {
     case "door": {
+      if (f.garage) {
+        // shut in the wall, with where it goes overhead dashed inside the garage
+        const into = f.swing === "inward";
+        const back = f.garage.opens === "roller" ? 30 : f.heightCm;
+        const line = into ? 0 : -t;
+        return (
+          <g className="cursor-pointer">
+            <polygon points={quad(frame, o, o + w, 0, -t)} fill="#fbf9f5" stroke="none" />
+            <polygon points={quad(frame, o, o + w, line, line + (into ? 5 : -5))} fill={f.color} stroke={stroke} strokeWidth={sw} />
+            {into && <polygon points={quad(frame, o, o + w, 0, back)} fill="transparent" stroke={stroke} strokeWidth={sw} strokeDasharray={`${px(4)} ${px(3)}`} />}
+          </g>
+        );
+      }
       const leaves = f.leaves === 2 ? [{ hinge: "left" as const, w: w / 2 }, { hinge: "right" as const, w: w / 2 }] : [{ hinge: f.hinge, w }];
       const sign = f.swing === "inward" ? 1 : -1;
       const base = f.swing === "inward" ? 0 : -t;

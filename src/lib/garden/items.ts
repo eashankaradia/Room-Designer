@@ -123,6 +123,7 @@ export const GARDEN_AREAS: GardenArea[] = [
   { id: "patio-round", name: "Round patio", area: "plain", ground: "porcelain-paving", widthCm: 300, depthCm: 300, heightCm: 3, accentColor: "#b9b5ad", round: true },
   { id: "decking", name: "Decking", area: "plain", ground: "deck-softwood", widthCm: 400, depthCm: 300, heightCm: 15, accentColor: "#8f6c49" },
   { id: "path", name: "Path", area: "plain", ground: "block-paving", widthCm: 90, depthCm: 400, heightCm: 2.5, accentColor: "#8d7a6b" },
+  { id: "parking", name: "Parking space", area: "plain", ground: "tarmac", widthCm: 300, depthCm: 550, heightCm: 2, accentColor: "#8f8d88" },
   { id: "stepping-stones", name: "Stepping stones", area: "steppingStones", ground: "sandstone-paving", widthCm: 60, depthCm: 400, heightCm: 2.5, accentColor: "#b9a88c" },
   { id: "gravel-area", name: "Gravel", area: "plain", ground: "gravel", widthCm: 300, depthCm: 200, heightCm: 2, accentColor: "#8f8a80" },
   { id: "lawn-area", name: "Lawn", area: "plain", ground: "lawn", widthCm: 400, depthCm: 400, heightCm: 2, accentColor: "#5f7f3a" },

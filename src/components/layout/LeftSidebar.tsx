@@ -25,8 +25,7 @@ import { useUIStore, type SidebarSection } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { DesignsPanel } from "../designs/DesignsPanel";
 import { CreateRoomDialog } from "../room/RoomForm";
-import { CreateGardenDialog } from "../garden/GardenForm";
-import { Trees } from "lucide-react";
+import { AddOutside } from "../garden/AddOutside";
 import { LightingPanel } from "../room/LightingPanel";
 import { MaterialsPanel } from "../room/MaterialsPanel";
 import { ReferencesPanel } from "../reference/ReferencesPanel";
@@ -36,7 +35,7 @@ import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 import { useFold } from "@/lib/store/foldStore";
 import { FloorMenu } from "../house/FloorPicker";
-import { levelName } from "@/lib/house";
+import { isOutside, storeyName, storeyOf, type Storey } from "@/lib/house";
 import { openHome } from "../home/HomePage";
 
 type NavItem =
@@ -328,12 +327,12 @@ function RoomsPanel() {
   const allRooms = useProjectStore((s) => s.rooms);
   const rooms = allRooms.filter((r) => r.projectId === activeProjectId);
   // listed floor by floor, top floor first, once the home has more than one
-  const floors = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => b - a);
+  const floors: Storey[] = [...new Set(rooms.filter((r) => !isOutside(r)).map((r) => r.house.level))].sort((a, b) => b - a);
+  if (rooms.some(isOutside)) floors.push("outside");
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const { setActiveRoom, duplicateRoom, deleteRoom } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const requestFrame = useUIStore((s) => s.requestFrame);
-  const [creatingGarden, setCreatingGarden] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
 
@@ -342,9 +341,7 @@ function RoomsPanel() {
       <div className="mb-3 flex items-center justify-between">
         <h2 className="label-caps">Rooms</h2>
         <div className="flex gap-1.5">
-          <Button size="sm" onClick={() => setCreatingGarden(true)}>
-            <Trees className="h-3.5 w-3.5" /> Garden
-          </Button>
+          <AddOutside size="sm" />
           <Button size="sm" onClick={() => setCreating(true)}>
             <Plus className="h-3.5 w-3.5" /> New room
           </Button>
@@ -357,10 +354,10 @@ function RoomsPanel() {
       ) : (
         <div className="space-y-4">
           {floors.map((level) => {
-            const onFloor = rooms.filter((r) => r.house.level === level);
+            const onFloor = rooms.filter((r) => storeyOf(r) === level);
             return (
-              <section key={level} aria-label={levelName(level)}>
-                {floors.length > 1 && <h3 className="mb-1 px-3 text-[11.5px] font-medium text-muted">{levelName(level)}</h3>}
+              <section key={level} aria-label={storeyName(level)}>
+                {floors.length > 1 && <h3 className="mb-1 px-3 text-[11.5px] font-medium text-muted">{storeyName(level)}</h3>}
                 <ul className="space-y-1.5">
                   {onFloor.map((r) => {
                     const active = r.id === activeRoomId;
@@ -402,7 +399,6 @@ function RoomsPanel() {
         </div>
       )}
       <CreateRoomDialog open={creating} onOpenChange={setCreating} />
-      <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />
       <ConfirmDialog
         open={!!confirmDelete}
         onOpenChange={(v) => !v && setConfirmDelete(null)}
