@@ -19,6 +19,7 @@ import type {
 import { decomposeWall } from "@/lib/geometry/walls";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
+import { GarageDoorMesh } from "./GarageDoor";
 import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
 import { useLiveOpen } from "../people/liveOpen";
@@ -41,6 +42,7 @@ export function FeatureMesh(props: FeatureProps<ArchitecturalFeature>) {
   const { feature } = props;
   switch (feature.type) {
     case "door":
+      if (feature.garage) return <GarageDoorMesh {...(props as FeatureProps<DoorFeature>)} />;
       return <Door {...(props as FeatureProps<DoorFeature>)} />;
     case "window":
       return (

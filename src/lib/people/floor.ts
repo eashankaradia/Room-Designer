@@ -42,7 +42,7 @@ export function builtIn(room: FloorRoom): Polygon[] {
     const at = (u: number, n: number) => wallToPlan(frame, u, n);
     const deep = f.type === "window" ? 0 : featureDepth(f);
     if (deep > 2 && f.elevationCm < HEAD_ROOM) out.push([at(f.offsetCm, 0), at(f.offsetCm + f.widthCm, 0), at(f.offsetCm + f.widthCm, deep), at(f.offsetCm, deep)]);
-    if (f.type === "door" && f.swing === "inward" && f.openAngleDeg > 15) {
+    if (f.type === "door" && !f.garage && f.swing === "inward" && f.openAngleDeg > 15) {
       const a = (Math.min(110, f.openAngleDeg) * Math.PI) / 180;
       const w = f.leaves === 2 ? f.widthCm / 2 : f.widthCm;
       const hinges = f.leaves === 2 ? (["left", "right"] as const) : ([f.hinge] as const);
