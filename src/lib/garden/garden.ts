@@ -75,10 +75,13 @@ const isOutsideDoor = (f: Room["features"][number]) =>
 
 const OPPOSITE: Record<WallSide, WallSide> = { north: "south", south: "north", east: "west", west: "east" };
 
-/** The side of the house a place outside is on, by where its middle is. */
+/** The side of the house a place outside is on: the way its road is, otherwise by where its middle is. */
 function sideOfHouse(r: Room, rooms: Room[]): WallSide {
   const b = houseBounds(indoors(rooms));
   const q = rect(r);
+  // off a corner of the house it could be either: the road says which way it faces
+  const street = r.street && facing(r, r.street.side);
+  if (street && { east: q.x0 >= b.x1 - 5, west: q.x1 <= b.x0 + 5, south: q.z0 >= b.z1 - 5, north: q.z1 <= b.z0 + 5 }[street]) return street;
   const dx = (q.x0 + q.x1) / 2 - (b.x0 + b.x1) / 2;
   const dz = (q.z0 + q.z1) / 2 - (b.z0 + b.z1) / 2;
   const [w, d] = [(b.x1 - b.x0 + q.x1 - q.x0) / 2, (b.z1 - b.z0 + q.z1 - q.z0) / 2];
@@ -285,6 +288,9 @@ export interface GarageInput {
 export const DEFAULT_GARAGE: GarageInput = { name: "Garage", acrossCm: 300, deepCm: 600, heightCm: 250, side: "north", door: { opens: "sectional", look: "ribbed" } };
 export const GARAGE_LIMITS = { acrossCm: { min: 200, max: 1200 }, deepCm: { min: 200, max: 1500 }, heightCm: { min: 200, max: 500 } } as const;
 
+/** The ground kept clear in front of a garage door, and the furthest a garage moves over for it. */
+const FORECOURT_CM = 100;
+
 /**
  * Where a garage goes: beside the house with its front level with the front of
  * the house, at the end where the driveway is. If there's room right behind the
@@ -303,7 +309,19 @@ function placeGarage(rooms: Room[], g: GarageInput, size: { w: number; d: number
   const ideal = alongX
     ? { xCm: front ? (front.x0 + front.x1 - size.w) / 2 : b.x1, zCm: back }
     : { zCm: front ? (front.z0 + front.z1 - size.d) / 2 : b.z1, xCm: back };
-  return slideToFree(ideal, size, alongX, rooms.filter((r) => r.house.level === 0), wall);
+  const ground = rooms.filter((r) => r.house.level === 0);
+  const beside = slideToFree(ideal, size, alongX, ground, wall);
+  if (front) return beside;
+  // a front garden a little wider than the house would leave no way in: stand just clear of it
+  const inFront = {
+    w: alongX ? size.w : size.w + FORECOURT_CM,
+    d: alongX ? size.d + FORECOURT_CM : size.d,
+    dx: g.side === "west" ? -FORECOURT_CM : 0,
+    dz: g.side === "north" ? -FORECOURT_CM : 0,
+  };
+  const s = slideToFree({ xCm: beside.xCm + inFront.dx, zCm: beside.zCm + inFront.dz }, inFront, alongX, ground, wall);
+  const clear = { xCm: s.xCm - inFront.dx, zCm: s.zCm - inFront.dz };
+  return Math.abs(clear.xCm - beside.xCm) + Math.abs(clear.zCm - beside.zCm) <= FORECOURT_CM ? clear : beside;
 }
 
 /**
