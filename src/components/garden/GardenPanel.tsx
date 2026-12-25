@@ -2,20 +2,21 @@
 
 import * as React from "react";
 import { Eye, EyeOff, PenLine } from "lucide-react";
-import { Badge, Button, FieldLabel, IconButton, NumberField, Section, Select } from "@/components/ui";
+import { Badge, Button, FieldLabel, IconButton, NumberField, Section, Select, Switch } from "@/components/ui";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { SunTimeSection, WeatherSwitch } from "../lighting/Daylight";
 import { FeatureList, DeleteRoom, DismissedChecks, FurnitureSummary, NameInput, PanelHeader } from "../layout/RightPanel";
 import { DesignCycler } from "../designs/DesignCycler";
 import { useAddFeature } from "../layout/Workspace";
 import { WallFinishEditor } from "../room/WallFinishEditor";
-import { boundaryDef, boundaryIn, boundaryOf, isFenceSide } from "@/lib/garden/boundaries";
-import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
+import { boundaryDef, boundaryIn, boundaryOf, isFenceSide, placeName, placeNoun } from "@/lib/garden/boundaries";
+import { defaultWallNames, wallIds, wallName, wallsOf } from "@/lib/geometry/shape";
 import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import type { FloorMaterialId, Room, WallId } from "@/lib/types";
+import { STREET_LIMITS, defaultStreet } from "@/lib/garden/street";
+import type { FloorMaterialId, Room, Street, WallId } from "@/lib/types";
 import { BoundaryPicker } from "./BoundaryPicker";
 import { groundOptions } from "./GardenForm";
 
@@ -31,13 +32,13 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
   const gates = room.features;
   return (
     <div data-testid="garden-inspector">
-      <PanelHeader eyebrow="Garden" title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
+      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
       <Section title="Sun and time of day">
         <div className="space-y-2.5">
           <SunTimeSection room={room} />
           <WeatherSwitch />
           <Button size="sm" className="w-full" onClick={() => useUIStore.getState().openSection("lighting")}>
-            Which way the garden faces, and lights
+            Which way it faces, and lights
           </Button>
         </div>
       </Section>
@@ -64,6 +65,7 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
           })}
         </div>
       </Section>
+      <StreetSection room={room} />
       <Section title="Size and name">
         <div className="space-y-3">
           <div>
@@ -97,13 +99,45 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
   );
 }
 
+/** The road and pavement: whether they're there, which side they run past, and how wide. */
+function StreetSection({ room }: { room: Room }) {
+  const updateRoom = useProjectStore((s) => s.updateRoom);
+  const ids = wallIds(room);
+  const street = room.street && ids.includes(room.street.side) ? room.street : undefined;
+  // across from the house to begin with, otherwise the first open side
+  const start = () => {
+    const walls = wallsOf(room);
+    const house = walls.find((w) => boundaryOf(room, w.id).style === "house");
+    const away = house && walls.reduce((p, w) => (w.normal.x * house.normal.x + w.normal.z * house.normal.z < p.normal.x * house.normal.x + p.normal.z * house.normal.z ? w : p));
+    return defaultStreet((away ?? walls[0]).id, room.outside === "driveway");
+  };
+  const set = (patch: Partial<Street>) => street && updateRoom(room.id, { street: { ...street, ...patch } });
+  return (
+    <Section title="Road and pavement">
+      <div className="space-y-3" data-testid="street-section">
+        <Switch label="Show the road and pavement" checked={!!street} onChange={(on) => updateRoom(room.id, { street: on ? start() : undefined })} />
+        {street && (
+          <>
+            <Select<WallId> label="Runs past the" value={street.side} onChange={(side) => set({ side })} options={ids.filter((w) => isFenceSide(room, w)).map((w) => ({ value: w, label: wallName(room, w) }))} />
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField label="Pavement" value={street.pavementCm} {...STREET_LIMITS.pavementCm} onCommit={(pavementCm) => set({ pavementCm })} />
+              <NumberField label="Road" value={street.roadCm} {...STREET_LIMITS.roadCm} onCommit={(roadCm) => set({ roadCm })} />
+            </div>
+            <Switch label="Lowered kerb" description="So cars can cross the pavement" checked={!!street.droppedKerb} onChange={(droppedKerb) => set({ droppedKerb })} />
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 /** One side of the garden: what stands there, how high, and its gates. */
 export function GardenSideInspector({ room, wall, warn }: { room: Room; wall: WallId; warn: Map<string, FeatureWarning["severity"]> }) {
   const store = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const hidden = useUIStore((s) => s.hiddenWalls.includes(wall));
   const toggleWall = useUIStore((s) => s.toggleWall);
-  const { add, addGlazing } = useAddFeature();
+  const { add, addGlazing, addGarageDoor } = useAddFeature();
   const b = boundaryOf(room, wall);
   const fence = isFenceSide(room, wall);
   const len = wallLength(room, wall);
@@ -111,7 +145,7 @@ export function GardenSideInspector({ room, wall, warn }: { room: Room; wall: Wa
   const own = room.boundaries?.[wall];
   return (
     <div data-testid="garden-side-inspector">
-      <PanelHeader eyebrow="Side" title={wallName(room, wall)} onBack={() => select({ kind: "room" })} backLabel="Garden">
+      <PanelHeader eyebrow="Side" title={wallName(room, wall)} onBack={() => select({ kind: "room" })} backLabel={placeName(room)}>
         <IconButton label={hidden ? "Show in 3D" : "Hide in 3D"} onClick={() => toggleWall(wall)} active={hidden}>
           {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </IconButton>
@@ -126,7 +160,7 @@ export function GardenSideInspector({ room, wall, warn }: { room: Room; wall: Wa
         {b.style === "house" && <p className="mt-2 text-[11.5px] text-muted">The windows of the rooms behind it show here. Change them in their own room.</p>}
       </Section>
       {b.style !== "open" && (
-        <Section title={fence ? "Gates" : "Doors onto the garden"} action={<Badge>{features.length}</Badge>}>
+        <Section title={fence ? "Gates" : `Doors onto the ${placeNoun(room)}`} action={<Badge>{features.length}</Badge>}>
           {features.length > 0 && <FeatureList features={features} warn={warn} />}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {fence ? (
@@ -136,8 +170,13 @@ export function GardenSideInspector({ room, wall, warn }: { room: Room; wall: Wa
             ) : (
               <>
                 <Button size="sm" onClick={() => add("door", wall)}>
-                  <FeatureIcon type="door" className="h-3.5 w-3.5" /> Back door
+                  <FeatureIcon type="door" className="h-3.5 w-3.5" /> {room.outside ? "Front door" : "Back door"}
                 </Button>
+                {room.outside && (
+                  <Button size="sm" onClick={() => addGarageDoor(wall)}>
+                    <FeatureIcon type="door" className="h-3.5 w-3.5" /> Garage door
+                  </Button>
+                )}
                 <Button size="sm" onClick={() => addGlazing("frenchDoors", wall)}>
                   <FeatureIcon type="door" className="h-3.5 w-3.5" /> French doors
                 </Button>
@@ -159,7 +198,7 @@ export function GardenSideInspector({ room, wall, warn }: { room: Room; wall: Wa
           {room.shape ? (
             <NumberField label="Length" value={round1(len)} min={10} max={5000} onCommit={(v) => store.setWallLength(room.id, wall, v)} />
           ) : (
-            <p className="text-[12.5px] text-ink-soft">{round1(len)} cm long. It follows the garden&rsquo;s size.</p>
+            <p className="text-[12.5px] text-ink-soft">{round1(len)} cm long. It follows the {placeNoun(room)}&rsquo;s size.</p>
           )}
           {!fence && <NumberField label="Height of the house wall" value={room.ceilingHeightCm} min={180} max={700} onCommit={(ceilingHeightCm) => store.updateRoom(room.id, { ceilingHeightCm })} />}
           <Button
