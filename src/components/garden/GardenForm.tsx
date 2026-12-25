@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { Button, Dialog, FieldLabel, NumberField, Segmented, Select, Switch, TextInput } from "@/components/ui";
-import { isGarden } from "@/lib/garden/boundaries";
-import { DEFAULT_GARDEN, GARDEN_LIMITS, likelySide, type GardenInput } from "@/lib/garden/garden";
+import { DEFAULT_DRIVEWAY, DEFAULT_FRONT_GARDEN, DEFAULT_GARDEN, GARDEN_LIMITS, frontSide, likelySide, type GardenInput } from "@/lib/garden/garden";
+import { isOutside } from "@/lib/house";
 import { floorsFor } from "@/lib/materials/floors";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -12,20 +12,24 @@ import { BoundaryPicker } from "./BoundaryPicker";
 
 export const groundOptions = floorsFor(true).map((m) => ({ value: m.id, label: m.name, swatch: m.swatch, group: m.group === "Garden" ? "Ground" : m.group }));
 
-const SIDES: Array<{ value: WallSide; label: string }> = [
+export const SIDES: Array<{ value: WallSide; label: string }> = [
   { value: "north", label: "Top" },
   { value: "south", label: "Bottom" },
   { value: "west", label: "Left" },
   { value: "east", label: "Right" },
 ];
 
-/** A new garden: its size, where it is, what's round it and what's on the ground. */
-function GardenForm({ onCreated }: { onCreated: () => void }) {
+const STARTS = { garden: DEFAULT_GARDEN, frontGarden: DEFAULT_FRONT_GARDEN, driveway: DEFAULT_DRIVEWAY };
+type What = keyof typeof STARTS;
+const NOUN: Record<What, string> = { garden: "garden", frontGarden: "front garden", driveway: "driveway" };
+
+/** A new garden, front garden or driveway: its size, where it is, what's round it and what's on the ground. */
+function GardenForm({ what, onCreated }: { what: What; onCreated: () => void }) {
   const all = useProjectStore((s) => s.rooms);
   const projectId = useProjectStore((s) => s.activeProjectId);
   const rooms = React.useMemo(() => all.filter((r) => r.projectId === projectId), [all, projectId]);
-  const hasHouse = rooms.some((r) => !isGarden(r) && r.house.level === 0);
-  const [input, setInput] = React.useState<GardenInput>(() => ({ ...DEFAULT_GARDEN, side: likelySide(rooms) }));
+  const hasHouse = rooms.some((r) => !isOutside(r) && r.house.level === 0);
+  const [input, setInput] = React.useState<GardenInput>(() => ({ ...STARTS[what], side: what === "garden" ? likelySide(rooms) : frontSide(rooms) }));
   const set = (patch: Partial<GardenInput>) => setInput((v) => ({ ...v, ...patch }));
   const create = (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,27 +60,30 @@ function GardenForm({ onCreated }: { onCreated: () => void }) {
           </div>
           <Switch
             label="Joined to the house"
-            description={input.againstHouse ? "One side is the back of your house, with its doors and windows" : "Fenced all the way round, a little away from the house"}
+            description={input.againstHouse ? `One side is the ${what === "garden" ? "back" : "front"} of your house, with its doors and windows` : "A little away from the house"}
             checked={input.againstHouse}
             onChange={(againstHouse) => set({ againstHouse })}
           />
         </>
       )}
+      {what !== "garden" && (
+        <Switch label="Road and pavement" description="Past the side away from the house. You can set how wide they are after." checked={!!input.street} onChange={(street) => set({ street })} />
+      )}
       <BoundaryPicker value={input.boundary} onChange={(boundary) => set({ boundary })} compact />
       <Select<FloorMaterialId> label="Ground" value={input.ground} onChange={(ground) => set({ ground })} options={groundOptions} />
       <div className="flex justify-end pt-1">
         <Button type="submit" variant="primary">
-          Create garden
+          Create {NOUN[what]}
         </Button>
       </div>
     </form>
   );
 }
 
-export function CreateGardenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function CreateGardenDialog({ what = "garden", open, onOpenChange }: { what?: What; open: boolean; onOpenChange: (v: boolean) => void }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="New garden" description="Set the size and what's round it. You can change all of this later." width="max-w-md">
-      <GardenForm onCreated={() => onOpenChange(false)} />
+    <Dialog open={open} onOpenChange={onOpenChange} title={`New ${NOUN[what]}`} description="Set the size and what's round it. You can change all of this later." width="max-w-md">
+      <GardenForm what={what} onCreated={() => onOpenChange(false)} />
     </Dialog>
   );
 }

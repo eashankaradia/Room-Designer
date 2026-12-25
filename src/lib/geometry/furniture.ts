@@ -2,7 +2,7 @@ import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../
 import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./shape";
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
-import { isGarden } from "../garden/boundaries";
+import { isGarden, placeNoun } from "../garden/boundaries";
 import { gardenTop, isOverhead, isPlanting } from "../garden/items";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
@@ -398,9 +398,9 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     const roomLong = Math.max(room.lengthCm, room.widthCm);
     const roomShort = Math.min(room.lengthCm, room.widthCm);
     if (longest > roomLong || shortest > roomShort || (!garden && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
-      issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${garden ? "garden" : "room"} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
+      issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${placeNoun(room)} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
     } else if (outsideRoom(poly, room)) {
-      issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the garden.` : `${p.name} extends into a wall.` });
+      issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the ${placeNoun(room)}.` : `${p.name} extends into a wall.` });
     }
 
     for (const f of room.features) {
@@ -409,6 +409,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       const sill = f.elevationCm;
       const top = vRange(p)[1];
       if (f.type === "door") {
+        // a garage door lifts over what's parked behind it
+        if (f.garage) continue;
         const leaf = f.leaves === 2 ? f.widthCm / 2 : f.widthCm;
         const zone = featureZone(room, f, 0, f.swing === "inward" ? leaf : WALKWAY_CM);
         if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
