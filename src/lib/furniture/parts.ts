@@ -47,7 +47,9 @@ export function partsOf(f: Input): PartDef[] {
     case "kitchenBase":
     case "kitchenWall":
     case "kitchenTall":
-      return p.fronts === "open" ? [] : [{ id: "fronts", label: "Doors and drawers", follows: "main" }];
+      return p.fronts === "open" ? [] : [{ id: "fronts", label: "Doors and drawers", follows: "main" }, ...(p.handle === "none" ? [] : [HANDLES])];
+    case "bookcase":
+      return p.bookcase === "cupboard" && p.handle !== "none" ? [HANDLES] : [];
     case "coffeeTable":
       return p.lowerShelf === false || (p.shape ?? "rect") !== "rect" || (p.tableBase ?? "legs") !== "legs" ? [] : [{ id: "shelf", label: "Shelf underneath", follows: "main" }];
     case "sideTable":

@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronDown, Copy, Shuffle } from "lucide-react";
 import { Button, ColorField, Section, cx } from "@/components/ui";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
+import { copyFronts, otherStorage } from "@/lib/furniture/fronts";
 import { LOOKS, alike, applyLook, copyLook, currentLook, hasLooks, lookColours } from "@/lib/furniture/looks";
 import { partLook, partsOf, setPart } from "@/lib/furniture/parts";
 import { surfaceFinish } from "@/lib/materials/surfaces";
@@ -17,7 +18,8 @@ type Set = (patch: Partial<FurniturePlacement>) => void;
 export function LooksSection({ room, f, set, locked }: { room: Room; f: FurniturePlacement; set: Set; locked: boolean }) {
   const fits = hasLooks(f);
   const others = alike(f, room.furniture);
-  if (!fits && !others.length) return null;
+  const storage = otherStorage(f, room.furniture);
+  if (!fits && !others.length && !storage.length) return null;
   const now = currentLook(f);
   const shuffle = () => {
     const rest = LOOKS.filter((l) => l.id !== now);
@@ -55,6 +57,11 @@ export function LooksSection({ room, f, set, locked }: { room: Room; f: Furnitur
         {others.length > 0 && (
           <Button size="sm" disabled={locked} title="Give them this one's colours, materials and design. Sizes stay as they are." onClick={() => useProjectStore.getState().updateFurnitureMany(room.id, Object.fromEntries(others.map((o) => [o.id, copyLook(f, o)])))}>
             <Copy className="h-3.5 w-3.5" /> Match the other {others.length === 1 ? meta.label.toLowerCase() : `${others.length} ${meta.plural.toLowerCase()}`}
+          </Button>
+        )}
+        {storage.length > 0 && (
+          <Button size="sm" disabled={locked} title="Give every cupboard, wardrobe and drawer unit in the room this one's door style and handles. Their colours stay as they are, unless you coloured this one's doors separately." onClick={() => useProjectStore.getState().updateFurnitureMany(room.id, Object.fromEntries(storage.map((o) => [o.id, { params: copyFronts(f, o) }])))}>
+            <Copy className="h-3.5 w-3.5" /> Same doors and handles on all storage
           </Button>
         )}
       </div>

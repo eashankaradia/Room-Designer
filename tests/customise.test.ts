@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { PRESETS, placementFromPreset } from "../src/lib/furniture/catalog";
+import { copyFronts, frontDesign, otherStorage } from "../src/lib/furniture/fronts";
 import { LOOKS, alike, applyLook, copyLook, currentLook, hasLooks, scaled } from "../src/lib/furniture/looks";
 import { partLook, partsOf, setPart } from "../src/lib/furniture/parts";
 import { SURFACE_FINISHES } from "../src/lib/materials/surfaces";
@@ -42,7 +43,9 @@ describe("ready-made looks", () => {
         const patch = applyLook(f, l);
         expect(Object.keys(patch).sort()).toEqual(["accentColor", "color", "finish", "params"]);
         expect(finishes.has(patch.finish!.main!) && finishes.has(patch.finish!.accent!), `${preset.id} ${l.id}`).toBe(true);
-        expect(currentLook({ ...f, ...patch }), `${preset.id} ${l.id}`).toBe(l.id);
+        // two looks can come out the same on a small thing, such as a black metal mirror
+        const now = LOOKS.find((x) => x.id === currentLook({ ...f, ...patch }))!;
+        expect(applyLook(f, now), `${preset.id} ${l.id}`).toMatchObject({ color: patch.color, accentColor: patch.accentColor, finish: patch.finish });
       }
     }
   });
@@ -77,5 +80,24 @@ describe("matching others", () => {
 
   it("scales all three measurements together", () => {
     expect(scaled({ widthCm: 200, depthCm: 100, heightCm: 80 }, 1.1)).toEqual({ widthCm: 220, depthCm: 110, heightCm: 88 });
+  });
+
+  it("puts one piece's doors and handles on other kinds of storage, in their own colours", () => {
+    const board = { ...piece("sideboard"), id: "a", accentColor: "#d9b25a" };
+    board.params = { ...board.params, doorStyle: "fluted", handle: "ring" };
+    const wardrobe = { ...piece("wardrobe"), id: "b" };
+    const drawers = { ...piece("chest"), id: "c" };
+    expect(otherStorage(board, [board, wardrobe, drawers, { ...piece("sofa-3"), id: "d" }]).map((f) => f.id)).toEqual(["b", "c"]);
+    const next = { ...wardrobe, params: copyFronts(board, wardrobe) };
+    expect(frontDesign(next)).toEqual({ doorStyle: "fluted", handle: "ring" });
+    expect(next.params.parts?.handles?.color).toBe("#d9b25a");
+    expect(next.params.parts?.fronts).toBeUndefined();
+    expect(next.params.sections).toBe(wardrobe.params.sections);
+  });
+
+  it("never puts mirrored doors where they can't go", () => {
+    const wardrobe = { ...piece("wardrobe-sliding-mirror"), id: "a" };
+    const board = { ...piece("sideboard"), id: "b" };
+    expect(copyFronts(wardrobe, board).doorStyle).toBe(board.params.doorStyle);
   });
 });

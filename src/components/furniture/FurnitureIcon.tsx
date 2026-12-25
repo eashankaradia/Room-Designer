@@ -4,6 +4,7 @@ import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, 
 import { AlignVerticalSpaceAround, DoorClosed } from "lucide-react";
 import { Brush, Gem, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
 import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
+import { Baby, CakeSlice, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
 import { GARDEN_BY_KIND, type GardenGroup } from "@/lib/garden/items";
 import { boundaryDef } from "@/lib/garden/boundaries";
 import type { GardenKind } from "@/lib/types";
@@ -28,6 +29,7 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   bookcase: Library,
   cabinet: DoorClosed,
   dressingRoom: Shirt,
+  household: House,
   kitchenBase: Columns2,
   kitchenWall: Columns2,
   kitchenTall: Refrigerator,
@@ -144,6 +146,33 @@ const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.
   makeupOrganiser: Brush,
   vanityMirror: Frame,
   hairDryer: Wind,
+  standMixer: ChefHat,
+  airFryer: Microwave,
+  blender: ChefHat,
+  knifeBlock: ChefHat,
+  utensils: Utensils,
+  choppingBoards: RectangleEllipsis,
+  breadBin: Archive,
+  kitchenRoll: Cylinder,
+  dishRack: Utensils,
+  casserole: CookingPot,
+  teaTray: Coffee,
+  wineGlasses: Wine,
+  placeSetting: Utensils,
+  cakeStand: CakeSlice,
+  towels: Layers,
+  soapSet: Droplet,
+  bathroomScales: Square,
+  toiletBrush: Brush,
+  printer: Printer,
+  keyboardMouse: Keyboard,
+  deskTidy: PenTool,
+  globe: Globe,
+  sewingMachine: Scissors,
+  fishTank: Fish,
+  petBowls: Dog,
+  chessSet: LayoutGrid,
+  presents: Gift,
 };
 
 const DRESSING_ICONS: Partial<Record<NonNullable<ProceduralParams["dressing"]>, React.ElementType>> = {
@@ -163,6 +192,52 @@ const DRESSING_ICONS: Partial<Record<NonNullable<ProceduralParams["dressing"]>, 
   ironingBoard: Table,
 };
 
+const HOUSEHOLD_ICONS: Partial<Record<NonNullable<ProceduralParams["household"]>, React.ElementType>> = {
+  woodStove: FlameKindling,
+  fireSurround: Flame,
+  drinksTrolley: Wine,
+  consoleTable: Table,
+  nestTables: Table,
+  rockingChair: Armchair,
+  beanbag: Armchair,
+  roomDivider: Columns3,
+  piano: Piano,
+  guitar: Guitar,
+  poolTable: Table,
+  dartboard: Target,
+  cot: Baby,
+  changingUnit: Baby,
+  highChair: Baby,
+  pram: Baby,
+  bunkBed: BedDouble,
+  toyStorage: ToyBrick,
+  kidsTable: Table,
+  teepee: Tent,
+  rockingHorse: ToyBrick,
+  dollsHouse: House,
+  treadmill: Dumbbell,
+  exerciseBike: Bike,
+  dumbbellRack: Dumbbell,
+  gymBall: Circle,
+  dogBed: Dog,
+  catTree: Cat,
+  kitchenTrolley: ChefHat,
+  wineRack: Wine,
+  towelRail: Bath,
+  toiletRollStand: Toilet,
+  clothesAirer: Shirt,
+  stickVacuum: Wind,
+  mopBucket: Droplets,
+  stepladder: AlignVerticalSpaceAround,
+  filingCabinet: Archive,
+  umbrellaStand: Umbrella,
+  keyHooks: Key,
+  wallClock: Clock,
+  noticeboard: ImageIcon,
+  christmasTree: TreePine,
+  wreath: Leaf,
+};
+
 export function FurnitureIcon({ category, params, className }: { category: FurnitureCategory; params?: ProceduralParams; className?: string }) {
   let Icon = ICONS[category];
   if (category === "lighting" && params?.lamp === "table") Icon = LampDesk;
@@ -175,6 +250,7 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "appliance" && (params?.appliance === "hob" || params?.appliance === "sink" || params?.appliance === "extractor")) Icon = Square;
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
   if (category === "dressingRoom" && params?.dressing) Icon = DRESSING_ICONS[params.dressing] ?? Icon;
+  if (category === "household" && params?.household) Icon = HOUSEHOLD_ICONS[params.household] ?? Icon;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;
   if (category === "garden" && params?.garden) Icon = GARDEN_ICONS[params.garden] ?? GARDEN_GROUP_ICONS[GARDEN_BY_KIND[params.garden]?.group] ?? Icon;
   if (category === "gardenArea" && params?.area === "pond") Icon = Waves;

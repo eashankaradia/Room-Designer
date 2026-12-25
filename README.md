@@ -55,6 +55,10 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | To add | Edit | Draw it in |
 | --- | --- | --- |
 | An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
+| A material (fabric, wood, metal, stone) | `src/lib/materials/surfaces.ts` (`SURFACE_FINISHES`) | the same entry |
+| A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
+| A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
+| A choice of design for a kind of piece | `src/components/furniture/designRows.tsx`, stored in `ProceduralParams` | the piece's model |
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
 | A TV panel style or material | `src/lib/furniture/tvPanel.ts` (`PANEL_STYLES`, `PANEL_LOOKS`) | `src/components/viewport/furniture/TvPanelModel.tsx` |
 | Something for the garden | `src/lib/garden/items.ts` (`GARDEN_ITEMS`) | `src/components/viewport/garden/buildItem.ts` |
@@ -68,6 +72,8 @@ section there.
 
 See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall` or
 `?cat=decoration`.
+
+Add `&tries=[{"params":{"legs":"hairpin"}},{"look":"boho"}]` (and `&only=sofa-3` for one piece) to see a piece once for each change.
 
 A garden is a room with `kind: "garden"`. Outdoors the sun is one light with real shadows, placed by the date, the time and
 the way the garden faces (`src/lib/garden/outdoorLight.ts`).
