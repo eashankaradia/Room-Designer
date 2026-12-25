@@ -29,7 +29,7 @@ export function isShareable(f: ArchitecturalFeature): f is SharedFeature {
   return f.type === "door" || (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors"));
 }
 
-interface HouseWall {
+export interface HouseWall {
   id: WallId;
   a: Pt;
   dir: Pt;
@@ -38,7 +38,7 @@ interface HouseWall {
 }
 
 /** A room's walls in house coordinates (interior faces). */
-function houseWalls(room: Room): HouseWall[] {
+export function houseWalls(room: Room): HouseWall[] {
   return wallsOf(room).map((w) => {
     const a = roomToHouse(room, w.a.x, w.a.z);
     const b = roomToHouse(room, w.b.x, w.b.z);
