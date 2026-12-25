@@ -20,8 +20,8 @@ export interface Card {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Cards as one geometry. `upright` cards stand on their base (grass, flowers); others lie every way. */
-export function cardsGeometry(cards: Card[], color: string, seed: number, opts: { upright?: boolean; hueVary?: number } = {}): THREE.BufferGeometry {
+/** Cards as one geometry. `upright` cards stand on their base (grass, flowers); others lie every way, or nearly face outwards with a small `loose`. */
+export function cardsGeometry(cards: Card[], color: string, seed: number, opts: { upright?: boolean; hueVary?: number; loose?: number } = {}): THREE.BufferGeometry {
   const rand = mulberry32(seed);
   const n = cards.length;
   const pos = new Float32Array(n * 12);
@@ -42,7 +42,7 @@ export function cardsGeometry(cards: Card[], color: string, seed: number, opts: 
       y.copy(UP);
     } else {
       // roughly facing outwards, tipped at random
-      q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v.copy(k.out).addScaledVector(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5), 1.5).normalize());
+      q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v.copy(k.out).addScaledVector(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5), opts.loose ?? 1.5).normalize());
       const a = rand() * Math.PI * 2;
       x.set(Math.cos(a), Math.sin(a), 0).applyQuaternion(q);
       y.set(-Math.sin(a), Math.cos(a), 0).applyQuaternion(q);
@@ -76,6 +76,69 @@ export function cardsGeometry(cards: Card[], color: string, seed: number, opts: 
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+
+/** One long leaf along a curve, from its stalk to its tip. */
+export interface Strip {
+  path: THREE.Vector3[];
+  width: number;
+  /** How far the edges drop below the middle, as a share of the width. */
+  fold?: number;
+  light?: number;
+  color?: THREE.Color;
+}
+
+/** Long leaves (palm fronds, ferns, grass, banana) as one geometry. Their picture runs from the stalk to the tip. */
+export function stripsGeometry(strips: Strip[], color: string, seed: number, hueVary = 0.03): THREE.BufferGeometry {
+  const rand = mulberry32(seed);
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const base = new THREE.Color(color);
+  const c = new THREE.Color();
+  const along = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  for (const s of strips) {
+    const n = s.path.length - 1;
+    const first = s.path[0];
+    const last = s.path[n];
+    c.copy(s.color ?? base).offsetHSL((rand() - 0.5) * hueVary, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.06);
+    // the leaf lies flat across the way it grows out
+    side.set(first.z - last.z, 0, last.x - first.x);
+    if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+    side.normalize();
+    const start = pos.length / 3;
+    for (let i = 0; i <= n; i++) {
+      const p = s.path[i];
+      const t = i / n;
+      along.copy(s.path[Math.min(n, i + 1)]).sub(s.path[Math.max(0, i - 1)]).normalize();
+      up.crossVectors(along, side).normalize();
+      if (up.y < 0) up.negate();
+      const shade = (0.6 + 0.45 * Math.min(1, t * 2)) * (s.light ?? 1);
+      for (const e of [-1, 0, 1]) {
+        const drop = e === 0 ? 0 : (s.fold ?? 0) * s.width;
+        pos.push(p.x + (side.x * e * s.width) / 2 - up.x * drop, p.y - up.y * drop, p.z + (side.z * e * s.width) / 2 - up.z * drop);
+        const N = up.clone().addScaledVector(side, e * (s.fold ?? 0)).addScaledVector(UP, 0.5).normalize();
+        nor.push(N.x, N.y, N.z);
+        col.push(c.r * shade, c.g * shade, c.b * shade);
+        uv.push((e + 1) / 2, t);
+      }
+      if (i < n) for (const q of [0, 1]) {
+        const a = start + i * 3 + q;
+        idx.push(a, a + 1, a + 4, a, a + 4, a + 3);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
   return g;
 }
 

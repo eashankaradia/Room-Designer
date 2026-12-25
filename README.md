@@ -58,6 +58,7 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
 | A TV panel style or material | `src/lib/furniture/tvPanel.ts` (`PANEL_STYLES`, `PANEL_LOOKS`) | `src/components/viewport/furniture/TvPanelModel.tsx` |
 | Something for the garden | `src/lib/garden/items.ts` (`GARDEN_ITEMS`) | `src/components/viewport/garden/buildItem.ts` |
+| A tree or plant for the garden | `src/lib/garden/plants.ts` (`GARDEN_PLANTS`) | `src/components/viewport/garden/buildPlant.ts` |
 | A patio, bed, path or pond | `src/lib/garden/items.ts` (`GARDEN_AREAS`) | nothing, unless it needs a new shape (`AreaModel.tsx`) |
 | A fence, wall or hedge | `src/lib/garden/boundaries.ts` (`BOUNDARIES`) | `src/components/viewport/garden/buildBoundary.ts` |
 | A ground covering | `src/lib/materials/grounds.ts` | the same entry |

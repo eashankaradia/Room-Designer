@@ -29,10 +29,10 @@ export function BoundaryPicker({ value, onChange, withHouse, compact }: { value:
 }
 
 /** The colours it's usually sold in, one tap each. */
-export function ColourChips({ colours, value, onChange, disabled }: { colours: string[]; value: string; onChange: (c: string) => void; disabled?: boolean }) {
+export function ColourChips({ colours, names, label = "Usual colours", value, onChange, disabled }: { colours: string[]; names?: string[]; label?: string; value: string; onChange: (c: string) => void; disabled?: boolean }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Usual colours">
-      {colours.map((c) => {
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
+      {colours.map((c, i) => {
         const on = c.toLowerCase() === value.toLowerCase();
         return (
           <button
@@ -40,7 +40,8 @@ export function ColourChips({ colours, value, onChange, disabled }: { colours: s
             type="button"
             role="radio"
             aria-checked={on}
-            aria-label={`Colour ${c}`}
+            aria-label={names?.[i] ?? `Colour ${c}`}
+            title={names?.[i]}
             disabled={disabled}
             onClick={() => onChange(c)}
             className={cx("h-7 w-7 rounded-full border", on ? "border-ink ring-2 ring-accent/40" : "border-black/15")}

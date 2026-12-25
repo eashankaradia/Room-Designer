@@ -38,6 +38,8 @@ import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsO
 import { isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport } from "@/lib/geometry/rest";
 import { BOUNDARIES, boundaryDef, boundaryIn } from "@/lib/garden/boundaries";
+import { gardenItemOf } from "@/lib/garden/items";
+import type { ColourPick } from "@/lib/garden/plants";
 import { ColourChips } from "../garden/BoundaryPicker";
 import { groundOptions } from "../garden/GardenForm";
 import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
@@ -67,6 +69,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
   const outdoor = OUTDOOR_CATEGORIES.has(f.category);
+  const plant = gardenItemOf(f);
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
@@ -164,14 +167,16 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             }} />
           )}
           {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
-          {f.category !== "gardenArea" && <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
+          {plant?.mainPicks && <PlantPicks part={plant.parts![0]} picks={plant.mainPicks} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+          {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
           {f.modelKind !== "manufacturer" && !outdoor && (
             <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
-          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+          {plant?.picks && <PlantPicks part={plant.parts![1]} picks={plant.picks} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />}
+          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
@@ -361,6 +366,19 @@ function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Part
         )}
       </div>
     </Section>
+  );
+}
+
+/** The colours a garden plant is really sold in, one tap each, with the name of the one it is now. */
+function PlantPicks({ part, picks, value, disabled, onChange }: { part: string; picks: readonly ColourPick[]; value: string; disabled?: boolean; onChange: (c: string) => void }) {
+  const on = picks.find(([, hex]) => hex.toLowerCase() === value.toLowerCase());
+  return (
+    <div data-testid="plant-picks">
+      <p className="mb-1.5 text-[12px] text-ink-soft">
+        {part}: {on ? on[0] : "your own colour"}
+      </p>
+      <ColourChips label={`${part} colours`} colours={picks.map(([, hex]) => hex)} names={picks.map(([name]) => name)} value={value} disabled={disabled} onChange={onChange} />
+    </div>
   );
 }
 

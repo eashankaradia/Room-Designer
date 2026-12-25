@@ -1,5 +1,6 @@
 import type { FurnitureCategory } from "../types";
 import { GARDEN_BY_KIND, GARDEN_GROUPS, type GardenGroup } from "../garden/items";
+import { PLANT_HEADINGS, type PlantHeading } from "../garden/plants";
 import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
@@ -42,6 +43,14 @@ const HALLWAY = {
   shoes: ["dressing-shoeRack", "cabinet-shoe", "doormat"],
 };
 
+/** A garden section's pieces: trees and plants under their headings, everything else in one list. */
+function gardenGroups(g: GardenGroup, all: FurniturePreset[]): AddGroup[] {
+  const items = all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g);
+  const headings = (Object.keys(PLANT_HEADINGS) as PlantHeading[]).filter((h) => PLANT_HEADINGS[h].group === g);
+  if (!headings.length) return [{ title: GARDEN_GROUPS[g], items }];
+  return headings.map((h) => ({ title: PLANT_HEADINGS[h].title, items: items.filter((p) => GARDEN_BY_KIND[p.params.garden!].heading === h) }));
+}
+
 export function addMenuSections(garden: boolean): AddSection[] {
   const all = presetsFor(garden);
   const of = (...cs: FurnitureCategory[]) => all.filter((p) => cs.includes(p.category));
@@ -70,7 +79,8 @@ export function addMenuSections(garden: boolean): AddSection[] {
           id: `garden-${g}`,
           title: GARDEN_GROUPS[g],
           kind: "garden",
-          groups: [{ title: GARDEN_GROUPS[g], items: all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g) }],
+          ...(g === "plants" ? { note: "Climbers go on a wall or fence. Every size and colour can be changed after placing." } : {}),
+          groups: gardenGroups(g, all),
         })),
         { id: "garden-lights", title: "Garden lights", kind: "garden", groups: [group("lighting")] },
         { id: "plants", title: "Plants in pots", kind: "garden", groups: plants },

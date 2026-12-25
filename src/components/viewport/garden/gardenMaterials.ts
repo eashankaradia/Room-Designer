@@ -254,7 +254,7 @@ material.specularColor = vec3(0.0); material.specularColorBlended = vec3(0.0); m
 
 /* ---------------------------------- leaves ---------------------------------- */
 
-export type LeafLook = "leaf" | "small" | "needle" | "maple" | "blade" | "bloom";
+export type LeafLook = "leaf" | "small" | "needle" | "maple" | "blade" | "bloom" | "daisy" | "frond" | "broad" | "fan" | "strap";
 
 /** A spray of leaves on a clear background, drawn once per look; tinted by each card's own colour. */
 function leafTexture(look: LeafLook) {
@@ -327,6 +327,78 @@ function leafTexture(look: LeafLook) {
           ctx.quadraticCurveTo(x0 + half + lean * 0.25, (w + top) / 2, x0 + half, w);
           ctx.fill();
         }
+      } else if (look === "daisy") {
+        // petals round an eye. The eye has its own colour, which the petals' colour deepens
+        for (const [n, r, l] of [[16, 66, 225], [16, 60, 255]])
+          for (let k = 0; k < n; k++) {
+            ctx.save();
+            ctx.translate(c, c);
+            ctx.rotate(((k + (l === 255 ? 0.5 : 0)) / n) * Math.PI * 2);
+            ctx.fillStyle = grey(l - (k % 3) * 8);
+            ctx.beginPath();
+            ctx.ellipse(r, 0, 58, 14, 0, 0, 7);
+            ctx.fill();
+            ctx.restore();
+          }
+        ctx.fillStyle = "#b98420";
+        ctx.beginPath();
+        ctx.arc(c, c, 36, 0, 7);
+        ctx.fill();
+      } else if (look === "frond") {
+        // a feather of leaflets on a midrib, stalk at the bottom
+        for (let i = 0; i < 30; i++) {
+          const y = w * (0.96 - (i / 30) * 0.9);
+          const len = w * 0.5 * Math.pow(Math.sin(Math.PI * (0.12 + (i / 30) * 0.84)), 0.7);
+          for (const q of [-1, 1]) leaf(c + q * len * 0.46, y - len * 0.2, len, 11, q > 0 ? -0.42 : Math.PI + 0.42, 160 + rand() * 60);
+        }
+        ctx.fillStyle = grey(170);
+        ctx.fillRect(c - 3, w * 0.03, 6, w * 0.97);
+      } else if (look === "broad") {
+        // one big leaf with its veins
+        ctx.beginPath();
+        ctx.moveTo(c, w);
+        ctx.bezierCurveTo(-w * 0.14, w * 0.86, w * 0.02, w * 0.2, c, 0);
+        ctx.bezierCurveTo(w * 0.98, w * 0.2, w * 1.14, w * 0.86, c, w);
+        ctx.fillStyle = grey(205);
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        for (let i = 0; i < 16; i++) {
+          const y = w * (1.02 - i * 0.066);
+          for (const q of [-1, 1]) {
+            ctx.strokeStyle = grey(i % 2 ? 224 : 182, 0.7);
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(c, y);
+            ctx.quadraticCurveTo(c + q * w * 0.26, y - w * 0.04, c + q * w * 0.5, y - w * 0.2);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = grey(245);
+        ctx.fillRect(c - 4, 0, 8, w);
+        ctx.restore();
+      } else if (look === "fan") {
+        // pleated segments spreading from the stalk
+        const y0 = w * 0.72;
+        for (let i = 0; i < 25; i++) {
+          const a = -Math.PI / 2 + ((i - 12) / 12) * 2.2;
+          const len = w * 0.62 * (1 - 0.32 * Math.abs((i - 12) / 12));
+          leaf(c + Math.cos(a) * len * 0.5, y0 + Math.sin(a) * len * 0.5, len, 15, a, 165 + (i % 2) * 45);
+        }
+        ctx.fillStyle = grey(180);
+        ctx.fillRect(c - 4, y0, 8, w - y0);
+      } else if (look === "strap") {
+        // one long pointed blade, side by side with its lighter middle
+        const g = ctx.createLinearGradient(w * 0.1, 0, w * 0.9, 0);
+        g.addColorStop(0, grey(170));
+        g.addColorStop(0.5, grey(245));
+        g.addColorStop(1, grey(180));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.14, w);
+        ctx.bezierCurveTo(w * 0.02, w * 0.5, w * 0.3, w * 0.2, c, 0);
+        ctx.bezierCurveTo(w * 0.7, w * 0.2, w * 0.98, w * 0.5, w * 0.86, w);
+        ctx.fill();
       } else {
         // a flower head: rings of petals
         for (let ring = 3; ring > 0; ring--)
