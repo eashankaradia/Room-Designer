@@ -30,7 +30,7 @@ await page.evaluate(() => {
   const kitchen = {
     ...blank, id: "kitchen", name: "Kitchen", lengthCm: 460, widthCm: 360, house: { xCm: 0, zCm: 0, rotationDeg: 0, level: 0 },
     features: [win("glass-east", "east", 20, 320, 0, 225, { paneColumns: 4 }), win("glass-south", "south", 20, 130, 0, 225), win("street", "west", 100, 120, 90, 120)],
-    views: [view("k-in", "Inside looking out", "walk", [-1.7, 1.6, 0.2], [2.3, 1.2, 0.5])],
+    views: [view("k-in", "Inside looking out", "walk", [-1.7, 1.6, 0.2], [2.3, 1.2, 0.5]), view("k-over", "In from the street", "orbit", [-7.5, 4.2, 0], [1, 0.6, 0])],
   };
   const dining = { ...structuredClone(blank), id: "dining", name: "Dining room", lengthCm: 360, widthCm: 360, house: { xCm: -48 - 324, zCm: 0, rotationDeg: 0, level: 0 }, features: [win("dining-south", "south", 100, 150, 80, 130), { type: "door", id: "back", label: "Back door", wall: "south", offsetCm: 20, widthCm: 80, heightCm: 204, elevationCm: 0, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#2f4a3e", glazing: "half", leadsOutside: true }] };
   const bed = { ...structuredClone(blank), id: "bed", name: "Bedroom", lengthCm: 460, widthCm: 360, house: { xCm: 0, zCm: 0, rotationDeg: 0, level: 1 }, features: [win("bed-east", "east", 100, 150, 85, 120)], views: [view("b-in", "Looking down", "walk", [0.9, 1.6, 0], [4, -0.6, 0.6])] };
@@ -85,6 +85,8 @@ const brick = ([r, g, b]) => r > g * 1.3 && r > b * 1.3;
 const sees = async (png, x, y, what, m) => phone || check(what(await patch(png, x, y)), m);
 
 await sees(await look("Inside looking out", "gh-1-kitchen"), 0.43, 0.66, green, "the lawn shows through the kitchen's glass, though the garden stops short of it");
+const across = await look("In from the street", "gh-7-across");
+await sees(across, 0.55, 0.42, green, "looking in from the street side, the glass shows the garden and not the back of the house");
 await open("Bedroom");
 await sees(await look("Looking down", "gh-2-upstairs"), 0.47, 0.38, green, "an upstairs window looks down on the garden");
 await open("Garden");
