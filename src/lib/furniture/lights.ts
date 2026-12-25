@@ -115,6 +115,8 @@ export interface LightSource {
   beamDeg?: number;
   /** Bars: length along the fitting's width. */
   widthCm?: number;
+  /** A soft all-round glow, which casts no shadows: the fitting's beam does that. */
+  soft?: boolean;
 }
 
 const DOWN: Vec3 = [0, -1, 0];
@@ -122,6 +124,25 @@ const unit = (x: number, y: number, z: number): Vec3 => {
   const l = Math.hypot(x, y, z) || 1;
   return [x / l, y / l, z / l];
 };
+
+/**
+ * A pendant throws a good part of its light down, onto the table or worktop it hangs
+ * over; the rest glows softly all round, through the shade. An even glow alone
+ * left what is below it far dimmer than a spotlight with a smaller bulb does.
+ * Bare bulbs and glass globes (`down` smaller) keep more of theirs for the walls.
+ * `glowY` is the bulb, `beamY` where the beam starts: clear of any metalwork,
+ * which would otherwise shadow it.
+ */
+const SHADE_DOWN = 0.5;
+const OPEN_DOWN = 0.35;
+const PENDANT_BEAM_DEG = 80;
+const pendantSources = (glowY: number, beamY: number, down: number): LightSource[] => [
+  { kind: "spot", at: [0, beamY, 0], dir: DOWN, share: down, beamDeg: PENDANT_BEAM_DEG },
+  { kind: "point", at: [0, glowY, 0], dir: DOWN, share: 1 - down, soft: true },
+];
+
+/** The lights of a fitting that can cast shadows: not light bars, nor a soft glow. */
+export const shadowSources = (p: Parameters<typeof styledSources>[0]) => styledSources(p)?.filter((s) => s.kind !== "bar" && !s.soft).length ?? 1;
 
 /** Where a reading, desk, swing-arm or arc lamp's head is, shared by the model and its light. */
 export function headLayout(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm" | "params">) {
@@ -146,8 +167,8 @@ export function ringLayout(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "
 export const trackHeads = (widthCm: number) => [-1, 0, 1].map((i) => i * widthCm * 0.36);
 
 /**
- * The light sources of a styled fitting or a lit picture, or null for the plain
- * kinds. The 3D view, the light map and mirrors all light the room from this.
+ * The light sources of a styled fitting, a pendant or a lit picture, or null for
+ * the other plain kinds. The 3D view, the light map and mirrors all light the room from this.
  */
 export function styledSources(p: Pick<FurniturePlacement, "category" | "params" | "light" | "widthCm" | "depthCm" | "heightCm">): LightSource[] | null {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
@@ -170,9 +191,9 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
   };
   switch (p.params.lampStyle) {
     case "chandelier":
-      return [{ kind: "point", at: [0, h * 0.62, 0], dir: DOWN, share: 1 }];
+      return pendantSources(h * 0.62, -0.5, OPEN_DOWN);
     case "cluster":
-      return [{ kind: "point", at: [0, h * 0.5, 0], dir: DOWN, share: 1 }];
+      return pendantSources(h * 0.5, -0.5, OPEN_DOWN);
     case "row":
       return [{ kind: "bar", at: [0, -0.2, 0], dir: DOWN, share: 1, widthCm: w }];
     case "bar":
@@ -202,7 +223,7 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
       return [{ kind: "bar", at: [0, r.y, r.tube + 1], dir: unit(0, -0.35, 1), share: 1, widthCm: 2 * r.r }];
     }
     default:
-      return null;
+      return p.params.lamp === "pendant" ? pendantSources(h * 0.35, h * 0.35, SHADE_DOWN) : null;
   }
 }
 
