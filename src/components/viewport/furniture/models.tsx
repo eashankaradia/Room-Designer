@@ -14,6 +14,7 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout } from "@/lib/furniture/sofa";
+import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
@@ -919,6 +920,46 @@ function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: b
   return screen;
 }
 
+/** A pull-out bracket: a plate on the wall, two folding arms, and the rails on the back of the TV. */
+function TvArms({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const pose = tvPose(p);
+  const y = p.heightCm / 2;
+  const back = -p.depthCm / 2;
+  const plate = Math.min(11, p.heightCm * 0.2);
+  const rail = Math.min(21, p.heightCm * 0.32);
+  const reach = Math.min(20, p.widthCm * 0.2);
+  return (
+    <group>
+      <B x0={-12} x1={12} y0={y - plate} y1={y + plate} z0={back} z1={back + 1.2} m={m.metal} />
+      {armLines(p, pose).map((pts, i) => (
+        <group key={i}>
+          {pts.slice(1).map((b, j) => {
+            const a = pts[j];
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            return (
+              // the outer half sits just above the inner one, so they fold past each other
+              <mesh key={j} position={[(a[0] + b[0]) / 2, y + (i ? 5 : -5) + (j ? 1.6 : -1.6), (a[1] + b[1]) / 2]} rotation={[0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0]} material={m.metal} castShadow receiveShadow>
+                <boxGeometry args={[len + 2, 3, 1.8]} />
+              </mesh>
+            );
+          })}
+          {pts.map(([x, z], j) => (
+            <mesh key={`p${j}`} position={[x, y + (i ? 5 : -5), z]} material={m.metal} castShadow>
+              <cylinderGeometry args={[1.4, 1.4, 7.4, 12]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <group position={[0, 0, pose?.backZ ?? p.depthCm / 2 - TV_PANEL_CM]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
+        <B x0={-reach} x1={reach} y0={y - 4} y1={y + 4} z0={-1} z1={0} m={m.metal} />
+        {[-1, 1].map((s) => (
+          <B key={s} x0={s * reach - 1.5} x1={s * reach + 1.5} y0={y - rail} y1={y + rail} z0={-1.5} z1={0} m={m.metal} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
 function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
@@ -930,7 +971,9 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const live = useUIStore((s) => s.live);
   const light = React.useRef<THREE.RectAreaLight>(null);
   const playing = useLiveScreen(light, on, live, realistic);
-  const panelT = Math.min(4, d);
+  const arm = tvOnArm(p);
+  const pose = tvPose(p);
+  const panelT = Math.min(TV_PANEL_CM, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
   const bezel = 1;
   const still = React.useMemo(() => {
@@ -941,9 +984,11 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   }, [on, realistic]);
   React.useEffect(() => () => still.dispose(), [still]);
   const screen = playing ?? still;
-  const zBack = stand ? -panelT / 2 : d / 2 - panelT;
+  // pulled out on its bracket, the screen is drawn round the middle of its back
+  const zBack = pose ? 0 : stand ? -panelT / 2 : d / 2 - panelT;
   return (
     <group>
+      <group position={[0, 0, pose?.backZ ?? 0]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
       {/* panel and screen */}
       <B x0={-w / 2} x1={w / 2} y0={panelY0} y1={h} z0={zBack} z1={zBack + panelT} m={m.accent} r={0.6} />
       <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen}>
@@ -951,7 +996,10 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
       {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
-      {stand ? (
+      </group>
+      {arm ? (
+        <TvArms p={p} m={m} />
+      ) : stand ? (
         <>
           <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />
           <B x0={-2} x1={2} y0={1.2} y1={panelY0 + 4} z0={-2} z1={1} m={m.accent} />
