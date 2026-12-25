@@ -57,6 +57,7 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
 | A TV panel style or material | `src/lib/furniture/tvPanel.ts` (`PANEL_STYLES`, `PANEL_LOOKS`) | `src/components/viewport/furniture/TvPanelModel.tsx` |
+| A cooker, hob, hood, sink, fridge or other kitchen appliance design | `src/lib/furniture/kitchenware.ts` (`KITCHEN_DESIGNS`) | `src/components/viewport/furniture/kitchen/buildKitchen.ts` |
 | Something for the garden | `src/lib/garden/items.ts` (`GARDEN_ITEMS`) | `src/components/viewport/garden/buildItem.ts` |
 | A patio, bed, path or pond | `src/lib/garden/items.ts` (`GARDEN_AREAS`) | nothing, unless it needs a new shape (`AreaModel.tsx`) |
 | A fence, wall or hedge | `src/lib/garden/boundaries.ts` (`BOUNDARIES`) | `src/components/viewport/garden/buildBoundary.ts` |
@@ -66,8 +67,8 @@ The Add menu's sections and the headings inside them are in `src/lib/furniture/a
 its category or home item group by itself; a whole new category or group shows under "Everything else" until it is given a
 section there.
 
-See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall` or
-`?cat=decoration`.
+See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall`,
+`?cat=decoration` or `?cat=appliance&group=sink,hob`.
 
 A garden is a room with `kind: "garden"`. Outdoors the sun is one light with real shadows, placed by the date, the time and
 the way the garden faces (`src/lib/garden/outdoorLight.ts`).

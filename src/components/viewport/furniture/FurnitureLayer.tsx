@@ -17,6 +17,8 @@ import { PieceModel } from "./PieceModel";
 import { standingOn } from "@/lib/furniture/placeOn";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
 import { takenRows } from "@/lib/geometry/shelves";
+import { kitchenFit } from "@/lib/furniture/kitchenware";
+import { KitchenFit } from "./kitchen/fit";
 import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
@@ -120,6 +122,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   React.useEffect(() => setTarget(ref.current), []);
 
   const taken = React.useMemo(() => (hasDressingShelves(p) ? takenRows(p, room.furniture) : ""), [p, room.furniture]);
+  // worktops open up for the sinks and cookers set into them
+  const fit = React.useMemo(() => kitchenFit(p, room.furniture), [p, room.furniture]);
 
   // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
   const root = React.useContext(RoomRootContext);
@@ -318,7 +322,9 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
         {/* one piece that can't be drawn mustn't take the whole room with it */}
         <SafeBoundary name={`Piece ${p.name}`} resetKey={JSON.stringify([p.category, p.modelKind, p.params])} fallback={() => <BrokenPiece p={p} />}>
           <TakenRows.Provider value={taken}>
-            <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+            <KitchenFit.Provider value={fit}>
+              <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+            </KitchenFit.Provider>
           </TakenRows.Provider>
         </SafeBoundary>
         </group>

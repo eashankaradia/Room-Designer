@@ -1,3 +1,4 @@
+import { hoodHeight, kitchenDesign, kitchenwarePresets } from "./kitchenware";
 import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, LightSettings, ProceduralParams, Room } from "../types";
 import { defaultLight, isLight, lampOf } from "../lighting";
@@ -247,6 +248,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "sink", name: "Inset sink and tap", category: "appliance", widthCm: 58, depthCm: 48, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 1 } },
   { id: "sink-double", name: "One-and-a-half bowl sink and tap", category: "appliance", widthCm: 100, depthCm: 50, heightCm: 32, elevationCm: 91, color: "#c9ccce", accentColor: "#d9dcde", params: { appliance: "sink", bowls: 2 } },
   { id: "extractor", name: "Chimney cooker hood (60 cm)", category: "appliance", widthCm: 60, depthCm: 50, heightCm: 90, elevationCm: 150, color: "#c9ccce", accentColor: "#2b2b2b", params: { appliance: "extractor" } },
+  ...kitchenwarePresets(),
   { id: "media-wall-fire", name: "Media wall with fire and TV recess", category: "mediaWall", widthCm: 300, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#26221f", params: { recessInches: 65, fire: true, sideShelves: false, led: true } },
   { id: "media-wall-shelves", name: "Media wall with side shelves", category: "mediaWall", widthCm: 320, depthCm: 35, heightCm: 240, color: "#ece8e1", accentColor: "#8a6a4d", params: { recessInches: 65, fire: false, sideShelves: true, led: true } },
   { id: "media-wall-full", name: "Media wall with fire and shelves", category: "mediaWall", widthCm: 360, depthCm: 40, heightCm: 240, color: "#3b3936", accentColor: "#8a6a4d", params: { recessInches: 75, fire: true, sideShelves: true, led: true } },
@@ -288,6 +290,8 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   if (lamp === "ceiling" || lamp === "spot") elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   // hanging plants hang from the ceiling on their ropes
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
+  // chimney hoods go up to the ceiling
+  const height = kitchenDesign(preset)?.toCeiling ? hoodHeight(elevation, room.ceilingHeightCm) : preset.heightCm;
   const meta = CATEGORY_META[preset.category];
   const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || preset.params.tvMount === "wall" || preset.params.mount === "wall" || hangsOnFence(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
@@ -309,7 +313,7 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
     rotationDeg: 0,
     widthCm: preset.widthCm,
     depthCm: preset.depthCm,
-    heightCm: preset.heightCm,
+    heightCm: height,
     color: preset.color,
     accentColor: preset.accentColor,
     params: { ...preset.params },

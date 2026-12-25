@@ -5,6 +5,7 @@ import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
 import { dressingGroups } from "./dressing";
 import { householdGroups, type HouseholdGroup } from "./household";
+import { applianceGroups } from "./kitchenware";
 import { lightGroups } from "./lights";
 import { PLANT_ORDER, PLANT_SPECIES } from "./plants";
 
@@ -61,6 +62,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
     const found = everyday.find((e) => e.id === g);
     return { title: title ?? found?.label ?? "", items: found?.items ?? [] };
   };
+  const kitchenThings = household("kitchen").items;
 
   const sections: AddSection[] = garden
     ? [
@@ -79,7 +81,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
       ]
     : [
         { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv"), household("living", "Fireplaces, tables and more")] },
-        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool"), group("sideboard"), group("appliance", "Appliances, hobs and sinks"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), household("kitchen", "Trolleys, wine and worktop things")] },
+        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool"), group("sideboard"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), { title: "Islands, trolleys and splashbacks", items: kitchenThings.filter((p) => p.category === "household") }, ...applianceGroups(all), { title: "Worktop and table things", items: kitchenThings.filter((p) => p.category === "decoration") }] },
         { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }] },
         { id: "children", title: "Children's room", kind: "room", groups: [household("children")] },
         { id: "dressing-room", title: "Dressing room", kind: "room", note: "To stand something on a shelf or table, tap that piece first, then add it.", groups: dressingGroups(all).map((g) => ({ title: g.label, items: g.items })) },

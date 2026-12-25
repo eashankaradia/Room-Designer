@@ -3,6 +3,8 @@
 import * as React from "react";
 import type { FurniturePlacement } from "@/lib/types";
 import { householdDef } from "@/lib/furniture/household";
+import { readCuts } from "@/lib/furniture/kitchenware";
+import { KitchenFit } from "../kitchen/fit";
 import { Parts, fill, type DressingMats } from "../dressing/DressingModel";
 import { buildHousehold } from "./buildHousehold";
 import { buildSmall, type SmallKind } from "./buildSmall";
@@ -11,12 +13,13 @@ import { buildSmall, type SmallKind } from "./buildSmall";
 export function HouseholdModel({ p, m }: { p: FurniturePlacement; m: DressingMats }) {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const { household, filled } = p.params;
+  const fit = React.useContext(KitchenFit);
   const parts = React.useMemo(() => {
     const piece = { category: "household" as const, params: { household, filled }, widthCm: w, depthCm: d, heightCm: h };
-    const built = buildHousehold(piece);
+    const built = buildHousehold(piece, readCuts(fit));
     // wall pieces hang from the top of their size, and are shorter with nothing on them
     return householdDef(piece)?.wallAtCm ? built : fill(built, w, d, h);
-  }, [household, filled, w, d, h]);
+  }, [household, filled, w, d, h, fit]);
   return <Parts parts={parts} m={m} />;
 }
 
