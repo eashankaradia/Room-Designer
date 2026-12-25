@@ -27,6 +27,7 @@ import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dr
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
+import { StairRail } from "./StairRail";
 import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
@@ -1629,13 +1630,12 @@ function MediaWall({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-/** A staircase from treads, risers, strings and a banister with spindles. */
+/** A staircase from treads, risers, strings and its rail. */
 function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const L = stairLayout(p);
   const open = !!p.params.openRisers;
   const nose = 2;
   const t = 3.5; // tread thickness
-  const side = p.params.banister ?? "right";
   const parts: React.ReactNode[] = [];
   const cupboard = p.params.understairs === "cupboard";
   L.treads.forEach((tr, i) => {
@@ -1665,37 +1665,6 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       }
     });
   }
-  // banisters: a handrail 90 cm above the pitch line, on spindles from each tread
-  L.flights.forEach((f, fi) => {
-    const sides = side === "both" ? [f.left, f.right] : side === "left" ? [f.left] : side === "right" ? [f.right] : [];
-    for (const edge of sides) {
-      const [a, b] = edge;
-      const toward = { x: f.treads[0] ? ((f.treads[0].x0 + f.treads[0].x1) / 2 - a.x) : 0, z: f.treads[0] ? ((f.treads[0].z0 + f.treads[0].z1) / 2 - a.z) : 0 };
-      const off = (v: number) => (Math.abs(v) < 1 ? 0 : Math.sign(v) * 3);
-      const ox = f.dir.x === 0 ? off(toward.x) : 0;
-      const oz = f.dir.z === 0 ? off(toward.z) : 0;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const y0 = f.y0 + 90;
-      const y1 = f.y1 + 90;
-      const mid = { x: (a.x + b.x) / 2 + ox, z: (a.z + b.z) / 2 + oz };
-      const ang = Math.atan2(y1 - y0, len);
-      parts.push(
-        <mesh key={`rail${fi}${a.x}${a.z}`} position={[mid.x, (y0 + y1) / 2, mid.z]} rotation={f.dir.x !== 0 ? [0, 0, f.dir.x > 0 ? ang : -ang] : [f.dir.z < 0 ? ang : -ang, 0, 0]} material={m.accent} castShadow>
-          <boxGeometry args={f.dir.x !== 0 ? [Math.hypot(len, y1 - y0), 5, 6] : [6, 5, Math.hypot(len, y1 - y0)]} />
-        </mesh>,
-      );
-      f.treads.forEach((tr, i) => {
-        const c = f.dir.x !== 0 ? { x: (tr.x0 + tr.x1) / 2, z: a.z + oz } : { x: a.x + ox, z: (tr.z0 + tr.z1) / 2 };
-        const frac = f.treads.length > 1 ? i / (f.treads.length - 1) : 0;
-        const top = y0 + (y1 - y0) * frac;
-        parts.push(<B key={`sp${fi}${i}${a.x}${a.z}`} x0={c.x - 1.6} x1={c.x + 1.6} y0={tr.top} y1={top} z0={c.z - 1.6} z1={c.z + 1.6} m={m.accent} />);
-      });
-      // newel posts at both ends
-      for (const [q, yb, yt] of [[a, f.y0 - L.riseCm, y0 + 8], [b, f.y1, y1 + 8]] as const) {
-        parts.push(<B key={`n${fi}${q.x}${q.z}`} x0={q.x + ox - 4.5} x1={q.x + ox + 4.5} y0={Math.max(0, yb)} y1={yt} z0={q.z + oz - 4.5} z1={q.z + oz + 4.5} m={m.accent} />);
-      }
-    }
-  });
   // under-stairs cupboard door on the open side of the first flight
   const door = cupboard ? cupboardDoor(p) : null;
   if (door) {
@@ -1721,5 +1690,10 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       </group>,
     );
   }
-  return <group>{parts}</group>;
+  return (
+    <group>
+      {parts}
+      <StairRail p={p} posts={m.accent} />
+    </group>
+  );
 }

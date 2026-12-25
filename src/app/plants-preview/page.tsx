@@ -34,7 +34,7 @@ export default function Page() {
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
   // ?cat=shelf, bookcase or cabinet; &filled=1 puts books on the shelves
   const [filled] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("filled") === "1");
-  const gap = cat === "diningChair" || cat === "barStool" ? 85 : cat === "car" ? 480 : cat === "appliance" ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + (p.heightCm < 45 && p.widthCm < 45 ? 12 : 45)), 40) : cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const gap = cat === "diningChair" || cat === "barStool" ? 85 : cat === "car" ? 480 : cat === "appliance" ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + (p.heightCm < 45 && p.widthCm < 45 ? 12 : 45)), 40) : cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" || cat === "staircase" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;
