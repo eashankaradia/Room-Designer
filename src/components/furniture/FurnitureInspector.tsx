@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
+import { StairRailSection } from "./StairRail";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -20,6 +21,8 @@ import { PutOnSelect } from "./PutOn";
 import { StorageSection } from "./StorageSection";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { ArtPicker } from "./ArtPicker";
+import { seatingRows } from "./seatingRows";
+import { isSeating, seatingLabels, seatingLook } from "@/lib/furniture/seating";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
@@ -76,6 +79,9 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
 
   const outdoor = OUTDOOR_CATEGORIES.has(f.category);
+  const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category), accent: accentLabel(f.category, f.params) };
+  // cord has its own weave: only its colour changes
+  const cordOnly = isSeating(f) && seatingLook(f).seat === "woven" && !seatingLook(f).padded;
   const plant = gardenItemOf(f);
   return (
     <div>
@@ -139,6 +145,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {f.category === "staircase" && f.modelKind !== "manufacturer" && <StairRailSection stairs={f} set={set} locked={locked} nearby={roomColours} />}
       {tvOnArm(f) && f.modelKind !== "manufacturer" && <TvArmSection room={room} tv={f} setParams={setParams} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
 
@@ -169,8 +176,8 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
-          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
-            <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
+          {f.modelKind !== "manufacturer" && !outdoor && !cordOnly && f.category !== "car" && (
+            <FinishSelect label={`${labels.main} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
             }} />
@@ -178,15 +185,15 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
           {plant?.mainPicks && <PlantPicks part={plant.parts![0]} picks={plant.mainPicks} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
           {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
-          {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
+          {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? labels.main} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
           {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
-            <FinishSelect label={`${accentLabel(f.category, f.params)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
+            <FinishSelect label={`${labels.accent} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
           {plant?.picks && <PlantPicks part={plant.parts![1]} picks={plant.picks} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />}
-          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? accentLabel(f.category, f.params)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? labels.accent} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
@@ -334,7 +341,7 @@ function PieceDetails({ children }: { children: React.ReactNode }) {
   );
 }
 
-function FinishSelect({ label, value, onChange, disabled }: { label: string; value: SurfaceFinishId | undefined; onChange: (id: SurfaceFinishId) => void; disabled?: boolean }) {
+export function FinishSelect({ label, value, onChange, disabled }: { label: string; value: SurfaceFinishId | undefined; onChange: (id: SurfaceFinishId) => void; disabled?: boolean }) {
   return (
     <Select<SurfaceFinishId>
       label={label}
@@ -399,6 +406,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "mirror" || c === "wallArt") return "Frame";
   if (c === "lighting") return "Shade";
   if (c === "tvPanel") return "Panel";
+  if (c === "staircase") return "Steps";
   if (c === "garden") return "Main colour";
   if (c === "gardenWall") return "Colour";
   if (c === "person") return "Top";
@@ -412,6 +420,7 @@ export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
   if (c === "tvPanel") return "Backing & gaps";
+  if (c === "staircase") return "Rail posts & sides";
   if (c === "curtains") return params?.curtainRail === "track" ? "Track" : "Pole";
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
@@ -567,7 +576,8 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       </Row>,
     );
   }
-  if (f.category === "barStool") {
+  if (f.category === "diningChair" || f.category === "barStool") rows.push(...seatingRows(f, setParams, locked));
+  if (f.category === "barStool" && !isSeating(f)) {
     rows.push(<NumberField key="sh" label="Seat height" value={p.seatHeightCm ?? f.heightCm} min={30} max={f.heightCm} disabled={locked} onCommit={(seatHeightCm) => setParams({ seatHeightCm })} />);
     rows.push(<p key="bs" className="text-[11px] text-muted">Set the height above the seat to add a low back.</p>);
   }
@@ -686,9 +696,6 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       </Row>,
       <Row key="understairs" label="Under the stairs">
         <Segmented ariaLabel="Under the stairs" value={p.understairs ?? "open"} onChange={guard((understairs) => setParams({ understairs }))} options={[{ value: "open", label: "Nothing" }, { value: "cupboard", label: "Cupboard" }]} />
-      </Row>,
-      <Row key="banister" label="Banister">
-        <Segmented ariaLabel="Banister" value={p.banister ?? "right"} onChange={guard((banister) => setParams({ banister }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both" }, { value: "none", label: "None" }]} />
       </Row>,
     );
     const lay = stairLayout(f);
@@ -933,7 +940,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       </Row>,
     );
   }
-  if (["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "diningChair", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category) || (f.category === "bed" && (p.bedBase ?? "frame") === "frame") || (f.category === "wardrobe" && p.wardrobeDoors !== "open") || (f.category === "cabinet" && p.mount !== "wall")) {
+  if ((f.category === "diningChair" && !isSeating(f)) || ["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers"].includes(f.category) || (f.category === "bed" && (p.bedBase ?? "frame") === "frame") || (f.category === "wardrobe" && p.wardrobeDoors !== "open") || (f.category === "cabinet" && p.mount !== "wall")) {
     rows.push(
       <Row key="legs" label="Base">
         <Segmented ariaLabel="Base" value={p.legs ?? "block"} onChange={guard((legs) => setParams({ legs }))} options={[{ value: "tapered", label: "Tapered" }, { value: "block", label: "Block" }, { value: "metal", label: "Metal" }, { value: "plinth", label: "Plinth" }]} />

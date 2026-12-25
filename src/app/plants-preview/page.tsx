@@ -18,6 +18,8 @@ export default function Page() {
   // ?cat=decoration shows the home items instead of the plants; ?cat=bathroom the sinks, toilets, baths and showers
   const [cat] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("cat") ?? "plant" : "plant"));
   // &group=dressing for the shoes, bags and jewellery; ?cat=dressingRoom for the furniture that goes with them
+  // ?cat=diningChair or barStool for the chairs and stools; &turn=150 turns every piece round to see its back
+  const [turn] = React.useState(() => (typeof window !== "undefined" ? Number(new URLSearchParams(location.search).get("turn") ?? 0) : 0));
   // ?cat=household for the bigger things for every room (one room of them with &group=children)
   // ?cat=car for the cars, on a sunny drive
   // ?cat=garden, gardenArea or gardenWall shows the garden pieces (one group of items with &group=trees, or a heading of plants with &group=climbers), under a real sky
@@ -32,7 +34,7 @@ export default function Page() {
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
   // ?cat=shelf, bookcase or cabinet; &filled=1 puts books on the shelves
   const [filled] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("filled") === "1");
-  const gap = cat === "car" ? 480 : cat === "appliance" ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + (p.heightCm < 45 && p.widthCm < 45 ? 12 : 45)), 40) : cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const gap = cat === "diningChair" || cat === "barStool" ? 85 : cat === "car" ? 480 : cat === "appliance" ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + (p.heightCm < 45 && p.widthCm < 45 ? 12 : 45)), 40) : cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" || cat === "staircase" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;
@@ -56,7 +58,7 @@ export default function Page() {
             const x = ((i % cols) - (cols - 1) / 2) * gap;
             const z = (Math.floor(i / cols) - (rows - 1) / 2) * gap;
             const y = pl.params.hanging || (cat === "plant" && pl.elevationCm > 0) ? 40 : 0;
-            return <group key={pre.id} position={[x, y, z]}><FurnitureModel p={pl} ceilingCm={240} /></group>;
+            return <group key={pre.id} position={[x, y, z]} rotation={[0, (turn * Math.PI) / 180, 0]}><FurnitureModel p={pl} ceilingCm={240} /></group>;
           })}
         </group>
       </Canvas>
