@@ -2,6 +2,7 @@ import type { FurniturePlacement, HouseholdKind, ProceduralParams } from "../typ
 import type { DecorGroup } from "./decor";
 import { DECOR_BY_KIND } from "./decor";
 import { dressingDef } from "./dressing";
+import { clockPresets } from "./clocks";
 
 /**
  * Things for every room of the house (category "household", params.household):
@@ -11,7 +12,7 @@ import { dressingDef } from "./dressing";
  * as every piece: cm, front facing +Z, Y up from the base.
  */
 
-export type HouseholdGroup = "living" | "games" | "children" | "fitness" | "pets" | "kitchen" | "bathroom" | "laundry" | "office" | "hallway" | "christmas";
+export type HouseholdGroup = "living" | "games" | "children" | "fitness" | "pets" | "kitchen" | "bathroom" | "laundry" | "office" | "hallway" | "clocks" | "christmas" | "designer";
 
 export interface HouseholdDef {
   kind: HouseholdKind;
@@ -32,6 +33,10 @@ export interface HouseholdDef {
   fills?: string;
   /** Height of the seat, for something people sit on. */
   seatCm?: number;
+  /** Where people sit on it, when that isn't one person in the middle: across and back to front as shares of its size, and how far each is turned. */
+  seats?: Array<[x: number, z: number, turnDeg: number]>;
+  /** Turns on its base: see swivel.ts. */
+  swivel?: boolean;
   /** Nothing can stand on it. */
   noTop?: boolean;
 }
@@ -93,19 +98,33 @@ export const HOUSEHOLD: HouseholdDef[] = [
 
   { kind: "umbrellaStand", name: "Umbrella stand", group: "hallway", size: [28, 28, 88], color: "#3a3836", accentColor: "#7d2f35", round: true, noTop: true, note: "Main colour is the stand, accent an umbrella." },
   { kind: "keyHooks", name: "Key hooks with a shelf", group: "hallway", size: [36, 10, 24], color: OAK, accentColor: BRASS, wallAtCm: 140, noTop: true, fills: "Show keys", note: "Main colour is the shelf, accent the hooks." },
-  { kind: "wallClock", name: "Wall clock", group: "hallway", size: [40, 5, 40], color: BLACK, accentColor: "#f7f4ec", wallAtCm: 165, noTop: true, note: "Main colour is the rim and hands, accent the face." },
+  { kind: "wallClock", name: "Wall clock", group: "clocks", size: [40, 5, 40], color: BLACK, accentColor: "#f7f4ec", wallAtCm: 165, noTop: true, note: "Main colour is the rim and hands, accent the face." },
   { kind: "noticeboard", name: "Noticeboard", group: "hallway", size: [80, 4, 60], color: OAK, accentColor: "#c9a77c", wallAtCm: 125, noTop: true, fills: "Show notes and photos", note: "Main colour is the frame, accent the board." },
 
   { kind: "christmasTree", name: "Christmas tree", group: "christmas", size: [115, 115, 205], color: "#3f6146", accentColor: "#b23a3f", round: true, noTop: true, fills: "Show baubles and lights", note: "Main colour is the tree, accent the baubles." },
   { kind: "wreath", name: "Christmas wreath", group: "christmas", size: [48, 9, 50], color: "#3f6146", accentColor: "#b23a3f", wallAtCm: 145, noTop: true, note: "Main colour is the leaves, accent the ribbon." },
+
+  { kind: "swivelTub", name: "Swivel tub armchair", group: "designer", size: [80, 80, 76], color: "#e6ded0", accentColor: BRASS, finish: { main: "boucle" }, swivel: true, seatCm: 43, note: "Turns on its base: drag the ring round it. Main colour is the fabric, accent the base." },
+  { kind: "swivelWing", name: "High-back swivel armchair", group: "designer", size: [80, 84, 108], color: "#5f6f5c", accentColor: "#2d2a27", finish: { main: "velvet" }, swivel: true, seatCm: 44, note: "Turns on its base: drag the ring round it. Main colour is the fabric, accent the base." },
+  { kind: "swivelCocoon", name: "Cocoon swivel armchair", group: "designer", size: [90, 82, 118], color: "#b5583a", accentColor: "#f1eee8", finish: { main: "wool", accent: "lacquer" }, swivel: true, seatCm: 43, note: "Turns on its base: drag the ring round it. Main colour is the inside, accent the shell." },
+  { kind: "loungeChair", name: "Leather lounge armchair, swivel", group: "designer", size: [84, 88, 88], color: "#2b2724", accentColor: "#6b4630", finish: { main: "leather", accent: "walnut" }, swivel: true, seatCm: 40, note: "Turns on its base: drag the ring round it. Main colour is the leather, accent the wooden shells." },
+  { kind: "loungeStool", name: "Leather lounge footstool", group: "designer", size: [64, 54, 42], color: "#2b2724", accentColor: "#6b4630", finish: { main: "leather", accent: "walnut" }, swivel: true, seatCm: 42, note: "Goes with the leather lounge armchair. Main colour is the leather, accent the wooden shell." },
+  { kind: "steelChair", name: "Leather and steel armchair", group: "designer", size: [78, 74, 76], color: "#8a5a36", accentColor: "#dcdcdc", finish: { main: "leather", accent: "chrome" }, seatCm: 42, note: "Main colour is the leather, accent the steel tube." },
+  { kind: "curvedSofa", name: "Curved sofa", group: "designer", size: [240, 118, 74], color: "#e6ded0", accentColor: "#c08a5a", finish: { main: "boucle" }, big: true, seatCm: 42, seats: [[-0.28, 0.06, 20], [0, -0.06, 0], [0.28, 0.06, -20]], note: "Looks best away from the walls. Main colour is the fabric, accent the cushions." },
+  { kind: "daybed", name: "Daybed with bolster", group: "designer", size: [200, 86, 60], color: "#a8683f", accentColor: OAK, finish: { main: "leather", accent: "oak" }, big: true, seatCm: 42, seats: [[-0.2, 0.05, 0], [0.2, 0.05, 0]], note: "Main colour is the cushions, accent the frame." },
+  { kind: "pebbleTables", name: "Pebble coffee tables", group: "designer", size: [130, 84, 40], color: "#d8c8b0", accentColor: "#6b4630", finish: { main: "travertine", accent: "walnut" }, note: "Two tables, one tucked under the other. Main colour is the big one, accent the small one." },
+  { kind: "sculptedTable", name: "Sculpted glass coffee table", group: "designer", size: [126, 90, 40], color: "#5d3d29", accentColor: "#5d3d29", finish: { main: "walnut", accent: "walnut" }, note: "A thick glass top on two curved pieces of wood, one in each colour." },
+  { kind: "archConsole", name: "Arched console table", group: "designer", size: [130, 36, 80], color: "#d8c8b0", accentColor: "#d8c8b0", finish: { main: "travertine", accent: "travertine" }, note: "Main colour is the arches, accent the top." },
+  { kind: "stackedTable", name: "Stacked disc side table", group: "designer", size: [42, 42, 50], color: "#efece6", accentColor: "#2d2a27", finish: { main: "marble" }, round: true, note: "Discs in the two colours by turns." },
+  { kind: "ribbonTable", name: "Sculptural dining table (8 seats)", group: "designer", size: [230, 108, 75], color: "#efece6", accentColor: "#efece6", finish: { main: "marble", accent: "marble" }, round: true, big: true, note: "Main colour is the top, accent the two curved bases." },
 ];
 
 export const HOUSEHOLD_BY_KIND = Object.fromEntries(HOUSEHOLD.map((d) => [d.kind, d])) as Record<HouseholdKind, HouseholdDef>;
 
 export const householdPresets = () =>
-  HOUSEHOLD.map((d) => {
+  HOUSEHOLD.flatMap((d) => {
     const params: ProceduralParams = { household: d.kind, ...(d.wallAtCm ? { mount: "wall" as const } : {}), ...(d.round ? { shape: "round" as const } : {}) };
-    return {
+    const preset = {
       id: `household-${d.kind}`,
       name: d.name,
       category: "household" as const,
@@ -118,6 +137,7 @@ export const householdPresets = () =>
       params,
       ...(d.finish ? { finish: d.finish } : {}),
     };
+    return d.kind === "wallClock" ? [preset, ...clockPresets()] : [preset];
   });
 
 type Piece = Pick<FurniturePlacement, "category" | "params">;
@@ -126,7 +146,7 @@ type Piece = Pick<FurniturePlacement, "category" | "params">;
 export const householdDef = (p: Piece): HouseholdDef | null => (p.category === "household" ? HOUSEHOLD_BY_KIND[p.params.household ?? "consoleTable"] ?? null : null);
 
 /** How a dressing room or household piece behaves in a room; null for everything else. */
-export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; noTop?: boolean; wallAtCm?: number; sitOn?: boolean } | null {
+export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; seats?: HouseholdDef["seats"]; noTop?: boolean; wallAtCm?: number; sitOn?: boolean } | null {
   const house = householdDef(p);
   if (house) return { ...house, sitOn: !!house.seatCm };
   const dressing = dressingDef(p);
@@ -145,6 +165,8 @@ const GROUPS: Array<{ id: HouseholdGroup; label: string; decor?: DecorGroup; als
   { id: "bathroom", label: "Bathroom", decor: "bathroom", also: ["bath-mat"] },
   { id: "laundry", label: "Laundry and cleaning" },
   { id: "office", label: "Home office", decor: "desk" },
+  { id: "clocks", label: "Wall clocks" },
+  { id: "designer", label: "Designer pieces" },
   { id: "hallway", label: "Hallway and walls", also: ["rug-runner"] },
   { id: "christmas", label: "Christmas", decor: "christmas" },
 ];
@@ -203,6 +225,9 @@ const NAME_HINTS: Array<[RegExp, HouseholdKind]> = [
   [/umbrella stand/i, "umbrellaStand"],
   [/key (hooks?|holder|rack)/i, "keyHooks"],
   [/wall clock/i, "wallClock"],
+  [/swivel (tub |lounge |accent |barrel )?(arm)?chair/i, "swivelTub"],
+  [/curved sofa/i, "curvedSofa"],
+  [/day ?bed/i, "daybed"],
   [/notice ?board|cork ?board|pin ?board/i, "noticeboard"],
   [/christmas tree/i, "christmasTree"],
   [/wreath/i, "wreath"],
