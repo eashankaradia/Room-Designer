@@ -23,7 +23,7 @@ export function sitsOnThings(p: Pick<FurniturePlacement, "category" | "params" |
   return false;
 }
 
-const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall"]);
+const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
 
 /** Can things be put on this piece? */
 export function isSurface(o: FurniturePlacement): boolean {
@@ -31,7 +31,7 @@ export function isSurface(o: FurniturePlacement): boolean {
   if (isShelving(o)) return true;
   if (o.params.mount === "wall") return false;
   if (!holdsThings(o)) return false;
-  if (o.category === "appliance") return ["washer", "dryer", "dishwasher"].includes(o.params.appliance ?? "");
+  if (o.category === "appliance") return ["washer", "dryer", "dishwasher", "cooker"].includes(o.params.appliance ?? "");
   return true;
 }
 

@@ -1,130 +1,24 @@
 "use client";
 
 import * as THREE from "three";
-import type { FurniturePlacement, GardenKind } from "@/lib/types";
+import type { FurniturePlacement, GardenKind, GardenPlantKind } from "@/lib/types";
+import { hangsOnFence } from "@/lib/garden/items";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { blobCards, type Blob, type Card } from "./foliage";
 import { Kit, type BuiltPart, type V3 } from "./kit";
+import { SOIL, blooms, bush, fit, leafyTree, planting, scatter, tint, upright, v, type Dim, type Recipe } from "./plantForms";
+import { PLANT_RECIPES } from "./buildPlant";
 
 /**
  * The 3D models of garden items. Each is a short recipe that builds the thing
  * out of simple parts in its own frame (cm, standing on y = 0, front towards
  * +z) to fill exactly w x d x h, so every size stays editable. `c` is the main
  * colour and `a` the second one. To add an item, add a recipe here for its id.
+ * Most plants are in buildPlant.ts.
  */
-
-export interface Dim {
-  w: number;
-  d: number;
-  h: number;
-  c: string;
-  a: string;
-  seed: number;
-}
-
-type Recipe = (k: Kit, s: Dim) => void;
 
 const STEEL = "#c3c7c9";
 const BLACK = "#1d1e20";
-const SOIL = "#4a3627";
-const BARK = "#6b5442";
-
-export const tint = (hex: string, amount: number) => "#" + new THREE.Color(hex).lerp(new THREE.Color(amount >= 0 ? "#ffffff" : "#000000"), Math.abs(amount)).getHexString();
-
-const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-
-/* ---------------------------------- plants ---------------------------------- */
-
-/** Rounded masses spread through an egg-shaped space. */
-function crown(rand: () => number, n: number, y0: number, y1: number, rx: number, rz: number, size: number): Blob[] {
-  const cy = (y0 + y1) / 2;
-  const ry = (y1 - y0) / 2;
-  const out: Blob[] = [{ at: [0, cy, 0], r: [rx * 0.62, ry * 0.7, rz * 0.62] }];
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    const a = i * 2.4 + rand() * 0.6;
-    const u = 1 - 2 * t; // from the top down
-    const ring = Math.sqrt(1 - u * u);
-    const s = size * (0.8 + rand() * 0.4);
-    out.push({ at: [Math.cos(a) * ring * rx * (1 - s), cy + u * ry * (1 - s), Math.sin(a) * ring * rz * (1 - s)], r: [rx * s, ry * s, rz * s] });
-  }
-  return out;
-}
-
-function trunk(k: Kit, color: string, r: number, top: number, blobs: Blob[], bend = 4) {
-  const mid: V3 = [k.between(-bend, bend), top * 0.5, k.between(-bend, bend)];
-  const end: V3 = [k.between(-bend, bend), top, k.between(-bend, bend)];
-  k.rod("wood", color, [0, 0, 0], [0, r * 0.9, 0], r * 1.5, r * 1.05, 12);
-  k.rod("wood", color, [0, 0, 0], mid, r, r * 0.82, 12);
-  k.rod("wood", color, mid, end, r * 0.82, r * 0.6, 12);
-  for (const b of blobs.slice(1)) {
-    const from: V3 = [mid[0] + (end[0] - mid[0]) * 0.7, top * k.between(0.72, 1), mid[2] + (end[2] - mid[2]) * 0.7];
-    k.rod("wood", color, from, b.at, r * 0.36, r * 0.1, 7);
-  }
-}
-
-function leafyTree(k: Kit, s: Dim, o: { clear: number; blobs: number; size: number; leaf: number; perBlob: number; look?: "leaf" | "small" | "maple"; r: number; hue?: number }) {
-  const rand = mulberry32(s.seed);
-  const y0 = s.h * o.clear;
-  const edge = 1 - (o.leaf * 0.45) / Math.min(s.w, s.d);
-  const blobs = crown(rand, o.blobs, y0, s.h - o.leaf * 0.3, (s.w / 2) * edge, (s.d / 2) * edge, o.size);
-  trunk(k, s.a, o.r, y0 + (s.h - y0) * 0.45, blobs);
-  k.leaves(o.look ?? "leaf", s.c, blobCards(blobs, o.perBlob, o.leaf, s.seed + 1), { hueVary: o.hue ?? 0.035 });
-  return blobs;
-}
-
-/** A mound of leaves on the ground. */
-function bush(k: Kit, s: Dim, leaf: number, per: number, look: "leaf" | "small" = "small") {
-  const rand = mulberry32(s.seed);
-  const blobs = crown(rand, 8, -s.h * 0.12, s.h - leaf * 0.25, s.w / 2 - leaf * 0.3, s.d / 2 - leaf * 0.3, 0.5);
-  for (const b of blobs.slice(1, 6)) k.rod("wood", BARK, [0, 0, 0], b.at, 1.4, 0.5, 6);
-  const cards = blobCards(blobs, per, leaf, s.seed + 1).filter((c) => c.at.y > leaf * 0.25);
-  k.leaves(look, s.c, cards);
-  return blobs;
-}
-
-/** Flower heads over the outside of some masses, facing out. */
-function blooms(k: Kit, blobs: Blob[], n: number, size: number, color: string, seed: number, from = 0.2) {
-  const cards = blobCards(blobs, Math.ceil((n * 3) / blobs.length), size, seed)
-    .filter((c) => c.light > 0.55 && c.out.y > from - 0.4)
-    .slice(0, n)
-    .map((c) => ({ ...c, at: c.at.clone().addScaledVector(c.out, size * 0.25), light: 0.9 }));
-  k.leaves("bloom", color, cards, { hueVary: 0.03 });
-}
-
-const upright = (x: number, z: number, y: number, size: number, light = 0.9, lean = 0): Card => ({ at: v(x, y, z), out: v(lean, 1, lean * 0.5).normalize(), size, light });
-
-/** Scatter points over an oval or rectangle. */
-function scatter(rand: () => number, n: number, w: number, d: number, round: boolean): [number, number][] {
-  const out: [number, number][] = [];
-  while (out.length < n) {
-    const x = rand() * 2 - 1;
-    const z = rand() * 2 - 1;
-    if (round && x * x + z * z > 1) continue;
-    out.push([(x * w) / 2, (z * d) / 2]);
-  }
-  return out;
-}
-
-/** Rows or drifts of mixed flowers and greenery, from height y. */
-export function planting(k: Kit, w: number, d: number, y: number, h: number, green: string, bloom: string, seed: number, density = 1, round = false) {
-  const rand = mulberry32(seed);
-  const n = Math.max(6, Math.round(((w * d) / 220) * density));
-  const size = Math.min(h, 34);
-  k.leaves("blade", green, scatter(rand, n, w - size * 0.6, d - size * 0.6, round).map(([x, z]) => upright(x, z, y - 1, size * (0.7 + rand() * 0.4), 0.55 + rand() * 0.4)), { upright: true, hueVary: 0.05 });
-  const mounds: Blob[] = scatter(rand, Math.max(2, Math.round((w * d) / 1600)), w - h * 0.5, d - h * 0.5, round).map(([x, z]) => {
-    const r = h * (0.24 + rand() * 0.16);
-    return { at: [x, y + r * 0.7, z], r: [r, r, r] };
-  });
-  k.leaves("small", tint(green, 0.05), blobCards(mounds, 26, h * 0.24, seed + 3));
-  const hues = [bloom, tint(bloom, 0.45), "#f3efe4", "#8f76c4", "#f0c04a"];
-  const heads = scatter(rand, Math.round(n * 0.9), w - 10, d - 10, round);
-  hues.forEach((hue, i) => {
-    const mine = heads.filter((_, j) => (i < 2 ? j % 5 < 3 && j % 2 === i : j % 5 === (i < 4 ? 3 : 4) && Math.floor(j / 5) % 2 === i % 2));
-    k.leaves("bloom", hue, mine.map(([x, z]) => ({ at: v(x, y + h * (0.55 + rand() * 0.42), z), out: v((rand() - 0.5) * 0.7, 1, (rand() - 0.5) * 0.7).normalize(), size: 5 + rand() * 4, light: 0.95 })));
-  });
-  void mounds;
-}
 
 /* --------------------------------- furniture -------------------------------- */
 
@@ -185,7 +79,7 @@ export function boardDoor(k: Kit, c: string, x0: number, x1: number, y0: number,
   for (const side of [-3.6, 3]) k.box("metal", BLACK, x1 - 9, x1 - 6, y0 + (y1 - y0) * 0.5, y0 + (y1 - y0) * 0.5 + 12, z + side, z + side + 1.6);
 }
 
-export const RECIPES: Record<GardenKind, Recipe> = {
+const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
   tree: (k, s) => void leafyTree(k, s, { clear: 0.34, blobs: 13, size: 0.4, leaf: Math.min(46, s.w * 0.14), perBlob: 95, r: Math.max(5, s.h * 0.026) }),
   birch: (k, s) => {
     leafyTree(k, s, { clear: 0.3, blobs: 14, size: 0.36, leaf: Math.min(34, s.w * 0.13), perBlob: 70, look: "small", r: Math.max(4, s.h * 0.016) });
@@ -937,12 +831,18 @@ function gableRoof(k: Kit, s: Dim, w: number, d: number, eave: number, over: num
   }
 }
 
-export function buildItem(p: Pick<FurniturePlacement, "id" | "widthCm" | "depthCm" | "heightCm" | "color" | "accentColor" | "params">): BuiltPart[] {
+/** Everything, by id. A design saved with an id this version doesn't know draws nothing. */
+const ALL: Partial<Record<GardenKind, Recipe>> = { ...RECIPES, ...PLANT_RECIPES };
+
+export function buildItem(p: Pick<FurniturePlacement, "id" | "category" | "widthCm" | "depthCm" | "heightCm" | "color" | "accentColor" | "params">): BuiltPart[] {
   const kind = p.params.garden;
-  if (!kind || !RECIPES[kind]) return [];
+  if (!kind) return [];
+  const recipe = ALL[kind];
+  if (!recipe) return [];
   let seed = 7;
   for (let i = 0; i < p.id.length; i++) seed = (seed * 31 + p.id.charCodeAt(i)) % 100003;
   const k = new Kit(seed);
-  RECIPES[kind](k, { w: p.widthCm, d: p.depthCm, h: p.heightCm, c: p.color, a: p.accentColor, seed });
-  return k.build();
+  const s: Dim = { w: p.widthCm, d: p.depthCm, h: p.heightCm, c: p.color, a: p.accentColor, seed };
+  recipe(k, s);
+  return kind in PLANT_RECIPES ? fit(k.build(), s, hangsOnFence(p)) : k.build();
 }

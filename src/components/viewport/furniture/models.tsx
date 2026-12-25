@@ -21,7 +21,7 @@ import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
-import { Bulb, useGlow } from "./Bulb";
+import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
@@ -31,8 +31,11 @@ import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
 import { DressingModel } from "./dressing/DressingModel";
+import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
+import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
+import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -683,7 +686,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, shadeH * 0.45, 0]} material={m.bulb}>
           <sphereGeometry args={[Math.min(3.5, shadeR * 0.3), 16, 12]} />
         </mesh>
-        <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />
+        {kind === "pendant" ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />}
       </group>
     );
   }
@@ -994,6 +997,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <CabinetModel p={p} m={m} />;
     case "dressingRoom":
       return <DressingModel p={p} m={m} />;
+    case "car":
+      return <CarModel p={p} />;
     case "household":
       return <HouseholdModel p={p} m={m} />;
     case "bed":
@@ -1039,7 +1044,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "laptop":
       return <Laptop p={p} m={m} />;
     case "appliance":
-      return <Appliance p={p} m={m} />;
+      return kitchenDesign(p) ? <KitchenModel p={p} m={m} /> : <Appliance p={p} m={m} />;
     case "bathroomSink":
     case "toilet":
     case "bath":
@@ -1066,7 +1071,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
         </group>
       );
     case "worktop":
-      return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={0.3} />;
+      return <WorktopModel p={p} m={m} />;
     default:
       return <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={-p.depthCm / 2} z1={p.depthCm / 2} m={m.main} r={2} />;
   }

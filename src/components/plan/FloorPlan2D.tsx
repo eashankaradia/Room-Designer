@@ -22,7 +22,9 @@ import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { activeIssues, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
-import { PlanGuides, PlanMeasurements, PlanPiece } from "./PlanFurniture";
+import { PlanGuides, PlanMeasurements, PlanPiece, PlanTurnRing } from "./PlanFurniture";
+import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
+import { commitTurn, previewTurn } from "@/lib/furniture/turning";
 import { activeLockedForMe } from "@/lib/designs";
 
 /** A wall length being typed on the plan. */
@@ -137,6 +139,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   /** Reshaping: a corner (by index) or a whole wall being dragged. */
   const shapeDrag = React.useRef<{ corner?: number; wall?: string; start: { x: number; z: number }; moved: boolean } | null>(null);
   /** Dragging a piece of furniture: offset from the pointer to the piece's centre. */
+  /** Turning a swivel seat by its ring: how far its front was from where it was taken hold of. */
+  const turnDrag = React.useRef<{ id: string; offset: number } | null>(null);
   const pieceDrag = React.useRef<{ id: string; dx: number; dz: number; moved: boolean } | null>(null);
   const toCm = (clientX: number, clientY: number) => {
     const el = svgRef.current!;
@@ -263,6 +267,15 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         return;
       }
     }
+    const turning = (e.target as Element).closest("[data-turn]")?.getAttribute("data-turn");
+    const spun = turning ? docRoom.furniture.find((f) => f.id === turning) : undefined;
+    if (planTool === "select" && spun && !spun.locked && !activeLockedForMe(docRoom)) {
+      const c = toCm(e.clientX, e.clientY);
+      turnDrag.current = { id: spun.id, offset: spun.rotationDeg - bearingTo(spun, c.x, c.z) };
+      drag.current = { x: e.clientX, y: e.clientY, moved: false };
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      return;
+    }
     const target = (e.target as Element).closest("[data-select]")?.getAttribute("data-select");
     if (planTool === "select" && target?.startsWith("furniture:")) {
       const id = target.slice("furniture:".length);
@@ -311,6 +324,15 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const c = toCm(e.clientX, e.clientY);
       setHover(snapDrawPoint(useUIStore.getState().drawPoints, { xCm: c.x, zCm: c.z }, px(12), !useUIStore.getState().settings.snapping || e.altKey));
     }
+    const td = turnDrag.current;
+    if (td && drag.current) {
+      const item = docRoom.furniture.find((f) => f.id === td.id);
+      if (!item) return;
+      const c = toCm(e.clientX, e.clientY);
+      drag.current.moved = true;
+      previewTurn(item, turnTo(bearingTo(item, c.x, c.z) + td.offset, useUIStore.getState().settings.snapping && !e.altKey));
+      return;
+    }
     const pd = pieceDrag.current;
     if (pd && drag.current) {
       if (!pd.moved && Math.abs(e.clientX - drag.current.x) + Math.abs(e.clientY - drag.current.y) < 3) return;
@@ -350,6 +372,11 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         commitShape(shapePreview);
       }
       setShapePreview(null);
+    }
+    const td = turnDrag.current;
+    if (td) {
+      turnDrag.current = null;
+      commitTurn(docRoom.id, td.id);
     }
     const pd = pieceDrag.current;
     if (pd) {
@@ -408,7 +435,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     else if (kind === "furniture") select({ kind: "furniture", id: value });
   };
   const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
-  const labelFits = (f: Room["furniture"][number]) => f.category !== "worktop" && f.category !== "kitchenWall" && Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
+  const labelFits = (f: Room["furniture"][number]) => f.category !== "worktop" && f.params.appliance !== "hob" && f.params.appliance !== "sink" && f.category !== "kitchenWall" && Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
   const showPeople = useUIStore((s) => s.showPeople);
   const visible = showFurniture ? room.furniture.filter((f) => (showPeople || f.category !== "person") && (!sitsOnAPiece(f) || f.id === selectedPiece?.id)) : [];
   const rugs = visible.filter((f) => CATEGORY_META[f.category].underlay);
@@ -514,6 +541,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} />
       ))}
       {selectedPiece && showFurniture && <PlanMeasurements room={room} item={selectedPiece} px={px} />}
+      {selectedPiece && showFurniture && planTool === "select" && !selectedPiece.locked && swivels(selectedPiece) && !activeLockedForMe(docRoom) && <PlanTurnRing p={selectedPiece} px={px} />}
       <PlanGuides px={px} />
 
       {/* wall labels, outside each wall and beyond any bay or recess (their lengths go there while reshaping) */}

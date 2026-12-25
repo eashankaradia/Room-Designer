@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { DecorKind } from "@/lib/types";
 import { dressKit, foldedStack, loft, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
+import { KITCHEN_SMALL } from "./smallKitchen";
 import { BLACK, C, STEEL, openBox, pick, tube, wineGlass } from "./parts";
 
 /**
@@ -10,12 +11,12 @@ import { BLACK, C, STEEL, openBox, pick, tube, wineGlass } from "./parts";
  * Christmas: home items (see lib/furniture/decor.ts), each filling w x d x h,
  * front to +Z, standing on y = 0.
  */
-interface Dim {
+export interface Dim {
   w: number;
   d: number;
   h: number;
 }
-type Recipe = (k: DressKit, s: Dim) => void;
+export type SmallRecipe = (k: DressKit, s: Dim) => void;
 
 const LEAF = "#5f7a52";
 
@@ -42,6 +43,8 @@ function chessman(k: DressKit, at: V3, mat: "main" | "accent", tall: number, ran
 }
 
 const RECIPES = {
+  ...KITCHEN_SMALL,
+
   standMixer(k, { w, d, h }) {
     // side on: the bowl at the front of the machine is to the left, as it stands on a worktop
     const x0 = -w / 2;
@@ -556,7 +559,7 @@ const RECIPES = {
     present(-0.27, 0, 0.29, w * 0.36, d * 0.3, h * 0.2, -0.14, "#5d7f92", "#efe6d6");
     present(0.2, 0, 0.28, w * 0.26, d * 0.32, h * 0.28, 0.35, "main", "#efe6d6");
   },
-} satisfies Partial<Record<DecorKind, Recipe>>;
+} satisfies Partial<Record<DecorKind, SmallRecipe>>;
 
 export type SmallKind = keyof typeof RECIPES;
 export const SMALL_KINDS = Object.keys(RECIPES) as SmallKind[];
