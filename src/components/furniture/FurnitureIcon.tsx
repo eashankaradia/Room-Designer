@@ -185,6 +185,22 @@ const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.
   wineGlasses: Wine,
   placeSetting: Utensils,
   cakeStand: CakeSlice,
+  foodProcessor: ChefHat,
+  slowCooker: CookingPot,
+  juicer: ChefHat,
+  storageJars: Cylinder,
+  spiceRack: Library,
+  saucepans: CookingPot,
+  fryingPan: CookingPot,
+  mugTree: Coffee,
+  platesBowls: Utensils,
+  oilBottles: Amphora,
+  fruitStand: Apple,
+  herbPots: Leaf,
+  kitchenScales: ChefHat,
+  cafetiere: Coffee,
+  cookbookStand: BookCopy,
+  saltPepper: Utensils,
   towels: Layers,
   soapSet: Droplet,
   bathroomScales: Square,
@@ -248,6 +264,16 @@ const HOUSEHOLD_ICONS: Partial<Record<NonNullable<ProceduralParams["household"]>
   catTree: Cat,
   kitchenTrolley: ChefHat,
   wineRack: Wine,
+  islandShaker: Table,
+  islandWaterfall: Table,
+  islandFarmhouse: Table,
+  islandCurved: Table,
+  butcherBlock: ChefHat,
+  potRail: CookingPot,
+  plateRack: Utensils,
+  splashMetro: BrickWall,
+  splashHerringbone: BrickWall,
+  splashSlab: Square,
   towelRail: Bath,
   toiletRollStand: Toilet,
   clothesAirer: Shirt,
@@ -284,9 +310,15 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "lighting" && params?.lamp === "wall") Icon = LampWallUp;
   if (category === "lighting" && params?.lamp === "picture") Icon = LampWallDown;
   if (category === "lighting" && params?.lamp === "strip") Icon = Lightbulb;
-  if (category === "appliance" && params?.appliance === "fridgeFreezer") Icon = Refrigerator;
   if (category === "appliance" && (params?.appliance === "hob" || params?.appliance === "sink" || params?.appliance === "extractor")) Icon = Square;
+  if (category === "appliance" && params?.appliance === "fridgeFreezer") Icon = Refrigerator;
+  if (category === "appliance" && params?.appliance === "cooker") Icon = CookingPot;
+  if (category === "appliance" && params?.appliance === "wineCooler") Icon = Wine;
+  if (category === "appliance" && params?.appliance === "sink" && params.kitchenDesign) Icon = Droplet;
+  if (category === "appliance" && params?.appliance === "hob" && params.kitchenDesign) Icon = Flame;
+  if (category === "appliance" && params?.appliance === "extractor" && params.kitchenDesign) Icon = AirVent;
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
+  if (category === "appliance" && params?.kitchenDesign && (params.appliance === "coffeeMachine" || params.appliance === "kettle")) Icon = Coffee;
   if (category === "dressingRoom" && params?.dressing) Icon = DRESSING_ICONS[params.dressing] ?? Icon;
   if (category === "household" && params?.household) Icon = HOUSEHOLD_ICONS[params.household] ?? Icon;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;

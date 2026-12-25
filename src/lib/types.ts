@@ -503,6 +503,10 @@ export interface ProceduralParams {
   legs?: "tapered" | "block" | "metal" | "plinth" | "none";
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
+  /** Appliances: a particular design (left out, the plain one of its kind). See lib/furniture/kitchenware.ts. */
+  kitchenDesign?: KitchenDesign;
+  /** Kitchen sinks in a design: the tap on them. */
+  tap?: TapStyle;
   /** Fitted kitchen units: an oven, fridge or other appliance built in. */
   builtIn?: KitchenBuiltIn;
   /** Cabinet and wardrobe handles (kitchen units use bar, knob or none). */
@@ -861,6 +865,22 @@ export type DecorKind =
   | "wineGlasses"
   | "placeSetting"
   | "cakeStand"
+  | "foodProcessor"
+  | "slowCooker"
+  | "juicer"
+  | "storageJars"
+  | "spiceRack"
+  | "saucepans"
+  | "fryingPan"
+  | "mugTree"
+  | "platesBowls"
+  | "oilBottles"
+  | "fruitStand"
+  | "herbPots"
+  | "kitchenScales"
+  | "cafetiere"
+  | "cookbookStand"
+  | "saltPepper"
   // bathroom
   | "towels"
   | "soapSet"
@@ -919,6 +939,16 @@ export type HouseholdKind =
   // kitchen and bathroom
   | "kitchenTrolley"
   | "wineRack"
+  | "islandShaker"
+  | "islandWaterfall"
+  | "islandFarmhouse"
+  | "islandCurved"
+  | "butcherBlock"
+  | "potRail"
+  | "plateRack"
+  | "splashMetro"
+  | "splashHerringbone"
+  | "splashSlab"
   | "towelRail"
   | "toiletRollStand"
   // laundry and cleaning
@@ -1000,7 +1030,50 @@ export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl"
 /** Ready-made wall art pictures. */
 export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
-export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor";
+export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
+
+/** Appliances in a particular design: one entry each in lib/furniture/kitchenware.ts. */
+export type KitchenDesign =
+  | "rangeClassic"
+  | "rangeSteel"
+  | "heatStore"
+  | "cookerSlim"
+  | "gasHob"
+  | "gasWide"
+  | "ventedHob"
+  | "dominoHob"
+  | "mantelHood"
+  | "angledHood"
+  | "curvedHood"
+  | "slimHood"
+  | "islandHood"
+  | "tubeHood"
+  | "belfastSink"
+  | "belfastDouble"
+  | "drainerSink"
+  | "graniteSink"
+  | "undermountSink"
+  | "roundSink"
+  | "americanFridge"
+  | "frenchFridge"
+  | "retroFridge"
+  | "retroSmall"
+  | "wineCooler"
+  | "wineTower"
+  | "retroMicrowave"
+  | "whistlingKettle"
+  | "gooseneckKettle"
+  | "glassKettle"
+  | "domeKettle"
+  | "fourSliceToaster"
+  | "retroToaster"
+  | "espressoMachine"
+  | "podMachine"
+  | "filterMachine"
+  | "mokaPot";
+
+/** Kitchen taps. */
+export type TapStyle = "swan" | "bridge" | "pullOut" | "square";
 
 /** What is built into a fitted kitchen unit, behind or instead of its doors. */
 export type KitchenBuiltIn = "none" | "oven" | "doubleOven" | "ovenMicrowave" | "dishwasher" | "washer" | "fridge" | "fridgeFreezer";
