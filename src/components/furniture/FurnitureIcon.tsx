@@ -5,7 +5,9 @@ import { AlignVerticalSpaceAround, DoorClosed } from "lucide-react";
 import { Brush, Gem, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
 import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
 import { Baby, CakeSlice, CarFront, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
+import { Carrot, Cherry, Citrus, Grape, LeafyGreen, Rose, Shrub, TreePalm, Wheat } from "lucide-react";
 import { GARDEN_BY_KIND, type GardenGroup } from "@/lib/garden/items";
+import type { PlantHeading } from "@/lib/garden/plants";
 import { boundaryDef } from "@/lib/garden/boundaries";
 import type { GardenKind } from "@/lib/types";
 import type { FurnitureCategory, ProceduralParams } from "@/lib/types";
@@ -70,7 +72,8 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
 
 /** Garden items show their group's icon unless they have one of their own. */
 const GARDEN_GROUP_ICONS: Record<GardenGroup, React.ElementType> = {
-  plants: Leaf,
+  trees: TreeDeciduous,
+  plants: Shrub,
   seating: Armchair,
   cooking: FlameKindling,
   structures: Warehouse,
@@ -78,15 +81,36 @@ const GARDEN_GROUP_ICONS: Record<GardenGroup, React.ElementType> = {
   useful: Box,
   tech: PlugZap,
 };
-const GARDEN_ICONS: Partial<Record<GardenKind, React.ElementType>> = {
-  tree: TreeDeciduous,
-  birch: TreeDeciduous,
-  appleTree: TreeDeciduous,
-  acer: TreeDeciduous,
-  conifer: TreePine,
-  hydrangea: Flower,
-  lavender: Flower,
+/** Trees and plants show their heading's icon. */
+const PLANT_ICONS: Record<PlantHeading, React.ElementType> = {
+  shade: TreeDeciduous,
+  blossom: Flower,
+  fruitTrees: Apple,
+  evergreen: TreePine,
+  exotic: TreePalm,
+  shrubs: Shrub,
+  topiary: TreeDeciduous,
   flowers: Flower2,
+  leaves: Leaf,
+  climbers: Sprout,
+  edible: Carrot,
+  pots: Amphora,
+};
+const GARDEN_ICONS: Partial<Record<GardenKind, React.ElementType>> = {
+  lemonTree: Citrus,
+  cherryTree: Cherry,
+  oliveTree: TreeDeciduous,
+  bayTree: TreeDeciduous,
+  hydrangea: Flower,
+  roseBush: Rose,
+  standardRose: Rose,
+  climbingRose: Rose,
+  grapevine: Grape,
+  herbPlanter: LeafyGreen,
+  pampasGrass: Wheat,
+  tallGrass: Wheat,
+  featherGrass: Wheat,
+  blueFescue: Wheat,
   diningSet: Table,
   bistroSet: Table,
   parasol: Umbrella,
@@ -298,7 +322,10 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "dressingRoom" && params?.dressing) Icon = DRESSING_ICONS[params.dressing] ?? Icon;
   if (category === "household" && params?.household) Icon = HOUSEHOLD_ICONS[params.household] ?? Icon;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;
-  if (category === "garden" && params?.garden) Icon = GARDEN_ICONS[params.garden] ?? GARDEN_GROUP_ICONS[GARDEN_BY_KIND[params.garden]?.group] ?? Icon;
+  if (category === "garden" && params?.garden) {
+    const item = GARDEN_BY_KIND[params.garden];
+    Icon = GARDEN_ICONS[params.garden] ?? (item?.heading ? PLANT_ICONS[item.heading] : GARDEN_GROUP_ICONS[item?.group]) ?? Icon;
+  }
   if (category === "gardenArea" && params?.area === "pond") Icon = Waves;
   if (category === "gardenArea" && params?.area === "flowerBed") Icon = Flower2;
   if (category === "gardenWall" && params?.boundary) {
