@@ -20,7 +20,8 @@ const garden = async () => (await state()).rooms.find((r) => r.kind === "garden"
 
 await kitchenHome(page, base);
 await openPanel(page, "rooms");
-await page.getByRole("button", { name: "Garden", exact: true }).click();
+await page.getByRole("button", { name: "Add outside" }).click();
+await page.getByRole("menuitem", { name: /^Garden/ }).click();
 await page.getByRole("button", { name: "Create garden" }).click();
 await page.getByTestId("garden-inspector").waitFor();
 

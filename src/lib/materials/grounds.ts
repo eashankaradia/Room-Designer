@@ -252,4 +252,8 @@ export const GROUND_MATERIALS: FloorMaterialDef[] = [
   { id: "gravel", name: "Gravel", group: "Garden", swatch: "#b0a694", tileCm: 100, roughness: 0.92, draw: loose([[36, 16, 66], [30, 12, 56], [40, 8, 76], [24, 22, 52]], [34, 12, 30], 95, 9000, [0.6, 1.25], 0.65, [10, 8, 14]) },
   { id: "bark", name: "Bark chippings", group: "Garden", swatch: "#6b4630", tileCm: 110, roughness: 0.96, draw: loose([[20, 38, 30], [24, 34, 38], [16, 34, 23]], [18, 34, 12], 97, 5200, [1.2, 3], 0.28, [8, 12, 12]) },
   { id: "soil", name: "Soil", group: "Garden", swatch: "#4b3628", tileCm: 120, roughness: 0.98, draw: loose([[24, 30, 21], [22, 26, 26], [26, 22, 17]], [24, 30, 13], 99, 9000, [0.35, 1.3], 0.7, [6, 8, 7]) },
+  { id: "tarmac", name: "Tarmac", group: "Garden", swatch: "#55565a", tileCm: 100, roughness: 0.94, draw: loose([[220, 4, 34], [215, 3, 29], [30, 4, 40], [220, 3, 25]], [220, 5, 19], 101, 26000, [0.25, 0.7], 0.75, [10, 3, 8]) },
+  { id: "resin-gravel", name: "Resin-bound gravel", group: "Garden", swatch: "#b89b74", tileCm: 90, roughness: 0.85, draw: loose([[34, 34, 60], [28, 30, 50], [40, 28, 70], [22, 24, 42]], [32, 26, 40], 103, 22000, [0.25, 0.6], 0.8, [8, 8, 10]) },
+  { id: "brushed-concrete", name: "Concrete", group: "Garden", swatch: "#aeaba4", tileCm: 400, roughness: 0.92, draw: regularPaving([42, 5, 65], 105, 200, 200, "hsl(40 5% 40%)", 1, 0.5) },
+  { id: "pavement", name: "Pavement slabs", group: "Garden", swatch: "#a8a59e", tileCm: 360, roughness: 0.93, draw: regularPaving([42, 5, 62], 107, 60, 60, "hsl(40 6% 36%)", 0.9, 0.7) },
 ];
