@@ -14,6 +14,11 @@ export interface HouseRoomContextValue {
   lit?: boolean;
   /** With `lit`: the room you're looking from, whose own doorway needs no backing. */
   viewFrom?: string;
+  /**
+   * On a floor that isn't being looked at. Nothing of the room is seen, but its lights
+   * stay in the scene at no brightness, so changing floor never builds the shaders again (see redraw.tsx).
+   */
+  away?: boolean;
   /** With `lit`: a garden drawn beside the one you're in, whose fences also step out of the way as you turn it. */
   cutaway?: boolean;
   /** With `lit`: the outside of the house is drawn already, so a garden leaves out its own house wall. */

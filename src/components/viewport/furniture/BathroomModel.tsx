@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
-import type { FurniturePlacement } from "@/lib/types";
+import type { FurniturePlacement, PartId } from "@/lib/types";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 
 /**
@@ -18,6 +18,7 @@ import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 export interface BathroomMats {
   main: THREE.MeshStandardMaterial;
   metal: THREE.MeshStandardMaterial;
+  part: (id: PartId, fallback: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial;
 }
 
 function useExtras(color: string) {
@@ -155,7 +156,7 @@ function Sink({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: Extras }
   const h = p.heightCm;
   const kind = bathroomKind("bathroomSink", p.params);
   const unit = kind === "vanity" || kind === "wallVanity";
-  const ceramic = unit ? x.ceramic : x.glaze;
+  const ceramic = unit ? m.part("basin", x.ceramic) : x.glaze;
   const deckT = unit ? 2 : 3;
   const back = -d / 2;
   // the bowl takes most of the top, set forward of the tap deck
@@ -168,7 +169,7 @@ function Sink({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: Extras }
   const basin = (
     <group>
       <Slab outer={outer} hole={hole} y0={deckY} t={deckT} m={ceramic} />
-      <Bowl cx={bowl.cx} cz={bowl.cz} rim={h - 0.01} rx={bowl.rx} rz={bowl.rz} depth={bowlDepth} m={unit ? x.inner : x.glazeIn} />
+      <Bowl cx={bowl.cx} cz={bowl.cz} rim={h - 0.01} rx={bowl.rx} rz={bowl.rz} depth={bowlDepth} m={unit ? m.part("basin", x.inner) : x.glazeIn} />
       <Cyl x={bowl.cx} z={bowl.cz} y0={h - bowlDepth - 0.05} h={0.15} rx={2} m={x.waste} />
       <Tap x={0} z={back + tapDeck / 2} y={h} h={Math.min(16, Math.max(8, w * 0.25))} reach={Math.max(6, bowl.rz * 0.7)} m={m.metal} />
     </group>

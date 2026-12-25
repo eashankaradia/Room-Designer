@@ -232,3 +232,16 @@ export function inTheWay(r: Pick<OutsideRoom, "edge" | "floor" | "top">, eye: { 
   }
   return hidden >= 2;
 }
+
+/** Does this room of the house come before every one of these windows, on the way to them from the camera (house plan cm, y up)? */
+export function beforeAll(r: Pick<OutsideRoom, "edge" | "floor" | "top">, eye: { x: number; y: number; z: number }, panes: { x: number; y: number; z: number }[]): boolean {
+  return panes.every((p) => {
+    const n = Math.ceil(Math.hypot(p.x - eye.x, p.z - eye.z) / 20);
+    for (let i = 0; i < n; i++) {
+      const at = (a: number, b: number) => a + ((b - a) * i) / n;
+      const y = at(eye.y, p.y);
+      if (y > r.floor && y < r.floor + r.top + 20 && pointInPolygon(r.edge, { x: at(eye.x, p.x), z: at(eye.z, p.z) }, 0)) return true;
+    }
+    return false;
+  });
+}
