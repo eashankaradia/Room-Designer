@@ -84,7 +84,7 @@ function withDrawn(params: FurniturePlacement["params"], shut: boolean): Furnitu
 const sameLight = (a: LightSettings | undefined, b: LightSettings) => !!a && a.on === b.on && a.kelvin === b.kelvin;
 
 /** The eye opens up as the light goes, so that short winter days and evenings by lamplight still look like something. */
-const exposureAt = (m: Moment) => 1 + 0.7 * (1 - Math.min(1, seasonalSun(m.season, m.hour).daylight));
+const exposureAt = (m: Moment) => 1 + 0.7 * (1 - Math.min(1, seasonalSun(m.season, m.hour).daylight) ** 2);
 
 /** One room at this moment. `people` are the ones who are ever in it: where each is now is in the plan. */
 export function roomAt(room: Room, m: Moment, plan: Plan, people: FurniturePlacement[]): Room {

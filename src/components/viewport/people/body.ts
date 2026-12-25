@@ -546,7 +546,7 @@ export class Body {
       }
       case "call": {
         const k = 0.5 + 0.5 * Math.sin(t * 0.8);
-        put("r", -0.078, up(0.915), ahead + 0.02, 0.75);
+        put("r", -0.072, up(0.885), ahead + 0.035, 0.3);
         put("l", 0.09, up(0.62) + 0.02 * Math.sin(t * 2.4), ahead + 0.13, 0.35, k);
         s.headRoll -= 0.08;
         s.headYaw += 0.25 * Math.sin(t * 0.5);
@@ -822,15 +822,17 @@ function parts() {
 /** Covers lying over someone from the feet to the chest: raised over the body and down to the mattress at the sides. */
 function coverGeometry() {
   const wide = 0.42;
-  const g = new THREE.PlaneGeometry(wide, 0.86, 22, 26);
+  const g = new THREE.PlaneGeometry(wide, 0.82, 24, 34);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
-    const y = p.getY(i) + 0.33;
-    const over = Math.exp(-Math.pow(Math.abs(x) / 0.13, 3.2));
-    const feet = 0.055 * Math.exp(-Math.pow((y - 0.02) / 0.06, 2));
+    const y = p.getY(i) + 0.29;
+    // tucked in below the feet
+    const end = ease(clamp((y + 0.1) / 0.085, 0, 1));
+    const over = Math.exp(-Math.pow(Math.abs(x) / 0.15, 2.8)) * end;
+    const feet = 0.05 * Math.exp(-Math.pow((y - 0.02) / 0.09, 2));
     const fold = 0.004 * Math.sin(x * 60 + y * 23) + 0.003 * Math.sin(y * 71 - x * 19);
-    p.setXYZ(i, x, y, -0.058 + (0.155 + feet) * over + fold);
+    p.setXYZ(i, x, y, -0.058 + (0.19 + feet) * over + fold);
   }
   g.computeVertexNormals();
   return g;

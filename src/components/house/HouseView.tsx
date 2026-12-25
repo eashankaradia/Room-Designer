@@ -393,6 +393,8 @@ function DrawWhenNeeded() {
   return null;
 }
 
+/** While its day plays, the house is never darker outside than under a full moon, or there would be nothing to see. */
+const MOONLIT = 0.0008;
 const NO_LAMPS: Room["furniture"] = [];
 
 export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
@@ -413,7 +415,7 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
   // the eye adjusts to the lamps that are on, when it is dark out
   const lamps = React.useMemo(() => (live ? houseLights(rooms) : NO_LAMPS), [live, rooms]);
   const sunRoom = React.useMemo(
-    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: live ? { ...daylight, fixtures: 1, overhead: true } : daylight, features: [], furniture: lamps, compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
+    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: live ? { ...daylight, daylight: Math.max(MOONLIT, daylight.daylight), fixtures: 1, overhead: true } : daylight, features: [], furniture: lamps, compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp, lamps, live],
   );
   const shadows = useUIStore((s) => s.settings.shadows);

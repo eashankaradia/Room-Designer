@@ -198,7 +198,7 @@ export function Workspace() {
       {/* the show/hide toggle stays in the bottom-right corner either way */}
       {live && viewMode !== "house" && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
-          <div className="@container">
+          <div className="@container flex">
             <ViewSwitcher />
           </div>
         </div>

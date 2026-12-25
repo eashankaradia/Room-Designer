@@ -79,7 +79,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const garden = isGarden(room);
   const walking = useUIStore((s) => s.viewMode === "walk");
   const live = useUIStore((s) => s.live);
-  const outdoor = outdoorColours(room.lighting.daylight, live);
+  const outdoor = outdoorColours(room.lighting.daylight, live ? (settings.realisticLighting ? "#1c2338" : "#39456b") : undefined);
   const { canvasKey, watch } = useContextRecovery();
   return (
     <>
@@ -225,7 +225,7 @@ export function realisticExposure(roomLux: number) {
 const MOON_LUX = 9;
 const MOONLIGHT = 1.1;
 const MOON_BLUE = new THREE.Color("#a9bbe0");
-const MOST_OPEN = 3;
+const MOST_OPEN = 4;
 /** The sun patch is drawn at most this bright (lux), so it reads as warm sunlight, not a white hole. */
 export const SUN_PATCH_MAX_LUX = 1800;
 /** Sunlight indoors drawn no cooler than this (K): through glass, off a wooden floor, it reads warm. */
@@ -265,7 +265,7 @@ function RealisticLighting({ room }: { room: Room }) {
   const sunIntensity = Math.min(setup.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE;
   // what the eye adjusts to: the even light in the room plus a share of the sky panels' glow
   // (and, while the day plays, further into the dark than a camera would)
-  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(90 / bounce))) : 1);
+  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(150 / bounce))) : 1);
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;
@@ -379,11 +379,11 @@ function ViewLighting({ room }: { room: Room }) {
 }
 
 /** Background and ground follow the time of day. */
-export function outdoorColours(daylight: number, live = false) {
+export function outdoorColours(daylight: number, night?: string) {
   const day = Math.min(1, daylight);
   return {
-    background: "#" + new THREE.Color(live ? "#39456b" : "#161b26").lerp(new THREE.Color("#ece7df"), day).getHexString(),
-    ground: "#" + new THREE.Color(live ? "#333d5c" : "#25272c").lerp(new THREE.Color("#e3ddd3"), day).getHexString(),
+    background: "#" + new THREE.Color(night ?? "#161b26").lerp(new THREE.Color("#ece7df"), day).getHexString(),
+    ground: "#" + new THREE.Color(night ?? "#25272c").lerp(new THREE.Color("#e3ddd3"), day).getHexString(),
     grid: day > 0.4,
   };
 }
