@@ -29,6 +29,7 @@ import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
 import { DressingModel } from "./dressing/DressingModel";
+import { CurtainRail } from "../CurtainRail";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
@@ -609,10 +610,20 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const r = Math.min(d * 0.35, panelW / folds / 1.6);
   return (
     <group>
-      {/* pole */}
-      <mesh position={[0, h - 2, -d / 2 + 3]} rotation={[0, 0, Math.PI / 2]} material={m.metal} castShadow>
-        <cylinderGeometry args={[1.4, 1.4, w, 12]} />
-      </mesh>
+      <CurtainRail
+        hanging={p.params.curtainRail ?? "pole"}
+        x0={-w / 2}
+        x1={w / 2}
+        min={-w / 2}
+        max={w / 2}
+        y={h - 2}
+        z={-d / 2 + 4 + r}
+        wallZ={-d / 2}
+        panels={[-w / 2, w / 2 - panelW]}
+        panelW={panelW}
+        folds={folds}
+        material={m.metal}
+      />
       {[-1, 1].map((side) => (
         <group key={side} position={[side * (w / 2 - panelW / 2), 0, -d / 2 + 4 + r]}>
           {Array.from({ length: folds }, (_, i) => (

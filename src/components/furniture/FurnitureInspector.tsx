@@ -22,6 +22,8 @@ import { ArtPicker } from "./ArtPicker";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
+import { HANGING_OPTIONS } from "../room/WindowDressingEditor";
+import { hangingColor } from "@/lib/curtains";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { carDef } from "@/lib/furniture/cars";
@@ -170,12 +172,12 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
           {f.category !== "gardenArea" && <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
           {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
-            <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
+            <FinishSelect label={`${accentLabel(f.category, f.params)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
-          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : accentLabel(f.category)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : accentLabel(f.category, f.params)} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>
       </Section>
@@ -381,14 +383,14 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "car") return "Paint";
   return "Main finish";
 }
-export function accentLabel(c: FurnitureCategory) {
+export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   if (c === "rug") return "Border";
   if (c === "wallArt") return "Mount";
   if (c === "bed") return "Bedding";
   if (c === "plant") return "Pot";
   if (c === "lighting") return "Base & stand";
   if (c === "tvPanel") return "Backing & gaps";
-  if (c === "curtains") return "Pole";
+  if (c === "curtains") return params?.curtainRail === "track" ? "Track" : "Pole";
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
   if (c === "person") return "Trousers";
@@ -396,7 +398,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: "wall" | "stand") => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -535,6 +537,13 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         <NumberField key="od" label="Open depth" hint="back to footrest" value={p.openDepthCm ?? Math.round(lay.sectionDepth + 60)} min={lay.sectionDepth} max={300} disabled={locked} onCommit={(openDepthCm) => setParams({ openDepthCm })} />,
       );
     }
+  }
+  if (f.category === "curtains") {
+    rows.push(
+      <Row key="hanging" label="Hang from">
+        <Segmented ariaLabel="Hang curtains from" value={p.curtainRail ?? "pole"} onChange={guard((curtainRail) => setParams({ curtainRail }, f.accentColor ? { accentColor: hangingColor(f.accentColor, curtainRail) } : undefined))} options={HANGING_OPTIONS} />
+      </Row>,
+    );
   }
   if (f.category === "barStool") {
     rows.push(<NumberField key="sh" label="Seat height" value={p.seatHeightCm ?? f.heightCm} min={30} max={f.heightCm} disabled={locked} onCommit={(seatHeightCm) => setParams({ seatHeightCm })} />);

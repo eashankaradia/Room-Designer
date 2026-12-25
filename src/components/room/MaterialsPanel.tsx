@@ -11,6 +11,7 @@ import { isGarden } from "@/lib/garden/boundaries";
 import { FLOOR_MATERIALS, floorsFor, type FloorMaterialDef } from "@/lib/materials/floors";
 import { finishLabel, patternOf, resolveWallFinish } from "@/lib/materials/walls";
 import { type BayWindowFeature, type MaterialScheme, type SkirtingProfile, type WallFinish, type WallId, type WindowFeature } from "@/lib/types";
+import { wallLength } from "@/lib/geometry/room";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { PatternThumb, WallFinishEditor } from "./WallFinishEditor";
 import { WindowDressingEditor } from "./WindowDressingEditor";
@@ -163,7 +164,7 @@ export function MaterialsPanel() {
                 <button onClick={() => select({ kind: "feature", id: wf.id })} className="mb-2 text-[12px] font-medium text-ink hover:underline">
                   {wf.label} <span className="font-normal capitalize text-muted">· {wf.wall} wall</span>
                 </button>
-                <WindowDressingEditor dressing={wf.dressing} onChange={(dressing) => updateFeature(room.id, wf.id, { dressing } as Partial<WindowFeature>)} />
+                <WindowDressingEditor dressing={wf.dressing} spot={{ offsetCm: wf.offsetCm, widthCm: wf.widthCm, wallCm: wallLength(room, wf.wall) }} onChange={(dressing) => updateFeature(room.id, wf.id, { dressing } as Partial<WindowFeature>)} />
               </div>
             ))}
           </div>

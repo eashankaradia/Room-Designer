@@ -162,7 +162,8 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
 - **Furniture finishes**: fabrics (linen, bouclé, velvet, wool), leather, oak, walnut, dark oak, ash,
   lacquer, brass, black metal, chrome, marble, travertine and rattan, for the main and accent parts.
 - **Curtains and blinds** for each window or bay: curtains, sheers, roman, roller and venetian blinds,
-  with length, how far they are drawn and how far they extend past the window (they can overlap it).
+  with length and how far they are drawn. Curtains hang from a pole or a track, as wide as the window, a bit
+  wider, wall to wall or any width you type, and you choose how much each one covers when open.
 - **Rugs** with patterns. **Saved schemes** store a floor, wall, ceiling and skirting combination you can
   apply to any room; they never touch dimensions or furniture.
 - **Lighting**: ceiling lights, pendants, spotlights, wall lights, table and floor lamps and LED strips,

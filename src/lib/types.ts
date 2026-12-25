@@ -107,8 +107,12 @@ export interface WindowDressing {
   length: "sill" | "belowSill" | "floor";
   /** Curtains: 0 = drawn open, 100 = fully closed. Blinds: 0 = raised, 100 = fully lowered. */
   closedPct: number;
-  /** Curtains: how far the pole extends past each side of the opening. */
+  /** Curtains: how far they reach past each side of the opening (see curtainSpan for corners). */
   extendCm: number;
+  /** Curtains: what they hang from (left out, a pole). */
+  hanging?: "pole" | "track";
+  /** Curtains: width of each one when drawn open (left out, worked out from the full width). */
+  openWidthCm?: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
   /** Curtains only: a blind hung inside them, behind the fabric. */
@@ -447,6 +451,8 @@ export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "p
 
 /** Shape options for the procedural generators. Every field is optional. */
 export interface ProceduralParams {
+  /** Curtains: what they hang from (left out, a pole). */
+  curtainRail?: "pole" | "track";
   /** People: standing, seated (on a sofa, chair or stool) or walking round the room. */
   pose?: "stand" | "sit" | "walk";
   /** People sitting: height of the seat they sit on (cm). */
