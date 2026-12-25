@@ -214,7 +214,7 @@ function HousePlanPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) 
   const [level, setLevel] = React.useState(levels.includes(0) ? 0 : levels[0]);
   return (
     <>
-      <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} />
+      <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} inPage />
       {levels.length > 1 && (
         <div className="absolute right-2 top-2 flex gap-1 rounded-full border border-line bg-surface/92 p-0.5 shadow-soft">
           {levels.map((l) => (
