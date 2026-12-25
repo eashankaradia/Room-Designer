@@ -1,6 +1,7 @@
 import type { BookcaseKind, FurnitureCategory, FurniturePlacement, ProceduralParams, ShelfKind } from "../types";
 import type { LRect } from "./sofa";
 import { dressingShelving, hasDressingShelves } from "./dressing";
+import { garageShelving, hasGarageShelves, isGarage } from "./garage";
 
 /**
  * Shelves that go up on a wall, and bookcases that stand on the floor. The 3D
@@ -66,8 +67,8 @@ export const BOOKCASE_KINDS: Record<BookcaseKind, ShelvingType> = {
   cupboard: { label: "With cupboard", note: "Open shelves above, a cupboard below.", counts: [1, 6] },
 };
 
-/** Pieces with shelves things can stand on: wall shelves, bookcases, and a dressing room's walk-in units and shoe rack. */
-export const isShelving = (p: Pick<FurniturePlacement, "category" | "params">): boolean => p.category === "shelf" || p.category === "bookcase" || hasDressingShelves(p);
+/** Pieces with shelves things can stand on: wall shelves, bookcases, a dressing room's walk-in units and shoe rack, and garage storage with shelves or a worktop. */
+export const isShelving = (p: Pick<FurniturePlacement, "category" | "params">): boolean => p.category === "shelf" || p.category === "bookcase" || hasDressingShelves(p) || hasGarageShelves(p);
 
 export function shelfKind(p: Pick<Input, "params" | "heightCm">): ShelfKind {
   return p.params.shelf ?? (p.heightCm <= 15 ? "floating" : "tiered");
@@ -98,6 +99,10 @@ export function cubeColumns(p: Pick<Input, "params" | "widthCm">): number {
 
 export function shelvingLayout(p: Input): ShelvingLayout {
   if (p.category === "dressingRoom") return dressingShelving(p);
+  if (isGarage(p)) {
+    const { spaces, names } = garageShelving(p);
+    return { boards: [], panels: [], spaces, rows: names.length, cupboardH: 0 };
+  }
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
@@ -193,6 +198,7 @@ export function ladderDepth(d: number, h: number, y: number) {
 
 /** "Bottom shelf", "Shelf 2", "On top": the shelves of a piece, lowest first. */
 export function rowNames(p: Input): string[] {
+  if (isGarage(p)) return garageShelving(p).names;
   const lay = shelvingLayout(p);
   const inside = lay.spaces.some((s) => s.clear === Infinity && s.y >= p.heightCm - 0.1) && lay.panels.length > 0 ? lay.rows - 1 : lay.rows;
   return Array.from({ length: lay.rows }, (_, i) => (i >= inside ? "On top" : inside === 1 ? "Inside" : i === 0 ? "Bottom shelf" : i === inside - 1 ? "Top shelf" : `Shelf ${i + 1}`));

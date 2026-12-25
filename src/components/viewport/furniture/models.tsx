@@ -35,6 +35,7 @@ import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingModel } from "./dressing/DressingModel";
+import { GarageModel } from "./garage/GarageModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { surfaceMaterial } from "../surfaceMaterials";
@@ -1221,6 +1222,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <CabinetModel p={p} m={m} />;
     case "dressingRoom":
       return <DressingModel p={p} m={m} />;
+    case "garageStorage":
+      return <GarageModel p={p} m={m} />;
     case "household":
       return <HouseholdModel p={p} m={m} />;
     case "bed":

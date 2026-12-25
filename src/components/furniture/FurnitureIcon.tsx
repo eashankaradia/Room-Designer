@@ -1,7 +1,7 @@
 import { LampWallDown, AlignHorizontalJustifyCenter, PanelsLeftRight, StairsArrowUpRight, Armchair as _A, BookOpen, Briefcase, Footprints, Laptop, Microwave, MonitorSmartphone, Square, RectangleEllipsis, Refrigerator, Trash2, WashingMachine, Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
 import { Bath, ShowerHead, Toilet, Droplet } from "lucide-react";
 import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, Flame, Apple, Clock, ShoppingBasket, Layers } from "lucide-react";
-import { AlignVerticalSpaceAround, DoorClosed } from "lucide-react";
+import { AlignVerticalSpaceAround, DoorClosed, Drill, Hammer, Wrench } from "lucide-react";
 import { Brush, Gem, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
 import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
 import { Baby, CakeSlice, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
@@ -28,6 +28,7 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   shelf: AlignVerticalSpaceAround,
   bookcase: Library,
   cabinet: DoorClosed,
+  garageStorage: Warehouse,
   dressingRoom: Shirt,
   household: House,
   kitchenBase: Columns2,
@@ -234,8 +235,43 @@ const HOUSEHOLD_ICONS: Partial<Record<NonNullable<ProceduralParams["household"]>
   keyHooks: Key,
   wallClock: Clock,
   noticeboard: ImageIcon,
+  bicycle: Bike,
+  kidsBike: Bike,
+  scooter: Bike,
+  lawnmower: Leaf,
+  extensionLadder: AlignVerticalSpaceAround,
+  trestles: Table,
+  tableSaw: Hammer,
+  pillarDrill: Drill,
+  shopVac: Wind,
+  pressureWasher: Droplets,
+  tyreStack: Disc3,
+  chestFreezer: Refrigerator,
+  recyclingBoxes: Archive,
+  campingGear: Tent,
+  punchBag: Dumbbell,
+  tableTennis: Table,
+  hoseReel: Droplets,
+  fireExtinguisher: Flame,
+  boiler: Flame,
+  fuseBox: PlugZap,
   christmasTree: TreePine,
   wreath: Leaf,
+};
+
+const GARAGE_ICONS: Partial<Record<NonNullable<ProceduralParams["garage"]>, React.ElementType>> = {
+  racking: Library,
+  wallSystem: Columns3,
+  workbench: Hammer,
+  toolWall: Wrench,
+  toolChest: Archive,
+  lockers: DoorClosed,
+  totes: Package,
+  overhead: Package,
+  bikeHooks: Bike,
+  bikeStand: Bike,
+  binWall: LayoutGrid,
+  wallRack: AlignVerticalSpaceAround,
 };
 
 export function FurnitureIcon({ category, params, className }: { category: FurnitureCategory; params?: ProceduralParams; className?: string }) {
@@ -251,6 +287,7 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
   if (category === "dressingRoom" && params?.dressing) Icon = DRESSING_ICONS[params.dressing] ?? Icon;
   if (category === "household" && params?.household) Icon = HOUSEHOLD_ICONS[params.household] ?? Icon;
+  if (category === "garageStorage" && params?.garage) Icon = GARAGE_ICONS[params.garage] ?? Icon;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;
   if (category === "garden" && params?.garden) Icon = GARDEN_ICONS[params.garden] ?? GARDEN_GROUP_ICONS[GARDEN_BY_KIND[params.garden]?.group] ?? Icon;
   if (category === "gardenArea" && params?.area === "pond") Icon = Waves;

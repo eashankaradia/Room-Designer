@@ -4,6 +4,7 @@ import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
 import { dressingGroups } from "./dressing";
+import { garageGroups } from "./garage";
 import { householdGroups, type HouseholdGroup } from "./household";
 import { lightGroups } from "./lights";
 import { PLANT_ORDER, PLANT_SPECIES } from "./plants";
@@ -54,7 +55,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
     ...PLANT_ORDER.map((s) => ({ title: PLANT_SPECIES[s].label, items: of("plant").filter((p) => p.params.plantSpecies === s) })),
   ];
   // home item groups with a section of their own below; every other group is under Home items
-  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas"];
+  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas", "garage"];
   // the everyday pieces for each part of the house, with the small things and mats that go with them
   const everyday = householdGroups(all);
   const household = (g: HouseholdGroup, title?: string): AddGroup => {
@@ -87,6 +88,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
         { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }, household("office", "Filing and desk things")] },
         { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }, household("hallway", "Clocks, keys, umbrellas and runners")] },
         { id: "laundry", title: "Laundry and cleaning", kind: "room", groups: [household("laundry")] },
+        { id: "garage", title: "Garage", kind: "room", note: "To stand something on a shelf or worktop, tap that piece first, then add it.", groups: [...garageGroups(all), household("garage", "Tools, bikes and other garage things")] },
         { id: "lighting", title: "Lighting", kind: "any", groups: lightGroups(all).map((g) => ({ title: g.label, items: g.items })) },
         { id: "storage", title: "Shelves and storage", kind: "any", note: "To stand something on a shelf, tap the shelf first, then add it.", groups: [group("shelf"), group("bookcase"), group("cabinet")] },
         { id: "tech", title: "TV, music and tech", kind: "any", groups: [group("tv"), group("tvUnit"), group("tvPanel"), group("mediaWall"), decor("music"), decor("tech")] },

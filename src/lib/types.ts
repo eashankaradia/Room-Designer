@@ -423,6 +423,7 @@ export type FurnitureCategory =
   | "cabinet"
   | "dressingRoom"
   | "household"
+  | "garageStorage"
   | "kitchenBase"
   | "kitchenWall"
   | "kitchenTall"
@@ -651,6 +652,21 @@ export interface ProceduralParams {
   decor?: DecorKind;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
+  /** Garage storage: which kind (see lib/furniture/garage.ts). Its bays, lockers or bikes across are `sections`, its shelves or drawers high `shelves`. */
+  garage?: GarageStorageKind;
+  /** Garage wall units: what each section is, left to right. */
+  bays?: GarageBay[];
+  /** Garage racking: what the shelves are made of. */
+  deck?: "board" | "wire" | "steel";
+  /** Tool walls, and the board above a workbench: the kind of board, and which tools hang on it. */
+  toolBoard?: ToolBoardStyle;
+  toolSet?: ToolSet;
+  /** Workbenches: what is under the top, a board behind it, and a vice on it. */
+  benchUnder?: "open" | "shelf" | "drawers" | "cupboards" | "mixed";
+  benchBack?: "none" | "board";
+  vice?: boolean;
+  /** Workbenches and tool chests: on wheels. */
+  castors?: boolean;
   /** Bathroom pieces: which kind (see lib/furniture/bathroom.ts). */
   basin?: BasinKind;
   toilet?: ToiletKind;
@@ -843,6 +859,26 @@ export type DecorKind =
   | "deskTidy"
   | "globe"
   | "sewingMachine"
+  // garage
+  | "toolBox"
+  | "cordlessDrill"
+  | "paintTins"
+  | "petrolCan"
+  | "extensionReel"
+  | "benchVice"
+  | "benchGrinder"
+  | "sprayCans"
+  | "motorOil"
+  | "carBattery"
+  | "washBucket"
+  | "bikeHelmet"
+  | "football"
+  | "storageBox"
+  | "screwOrganiser"
+  | "workRadio"
+  | "trafficCone"
+  | "skateboard"
+  | "wateringCan"
   // pets, games and Christmas
   | "fishTank"
   | "petBowls"
@@ -901,9 +937,46 @@ export type HouseholdKind =
   | "keyHooks"
   | "wallClock"
   | "noticeboard"
+  // garage
+  | "bicycle"
+  | "kidsBike"
+  | "scooter"
+  | "extensionLadder"
+  | "lawnmower"
+  | "wheelbarrow"
+  | "pressureWasher"
+  | "shopVac"
+  | "airCompressor"
+  | "tableSaw"
+  | "pillarDrill"
+  | "trestles"
+  | "generator"
+  | "sackTruck"
+  | "tyreStack"
+  | "trolleyJack"
+  | "carRamps"
+  | "chestFreezer"
+  | "recyclingBoxes"
+  | "campingGear"
+  | "golfBag"
+  | "surfboard"
+  | "skis"
+  | "roofBox"
+  | "punchBag"
+  | "tableTennis"
+  | "hoseReel"
+  | "fireExtinguisher"
+  | "boiler"
+  | "fuseBox"
   // Christmas
   | "christmasTree"
   | "wreath";
+
+/** Garage storage: see lib/furniture/garage.ts. */
+export type GarageStorageKind = "racking" | "wallSystem" | "workbench" | "toolWall" | "toolChest" | "lockers" | "totes" | "overhead" | "bikeHooks" | "bikeStand" | "binWall" | "wallRack";
+export type GarageBay = "tall" | "broom" | "cupboards" | "drawers" | "desk" | "shelves" | "tools" | "boxes";
+export type ToolBoardStyle = "peg" | "slat" | "rail" | "mesh" | "plain";
+export type ToolSet = "hand" | "power" | "garden" | "sports" | "mixed";
 
 /** Things that furnish a dressing room: see lib/furniture/dressing.ts. */
 export type DressingKind =

@@ -2,6 +2,7 @@ import type { FurniturePlacement, HouseholdKind, ProceduralParams } from "../typ
 import type { DecorGroup } from "./decor";
 import { DECOR_BY_KIND } from "./decor";
 import { dressingDef } from "./dressing";
+import { garageTraits } from "./garage";
 
 /**
  * Things for every room of the house (category "household", params.household):
@@ -11,7 +12,7 @@ import { dressingDef } from "./dressing";
  * as every piece: cm, front facing +Z, Y up from the base.
  */
 
-export type HouseholdGroup = "living" | "games" | "children" | "fitness" | "pets" | "kitchen" | "bathroom" | "laundry" | "office" | "hallway" | "christmas";
+export type HouseholdGroup = "living" | "games" | "children" | "fitness" | "pets" | "kitchen" | "bathroom" | "laundry" | "office" | "hallway" | "garage" | "christmas";
 
 export interface HouseholdDef {
   kind: HouseholdKind;
@@ -96,6 +97,37 @@ export const HOUSEHOLD: HouseholdDef[] = [
   { kind: "wallClock", name: "Wall clock", group: "hallway", size: [40, 5, 40], color: BLACK, accentColor: "#f7f4ec", wallAtCm: 165, noTop: true, note: "Main colour is the rim and hands, accent the face." },
   { kind: "noticeboard", name: "Noticeboard", group: "hallway", size: [80, 4, 60], color: OAK, accentColor: "#c9a77c", wallAtCm: 125, noTop: true, fills: "Show notes and photos", note: "Main colour is the frame, accent the board." },
 
+  { kind: "bicycle", name: "Bicycle on its stand", group: "garage", size: [172, 58, 104], color: "#2f6f8f", accentColor: BLACK, noTop: true, note: "Main colour is the frame, accent the saddle and grips." },
+  { kind: "kidsBike", name: "Child's bicycle", group: "garage", size: [112, 46, 74], color: "#d9574a", accentColor: "#f1efea", noTop: true, note: "Main colour is the frame, accent the saddle and grips." },
+  { kind: "scooter", name: "Scooter", group: "garage", size: [84, 40, 88], color: "#3f8f86", accentColor: BLACK, noTop: true, note: "Main colour is the deck, accent the grips." },
+  { kind: "lawnmower", name: "Lawnmower", group: "garage", size: [50, 140, 102], color: "#c0392b", accentColor: BLACK, noTop: true, note: "Main colour is the body, accent the grass box." },
+  { kind: "wheelbarrow", name: "Wheelbarrow", group: "garage", size: [66, 145, 64], color: "#3f6b4c", accentColor: STEEL, noTop: true, note: "Main colour is the tray, accent the frame." },
+  { kind: "extensionLadder", name: "Ladder leaning on the wall", group: "garage", size: [44, 62, 230], color: "#c7cacc", accentColor: BLACK, noTop: true, note: "Stand its back against a wall. Main colour is the ladder, accent the feet." },
+  { kind: "trestles", name: "Trestles with a board", group: "garage", size: [180, 62, 80], color: OAK, accentColor: "#d9a02b", big: true, note: "Main colour is the board, accent the trestles." },
+  { kind: "tableSaw", name: "Table saw", group: "garage", size: [76, 72, 96], color: "#33526e", accentColor: "#d9742b", big: true, noTop: true, note: "Leave room in front and behind to feed wood through. Main colour is the saw, accent the guard and dial." },
+  { kind: "pillarDrill", name: "Pillar drill", group: "garage", size: [36, 60, 160], color: "#3f6b4c", accentColor: STEEL, noTop: true, note: "Main colour is the drill, accent the handles." },
+  { kind: "airCompressor", name: "Air compressor", group: "garage", size: [66, 32, 62], color: "#c0392b", accentColor: BLACK, noTop: true, note: "Main colour is the tank, accent the motor." },
+  { kind: "generator", name: "Generator", group: "garage", size: [58, 44, 46], color: "#d9a02b", accentColor: BLACK, noTop: true, note: "Main colour is the tank, accent the frame. Never run one indoors." },
+  { kind: "shopVac", name: "Workshop vacuum", group: "garage", size: [42, 40, 62], color: "#2d2f31", accentColor: "#d9a02b", noTop: true, note: "Main colour is the head, accent the drum." },
+  { kind: "pressureWasher", name: "Pressure washer", group: "garage", size: [38, 40, 88], color: "#e0b02c", accentColor: BLACK, noTop: true, note: "Main colour is the body, accent the hose and lance." },
+  { kind: "sackTruck", name: "Sack truck", group: "garage", size: [50, 46, 116], color: "#c0392b", accentColor: BLACK, noTop: true, note: "Main colour is the frame, accent the grips." },
+  { kind: "tyreStack", name: "Four tyres in a pile", group: "garage", size: [64, 64, 88], color: "#232425", accentColor: STEEL, round: true, note: "Main colour is the tyres, accent the wheels." },
+  { kind: "trolleyJack", name: "Trolley jack", group: "garage", size: [34, 118, 88], color: "#c0392b", accentColor: STEEL, noTop: true, note: "Main colour is the jack, accent the handle." },
+  { kind: "carRamps", name: "Pair of car ramps", group: "garage", size: [84, 92, 24], color: "#2d2f31", accentColor: "#d9a02b", noTop: true, note: "Main colour is the ramps, accent the edges." },
+  { kind: "chestFreezer", name: "Chest freezer", group: "garage", size: [95, 60, 85], color: WHITE, accentColor: STEEL, big: true, note: "Main colour is the freezer, accent the handle." },
+  { kind: "recyclingBoxes", name: "Recycling boxes in a stack", group: "garage", size: [46, 38, 98], color: "#3f6f9c", accentColor: "#4b8a57", note: "Main colour is some boxes, accent the others." },
+  { kind: "campingGear", name: "Camping gear", group: "garage", size: [96, 52, 56], color: "#4b6652", accentColor: "#d9742b", noTop: true, note: "Tent, sleeping bags and a cool box. Main colour is the tent, accent the cool box." },
+  { kind: "golfBag", name: "Golf bag", group: "garage", size: [36, 42, 122], color: "#24384f", accentColor: "#f1efea", noTop: true, note: "Main colour is the bag, accent its trim." },
+  { kind: "surfboard", name: "Surfboard leaning on the wall", group: "garage", size: [54, 42, 205], color: "#f0e9d8", accentColor: "#3f8f9c", noTop: true, note: "Stand its back against a wall. Main colour is the board, accent its stripes." },
+  { kind: "skis", name: "Skis and poles", group: "garage", size: [40, 26, 172], color: "#c0392b", accentColor: "#26282a", noTop: true, note: "Stand its back against a wall. Main colour is the skis, accent the poles." },
+  { kind: "roofBox", name: "Car roof box", group: "garage", size: [200, 80, 42], color: "#26282a", accentColor: STEEL, note: "Main colour is the box, accent the trim." },
+  { kind: "punchBag", name: "Punch bag on a stand", group: "garage", size: [80, 110, 205], color: "#8c2b26", accentColor: BLACK, noTop: true, note: "Main colour is the bag, accent the stand." },
+  { kind: "tableTennis", name: "Table tennis table", group: "garage", size: [274, 153, 91], color: "#2b5f7f", accentColor: BLACK, big: true, noTop: true, note: "Leave about 200 cm at each end and 100 cm at the sides. Main colour is the top, accent the legs and net." },
+  { kind: "hoseReel", name: "Hose reel on the wall", group: "garage", size: [46, 28, 44], color: "#4b6652", accentColor: "#5f9e4a", wallAtCm: 80, noTop: true, note: "Main colour is the reel, accent the hose." },
+  { kind: "fireExtinguisher", name: "Fire extinguisher on the wall", group: "garage", size: [18, 19, 50], color: "#c0231d", accentColor: BLACK, wallAtCm: 85, noTop: true, note: "Main colour is the cylinder, accent the handle and hose." },
+  { kind: "boiler", name: "Boiler", group: "garage", size: [42, 33, 100], color: "#f3f2ee", accentColor: "#b87b4b", wallAtCm: 120, noTop: true, note: "Main colour is the casing, accent the pipes." },
+  { kind: "fuseBox", name: "Fuse box", group: "garage", size: [38, 11, 26], color: "#f3f2ee", accentColor: BLACK, wallAtCm: 160, noTop: true, note: "Main colour is the case, accent the switches." },
+
   { kind: "christmasTree", name: "Christmas tree", group: "christmas", size: [115, 115, 205], color: "#3f6146", accentColor: "#b23a3f", round: true, noTop: true, fills: "Show baubles and lights", note: "Main colour is the tree, accent the baubles." },
   { kind: "wreath", name: "Christmas wreath", group: "christmas", size: [48, 9, 50], color: "#3f6146", accentColor: "#b23a3f", wallAtCm: 145, noTop: true, note: "Main colour is the leaves, accent the ribbon." },
 ];
@@ -125,10 +157,12 @@ type Piece = Pick<FurniturePlacement, "category" | "params">;
 /** What a household piece is; null for everything else. */
 export const householdDef = (p: Piece): HouseholdDef | null => (p.category === "household" ? HOUSEHOLD_BY_KIND[p.params.household ?? "consoleTable"] ?? null : null);
 
-/** How a dressing room or household piece behaves in a room; null for everything else. */
+/** How a dressing room, garage or household piece behaves in a room; null for everything else. */
 export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; noTop?: boolean; wallAtCm?: number; sitOn?: boolean } | null {
   const house = householdDef(p);
   if (house) return { ...house, sitOn: !!house.seatCm };
+  const garage = garageTraits(p);
+  if (garage) return garage;
   const dressing = dressingDef(p);
   return dressing && { ...dressing, sitOn: dressing.group === "seating" };
 }
@@ -146,6 +180,7 @@ const GROUPS: Array<{ id: HouseholdGroup; label: string; decor?: DecorGroup; als
   { id: "laundry", label: "Laundry and cleaning" },
   { id: "office", label: "Home office", decor: "desk" },
   { id: "hallway", label: "Hallway and walls", also: ["rug-runner"] },
+  { id: "garage", label: "Garage", decor: "garage" },
   { id: "christmas", label: "Christmas", decor: "christmas" },
 ];
 
@@ -196,6 +231,7 @@ const NAME_HINTS: Array<[RegExp, HouseholdKind]> = [
   [/towel (rail|radiator)/i, "towelRail"],
   [/toilet roll (stand|holder)/i, "toiletRollStand"],
   [/airer|clothes horse/i, "clothesAirer"],
+  [/(wet and dry|workshop|shop) vac/i, "shopVac"],
   [/vacuum|hoover/i, "stickVacuum"],
   [/\bmop\b/i, "mopBucket"],
   [/step ?ladder/i, "stepladder"],
@@ -204,6 +240,32 @@ const NAME_HINTS: Array<[RegExp, HouseholdKind]> = [
   [/key (hooks?|holder|rack)/i, "keyHooks"],
   [/wall clock/i, "wallClock"],
   [/notice ?board|cork ?board|pin ?board/i, "noticeboard"],
+  [/(kid'?s|child(ren)?'?s) (bike|bicycle)|balance bike/i, "kidsBike"],
+  [/\bscooter\b/i, "scooter"],
+  [/(bike|bicycle)\b/i, "bicycle"],
+  [/\bladder\b/i, "extensionLadder"],
+  [/lawn ?mower/i, "lawnmower"],
+  [/wheelbarrow/i, "wheelbarrow"],
+  [/pressure washer|jet wash/i, "pressureWasher"],
+  [/air compressor/i, "airCompressor"],
+  [/table saw|mitre saw/i, "tableSaw"],
+  [/pillar drill|bench drill/i, "pillarDrill"],
+  [/trestles?|saw ?horses?/i, "trestles"],
+  [/generator/i, "generator"],
+  [/sack truck|hand truck/i, "sackTruck"],
+  [/tyres?\b/i, "tyreStack"],
+  [/(trolley|car) jack/i, "trolleyJack"],
+  [/car ramps?/i, "carRamps"],
+  [/chest freezer/i, "chestFreezer"],
+  [/golf (bag|clubs)/i, "golfBag"],
+  [/surf ?board|paddle ?board/i, "surfboard"],
+  [/\bskis\b/i, "skis"],
+  [/roof box/i, "roofBox"],
+  [/punch ?bag/i, "punchBag"],
+  [/table tennis|ping pong/i, "tableTennis"],
+  [/hose reel/i, "hoseReel"],
+  [/fire extinguisher/i, "fireExtinguisher"],
+  [/\bboiler\b/i, "boiler"],
   [/christmas tree/i, "christmasTree"],
   [/wreath/i, "wreath"],
 ];

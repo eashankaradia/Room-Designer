@@ -70,6 +70,7 @@ const MADE_OF: Partial<Record<FurnitureCategory, [Stuff, Stuff]>> = {
   cushion: ["fabric2", "fabric"],
   decoration: ["paint", "metal"],
   dressingRoom: ["paint", "metal"],
+  garageStorage: ["paint", "metal"],
   bin: ["paint", "metal"],
   mediaWall: ["paint", "wood"],
   tvPanel: ["wood", "metal"],
@@ -79,7 +80,7 @@ const MADE_OF: Partial<Record<FurnitureCategory, [Stuff, Stuff]>> = {
 /** Dressing room seating is upholstered rather than painted. */
 const PADDED = new Set(["chaise", "ottoman", "vanityChair"]);
 
-const HANDLED: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["tvUnit", "sideboard", "bedsideTable", "chestOfDrawers", "wardrobe", "cabinet", "kitchenBase", "kitchenWall", "kitchenTall"]);
+const HANDLED: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["tvUnit", "sideboard", "bedsideTable", "chestOfDrawers", "wardrobe", "cabinet", "kitchenBase", "kitchenWall", "kitchenTall", "garageStorage"]);
 const EVERY_LEG: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers", "bed", "desk", "dressingTable", "footstool", "bench"]);
 
 type Input = Pick<FurniturePlacement, "category" | "params">;
@@ -142,12 +143,13 @@ const OWN_KEYS = [
   "arms", "chaise", "chaiseWidthCm", "corner", "returnEnd", "seatDepthCm", "cushionDepthCm", "recliners", "reclined", "openDepthCm", "pedestal", "fittingSide",
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
   "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "bowls", "screenInches", "tvMount", "tvOn", "artDesign", "artImageKey",
-  "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm",
+  "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm", "contents",
+  "garage", "bays", "toolSet", "benchUnder", "benchBack", "vice", "castors", "filled",
 ] as const satisfies ReadonlyArray<keyof ProceduralParams>;
 
 /** Pieces a look can be copied to: the same kind of thing in the same room. */
 export const alike = (f: FurniturePlacement, others: FurniturePlacement[]) =>
-  others.filter((o) => o.id !== f.id && o.category === f.category && !o.locked && o.modelKind !== "manufacturer" && (["decor", "dressing", "household", "lamp", "appliance"] as const).every((k) => o.params[k] === f.params[k]));
+  others.filter((o) => o.id !== f.id && o.category === f.category && !o.locked && o.modelKind !== "manufacturer" && (["decor", "dressing", "household", "lamp", "appliance", "garage"] as const).every((k) => o.params[k] === f.params[k]));
 
 /** A piece made bigger or smaller all round. */
 export function scaled(f: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">, by: number) {

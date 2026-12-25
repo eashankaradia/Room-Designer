@@ -1,5 +1,6 @@
 import type { DoorHandle, DoorStyle, FurniturePlacement, ProceduralParams } from "../types";
 import { cabinetLayout, hasCabinetDoors } from "./cabinets";
+import { hasGarageFronts, isGarage } from "./garage";
 import { partLook, partsOf } from "./parts";
 import { wardrobeLayout } from "./wardrobe";
 
@@ -16,6 +17,7 @@ export function hasFronts(f: Input): boolean {
   if (PLAIN_UNITS.has(f.category)) return f.params.fronts !== "open" && !f.params.appliance;
   if (f.category === "wardrobe") return f.params.wardrobeDoors !== "open";
   if (f.category === "bookcase") return f.params.bookcase === "cupboard";
+  if (isGarage(f)) return hasGarageFronts(f);
   return f.category === "cabinet";
 }
 
@@ -35,7 +37,7 @@ export function frontDesign(f: Input): { doorStyle: DoorStyle; handle: DoorHandl
 /** Which door styles a piece can wear: only wardrobes and cabinets have mirrored doors, for instance. */
 function takes(f: Input, style: DoorStyle): boolean {
   if (style === "mirror") return f.category === "wardrobe" || (f.category === "cabinet" && f.params.cabinet !== "arched");
-  if (style === "glass") return f.category !== "bookcase" && f.params.fronts !== "drawers";
+  if (style === "glass") return f.category !== "bookcase" && f.params.garage !== "toolChest" && f.params.fronts !== "drawers";
   if (f.category === "cabinet" && f.params.cabinet === "arched") return style === "flat" || style === "rattan";
   return true;
 }
