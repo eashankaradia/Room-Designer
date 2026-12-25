@@ -114,14 +114,27 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   const was = React.useRef<{ geometry: unknown; shown: string }>({ geometry: null, shown: "" });
+  /** Which panes can be seen now. */
+  const inSight = (mesh: THREE.Mesh, camera: THREE.Camera) => {
+    _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const eye = mesh.worldToLocal(_eye.copy(camera.position));
+    const straightDown = useUIStore.getState().viewMode === "top";
+    return panes.map((p) => !straightDown && (eye.x - p.at.x) * p.into.x + (eye.y - p.at.y) * p.into.y + (eye.z - p.at.z) * p.into.z > 0 && _frustum.intersectsBox(_box.copy(p.box).applyMatrix4(mesh.matrixWorld)) && !wallHidden(camera, root, room, p.wall, false));
+  };
+  const seenThrough = {
+    of: room.id,
+    now: (camera: THREE.Camera) => {
+      const mesh = ref.current;
+      if (!mesh) return [];
+      const shown = inSight(mesh, camera);
+      return panes.filter((_, i) => shown[i]).map((p) => mesh.localToWorld(p.box.getCenter(new THREE.Vector3())));
+    },
+  };
   useFrame(({ camera, gl }) => {
     const mesh = ref.current;
     if (!mesh) return;
     lighten(mesh, gl);
-    _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const eye = mesh.worldToLocal(_eye.copy(camera.position));
-    const straightDown = useUIStore.getState().viewMode === "top";
-    const shown = panes.map((p) => !straightDown && (eye.x - p.at.x) * p.into.x + (eye.y - p.at.y) * p.into.y + (eye.z - p.at.z) * p.into.z > 0 && _frustum.intersectsBox(_box.copy(p.box).applyMatrix4(mesh.matrixWorld)) && !wallHidden(camera, root, room, p.wall, false));
+    const shown = inSight(mesh, camera);
     mesh.visible = shown.includes(true);
     const now = shown.map(Number).join("");
     if (was.current.geometry === geometry && was.current.shown === now) return;
@@ -153,7 +166,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
           {live && <EaseLights inside />}
           <group position={[place.x / CM_PER_UNIT, -down / CM_PER_UNIT, place.z / CM_PER_UNIT]} rotation={[0, (place.turnDeg * Math.PI) / 180, 0]}>
             <OutdoorLighting room={lit} sky={sky} roads={roads} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
-            <HouseOutside from={lit} gardens={gardens} indoorsAt={floors.get(room.house.level) ?? 0} />
+            <HouseOutside from={lit} gardens={gardens} indoorsAt={floors.get(room.house.level) ?? 0} panes={seenThrough} />
             {gardens.map((g) => (
               <GardenBeside key={g.id} from={lit} garden={g} />
             ))}

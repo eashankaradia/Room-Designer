@@ -8,7 +8,7 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { placeNextTo, sameMoment } from "@/lib/doorways";
-import { gardensTogether, houseFromOutside, houseInRoom, inTheWay, keepInView, outsideFinish } from "@/lib/garden/outside";
+import { gardensTogether, houseFromOutside, houseInRoom, beforeAll, inTheWay, keepInView, outsideFinish } from "@/lib/garden/outside";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
 import { HouseRoomContext, type HouseRoomContextValue } from "../houseContext";
 import { LightingContext } from "../lightingContext";
@@ -61,9 +61,11 @@ const _eye = new THREE.Vector3();
  * its floor; without it, all of the house wall is drawn here, even where a
  * garden has a house wall of its own. Seen from a room, whose floor is at
  * `indoorsAt` (cm above the ground floor), roofs that high are only there from
- * underneath: from above you look into the room through them.
+ * underneath: from above you look into the room through them. `panes` are the
+ * middles of the windows it's seen through (world); what comes before the glass
+ * on the way to them, such as the back of the room you look in from, isn't outside.
  */
-export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity }: { from: Room; gardens: Room[]; open?: boolean; indoorsAt?: number }) {
+export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity, panes }: { from: Room; gardens: Room[]; open?: boolean; indoorsAt?: number; panes?: { of: string; now: (camera: THREE.Camera) => THREE.Vector3[] } }) {
   const rooms = useShownRooms();
   const outside = React.useMemo(() => houseFromOutside(rooms, gardens, !open), [rooms, gardens, open]);
   // furniture moving about indoors changes nothing out here
@@ -87,10 +89,14 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
     const ui = useUIStore.getState();
     const clear = open && ((ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse")) || !!ui.wallFlat);
     const blocks = new Map(clear ? outside.map((r) => [r.room.id, inTheWay(r, eye, targets)] as const) : []);
+    const at = panes?.now(camera).map((q) => ref.current!.worldToLocal(q));
+    const nearer = new Set(at?.length ? outside.filter((r) => r.room.id !== panes!.of && beforeAll(r, eye, at)).map((r) => r.room.id) : []);
     const shown = house.parts.map(({ room, wall }) => {
+      if (nearer.has(room.room.id)) return false;
       if (wall) {
         const { a, normal } = wall.wall;
         if ((eye.x - a.x) * normal.x + (eye.z - a.z) * normal.z > -wall.room.wallThicknessCm) return false;
+        if (at?.length && !at.some((q) => (q.x - a.x) * normal.x + (q.z - a.z) * normal.z < -wall.room.wallThicknessCm - 1)) return false;
       } else if (room.floor >= indoorsAt && eye.y > room.floor + room.top) return false;
       // a room goes with whatever stands on it
       return ![room.room.id, ...room.over].some((id) => blocks.get(id));
