@@ -44,6 +44,7 @@ import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { isOutside } from "@/lib/house";
+import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "../house/FloorPicker";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { analyseLayout, issueKey, type SpatialIssue } from "@/lib/geometry/furniture";
@@ -91,7 +92,7 @@ export function RightPanel({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-export function PanelHeader({ eyebrow, title, onBack, backLabel = "Room", children }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; backLabel?: string; children?: React.ReactNode }) {
+export function PanelHeader({ eyebrow, title, onBack, backLabel = "Room", children, below }: { eyebrow: string; title: React.ReactNode; onBack?: () => void; backLabel?: string; children?: React.ReactNode; below?: React.ReactNode }) {
   return (
     <div className="border-b border-line px-4 pb-4 pt-4">
       <div className="flex items-center gap-1 text-[11.5px] text-muted">
@@ -109,6 +110,7 @@ export function PanelHeader({ eyebrow, title, onBack, backLabel = "Room", childr
         <h2 className="min-w-0 truncate font-display text-[20px] font-medium text-ink">{title}</h2>
         {children}
       </div>
+      {below}
     </div>
   );
 }
@@ -140,7 +142,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
 
   return (
     <div>
-      <PanelHeader eyebrow={placeName(room)} title={room.name} />
+      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
       <Section title="Details">
         <FieldLabel htmlFor="room-name-edit">Name</FieldLabel>
         <NameInput id="room-name-edit" value={room.name} onCommit={(name) => set({ name })} />

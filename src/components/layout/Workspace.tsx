@@ -60,6 +60,7 @@ import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
+import { TurnControl } from "../furniture/TurnControl";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { AddFurnitureMenu } from "./AddFurnitureMenu";
@@ -1017,6 +1018,7 @@ function FurnitureTools() {
       </span>
       <QuickToggles item={item} />
       <OptionCycler room={room} item={item} />
+      <TurnControl room={room} item={item} />
       <SlideAlongWall room={room} item={item} />
       <PutOnMenu room={room} item={item} onPlace={(patch) => updateFurniture(room.id, item.id, patch)} />
       <PieceMoreMenu

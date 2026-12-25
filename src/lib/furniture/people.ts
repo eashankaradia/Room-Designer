@@ -42,7 +42,11 @@ export function seatsIn(room: Pick<Room, "furniture">): Seat[] {
       out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + seat, frontCm: Math.min(28, f.depthCm / 2), soft: false });
     } else if (pieceTraits(f)?.sitOn) {
       const seat = pieceTraits(f)?.seatCm;
-      out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + (seat ? Math.min(seat, f.heightCm * 0.7) : f.heightCm), frontCm: Math.min(28, f.depthCm / 2), soft: false });
+      for (const [x, z, turn] of pieceTraits(f)?.seats ?? []) {
+        const c = toPlan(f, x * f.widthCm, z * f.depthCm);
+        out.push({ pieceId: f.id, xCm: c.x, zCm: c.z, rotationDeg: norm(f.rotationDeg - turn), seatCm: f.elevationCm + Math.min(seat ?? f.heightCm, f.heightCm * 0.7), frontCm: 28, soft: true });
+      }
+      if (!pieceTraits(f)?.seats) out.push({ pieceId: f.id, xCm: f.xCm, zCm: f.zCm, rotationDeg: norm(f.rotationDeg), seatCm: f.elevationCm + (seat ? Math.min(seat, f.heightCm * 0.7) : f.heightCm), frontCm: Math.min(28, f.depthCm / 2), soft: false });
     } else if (f.category === "bed") {
       // sit on the foot of the bed, facing out
       const c = toPlan(f, 0, f.depthCm / 2 - 25);
