@@ -56,7 +56,7 @@ const add = async (group, name) => {
 };
 await add("add-garden-areas", /^Decking/);
 await add("add-garden-seating", /^Garden table and six chairs/);
-await add("add-garden-plants", /^Tree/);
+await add("add-garden-trees", /^Tree\s*360/);
 await add("add-garden-walls", /^Trellis/);
 g = await garden();
 const by = (k) => g.furniture.find((f) => f.params.garden === k || f.params.area === k || f.params.boundary === k);

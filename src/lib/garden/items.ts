@@ -1,18 +1,21 @@
 import type { FloorMaterialId, FurniturePlacement, GardenAreaKind, GardenKind, ProceduralParams } from "../types";
+import { GARDEN_PLANTS, type ColourPick, type PlantHeading } from "./plants";
 
 /**
  * Everything that goes in a garden. To add something new:
  *  1. add its id to GardenKind in types.ts,
  *  2. add one line to GARDEN_ITEMS below (name, group, real size, colours),
- *  3. add its model to GARDEN_MODELS in viewport/garden/models.
+ *  3. add its model to RECIPES in viewport/garden/buildItem.ts.
+ * Trees and plants have a list of their own in plants.ts.
  * TypeScript points at anything missing. The Add menu, search, plan, layout
  * checks, designs and saving pick it up from here.
  */
 
-export type GardenGroup = "plants" | "seating" | "structures" | "cooking" | "play" | "useful" | "tech";
+export type GardenGroup = "trees" | "plants" | "seating" | "structures" | "cooking" | "play" | "useful" | "tech";
 
 export const GARDEN_GROUPS: Record<GardenGroup, string> = {
-  plants: "Trees and planting",
+  trees: "Trees",
+  plants: "Plants and flowers",
   seating: "Seating and tables",
   cooking: "Cooking outdoors",
   structures: "Sheds and structures",
@@ -37,6 +40,13 @@ export interface GardenItem {
   overhead?: boolean;
   /** Hangs on a wall or fence at this height. */
   onWallCm?: number;
+  /** Trees and plants: the heading it is listed under. */
+  heading?: PlantHeading;
+  /** What its two colours are of ("Leaves", "Flowers"). */
+  parts?: [main: string, second: string];
+  /** Colours it's really sold in, for its main part and its second. */
+  mainPicks?: ColourPick[];
+  picks?: ColourPick[];
 }
 
 const WOOD = "#a87d52";
@@ -46,19 +56,20 @@ const GREY = "#6d7276";
 const LEAF = "#5c7f3a";
 
 export const GARDEN_ITEMS: GardenItem[] = [
-  { kind: "tree", name: "Tree", group: "plants", widthCm: 360, depthCm: 360, heightCm: 480, color: "#5f8238", accentColor: "#6b5442", round: true, overhead: true },
-  { kind: "birch", name: "Silver birch", group: "plants", widthCm: 260, depthCm: 260, heightCm: 500, color: "#83a04a", accentColor: "#dcd8cf", round: true, overhead: true },
-  { kind: "appleTree", name: "Apple tree", group: "plants", widthCm: 280, depthCm: 280, heightCm: 320, color: "#64873d", accentColor: "#6b5442", round: true, overhead: true },
-  { kind: "acer", name: "Japanese maple", group: "plants", widthCm: 180, depthCm: 180, heightCm: 190, color: "#9c3524", accentColor: "#5d4a40", round: true, overhead: true },
-  { kind: "conifer", name: "Conifer", group: "plants", widthCm: 90, depthCm: 90, heightCm: 260, color: "#3f5f38", accentColor: "#5d4a3a", round: true },
-  { kind: "shrub", name: "Shrub", group: "plants", widthCm: 110, depthCm: 110, heightCm: 100, color: LEAF, accentColor: "#5d4a3a", round: true },
-  { kind: "hydrangea", name: "Hydrangea", group: "plants", widthCm: 110, depthCm: 110, heightCm: 95, color: "#4f7a3a", accentColor: "#8fa3d8", round: true },
-  { kind: "lavender", name: "Lavender", group: "plants", widthCm: 60, depthCm: 60, heightCm: 55, color: "#7f9170", accentColor: "#7a63b0", round: true },
-  { kind: "topiaryBall", name: "Box ball", group: "plants", widthCm: 55, depthCm: 55, heightCm: 55, color: "#456b31", accentColor: "#5d4a3a", round: true },
-  { kind: "tallGrass", name: "Tall ornamental grass", group: "plants", widthCm: 90, depthCm: 90, heightCm: 140, color: "#93a35b", accentColor: "#d9c79a", round: true },
-  { kind: "flowers", name: "Patch of flowers", group: "plants", widthCm: 90, depthCm: 60, heightCm: 45, color: "#5d8a3e", accentColor: "#e6799a" },
-  { kind: "raisedBed", name: "Raised vegetable bed", group: "plants", widthCm: 180, depthCm: 90, heightCm: 75, color: WOOD, accentColor: "#5f8f3c" },
-  { kind: "planter", name: "Planter box", group: "plants", widthCm: 90, depthCm: 40, heightCm: 95, color: "#4b4e50", accentColor: LEAF },
+  { kind: "tree", name: "Tree", group: "trees", widthCm: 360, depthCm: 360, heightCm: 480, color: "#5f8238", accentColor: "#6b5442", round: true, overhead: true, heading: "shade", parts: ["Leaves", "Bark"] },
+  { kind: "birch", name: "Silver birch", group: "trees", widthCm: 260, depthCm: 260, heightCm: 500, color: "#83a04a", accentColor: "#dcd8cf", round: true, overhead: true, heading: "shade", parts: ["Leaves", "Bark"] },
+  { kind: "appleTree", name: "Apple tree", group: "trees", widthCm: 280, depthCm: 280, heightCm: 320, color: "#64873d", accentColor: "#6b5442", round: true, overhead: true, heading: "fruitTrees", parts: ["Leaves", "Bark"] },
+  { kind: "acer", name: "Japanese maple", group: "trees", widthCm: 180, depthCm: 180, heightCm: 190, color: "#9c3524", accentColor: "#5d4a40", round: true, overhead: true, heading: "shade", parts: ["Leaves", "Bark"], mainPicks: [["Red", "#9c3524"], ["Orange", "#d17a35"], ["Green", "#7d9f45"], ["Purple", "#54262f"]] },
+  { kind: "conifer", name: "Conifer", group: "trees", widthCm: 90, depthCm: 90, heightCm: 260, color: "#3f5f38", accentColor: "#5d4a3a", round: true, heading: "evergreen", parts: ["Leaves", "Bark"] },
+  { kind: "shrub", name: "Shrub", group: "plants", widthCm: 110, depthCm: 110, heightCm: 100, color: LEAF, accentColor: "#5d4a3a", round: true, heading: "shrubs", parts: ["Leaves", "Stems"] },
+  { kind: "hydrangea", name: "Hydrangea", group: "plants", widthCm: 110, depthCm: 110, heightCm: 95, color: "#4f7a3a", accentColor: "#8fa3d8", round: true, heading: "shrubs", parts: ["Leaves", "Flowers"], picks: [["Blue", "#8fa3d8"], ["Pink", "#e29bb8"], ["White", "#f3f1ea"], ["Purple", "#9a78bd"], ["Lime", "#c9d68a"]] },
+  { kind: "lavender", name: "Lavender", group: "plants", widthCm: 60, depthCm: 60, heightCm: 55, color: "#7f9170", accentColor: "#7a63b0", round: true, heading: "flowers", parts: ["Leaves", "Flowers"], picks: [["Purple", "#7a63b0"], ["Pink", "#d9a5c4"], ["White", "#eeecea"]] },
+  { kind: "topiaryBall", name: "Box ball", group: "plants", widthCm: 55, depthCm: 55, heightCm: 55, color: "#456b31", accentColor: "#5d4a3a", round: true, heading: "topiary", parts: ["Leaves", "Stems"] },
+  { kind: "tallGrass", name: "Tall ornamental grass", group: "plants", widthCm: 90, depthCm: 90, heightCm: 140, color: "#93a35b", accentColor: "#d9c79a", round: true, heading: "leaves", parts: ["Leaves", "Plumes"] },
+  { kind: "flowers", name: "Patch of flowers", group: "plants", widthCm: 90, depthCm: 60, heightCm: 45, color: "#5d8a3e", accentColor: "#e6799a", heading: "flowers", parts: ["Leaves", "Flowers"], picks: [["Pink", "#e6799a"], ["Yellow", "#f0c040"], ["Purple", "#8f76c4"], ["White", "#f5f2ea"], ["Red", "#cf3a35"]] },
+  { kind: "raisedBed", name: "Raised vegetable bed", group: "plants", widthCm: 180, depthCm: 90, heightCm: 75, color: WOOD, accentColor: "#5f8f3c", heading: "edible", parts: ["Timber", "Vegetables"] },
+  { kind: "planter", name: "Planter box", group: "plants", widthCm: 90, depthCm: 40, heightCm: 95, color: "#4b4e50", accentColor: LEAF, heading: "pots", parts: ["Box", "Plants"] },
+  ...GARDEN_PLANTS,
 
   { kind: "outdoorSofa", name: "Outdoor corner sofa", group: "seating", widthCm: 230, depthCm: 230, heightCm: 70, color: DARK, accentColor: "#c9c4ba" },
   { kind: "outdoorChair", name: "Outdoor armchair", group: "seating", widthCm: 78, depthCm: 80, heightCm: 78, color: TEAK, accentColor: "#d8d2c5" },
@@ -131,15 +142,18 @@ export const GARDEN_AREAS: GardenArea[] = [
   { id: "pond", name: "Pond", area: "pond", ground: "soil", widthCm: 240, depthCm: 170, heightCm: 8, accentColor: "#a39c8e", round: true },
 ];
 
-const itemOf = (p: Pick<FurniturePlacement, "category" | "params">) => (p.category === "garden" && p.params.garden ? GARDEN_BY_KIND[p.params.garden] : undefined);
+/** The entry a garden piece was made from. */
+export const gardenItemOf = (p: Pick<FurniturePlacement, "category" | "params">) => (p.category === "garden" && p.params.garden ? GARDEN_BY_KIND[p.params.garden] : undefined);
 
 /** Something you walk or sit under (a tree, a pergola), which doesn't get in the way of what's below it. */
-export const isOverhead = (p: Pick<FurniturePlacement, "category" | "params">): boolean => !!itemOf(p)?.overhead;
+export const isOverhead = (p: Pick<FurniturePlacement, "category" | "params">): boolean => !!gardenItemOf(p)?.overhead;
+/** A tree or plant. Planted close together they grow into each other, which is how a border is meant to look. */
+export const isPlanting = (p: Pick<FurniturePlacement, "category" | "params">): boolean => !!gardenItemOf(p)?.heading;
 /** Fixed to a wall or fence. */
-export const hangsOnFence = (p: Pick<FurniturePlacement, "category" | "params">): boolean => itemOf(p)?.onWallCm !== undefined;
+export const hangsOnFence = (p: Pick<FurniturePlacement, "category" | "params">): boolean => gardenItemOf(p)?.onWallCm !== undefined;
 /** Height of the top things can stand on, or null when nothing can. A table made taller keeps its top in proportion. */
 export function gardenTop(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): number | null {
-  const i = itemOf(p);
+  const i = gardenItemOf(p);
   return i?.topCm === undefined ? null : Math.round((p.heightCm * i.topCm * 10) / i.heightCm) / 10;
 }
 
