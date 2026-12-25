@@ -4,6 +4,8 @@ import * as React from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Room } from "@/lib/types";
 import { Crowd } from "@/lib/people/life";
+import { DayCrowd, type Whereabouts } from "@/lib/people/day";
+import { useLive } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useHouseRoom } from "../houseContext";
 import { touchShadows } from "../redraw";
@@ -18,11 +20,16 @@ const CALM_MS = 80;
 /** On a device that can't keep up, never slower than this. */
 const SLOWEST_MS = 80;
 
+/** Everyone's whereabouts, for each canvas: the room and those seen through its doors, or the whole house. */
+const whereabouts = new WeakMap<object, Whereabouts>();
+const whereaboutsIn = (canvas: object) => whereabouts.get(canvas) ?? whereabouts.set(canvas, new Map()).get(canvas)!;
+
 /** What people have to know about the room. While it stays the same they carry on with what they're doing. */
-function layoutKey(room: Room) {
+function layoutKey(room: Room, live: boolean) {
   return JSON.stringify([
-    room.lengthCm, room.widthCm, room.shape, room.features,
-    room.furniture.map((f) => (f.category === "person" ? [f.id, f.heightCm, f.params.figure] : [f.id, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, f.params])),
+    // curtains and TVs come and go with the hours
+    room.lengthCm, room.widthCm, room.shape, live ? room.features.map((f) => ("dressing" in f ? { ...f, dressing: undefined } : f)) : room.features,
+    room.furniture.map((f) => (f.category === "person" ? [f.id, f.heightCm, f.params.figure] : [f.id, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, live && (f.category === "tv" || f.category === "curtains") ? null : f.params])),
   ]);
 }
 const personKey = (f: Room["furniture"][number], held: boolean) => JSON.stringify([f.xCm, f.zCm, f.rotationDeg, f.params.pose, f.params.sitCm, held]);
@@ -36,29 +43,58 @@ export function CrowdLife({ room, show, children }: { room: Room; show: boolean;
   const crowd = React.useRef<Crowd | null>(null);
   const house = useHouseRoom();
   // seen through a doorway they move along with this room's pictures, without asking for any; nor on a floor out of sight
-  const passive = !!house?.lit || !!house?.away;
+  const live = useUIStore((s) => s.live);
+  // and the whole house, while its day plays, has one clock for all its rooms (see HouseClock)
+  const passive = !!house?.lit || !!house?.away || (!!house && live);
   const held = useUIStore((s) => (!house && s.selection?.kind === "furniture" ? s.selection.id : null));
   const get = useThree((s) => s.get);
   const people = room.furniture.some((f) => f.category === "person");
-  const key = people && show ? layoutKey(room) : null;
+  const key = people && show ? layoutKey(room, live) : null;
   const known = React.useRef(new Map<string, string>());
 
   React.useLayoutEffect(() => {
+    if (crowd.current instanceof DayCrowd && (key === null || !live || crowd.current.roomId !== room.id)) {
+      crowd.current.dispose();
+      crowd.current = null;
+    }
     if (key === null) {
       crowd.current = null;
       return;
     }
     const still = new Set(held ? [held] : []);
-    if (crowd.current) crowd.current.setRoom(room, still);
+    if (live) {
+      const { plan } = useLive.getState();
+      if (crowd.current instanceof DayCrowd) crowd.current.setRoom(room);
+      else crowd.current = new DayCrowd(room, Math.random, whereaboutsIn(get().gl));
+      (crowd.current as DayCrowd).setTasks(plan, true);
+    } else if (crowd.current && !(crowd.current instanceof DayCrowd)) crowd.current.setRoom(room, still);
     else crowd.current = new Crowd(room, Math.random, still);
     // the browser tests look in on people, and hurry them along, through this
     if (!house) (window as { onRoomPeople?: (c: Crowd) => void }).onRoomPeople?.(crowd.current);
     known.current = new Map(room.furniture.filter((f) => f.category === "person").map((f) => [f.id, personKey(f, f.id === held)]));
     get().invalidate();
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the next hour: whoever has something else to do goes and does it
+  const plan = useLive((s) => s.plan);
+  const jump = useLive((s) => s.jump);
+  const jumped = React.useRef(jump);
+  React.useLayoutEffect(() => {
+    const c = crowd.current;
+    if (live && c instanceof DayCrowd) c.setTasks(plan, jumped.current !== jump);
+    jumped.current = jump;
+  }, [live, plan, jump]);
+  React.useEffect(
+    () => () => {
+      if (crowd.current instanceof DayCrowd) crowd.current.dispose();
+    },
+    [],
+  );
 
   // one person moved, sat down or picked up: the others carry on
   React.useLayoutEffect(() => {
+    // while the day plays nobody is picked up: they only do what the day has for them
+    if (live) return;
     for (const f of room.furniture) {
       if (f.category !== "person" || !known.current.has(f.id)) continue;
       const now = personKey(f, f.id === held);
@@ -66,7 +102,7 @@ export function CrowdLife({ room, show, children }: { room: Room; show: boolean;
       known.current.set(f.id, now);
       crowd.current?.hold(f, f.id === held);
     }
-  }, [room.furniture, held]);
+  }, [room.furniture, held, live]);
 
   const swinging = React.useRef(new Set<string>());
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);

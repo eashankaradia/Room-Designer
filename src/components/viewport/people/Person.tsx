@@ -29,7 +29,7 @@ const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0
 /** Someone on their own, outside any room (a preview). */
 const alone = (p: FurniturePlacement): Agent => ({
   id: p.id, heightCm: p.heightCm, child: isChild(p), still: true, x: 0, z: 0, heading: 0, pace: 0, strides: 0,
-  sit: p.params.pose === "sit" ? 1 : 0, seatCm: p.params.sitCm ?? 45, frontCm: 25, soft: false, act: p.params.pose === "sit" ? "sit" : "stand", actFor: 9, look: null, hand: null,
+  sit: p.params.pose === "sit" ? 1 : 0, seatCm: p.params.sitCm ?? 45, frontCm: 25, soft: false, lie: 0, y: 0, knees: 0, covered: false, gone: false, act: p.params.pose === "sit" ? "sit" : "stand", actFor: 9, look: null, hand: null,
 });
 
 /** A person: their body, posed by what the room's crowd has them doing. Units are cm, feet on the floor at the origin. */
@@ -48,6 +48,7 @@ export function PersonBody({ p }: { p: FurniturePlacement }) {
   useFrame((_, seconds) => {
     if (!body) return;
     const a = crowd?.current?.get(p.id) ?? alone(p);
+    if (a.gone) return;
     body.update(a, Math.min(seconds, 0.1), posed.current !== body || !crowd?.current?.lively);
     posed.current = body;
   });
@@ -72,8 +73,10 @@ export function Walker({ p, onSelect }: { p: FurniturePlacement; onSelect: () =>
   useFrame(() => {
     const a = crowd?.current?.get(p.id);
     if (!a || !group.current) return;
-    group.current.position.set(a.x, 0, a.z);
-    group.current.rotation.y = a.heading;
+    group.current.visible = !a.gone;
+    group.current.position.set(a.x, a.y, a.z);
+    // lying down is tipping over backwards about the heels
+    group.current.rotation.set(-0.5 * Math.PI * a.lie, a.heading, 0, "YXZ");
   });
   return (
     <group
