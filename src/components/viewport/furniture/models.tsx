@@ -24,7 +24,7 @@ import { MirrorGlass } from "./MirrorGlass";
 import { drawFringe, drawRugPattern } from "./rugPatterns";
 import { PlantModel } from "./PlantModel";
 import { WallArt } from "./WallArt";
-import { Bulb, useGlow } from "./Bulb";
+import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
@@ -905,7 +905,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, shadeH * 0.45, 0]} material={m.bulb}>
           <sphereGeometry args={[Math.min(3.5, shadeR * 0.3), 16, 12]} />
         </mesh>
-        <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />
+        {kind === "pendant" ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />}
       </group>
     );
   }
