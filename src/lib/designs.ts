@@ -58,6 +58,13 @@ export function designContent(room: Room, id: string): DesignContent | null {
   return d ? contentOf(d) : null;
 }
 
+/** The design after (or before) the one on screen, going round at the ends. */
+export function neighbourDesign(room: Pick<Room, "designs" | "activeDesignId">, step: 1 | -1): RoomDesign | undefined {
+  const i = room.designs.findIndex((d) => d.id === room.activeDesignId);
+  const n = room.designs.length;
+  return room.designs[(Math.max(i, 0) + step + n) % n];
+}
+
 export function switchDesign(room: Room, id: string): Room {
   if (id === room.activeDesignId) return room;
   const target = room.designs.find((d) => d.id === id);
