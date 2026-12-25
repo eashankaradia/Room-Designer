@@ -2,6 +2,8 @@ import type { FurniturePlacement, Room, WallId } from "../types";
 import { alongWallOf, nearestWallTo, onWallPos, wallById, wallFacedBy } from "../geometry/wallPlace";
 import type { Wall } from "../geometry/shape";
 import { tvSize } from "./catalog";
+import { bearingTo } from "./swivel";
+import { maxTurn, pulledSetting } from "./tvArm";
 import { freePanel } from "./tvPanel";
 
 /**
@@ -72,7 +74,7 @@ export interface TvMountPlan {
  * panel reaches that far. `over: "unit"` leaves the panels out.
  */
 export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number; over?: "unit" } = {}): TvMountPlan {
-  const size = tvSize(tv.params.screenInches ?? 55, "wall");
+  const size = tvSize(tv.params.screenInches ?? 55, tv.params.tvArm ? "arm" : "wall");
   const panel = opts.wall || opts.over ? null : freePanel(tv, room.furniture);
   const unit = opts.wall || panel ? null : nearestUnit(tv, room);
   let wall: WallId;
@@ -129,4 +131,44 @@ export function standTv(tv: Tv, room: RoomLike): TvMountPlan {
   const wall = tvWall(tv, room);
   const pos = onWall(room, wall, alongWall(tv, wall, room), size.widthCm, size.depthCm + 10);
   return { patch: { ...size, ...pos, elevationCm: 0, params }, note: "Standing on the floor. Add a TV unit to stand it on." };
+}
+
+export type TvMountKind = "stand" | "wall" | "arm";
+export const tvMountKind = (tv: Pick<Tv, "params">): TvMountKind => (tv.params.tvMount !== "wall" ? "stand" : tv.params.tvArm ? "arm" : "wall");
+
+/**
+ * Change what holds a TV up. One already on the wall stays exactly where it is
+ * and only swaps its bracket; a pull-out one starts pulled out, so you can see it.
+ */
+export function mountTvAs(tv: Tv, room: RoomLike, kind: TvMountKind): Partial<FurniturePlacement> {
+  if (kind === "stand") return standTv(tv, room).patch;
+  const arm = kind === "arm";
+  const params = { ...tv.params, tvArm: arm, tvPulled: arm };
+  if (tv.params.tvMount !== "wall") return mountTvOnWall({ ...tv, params }, room).patch;
+  const depthCm = tvSize(tv.params.screenInches ?? 55, kind).depthCm;
+  // its back stays on the wall
+  const out = (depthCm - tv.depthCm) / 2;
+  const rot = (tv.rotationDeg * Math.PI) / 180;
+  return { depthCm, xCm: r1(tv.xCm - Math.sin(rot) * out), zCm: r1(tv.zCm + Math.cos(rot) * out), params };
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+const SEATS = ["sofa", "armchair", "bed"];
+
+/** The seat a TV would be turned to: the nearest sofa, else armchair, else bed. */
+export function seatToFace(tv: Pick<Tv, "xCm" | "zCm">, room: Pick<Room, "furniture">): FurniturePlacement | null {
+  const far = (o: FurniturePlacement) => Math.hypot(o.xCm - tv.xCm, o.zCm - tv.zCm);
+  return room.furniture.filter((o) => SEATS.includes(o.category)).sort((a, b) => SEATS.indexOf(a.category) - SEATS.indexOf(b.category) || far(a) - far(b))[0] ?? null;
+}
+
+/** How far to turn a pulled-out TV so it faces a piece, as far as its bracket and the wall let it. */
+export function turnToFace(tv: FurniturePlacement, target: Pick<FurniturePlacement, "xCm" | "zCm">): number {
+  const { outCm } = pulledSetting(tv);
+  const rot = (tv.rotationDeg * Math.PI) / 180;
+  const ahead = outCm - tv.depthCm / 2;
+  const from = { xCm: tv.xCm - Math.sin(rot) * ahead, zCm: tv.zCm + Math.cos(rot) * ahead };
+  const by = ((((bearingTo(from, target.xCm, target.zCm) - tv.rotationDeg) % 360) + 540) % 360) - 180;
+  const most = maxTurn(tv.widthCm, outCm);
+  return Math.round(Math.max(-most, Math.min(most, by)));
 }

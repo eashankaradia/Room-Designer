@@ -12,6 +12,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
+import { TV_PANEL_CM, armLines, tvPose } from "@/lib/furniture/tvArm";
 import { ringRadius } from "@/lib/furniture/swivel";
 import { useUIStore } from "@/lib/store/uiStore";
 
@@ -37,6 +38,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   // lights that are bars, tracks or stand out from a wall: drawn square, with their front marked where they have one
   const longLight = p.category === "lighting" && (p.params.lamp === "strip" || p.params.lamp === "picture" || ["bar", "row", "track", "swing", "upDown", "ring"].includes(p.params.lampStyle ?? ""));
 
+  const pulled = tvPose(p);
   let body: React.ReactNode;
   switch (p.category) {
     case "rug":
@@ -275,6 +277,22 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "tv":
+      body = pulled ? (
+        <>
+          {armLines(p, pulled).map((pts, i) => (
+            <polyline key={i} points={pts.map((q) => q.join(",")).join(" ")} fill="none" stroke={STROKE} strokeWidth={px(1.2)} strokeLinejoin="round" />
+          ))}
+          <rect x={-12} y={-d / 2} width={24} height={2} fill={STROKE} />
+          <g transform={`translate(0 ${pulled.backZ}) rotate(${pulled.turnDeg})`}>
+            <rect x={-w / 2} y={0} width={w} height={TV_PANEL_CM} fill={fill} stroke={stroke} strokeWidth={sw} />
+            <line x1={-w / 2 + 2} y1={TV_PANEL_CM} x2={w / 2 - 2} y2={TV_PANEL_CM} stroke={stroke} strokeWidth={px(selected ? 3 : 2)} strokeLinecap="round" />
+          </g>
+        </>
+      ) : (
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
+      );
+      break;
     case "wardrobe":
       body = <WardrobeSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
       break;
@@ -303,7 +321,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !pulled && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
