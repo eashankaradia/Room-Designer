@@ -8,6 +8,7 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { formatArea } from "@/lib/units";
+import { isOutside, type Storey } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
 import { designSummary, money, moneyAll } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
@@ -210,8 +211,9 @@ function HousePane({ title, icon: Icon, testId, children }: { title: string; ico
 
 /** The plan of every room, one storey at a time; tap a room to open it. Nothing moves here. */
 function HousePlanPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
-  const levels = [...new Set(rooms.map((r) => r.house.level))].sort((a, b) => a - b);
-  const [level, setLevel] = React.useState(levels.includes(0) ? 0 : levels[0]);
+  const levels: Storey[] = [...new Set(rooms.filter((r) => !isOutside(r)).map((r) => r.house.level))].sort((a, b) => a - b);
+  if (rooms.some(isOutside)) levels.push("outside");
+  const [level, setLevel] = React.useState<Storey>(levels.includes(0) ? 0 : levels[0]);
   return (
     <>
       <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} />
@@ -219,7 +221,7 @@ function HousePlanPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) 
         <div className="absolute right-2 top-2 flex gap-1 rounded-full border border-line bg-surface/92 p-0.5 shadow-soft">
           {levels.map((l) => (
             <button key={l} onClick={() => setLevel(l)} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px]", l === level ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel")}>
-              {l === 0 ? "Ground" : l < 0 ? "Basement" : `Floor ${l}`}
+              {l === "outside" ? "Outside" : l === 0 ? "Ground" : l < 0 ? "Basement" : `Floor ${l}`}
             </button>
           ))}
         </div>
