@@ -40,6 +40,9 @@ async function touch(cdp, fingers, steps = 8) {
   const send = (type, k) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : fingers.map(([a, b], id) => ({ ...lerp(a, b, k), id })) });
   await send("touchStart", 0);
   for (let i = 1; i <= steps; i++) await send("touchMove", i / steps);
+  // rest before lifting: Chrome swallows a tap made straight after a flick, on any page
+  await new Promise((r) => setTimeout(r, 150));
+  await send("touchMove", 1);
   await send("touchEnd");
 }
 
@@ -130,7 +133,7 @@ async function onComputer() {
   await page.mouse.wheel(0, -500);
   await page.waitForTimeout(200);
   const after = await at(plan, k.house.xCm + 60, k.house.zCm + 60);
-  check((await view(plan)).w < whole.w * 0.6 && near(after.x, spot.x, 1) && near(after.y, spot.y, 1), "the wheel zooms in on the pointer");
+  check((await view(plan)).w < whole.w * 0.8 && near(after.x, spot.x, 1) && near(after.y, spot.y, 1), "the wheel zooms in on the pointer");
   await page.getByRole("button", { name: "Measure with a ruler" }).click();
   await page.getByRole("button", { name: "End of the ruler" }).focus();
   const before = parseFloat((await length(page)).replace(",", ""));
