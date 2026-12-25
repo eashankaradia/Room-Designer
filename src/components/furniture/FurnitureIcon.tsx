@@ -262,6 +262,19 @@ const HOUSEHOLD_ICONS: Partial<Record<NonNullable<ProceduralParams["household"]>
   noticeboard: ImageIcon,
   christmasTree: TreePine,
   wreath: Leaf,
+  swivelTub: Armchair,
+  swivelWing: Armchair,
+  swivelCocoon: Armchair,
+  loungeChair: Armchair,
+  loungeStool: RectangleEllipsis,
+  steelChair: Armchair,
+  curvedSofa: Sofa,
+  daybed: Sofa,
+  pebbleTables: Table,
+  sculptedTable: Table,
+  archConsole: Table,
+  stackedTable: Table,
+  ribbonTable: Table,
 };
 
 export function FurnitureIcon({ category, params, className }: { category: FurnitureCategory; params?: ProceduralParams; className?: string }) {

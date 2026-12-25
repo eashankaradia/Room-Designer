@@ -6,6 +6,7 @@ import { Badge, Button, FieldLabel, IconButton, NumberField, Section, Select } f
 import { FeatureIcon } from "../room/FeatureIcon";
 import { SunTimeSection, WeatherSwitch } from "../lighting/Daylight";
 import { FeatureList, DeleteRoom, DismissedChecks, FurnitureSummary, NameInput, PanelHeader } from "../layout/RightPanel";
+import { DesignCycler } from "../designs/DesignCycler";
 import { useAddFeature } from "../layout/Workspace";
 import { WallFinishEditor } from "../room/WallFinishEditor";
 import { boundaryDef, boundaryIn, boundaryOf, isFenceSide } from "@/lib/garden/boundaries";
@@ -30,7 +31,7 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
   const gates = room.features;
   return (
     <div data-testid="garden-inspector">
-      <PanelHeader eyebrow="Garden" title={room.name} />
+      <PanelHeader eyebrow="Garden" title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
       <Section title="Sun and time of day">
         <div className="space-y-2.5">
           <SunTimeSection room={room} />
