@@ -30,6 +30,7 @@ import { ShelvingModel } from "./ShelvingModel";
 import { CabinetModel } from "./CabinetModel";
 import { DressingModel } from "./dressing/DressingModel";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
+import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { kitchenDesign } from "@/lib/furniture/kitchenware";
@@ -1031,6 +1032,8 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
       return <CabinetModel p={p} m={m} />;
     case "dressingRoom":
       return <DressingModel p={p} m={m} />;
+    case "car":
+      return <CarModel p={p} />;
     case "household":
       return <HouseholdModel p={p} m={m} />;
     case "bed":

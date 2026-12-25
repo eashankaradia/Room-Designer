@@ -504,7 +504,7 @@ export function surfaceHeight(o: FurniturePlacement): number {
 
 /** Garden things mostly have nothing to stand things on (a tree, a shed); tables do. */
 export const holdsThings = (o: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean =>
-  o.category !== "gardenWall" && !pieceTraits(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
+  o.category !== "gardenWall" && o.category !== "car" && !pieceTraits(o)?.noTop && !(o.category === "cabinet" && o.params.cabinet === "arched") && !(o.category === "garden" && gardenTop(o) === null);
 
 export function surfaceBelow(p: FurniturePlacement, room: Pick<Room, "furniture">): { heightCm: number; name: string | null; category: FurniturePlacement["category"] | null } {
   const mine = footprintParts(p);

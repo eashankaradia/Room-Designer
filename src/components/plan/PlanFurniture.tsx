@@ -6,6 +6,7 @@ import { TAP_DECK, cutFor, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
+import { carDef } from "@/lib/furniture/cars";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
@@ -277,6 +278,9 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
     case "wardrobe":
       body = <WardrobeSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
       break;
+    case "car":
+      body = <CarSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
+      break;
     case "household":
       body = round ? <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={sw} /> : <HouseholdSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
       break;
@@ -299,7 +303,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -398,6 +402,34 @@ function curtainPath(w: number, d: number) {
   let path = `M ${-w / 2} 0`;
   for (let i = 0; i < n; i++) path += ` Q ${-w / 2 + (i + 0.5) * step} ${i % 2 ? d / 2 : -d / 2} ${-w / 2 + (i + 1) * step} 0`;
   return path;
+}
+
+/** A car from above, its nose towards the front of the piece: bonnet, screens, roof, mirrors and lamps. */
+function CarSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
+  const def = carDef(p);
+  // drawn for the car's own size, then stretched to the piece's; y runs from the tail (-) to the nose (+)
+  const b = def.bodyCm / 2;
+  const L = def.size[1] / 2;
+  const [screen, roof, back, tail] = def.kind === "golf" ? [L - 116, L - 188, 50 - L, 24 - L] : [L - 124, L - 206, 151 - L, 70 - L];
+  const glass = { fill: "#39444b", stroke: STROKE, strokeWidth: thin };
+  const line = { fill: "none", stroke: STROKE, strokeWidth: thin };
+  return (
+    <g transform={`scale(${p.widthCm / def.size[0]} ${p.depthCm / def.size[1]})`}>
+      {[-1, 1].map((s) => (
+        <ellipse key={s} cx={s * (def.size[0] / 2 - 10)} cy={L - 163} rx={10} ry={6} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      ))}
+      <path d={`M ${-b + 16} ${-L + 8} Q 0 ${-L - 8} ${b - 16} ${-L + 8} Q ${b - 2} ${-L + 16} ${b} ${-L + 60} L ${b} ${L - 90} Q ${b - 3} ${L - 34} ${b - 18} ${L - 14} Q 0 ${L + 14} ${-b + 18} ${L - 14} Q ${-b + 3} ${L - 34} ${-b} ${L - 90} L ${-b} ${-L + 60} Q ${-b + 2} ${-L + 16} ${-b + 16} ${-L + 8} Z`} fill={p.color} stroke={stroke} strokeWidth={sw} />
+      <path d={`M ${-b + 14} ${screen - 14} Q 0 ${screen + 14} ${b - 14} ${screen - 14} L ${b - 26} ${roof - 4} Q 0 ${roof + 8} ${-b + 26} ${roof - 4} Z`} {...glass} />
+      <path d={`M ${-b + 22} ${back} Q 0 ${back - 5} ${b - 22} ${back} L ${b - 16} ${tail + 10} Q 0 ${tail - 6} ${-b + 16} ${tail + 10} Z`} {...glass} />
+      {[-1, 1].map((s) => (
+        <React.Fragment key={s}>
+          <path d={`M ${s * (b - 8)} ${screen - 34} L ${s * (b - 20)} ${roof - 12} L ${s * (b - 19)} ${back + 4} L ${s * (b - 8)} ${back - 16} Z`} {...glass} />
+          <path d={`M ${s * (b - 15)} ${screen - 4} Q ${s * (b - 18)} ${L - 60} ${s * 46} ${L - 16}`} {...line} />
+          <ellipse cx={s * (b - 24)} cy={L - 21} rx={13} ry={5} transform={`rotate(${-s * 28} ${s * (b - 24)} ${L - 21})`} {...line} fill="#fbf9f5" />
+        </React.Fragment>
+      ))}
+    </g>
+  );
 }
 
 const SEAT_SYMBOLS: ReadonlySet<string> = new Set(["swivelTub", "swivelWing", "swivelCocoon", "loungeChair", "steelChair"]);
