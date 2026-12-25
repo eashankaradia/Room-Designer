@@ -1,5 +1,6 @@
 "use client";
 
+import { useFillingStorage } from "../furniture/StorageSection";
 import { SceneLabel } from "./SceneLabel";
 
 import { forgetCutaway, markCutaway, markStub } from "./cutaway";
@@ -49,6 +50,7 @@ function GardenScene({ room }: { room: Room }) {
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const filling = useFillingStorage(room);
   const viewMode = useUIStore((s) => s.viewMode);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
@@ -77,7 +79,7 @@ function GardenScene({ room }: { room: Room }) {
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {!house && <CommentPins room={room} />}
-      {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
+      {!house && <RoomDimensions room={room} hidden={!showDimensions || filling || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
     </SceneRoomContext.Provider>
@@ -91,6 +93,7 @@ function IndoorScene({ room }: { room: Room }) {
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const filling = useFillingStorage(room);
   const viewMode = useUIStore((s) => s.viewMode);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
@@ -117,7 +120,7 @@ function IndoorScene({ room }: { room: Room }) {
       {!house && <SelectionBox room={room} />}
       {!house && <CommentPins room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
-      {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
+      {!house && <RoomDimensions room={room} hidden={!showDimensions || filling || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
     </SceneRoomContext.Provider>

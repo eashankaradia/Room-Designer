@@ -1,7 +1,7 @@
 "use client";
 
 import { ARCHITECTURE_CATEGORIES, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
-import { isSurface, placeOn, sitsOnThings } from "@/lib/furniture/placeOn";
+import { fitsInside, isSurface, placeOn, sitsOnThings } from "@/lib/furniture/placeOn";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { LAMP_META, isLight, lampOf } from "@/lib/lighting";
 import { isTvPanel, placeNewPanel } from "@/lib/furniture/tvPanel";
@@ -26,7 +26,9 @@ export function useAddFurniture() {
     // a TV panel goes behind the wall TV (the selected one first), or above the TV unit
     if (isTvPanel(item)) item = placeNewPanel(item, room, sel?.kind === "furniture" ? sel.id : undefined);
     const target = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
-    if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
+    // ...or inside, when it is a cupboard standing open
+    if (target?.params.doorsOpen && sitsOnThings(item) && fitsInside(item, target)) item = { ...item, ...placeOn(item, target, room, "inside") };
+    else if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
     // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
     else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, room.furniture, { climb: isTopPiece(item) }) };
     // a picture light added while a picture or mirror on the wall is selected goes just above it

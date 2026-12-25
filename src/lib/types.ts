@@ -475,6 +475,18 @@ export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
 export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
+/** Something kept in storage: a kind from lib/furniture/stuff.ts, in its usual colours unless given one. */
+export interface StoredThing {
+  kind: string;
+  color?: string;
+}
+
+/** One shelf, rail or drawer: a label in your own words, and the things drawn in it. */
+export interface SpaceContents {
+  label?: string;
+  things?: StoredThing[];
+}
+
 /** Shape options for the procedural generators. Every field is optional. */
 export interface ProceduralParams {
   /** People: standing, seated (on a sofa, chair or stool) or walking round the room. */
@@ -623,8 +635,10 @@ export interface ProceduralParams {
   /** Wardrobes: the look of every door, and doors (numbered from 0, left to right) that are mirrors whatever the style. */
   doorStyle?: DoorStyle;
   mirrorDoors?: number[];
-  /** Wardrobes: show the doors open, with the rail and shelves inside. */
+  /** Wardrobes, cabinets, chests, sideboards and kitchen units: show the doors and drawers open, with what is inside. */
   doorsOpen?: boolean;
+  /** Storage: what is kept in each part of it, by the part's key (see lib/furniture/storage.ts). */
+  contents?: Record<string, SpaceContents>;
   /** Wardrobes: drawers below the doors (0 to 3). */
   drawers?: number;
   /** Wardrobes: a moulded cornice round the top. */
