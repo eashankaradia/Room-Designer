@@ -36,18 +36,30 @@ await page.evaluate(() => {
 await page.reload();
 await page.locator("canvas").waitFor();
 
-// every window's curtains are in the finishes panel
-await page.getByRole("button", { name: "More finishes" }).first().click();
-const rail = page.getByRole("radiogroup", { name: "Hang curtains from" }).first();
+// the window's own panel (on a phone it slides in from the right)
+const panel = page.getByRole("complementary", { name: "Properties" });
+const togglePanel = async () => {
+  if (phone) await page.getByRole("button", { name: "Toggle properties" }).click();
+};
+/** A photograph of the 3D view, without the panel over it on a phone. */
+const look = async (n) => {
+  if (phone) await panel.getByRole("button", { name: /close/i }).first().click();
+  await shot(n);
+  await togglePanel();
+  await page.waitForTimeout(400);
+};
+await togglePanel();
+await panel.getByRole("button", { name: /^Window/ }).first().click();
+const rail = panel.getByRole("radiogroup", { name: "Hang curtains from" });
 await rail.scrollIntoViewIfNeeded();
 check((await rail.getByRole("radio", { name: "Pole" }).getAttribute("aria-checked")) === "true", "curtains from before hang on a pole");
-await shot("1-pole");
+await look("1-pole");
 await rail.getByRole("radio", { name: "Track" }).click();
 await page.waitForTimeout(600);
 check((await dressing()).hanging === "track" && (await dressing()).hardwareColor === "#f2f0eb", "a tap hangs them on a white track");
 
-const width = page.getByRole("radiogroup", { name: "Curtain width" }).first();
-const full = page.getByLabel("Full width").first();
+const width = panel.getByRole("radiogroup", { name: "Curtain width" }).first();
+const full = panel.getByLabel("Full width").first();
 await width.getByRole("radio", { name: "Window" }).click();
 check((await full.inputValue()) === "110", "as wide as the window");
 await width.getByRole("radio", { name: "Wider" }).click();
@@ -56,12 +68,13 @@ await full.fill("180");
 await full.press("Enter");
 await page.waitForTimeout(600);
 check((await dressing()).extendCm === 35, "any width typed in");
-await page.getByLabel("Each, when open").first().fill("50");
-await page.getByLabel("Each, when open").first().press("Enter");
+await panel.getByLabel("Each, when open").first().fill("50");
+await panel.getByLabel("Each, when open").first().press("Enter");
 await page.waitForTimeout(600);
 check((await dressing()).openWidthCm === 50, "how much each curtain covers when open");
-await shot("2-track");
+await shot("2-panel");
+await look("2-track");
 await width.getByRole("radio", { name: "Full wall" }).click();
-await shot("3-wall-to-wall");
+await look("3-full-wall");
 check(errors.length === 0, `no page errors ${errors.join("; ")}`);
 await browser.close();

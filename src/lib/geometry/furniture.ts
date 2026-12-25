@@ -2,8 +2,8 @@ import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../
 import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./shape";
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
-import { isGarden } from "../garden/boundaries";
-import { gardenTop, isOverhead } from "../garden/items";
+import { isGarden, placeNoun } from "../garden/boundaries";
+import { gardenTop, isOverhead, isPlanting } from "../garden/items";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { isShelving, shelvingLayout } from "../furniture/shelving";
@@ -11,6 +11,7 @@ import { pieceTraits } from "../furniture/household";
 import { dressingTop } from "../furniture/dressingTable";
 import { fitsOnShelf } from "./shelves";
 import { sofaLayout } from "../furniture/sofa";
+import { TV_PANEL_CM, onScreen, tvPose } from "../furniture/tvArm";
 
 /**
  * 2D (plan) geometry for furniture. Everything is in centimetres, in room plan
@@ -62,7 +63,8 @@ type ShapeInput = Pick<FurniturePlacement, "xCm" | "zCm" | "widthCm" | "depthCm"
 /**
  * The floor a piece really covers, as convex parts. Most pieces are one
  * rectangle; chaise and corner sofas are an L (so the space inside the L is free
- * floor), plus open recliner footrests when shown open.
+ * floor), plus open recliner footrests when shown open. A TV pulled out on its
+ * bracket is where its screen now is.
  */
 export function footprintParts(p: ShapeInput): Polygon[] {
   if ((p.category === "sofa" || p.category === "armchair") && p.params) {
@@ -72,6 +74,17 @@ export function footprintParts(p: ShapeInput): Polygon[] {
   if (p.category === "wardrobe" && p.params && (p.params.corner === "left" || p.params.corner === "right")) {
     const lay = wardrobeLayout(p);
     if (lay.parts.length > 1) return lay.parts.map((r) => localRectToPlan(p, r));
+  }
+  const pose = p.params && tvPose(p);
+  if (pose) {
+    // the bracket on the wall, and the screen where it has been pulled to
+    const w = p.widthCm / 2;
+    const screen = ([[-w, 0], [w, 0], [w, TV_PANEL_CM], [-w, TV_PANEL_CM]] as const).map(([x, z]) => onScreen(pose, x, z));
+    const a = deg(p.rotationDeg);
+    return [
+      localRectToPlan(p, { x0: -12, x1: 12, z0: -p.depthCm / 2, z1: pose.backZ }),
+      screen.map((v) => ({ x: p.xCm + v.x * Math.cos(a) - v.z * Math.sin(a), z: p.zCm + v.x * Math.sin(a) + v.z * Math.cos(a) })),
+    ];
   }
   return [footprint(p)];
 }
@@ -385,9 +398,9 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     const roomLong = Math.max(room.lengthCm, room.widthCm);
     const roomShort = Math.min(room.lengthCm, room.widthCm);
     if (longest > roomLong || shortest > roomShort || (!garden && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
-      issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${garden ? "garden" : "room"} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
+      issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${placeNoun(room)} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
     } else if (outsideRoom(poly, room)) {
-      issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the garden.` : `${p.name} extends into a wall.` });
+      issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the ${placeNoun(room)}.` : `${p.name} extends into a wall.` });
     }
 
     for (const f of room.features) {
@@ -396,6 +409,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       const sill = f.elevationCm;
       const top = vRange(p)[1];
       if (f.type === "door") {
+        // a garage door lifts over what's parked behind it
+        if (f.garage) continue;
         const leaf = f.leaves === 2 ? f.widthCm / 2 : f.widthCm;
         const zone = featureZone(room, f, 0, f.swing === "inward" ? leaf : WALKWAY_CM);
         if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
@@ -441,6 +456,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if (a.category === "person" || b.category === "person") continue;
       // paths cross lawns, and you sit under a parasol or a tree
       if (a.category === "gardenArea" || b.category === "gardenArea" || isOverhead(a) || isOverhead(b)) continue;
+      if (isPlanting(a) && isPlanting(b)) continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;

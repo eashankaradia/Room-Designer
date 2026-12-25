@@ -1,6 +1,6 @@
 "use client";
 
-import { isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { isFenceSide, isGarden, placeName, placeNoun } from "@/lib/garden/boundaries";
 import { GardenInspector, GardenSideInspector } from "../garden/GardenPanel";
 import { openWallFlat } from "../viewport/openWallFlat";
 import * as React from "react";
@@ -42,6 +42,8 @@ import { finishLabel } from "@/lib/materials/walls";
 import { WallFinishEditor } from "../room/WallFinishEditor";
 import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
+import { GarageDoorFields } from "../garden/GarageDoorFields";
+import { isOutside } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "../house/FloorPicker";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
@@ -140,7 +142,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
 
   return (
     <div>
-      <PanelHeader eyebrow="Room" title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
+      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
       <Section title="Details">
         <FieldLabel htmlFor="room-name-edit">Name</FieldLabel>
         <NameInput id="room-name-edit" value={room.name} onCommit={(name) => set({ name })} />
@@ -228,7 +230,7 @@ function severities(warnings: FeatureWarning[]) {
 export function DeleteRoom({ room }: { room: Room }) {
   const select = useUIStore((s) => s.select);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
-  const what = isGarden(room) ? "garden" : "room";
+  const what = placeNoun(room);
   return (
     <>
       <Section>
@@ -300,7 +302,7 @@ export function FurnitureSummary({ room }: { room: Room }) {
   return (
     <>
       <Section
-        title={isGarden(room) ? "In the garden" : "Furniture"}
+        title={isOutside(room) ? `In the ${placeNoun(room)}` : "Furniture"}
         action={
           <span className="flex items-center gap-1.5">
             {room.furniture.length > 0 && (
@@ -318,7 +320,7 @@ export function FurnitureSummary({ room }: { room: Room }) {
       >
         {room.furniture.length === 0 ? (
           <p className="text-[12px] text-muted">
-            {isGarden(room) ? "Nothing here yet" : "No furniture yet"}. Use <b className="font-medium text-ink">Add</b> above the {isGarden(room) ? "garden" : "room"}.
+            {isOutside(room) ? "Nothing here yet" : "No furniture yet"}. Use <b className="font-medium text-ink">Add</b> above the {placeNoun(room)}.
           </p>
         ) : (
           <ul className="space-y-1">
@@ -550,7 +552,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
 
   return (
     <div>
-      <PanelHeader eyebrow={f.type === "window" && f.style && f.style !== "window" ? GLAZING_META[f.style].label : gate ? "Gate" : meta.label} title={f.label} onBack={() => select({ kind: "room" })} backLabel={isGarden(room) ? "Garden" : "Room"}>
+      <PanelHeader eyebrow={f.type === "window" && f.style && f.style !== "window" ? GLAZING_META[f.style].label : gate ? "Gate" : f.type === "door" && f.garage ? "Garage door" : meta.label} title={f.label} onBack={() => select({ kind: "room" })} backLabel={placeName(room)}>
         <IconButton label={locked ? "Unlock" : "Lock in position"} active={locked} onClick={() => set({ locked: !locked })}>
           {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
         </IconButton>
@@ -690,6 +692,16 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
   const gate = isFenceSide(room, f.wall);
   switch (f.type) {
     case "door":
+      if (f.garage)
+        return (
+          <Section title="Garage door">
+            <div className="space-y-3" data-testid="garage-door-section">
+              <Slider label="Shown open" value={Math.round((f.openAngleDeg / 90) * 100)} min={0} max={100} step={5} format={(v) => (v === 0 ? "Shut" : v === 100 ? "Fully up" : `${v}%`)} onChange={(v) => !locked && s({ openAngleDeg: v * 0.9 })} />
+              <GarageDoorFields value={f.garage} disabled={locked} onChange={(garage) => s({ garage })} />
+              <ColorField label="Door colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+            </div>
+          </Section>
+        );
       return (
         <Section title={gate ? "Gate" : "Door"}>
           <div className="space-y-3">

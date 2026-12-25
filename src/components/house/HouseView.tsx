@@ -7,12 +7,12 @@ import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
-import { DoorOpen, Lock, Plus, RotateCw, SquareDashed, Unlock } from "lucide-react";
+import { DoorOpen, Lock, Maximize, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
 import { isViewOnly } from "@/lib/share/viewOnly";
-import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
+import { Badge, Button, cx, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { houseBounds, houseRect, houseSize, levelName, overlappingRooms, snapRoom, storeyHeights, svgTransform, turnRoom } from "@/lib/house";
+import { houseBounds, houseRect, houseSize, isOutside, levelName, overlappingRooms, snapRoom, storeyHeights, storeyName, storeyOf, type Storey, svgTransform, turnRoom } from "@/lib/house";
 import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
@@ -23,6 +23,10 @@ import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
 import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
+import { PlanRuler } from "./PlanRuler";
+import { usePlanCamera } from "./usePlanCamera";
+import { planPoint } from "@/lib/planView";
+import { moveRuler, newRuler, rulerEdges, type Ruler, type RulerPart } from "@/lib/ruler";
 import { RoomScene } from "../viewport/RoomScene";
 import { SmoothRender, SteadyCoast } from "../viewport/redraw";
 import { visiblePointerEvents } from "../viewport/pickVisible";
@@ -30,8 +34,9 @@ import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
 import { HouseRoomContext } from "../viewport/houseContext";
 import { CreateRoomDialog } from "../room/RoomForm";
-import { CreateGardenDialog } from "../garden/GardenForm";
-import { Trees } from "lucide-react";
+import { AddOutside } from "../garden/AddOutside";
+import { PLAN_BEYOND_CM, STREET_BEYOND_CM, roadRect, streetCorners, streetLeaders } from "@/lib/garden/street";
+import { StreetPlan } from "../plan/StreetPlan";
 import { floorMaterial } from "@/lib/materials/floors";
 import { boundaryDef, boundaryOf, isGarden } from "@/lib/garden/boundaries";
 
@@ -42,12 +47,15 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const rooms = React.useMemo(() => allRooms.filter((r) => r.projectId === projectId), [allRooms, projectId]);
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const [mode, setMode] = React.useState<"plan" | "3d">("plan");
-  const levels = React.useMemo(() => [...new Set([0, ...rooms.map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
+  const levels = React.useMemo(() => [...new Set([0, ...rooms.filter((r) => !isOutside(r)).map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   // open on the floor of the room you came from
-  const [level, setLevel] = React.useState(() => rooms.find((r) => r.id === activeRoomId)?.house.level ?? 0);
+  const [measuring, setMeasuring] = React.useState(false);
+  const [level, setLevel] = React.useState<Storey>(() => {
+    const from = rooms.find((r) => r.id === activeRoomId);
+    return from ? storeyOf(from) : 0;
+  });
   const [creating, setCreating] = React.useState(false);
-  const [creatingGarden, setCreatingGarden] = React.useState(false);
   const setActiveRoom = useProjectStore((s) => s.setActiveRoom);
   const setViewMode = useUIStore((s) => s.setViewMode);
   const select = useUIStore((s) => s.select);
@@ -63,7 +71,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   return (
     <div className="absolute inset-0 bg-[#f2eee7]">
       {mode === "plan" ? (
-        <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} />
+        <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} onMeasuring={setMeasuring} />
       ) : (
         <House3D rooms={rooms} onOpen={open} />
       )}
@@ -78,18 +86,17 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
               <Segmented<string>
                 ariaLabel="Storey"
                 value={String(level)}
-                onChange={(v) => setLevel(Number(v))}
-                options={[...new Set([...levels, Math.max(...levels) + 1])].map((l) => ({ value: String(l), label: l === Math.max(...levels) + 1 ? "+ Floor" : levelName(l) }))}
+                onChange={(v) => setLevel(v === "outside" ? v : Number(v))}
+                options={[
+                  { value: "outside", label: storeyName("outside") },
+                  ...[...new Set([...levels, Math.max(...levels) + 1])].map((l) => ({ value: String(l), label: l === Math.max(...levels) + 1 ? "+ Floor" : levelName(l) })),
+                ]}
               />
             </div>
           )}
           <div className="pointer-events-auto ml-auto flex items-center gap-2">
             {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
-            {!viewOnly && (
-              <Button onClick={() => setCreatingGarden(true)}>
-                <Trees className="h-4 w-4" /> Garden
-              </Button>
-            )}
+            {!viewOnly && <AddOutside />}
             {!viewOnly && (
               <Button onClick={() => setCreating(true)}>
                 <Plus className="h-4 w-4" /> Add room
@@ -101,7 +108,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
         <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur">
           <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
-          {mode === "plan" ? (locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : " · click a room to open it"}
+          {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : " · click a room to open it"}
         </div>
         {mode === "plan" && overlaps.length > 0 && (
           <div className="pointer-events-auto rounded-xl border border-warn/40 bg-surface/95 px-3 py-2 text-[12px] text-ink-soft shadow-soft">
@@ -109,8 +116,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
           </div>
         )}
       </div>
-      {mode === "plan" && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
-      {!viewOnly && <CreateGardenDialog open={creatingGarden} onOpenChange={setCreatingGarden} />}
+      {mode === "plan" && !measuring && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
       {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={setCreating} />}
     </div>
   );
@@ -135,101 +141,226 @@ export function HouseLockButton({ projectId, locked }: { projectId: string; lock
   );
 }
 
-export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, padding = 0.12 }: { rooms: Room[]; level: number; activeRoomId: string | null; onPick: (id: string) => void; onOpen: (id: string) => void; locked?: boolean; padding?: number }) {
+/** What the fingers or mouse on the plan are doing. */
+type PlanGesture =
+  | { kind: "press"; roomId?: string; x: number; y: number; moves: "room" | "plan" | "nothing" }
+  | { kind: "room" }
+  | { kind: "ruler"; part: RulerPart; start: Ruler; from: { x: number; z: number } }
+  | { kind: "pan"; point: { x: number; z: number } }
+  | { kind: "pinch"; point: { x: number; z: number }; apart: number; scale: number };
+
+/** How far (px) a finger or mouse may slip and still count as a tap. */
+const TAP_SLIP = 6;
+
+/**
+ * The rooms of one storey from above. Pinch, scroll or use the buttons to zoom,
+ * drag to look around, and lay a ruler on top to measure. `inPage` is for a plan
+ * within a scrolling page.
+ */
+export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, padding = 0.12, inPage = false, onMeasuring }: { rooms: Room[]; level: Storey; activeRoomId: string | null; onPick: (id: string) => void; onOpen: (id: string) => void; locked?: boolean; padding?: number; inPage?: boolean; onMeasuring?: (on: boolean) => void }) {
   const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
-  const onLevel = rooms.filter((r) => r.house.level === level);
-  const below = rooms.filter((r) => r.house.level === level - 1);
+  const outside = level === "outside";
+  const onLevel = rooms.filter((r) => storeyOf(r) === level);
+  const below = outside ? [] : rooms.filter((r) => storeyOf(r) === level - 1);
+  // outside, the house itself is drawn plainly so you can see what's round it
+  const house = outside ? rooms.filter((r) => storeyOf(r) === 0) : [];
+  const streets = outside ? streetLeaders(rooms) : [];
   const [drag, setDrag] = React.useState<{ id: string; dx: number; dz: number; x: number; z: number; guides: { x?: number; z?: number }[]; moved: boolean } | null>(null);
   const svgRef = React.useRef<SVGSVGElement>(null);
+  // outside, the walls of the house count too: they're what a drive or a garden is measured from
+  const edges = React.useMemo(() => rulerEdges(rooms.filter((r) => storeyOf(r) === level || (level === "outside" && storeyOf(r) === 0))), [rooms, level]);
   const lastTap = React.useRef<{ id: string; t: number } | null>(null);
 
   // frame the whole home (all storeys) so the view doesn't jump when switching floors
-  const b = houseBounds(rooms.length ? rooms : []);
+  // (the garden and road would make the rooms small, so outside has a frame of its own)
+  const framed = outside ? rooms.filter((r) => r.house.level === 0) : rooms.filter((r) => !isOutside(r));
+  const b = houseBounds(framed.length ? framed : rooms);
+  for (const p of streets.flatMap((r) => streetCorners(r, rooms, PLAN_BEYOND_CM))) {
+    b.x0 = Math.min(b.x0, p.x);
+    b.z0 = Math.min(b.z0, p.z);
+    b.x1 = Math.max(b.x1, p.x);
+    b.z1 = Math.max(b.z1, p.z);
+  }
   const pad = Math.max(padding > 0.05 ? 150 : 40, Math.max(b.x1 - b.x0, b.z1 - b.z0) * padding);
   const view = { x: b.x0 - pad, z: b.z0 - pad, w: b.x1 - b.x0 + 2 * pad, h: b.z1 - b.z0 + 2 * pad };
 
-  const toHouse = (e: React.PointerEvent) => {
-    const svg = svgRef.current!;
-    const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
-    const p = pt.matrixTransform(svg.getScreenCTM()!.inverse());
-    return { x: p.x, z: p.y };
+  const { camera, size, shown, zoomedIn, hold, zoomBy, fit } = usePlanCamera(svgRef, view, inPage);
+  const [ruler, setRuler] = React.useState<Ruler | null>(null);
+  const gesture = React.useRef<PlanGesture | null>(null);
+  /** Every finger on the plan, where it is on screen. */
+  const fingers = React.useRef(new Map<number, { x: number; y: number }>());
+
+  /** Where a pointer is, from the plan's top left in px. */
+  const onScreen = (e: React.PointerEvent) => {
+    const box = svgRef.current!.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  };
+  const toHouse = (at: { x: number; y: number }) => planPoint(camera!, size!, at);
+  const twoFingers = () => {
+    const [a, b] = [...fingers.current.values()];
+    return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, apart: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+  };
+  const pressed = (e: React.PointerEvent, attribute: string) => (e.target as Element).closest(`[${attribute}]`)?.getAttribute(attribute) ?? undefined;
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || !camera) return;
+    const at = onScreen(e);
+    svgRef.current!.setPointerCapture?.(e.pointerId);
+    fingers.current.set(e.pointerId, at);
+    if (fingers.current.size === 2) {
+      // a second finger means zooming: a room picked up by the first goes back
+      setDrag(null);
+      const { mid, apart } = twoFingers();
+      gesture.current = { kind: "pinch", point: toHouse(mid), apart, scale: camera.scale };
+      return;
+    }
+    if (fingers.current.size > 2) return;
+    const part = pressed(e, "data-ruler") as RulerPart | undefined;
+    if (ruler && part) {
+      gesture.current = { kind: "ruler", part, start: ruler, from: toHouse(at) };
+      return;
+    }
+    const roomId = ruler ? undefined : pressed(e, "data-room-id");
+    // zoomed in, a room can fill a phone's screen, so a finger looks around rather than moving it
+    const movesRoom = roomId && !locked && !(zoomedIn && e.pointerType === "touch");
+    gesture.current = { kind: "press", roomId, ...at, moves: movesRoom ? "room" : inPage && !zoomedIn ? "nothing" : "plan" };
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!camera || !fingers.current.has(e.pointerId)) return;
+    const at = onScreen(e);
+    fingers.current.set(e.pointerId, at);
+    let g = gesture.current;
+    if (g?.kind === "press" && Math.hypot(at.x - g.x, at.y - g.y) > TAP_SLIP) {
+      const point = toHouse(g);
+      const { roomId, moves } = g;
+      const r = moves === "room" ? rooms.find((x) => x.id === roomId) : undefined;
+      if (r) {
+        onPick(r.id);
+        setDrag({ id: r.id, dx: r.house.xCm - point.x, dz: r.house.zCm - point.z, x: r.house.xCm, z: r.house.zCm, guides: [], moved: false });
+      }
+      g = gesture.current = r ? { kind: "room" } : moves === "plan" ? { kind: "pan", point } : null;
+    }
+    if (!g) return;
+    if (g.kind === "pinch") {
+      const { mid, apart } = twoFingers();
+      hold(g.point, mid, (g.scale * apart) / g.apart);
+    } else if (g.kind === "pan") {
+      hold(g.point, at, camera.scale);
+    } else if (g.kind === "ruler") {
+      const p = toHouse(at);
+      setRuler(moveRuler(g.start, g.part, { x: p.x - g.from.x, z: p.z - g.from.z }, edges, e.altKey ? 0 : 10 / camera.scale));
+    } else if (g.kind === "room" && drag) {
+      const p = toHouse(at);
+      const r = rooms.find((x) => x.id === drag.id)!;
+      const tolerance = Math.max(10, 14 / camera.scale);
+      const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapRoom(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
+      setDrag({ ...drag, x: snap.xCm, z: snap.zCm, guides: snap.guides, moved: true });
+    }
+  };
+
+  /** A finger lifted, or taken over by the browser (to scroll the page). */
+  const onPointerEnd = (e: React.PointerEvent) => {
+    if (!fingers.current.delete(e.pointerId)) return;
+    const g = gesture.current;
+    if (g?.kind === "pinch" && fingers.current.size > 0) {
+      // carry on looking around with the finger that's left
+      if (fingers.current.size === 1) gesture.current = { kind: "pan", point: toHouse([...fingers.current.values()][0]) };
+      return;
+    }
+    if (fingers.current.size > 0) return;
+    gesture.current = null;
+    if (e.type === "pointerup" && drag?.moved) setHousePlacement(drag.id, { xCm: drag.x, zCm: drag.z });
+    setDrag(null);
+    if (e.type !== "pointerup" || g?.kind !== "press" || !g.roomId) return;
+    const now = performance.now();
+    const twice = lastTap.current?.id === g.roomId && now - lastTap.current.t < 450;
+    lastTap.current = twice ? null : { id: g.roomId, t: now };
+    if (twice) onOpen(g.roomId);
+    else onPick(g.roomId);
+  };
+
+  const measure = (on: boolean) => {
+    setRuler(on && camera ? newRuler({ x: camera.x, z: camera.z }, shown.w) : null);
+    onMeasuring?.(on);
   };
 
   const placed = (r: Room): Room => (drag?.id === r.id ? { ...r, house: { ...r.house, xCm: drag.x, zCm: drag.z } } : r);
 
   return (
-    <svg
-      ref={svgRef}
-      data-testid="house-plan"
-      viewBox={`${view.x} ${view.z} ${view.w} ${view.h}`}
-      className="h-full w-full touch-none select-none"
-      onPointerMove={(e) => {
-        if (!drag) return;
-        const p = toHouse(e);
-        const r = rooms.find((x) => x.id === drag.id)!;
-        const scale = svgRef.current?.getScreenCTM()?.a ?? 1;
-        const tolerance = Math.max(10, 14 / scale);
-        const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapRoom(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
-        setDrag({ ...drag, x: snap.xCm, z: snap.zCm, guides: snap.guides, moved: true });
-      }}
-      onPointerUp={() => {
-        if (drag?.moved) setHousePlacement(drag.id, { xCm: drag.x, zCm: drag.z });
-        setDrag(null);
-      }}
-      onPointerLeave={() => {
-        if (drag?.moved) setHousePlacement(drag.id, { xCm: drag.x, zCm: drag.z });
-        setDrag(null);
-      }}
-    >
-      <defs>
-        <pattern id="house-grid" width="100" height="100" patternUnits="userSpaceOnUse">
-          <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#e2dbcf" strokeWidth="2" />
-        </pattern>
-      </defs>
-      <rect x={view.x} y={view.z} width={view.w} height={view.h} fill="url(#house-grid)" />
-      {/* the floor below, faintly, to line stairs and walls up */}
-      {below.map((r) => {
-        const rr = houseRect(r);
-        return <rect key={`below-${r.id}`} x={rr.x0} y={rr.z0} width={rr.x1 - rr.x0} height={rr.z1 - rr.z0} fill="none" stroke="#bfb3a3" strokeWidth={3} strokeDasharray="12 8" />;
-      })}
-      {onLevel.map((r0) => {
-        const r = placed(r0);
-        const active = r.id === activeRoomId;
-        return (
-          <g
-            key={r.id}
-            data-room={r.name}
-            className={locked ? "cursor-pointer" : "cursor-move"}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture?.(e.pointerId);
-              const p = toHouse(e);
-              const now = performance.now();
-              if (lastTap.current?.id === r.id && now - lastTap.current.t < 400) {
-                lastTap.current = null;
-                onOpen(r.id);
-                return;
-              }
-              lastTap.current = { id: r.id, t: now };
-              onPick(r.id);
-              if (locked) return;
-              setDrag({ id: r.id, dx: r.house.xCm - p.x, dz: r.house.zCm - p.z, x: r.house.xCm, z: r.house.zCm, guides: [], moved: false });
-            }}
-          >
-            <RoomOnPlan room={r} active={active} />
+    <div className="relative h-full w-full">
+      <svg
+        ref={svgRef}
+        data-testid="house-plan"
+        viewBox={`${shown.x} ${shown.z} ${shown.w} ${shown.h}`}
+        className={cx("h-full w-full select-none", inPage && !zoomedIn && !ruler ? "touch-pan-y" : "touch-none")}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+      >
+        <defs>
+          <pattern id="house-grid" width="100" height="100" patternUnits="userSpaceOnUse">
+            <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#e2dbcf" strokeWidth="2" />
+          </pattern>
+        </defs>
+        <rect x={shown.x} y={shown.z} width={shown.w} height={shown.h} fill="url(#house-grid)" />
+        {/* the floor below, faintly, to line stairs and walls up */}
+        {below.map((r) => {
+          const rr = houseRect(r);
+          return <rect key={`below-${r.id}`} x={rr.x0} y={rr.z0} width={rr.x1 - rr.x0} height={rr.z1 - rr.z0} fill="none" stroke="#bfb3a3" strokeWidth={3} strokeDasharray="12 8" />;
+        })}
+        {streets.map((r) => (
+          <g key={`street-${r.id}`} transform={svgTransform(placed(r))} pointerEvents="none">
+            <StreetPlan room={placed(r)} rooms={rooms.map(placed)} beyond={PLAN_BEYOND_CM} />
           </g>
-        );
-      })}
-      {drag?.guides.map((g, i) =>
-        g.x !== undefined ? (
-          <line key={i} x1={g.x} x2={g.x} y1={view.z} y2={view.z + view.h} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
-        ) : (
-          <line key={i} y1={g.z} y2={g.z} x1={view.x} x2={view.x + view.w} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
-        ),
-      )}
-    </svg>
+        ))}
+        {house.map((r) => (
+          <g key={`house-${r.id}`} pointerEvents="none" data-testid="house-footprint">
+            <polygon transform={svgTransform(r)} points={outerCorners(r, r.wallThicknessCm).map((p) => `${p.x},${p.z}`).join(" ")} fill="#e2d9cb" stroke="#b3a693" strokeWidth={4} />
+            <text x={(houseRect(r).x0 + houseRect(r).x1) / 2} y={(houseRect(r).z0 + houseRect(r).z1) / 2} textAnchor="middle" dominantBaseline="middle" fontSize={24} fill="#8a7d6d">
+              {r.name}
+            </text>
+          </g>
+        ))}
+        {onLevel.map((r0) => {
+          const r = placed(r0);
+          const active = r.id === activeRoomId;
+          return (
+            <g
+              key={r.id}
+              data-room={r.name}
+              data-room-id={r.id}
+              className={locked ? "cursor-pointer" : "cursor-move"}
+            >
+              <RoomOnPlan room={r} active={active} />
+            </g>
+          );
+        })}
+        {drag?.guides.map((g, i) =>
+          g.x !== undefined ? (
+            <line key={i} x1={g.x} x2={g.x} y1={shown.z} y2={shown.z + shown.h} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
+          ) : (
+            <line key={i} y1={g.z} y2={g.z} x1={shown.x} x2={shown.x + shown.w} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
+          ),
+        )}
+        {ruler && camera && <PlanRuler ruler={ruler} pxPerCm={camera.scale} shown={shown} onNudge={(part, by) => setRuler(moveRuler(ruler, part, by, [], 0))} />}
+      </svg>
+      <div className={cx("absolute flex flex-col rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur", inPage ? "bottom-2 right-2" : "bottom-20 right-3")}>
+        <IconButton label={ruler ? "Put the ruler away" : "Measure with a ruler"} active={!!ruler} onClick={() => measure(!ruler)} className="h-9 w-9">
+          <RulerIcon className="h-4 w-4" />
+        </IconButton>
+        <IconButton label="Zoom in" onClick={() => zoomBy(1.5)} className="h-9 w-9">
+          <ZoomIn className="h-4 w-4" />
+        </IconButton>
+        <IconButton label="Zoom out" disabled={!zoomedIn} onClick={() => zoomBy(1 / 1.5)} className="h-9 w-9">
+          <ZoomOut className="h-4 w-4" />
+        </IconButton>
+        <IconButton label="Show the whole plan" disabled={!zoomedIn} onClick={fit} className="h-9 w-9">
+          <Maximize className="h-4 w-4" />
+        </IconButton>
+      </div>
+    </div>
   );
 }
 
@@ -315,11 +446,11 @@ export function RoomPlanFit({ room, className }: { room: Room; className?: strin
 }
 
 /** Position, turn and storey of the selected room, with a way in. */
-function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; level: number; onOpen: (id: string) => void; onLevel: (l: number) => void; locked: boolean }) {
+function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; level: Storey; onOpen: (id: string) => void; onLevel: (l: number) => void; locked: boolean }) {
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const setHousePlacement = useProjectStore((s) => s.setHousePlacement);
   const [minimised, setMinimised] = React.useState(false);
-  const r = rooms.find((x) => x.id === activeRoomId && x.house.level === level);
+  const r = rooms.find((x) => x.id === activeRoomId && storeyOf(x) === level);
   if (!r) return null;
   const set = (patch: Partial<HousePlacement>) => setHousePlacement(r.id, patch);
   if (minimised)
@@ -333,7 +464,7 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="truncate text-[13.5px] font-semibold text-ink">{r.name}</span>
         <div className="flex shrink-0 items-center gap-1">
-          {isGarden(r) && <Badge>{levelName(r.house.level)}</Badge>}
+          {isOutside(r) && <Badge>Outside</Badge>}
           <MinimiseButton label="Minimise" onClick={() => setMinimised(true)} />
         </div>
       </div>
@@ -342,7 +473,7 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
         <NumberField label="From west" hint="cm" value={r.house.xCm} disabled={locked} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
         <NumberField label="From north" hint="cm" value={r.house.zCm} disabled={locked} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />
       </div>
-      {!isGarden(r) && (
+      {!isOutside(r) && (
         <div className="mt-2">
           <FloorSelect room={r} onMoved={onLevel} />
         </div>
@@ -405,6 +536,13 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
     () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], furniture: [], compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp],
   );
+  const roads = React.useMemo(
+    () => streetLeaders(rooms).flatMap((r): [number, number, number, number][] => {
+      const q = roadRect(r, rooms, STREET_BEYOND_CM);
+      return q ? [[q[0] / CM_PER_UNIT - cx, q[1] / CM_PER_UNIT - cz, q[2] / CM_PER_UNIT - cx, q[3] / CM_PER_UNIT - cz]] : [];
+    }),
+    [rooms, cx, cz],
+  );
   const shadows = useUIStore((s) => s.settings.shadows);
   const { canvasKey, watch } = useContextRecovery();
   return (
@@ -416,7 +554,7 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands outside, in the sun and under the sky */}
       <group position={[cx, 0, cz]}>
-        <OutdoorLighting room={sunRoom} sky={sky} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
+        <OutdoorLighting room={sunRoom} sky={sky} roads={roads} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
       {rooms.map((r) => {
         const rect = houseRect(r);

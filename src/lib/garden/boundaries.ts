@@ -57,6 +57,13 @@ export function boundaryIn(style: BoundaryStyle, prev?: Boundary): Boundary {
 
 export const isGarden = (room: Pick<Room, "kind"> | null | undefined): boolean => room?.kind === "garden";
 
+/** What to call a place in a sentence. */
+export const placeNoun = (room: Pick<Room, "kind" | "outside">): string =>
+  room.outside === "frontGarden" ? "front garden" : room.outside === "driveway" ? "driveway" : room.outside === "garage" ? "garage" : isGarden(room) ? "garden" : "room";
+
+/** The same as a heading: "Front garden". */
+export const placeName = (room: Pick<Room, "kind" | "outside">): string => placeNoun(room).replace(/^./, (c) => c.toUpperCase());
+
 /** What stands along one side of a garden. */
 export function boundaryOf(room: Pick<Room, "boundary" | "boundaries">, wall: WallId): Boundary {
   return room.boundaries?.[wall] ?? room.boundary ?? boundaryIn("closeboard");

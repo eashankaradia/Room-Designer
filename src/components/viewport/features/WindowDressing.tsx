@@ -112,7 +112,8 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
   React.useEffect(() => () => fabric.dispose(), [fabric]);
   const geo = React.useMemo(() => pleatGeometry(panelW, drop, folds, depth), [panelW, drop, folds, depth]);
   React.useEffect(() => () => geo.dispose(), [geo]);
-  const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.35, metalness: 0.6 }, d.hardwareColor);
+  // a pole is metal, a track is painted
+  const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.35, metalness: hanging === "track" ? 0.05 : 0.6 }, `${hanging} ${d.hardwareColor}`);
   const y = bottom + drop / 2;
   return (
     <group>

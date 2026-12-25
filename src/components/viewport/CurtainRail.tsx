@@ -36,7 +36,7 @@ export function CurtainRail({ hanging, x0, x1, y, z, wallZ = 0, min = -Infinity,
       <group>
         <Box x0={a} x1={b} y0={y - 1} y1={y + 1} z0={z - 1.4} z1={z + 1.4} material={material} castShadow />
         {Array.from({ length: brackets }, (_, i) => a + 4 + (i / (brackets - 1)) * (b - a - 8)).map((x) => (
-          <Box key={x} x0={x - 0.9} x1={x + 0.9} y0={y - 0.5} y1={y + 1.2} z0={wallZ} z1={z - 1} material={material} castShadow={false} />
+          <Box key={x} x0={x - 0.9} x1={x + 0.9} y0={y - 0.5} y1={y + 0.9} z0={wallZ} z1={z - 1} material={material} castShadow={false} />
         ))}
         <mesh geometry={hookGeo} material={material} position={[0, y, z]} />
       </group>

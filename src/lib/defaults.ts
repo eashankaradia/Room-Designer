@@ -4,7 +4,11 @@ import { nanoid } from "nanoid";
 import type {
   ArchitecturalFeature,
   FeatureType,
+  DoorFeature,
   FloorMaterialId,
+  GarageDoor,
+  GarageDoorLook,
+  GarageDoorOpening,
   GlazingStyle,
   Project,
   Room,
@@ -141,6 +145,24 @@ export function createGlazing(
   return {
     ...base, widthCm: w, heightCm: h, offsetCm: Math.max(0, Math.round((len - w) / 2)),
     paneColumns: 1, paneRows: 1, leaves: 2, swing: "outward", openAngleDeg: 0,
+  };
+}
+
+export const GARAGE_DOOR_OPENINGS: Record<GarageDoorOpening, { label: string; description: string }> = {
+  sectional: { label: "Sectional", description: "Goes straight up in sections and lies under the ceiling" },
+  upAndOver: { label: "Up and over", description: "One panel that tips up and back" },
+  roller: { label: "Roller", description: "Slats that roll up into a box over the door" },
+};
+export const GARAGE_DOOR_LOOKS: Record<GarageDoorLook, string> = { ribbed: "Ribbed", boarded: "Boarded", georgian: "Panelled", smooth: "Smooth" };
+
+/** A garage door in the middle of a wall. From a driveway it lifts away from you, into the garage. */
+export function createGarageDoor(wall: WallId, room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "features"> & Partial<Pick<Room, "shape" | "kind">>, garage: GarageDoor = { opens: "sectional", look: "ribbed" }): DoorFeature {
+  const len = wallLength(room, wall);
+  const w = Math.min(len >= 520 ? 420 : 240, len);
+  const count = room.features.filter((f) => f.type === "door" && f.garage).length;
+  return {
+    id: nanoid(), type: "door", label: count ? `Garage door ${count + 1}` : "Garage door", wall, widthCm: w, heightCm: Math.min(210, room.ceilingHeightCm - 5), offsetCm: Math.max(0, Math.round((len - w) / 2)),
+    elevationCm: 0, leaves: 1, hinge: "left", swing: isGarden(room) ? "outward" : "inward", openAngleDeg: 0, color: "#3b4146", leadsOutside: true, garage,
   };
 }
 

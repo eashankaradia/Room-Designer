@@ -24,6 +24,8 @@ import { Fence, Check,
   Blinds,
   Armchair,
   MonitorUp,
+  FoldHorizontal,
+  UnfoldHorizontal,
   Trash2,
   Unlock,
   Eye,
@@ -44,6 +46,8 @@ import { Fence, Check,
   ScanEye,
   DoorOpen,
   DoorClosed,
+  PackageOpen,
+  Tag,
   Shuffle,
   Image as ImageIcon,
   House as HouseIcon,
@@ -53,11 +57,14 @@ import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Toolt
 import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
+import { canOpen, opens, storageSpaces } from "@/lib/furniture/storage";
+import { StoragePanel } from "../furniture/StorageSection";
 import { freePanel } from "@/lib/furniture/tvPanel";
+import { tvOnArm } from "@/lib/furniture/tvArm";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
-import { createFeature, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
+import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
 import { TurnControl } from "../furniture/TurnControl";
@@ -65,7 +72,7 @@ import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { AddFurnitureMenu } from "./AddFurnitureMenu";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
-import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden, placeNoun } from "@/lib/garden/boundaries";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { SlideAlongWall } from "../furniture/SlideAlongWall";
@@ -90,7 +97,6 @@ import {
 } from "@/lib/furniture/catalog";
 import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
-import { hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
@@ -237,6 +243,7 @@ export function Workspace() {
           <BottomBar />
           <PhotoReference />
           <CommentsPanel room={room} />
+          {!designLocked && <StoragePanel room={room} />}
           {showLightMap && (
             <div className="pointer-events-none absolute bottom-16 left-3 z-10">
               <LightMapLegend room={room} />
@@ -456,7 +463,7 @@ function MoreTools() {
     <div className="flex justify-end">
       <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
         <LookFromMenu />
-        {!viewOnly && <ToolButton label={isGarden(room) ? "Shape the garden" : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
+        {!viewOnly && <ToolButton label={isGarden(room) ? `Shape the ${placeNoun(room)}` : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
         {is3D && !viewOnly && <MockupButton />}
         <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
         {!viewOnly && <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />}
@@ -469,6 +476,15 @@ function MoreTools() {
           off={!ui.settings.showDimensions}
           onClick={() => ui.updateSettings({ showDimensions: !ui.settings.showDimensions })}
         />
+        {room.furniture.some((f) => f.params.contents) && (
+          <ToolButton
+            label={ui.settings.showStorageLabels ? "Hide the storage labels" : "Show what's in every cupboard"}
+            text="Storage labels"
+            icon={Tag}
+            active={ui.settings.showStorageLabels}
+            onClick={() => ui.updateSettings({ showStorageLabels: !ui.settings.showStorageLabels })}
+          />
+        )}
         {room.furniture.some((f) => f.category === "person") && (
           <ToolButton label={ui.showPeople ? "Hide people" : "Show people"} text="People" icon={PersonStanding} active={!ui.showPeople} off={!ui.showPeople} onClick={() => ui.setShowPeople(!ui.showPeople)} />
         )}
@@ -704,6 +720,12 @@ export function useAddFeature() {
       addFeature(room.id, f);
       select({ kind: "feature", id: f.id });
     },
+    addGarageDoor: (wall: WallId = targetWall) => {
+      if (!room) return;
+      const f = createGarageDoor(wall, room);
+      addFeature(room.id, f);
+      select({ kind: "feature", id: f.id });
+    },
     addGlazing: (style: keyof typeof GLAZING_META, wall: WallId = targetWall) => {
       if (!room) return;
       const f = createGlazing(style, wall, room);
@@ -758,7 +780,7 @@ function OpeningsBar() {
 /** What goes on the sides of a garden: a gate in a fence, doors in the house wall, or a different fence. */
 function GardenSidesMenu() {
   const room = useActiveRoom()!;
-  const { add, addGlazing, targetWall, targetName } = useAddFeature();
+  const { add, addGlazing, addGarageDoor, targetWall, targetName } = useAddFeature();
   const setBoundary = useProjectStore((s) => s.setBoundary);
   const b = boundaryOf(room, targetWall);
   const house = b.style === "house";
@@ -789,7 +811,8 @@ function GardenSidesMenu() {
           <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">{targetName}</DropdownMenu.Label>
           {house ? (
             <>
-              {door("Back door", () => add("door"))}
+              {door(room.outside ? "Front door" : "Back door", () => add("door"))}
+              {room.outside && door("Garage door", () => addGarageDoor())}
               {door("French doors", () => addGlazing("frenchDoors"))}
               {door("Sliding doors", () => addGlazing("slidingDoors"))}
             </>
@@ -811,7 +834,7 @@ function GardenSidesMenu() {
 }
 
 function AddFeatureMenu({ compact }: { compact?: boolean }) {
-  const { add, addGlazing, targetName } = useAddFeature();
+  const { add, addGlazing, addGarageDoor, targetName } = useAddFeature();
   const addPiece = useAddFurniture();
   return (
     <DropdownMenu.Root>
@@ -853,6 +876,7 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
               </DropdownMenu.Item>
             );
             const items = [item(type, type, FEATURE_META[type].label, FEATURE_META[type].description, () => add(type))];
+            if (type === "door") items.push(item("garageDoor", "door", "Garage door", "A big door that lifts up and back", () => addGarageDoor()));
             if (type === "window")
               for (const [style, meta] of Object.entries(GLAZING_META))
                 items.push(item(style, style === "glassWall" ? "window" : "door", meta.label, meta.description, () => addGlazing(style as keyof typeof GLAZING_META)));
@@ -1106,6 +1130,8 @@ function PieceMoreMenu({ locked, snapping, onLock, onTurn, onDuplicate, onSnap }
 function QuickToggles({ item }: { item: FurniturePlacement }) {
   const room = useActiveRoom()!;
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const storageOpen = useUIStore((s) => s.storageOpen);
+  const setStorageOpen = useUIStore((s) => s.setStorageOpen);
   if (item.category === "tv") {
     const on = !!item.params.tvOn;
     const wall = item.params.tvMount === "wall";
@@ -1129,6 +1155,11 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
         >
           <MonitorUp className="h-4 w-4" />
         </IconButton>
+        {tvOnArm(item) && item.modelKind !== "manufacturer" && (
+          <IconButton label={item.params.tvPulled ? "Push the TV back to the wall" : "Pull the TV out"} active={!!item.params.tvPulled} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvPulled: !item.params.tvPulled } })} data-testid="tv-pull">
+            {item.params.tvPulled ? <FoldHorizontal className="h-4 w-4 rotate-90" /> : <UnfoldHorizontal className="h-4 w-4 rotate-90" />}
+          </IconButton>
+        )}
       </>
     );
   }
@@ -1141,12 +1172,26 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     );
   }
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
-  if ((item.category === "wardrobe" && item.params.wardrobeDoors !== "open") || (item.category === "cabinet" && item.modelKind !== "manufacturer" && hasCabinetDoors(item))) {
+  if (storageSpaces(item).length) {
     const open = !!item.params.doorsOpen;
     return (
-      <IconButton label={open ? "Close the doors" : "Open the doors"} active={open} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, doorsOpen: !open } })} data-testid="wardrobe-doors">
-        {open ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
-      </IconButton>
+      <>
+        {canOpen(item) && (
+          <IconButton label={open ? `Close the ${opens(item)}` : `Open the ${opens(item)}`} active={open} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, doorsOpen: !open } })} data-testid="wardrobe-doors">
+            {open ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
+          </IconButton>
+        )}
+        <button
+          type="button"
+          onClick={() => setStorageOpen(!storageOpen)}
+          aria-pressed={storageOpen}
+          title="Choose what's kept in it, and label it"
+          className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium", storageOpen ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
+          data-testid="whats-inside"
+        >
+          <PackageOpen className="h-4 w-4" /> Inside
+        </button>
+      </>
     );
   }
   if (!isLight(item)) return null;
@@ -1195,7 +1240,7 @@ function WindowTools({ room }: { room: Room }) {
   if (f && (f.type === "door" || (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors"))) && !(f.type === "window" && f.dressing && f.dressing.kind !== "none")) {
     return (
       <Floating className="flex items-center gap-0.5" data-testid="door-tools">
-        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? FEATURE_META.door.label : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
+        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? (f.garage ? "Garage door" : FEATURE_META.door.label) : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
         <DoorToggle room={room} f={f} />
       </Floating>
     );

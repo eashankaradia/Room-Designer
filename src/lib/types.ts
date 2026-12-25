@@ -41,9 +41,25 @@ export type FloorMaterialId =
   | "deck-composite"
   | "gravel"
   | "bark"
-  | "soil";
+  | "soil"
+  | "tarmac"
+  | "resin-gravel"
+  | "brushed-concrete"
+  | "pavement";
 
 /* ---------------------------------- Gardens --------------------------------- */
+
+/** Places round the house besides the garden itself (see lib/garden/outside.ts). */
+export type OutsidePlace = "frontGarden" | "driveway" | "garage";
+
+/** The public pavement and road running past one side of a front garden or driveway. */
+export interface Street {
+  side: WallId;
+  pavementCm: number;
+  roadCm: number;
+  /** The kerb is lowered along this side, for cars to cross. */
+  droppedKerb?: boolean;
+}
 
 /**
  * What stands along one side of a garden (see lib/garden/boundaries.ts).
@@ -256,6 +272,20 @@ export interface DoorFeature extends FeatureBase {
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
   toGarden?: boolean;
+  /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
+  garage?: GarageDoor;
+}
+
+/** How a garage door gets out of the way. */
+export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
+/** What the outside of a garage door looks like. A roller door is always slats. */
+export type GarageDoorLook = "ribbed" | "boarded" | "georgian" | "smooth";
+
+export interface GarageDoor {
+  opens: GarageDoorOpening;
+  look: GarageDoorLook;
+  /** A row of frosted panes near the top. */
+  windows?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
@@ -449,6 +479,18 @@ export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
 export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
+/** Something kept in storage: a kind from lib/furniture/stuff.ts, in its usual colours unless given one. */
+export interface StoredThing {
+  kind: string;
+  color?: string;
+}
+
+/** One shelf, rail or drawer: a label in your own words, and the things drawn in it. */
+export interface SpaceContents {
+  label?: string;
+  things?: StoredThing[];
+}
+
 /** Shape options for the procedural generators. Every field is optional. */
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
@@ -502,6 +544,11 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
+  tvArm?: boolean;
+  tvPulled?: boolean;
+  tvOutCm?: number;
+  tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
@@ -594,8 +641,10 @@ export interface ProceduralParams {
   /** Wardrobes: the look of every door, and doors (numbered from 0, left to right) that are mirrors whatever the style. */
   doorStyle?: DoorStyle;
   mirrorDoors?: number[];
-  /** Wardrobes: show the doors open, with the rail and shelves inside. */
+  /** Wardrobes, cabinets, chests, sideboards and kitchen units: show the doors and drawers open, with what is inside. */
   doorsOpen?: boolean;
+  /** Storage: what is kept in each part of it, by the part's key (see lib/furniture/storage.ts). */
+  contents?: Record<string, SpaceContents>;
   /** Wardrobes: drawers below the doors (0 to 3). */
   drawers?: number;
   /** Wardrobes: a moulded cornice round the top. */
@@ -627,8 +676,120 @@ export interface ProceduralParams {
 
 export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
 
-/** Things that go in a garden: one entry each in lib/garden/items.ts. */
+/** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
+export type GardenPlantKind =
+  // shade
+  | "oak"
+  | "copperBeech"
+  | "weepingWillow"
+  | "sweetgum"
+  | "rowan"
+  | "pleachedTree"
+  // blossom
+  | "cherryBlossom"
+  | "magnolia"
+  | "crabApple"
+  | "hawthorn"
+  | "laburnum"
+  // fruit trees
+  | "pearTree"
+  | "plumTree"
+  | "cherryTree"
+  | "figTree"
+  | "lemonTree"
+  | "espalierApple"
+  // evergreen
+  | "scotsPine"
+  | "blueSpruce"
+  | "italianCypress"
+  | "hollyTree"
+  | "oliveTree"
+  | "eucalyptus"
+  | "bayTree"
+  // exotic
+  | "fanPalm"
+  | "datePalm"
+  | "treeFern"
+  | "bananaPlant"
+  | "bamboo"
+  | "monkeyPuzzle"
+  | "cordyline"
+  | "yucca"
+  | "agave"
+  // shrubs
+  | "roseBush"
+  | "standardRose"
+  | "rhododendron"
+  | "camellia"
+  | "buddleia"
+  | "lilac"
+  | "ceanothus"
+  | "forsythia"
+  | "photinia"
+  | "fuchsia"
+  | "dogwood"
+  // topiary
+  | "topiaryCone"
+  | "topiarySpiral"
+  | "cloudTree"
+  | "lowHedge"
+  // flowers
+  | "tulips"
+  | "daffodils"
+  | "bluebells"
+  | "irises"
+  | "alliums"
+  | "peonies"
+  | "foxgloves"
+  | "delphiniums"
+  | "lupins"
+  | "hollyhocks"
+  | "agapanthus"
+  | "daisies"
+  | "coneflowers"
+  | "dahlias"
+  | "sunflowers"
+  | "poppies"
+  | "sedum"
+  | "wildflowers"
+  // leaves
+  | "pampasGrass"
+  | "featherGrass"
+  | "blueFescue"
+  | "fern"
+  | "hosta"
+  | "heuchera"
+  | "gunnera"
+  // climbers
+  | "climbingRose"
+  | "wisteria"
+  | "clematis"
+  | "jasmine"
+  | "honeysuckle"
+  | "bougainvillea"
+  | "ivy"
+  | "virginiaCreeper"
+  // edible
+  | "tomatoes"
+  | "runnerBeans"
+  | "strawberries"
+  | "raspberries"
+  | "blueberry"
+  | "pumpkins"
+  | "sweetcorn"
+  | "grapevine"
+  | "rosemary"
+  | "herbPlanter"
+  // pots
+  | "flowerPot"
+  | "barrelPlanter"
+  | "potGroup"
+  | "hangingBasket"
+  | "windowBox";
+
+/** Things that go in a garden: one entry each in lib/garden/items.ts, or lib/garden/plants.ts. */
 export type GardenKind =
+  | GardenPlantKind
   // trees and planting
   | "tree"
   | "birch"
@@ -1133,6 +1294,10 @@ export interface Room {
   name: string;
   /** A garden: open to the sky, lit by the sun, with fences and walls along its sides. Missing means an ordinary room. */
   kind?: "garden";
+  /** What this place outside is. A front garden and a driveway are gardens; a garage is an ordinary room. Missing on a garden means the back garden. */
+  outside?: OutsidePlace;
+  /** The road and pavement past a front garden or driveway. */
+  street?: Street;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are
