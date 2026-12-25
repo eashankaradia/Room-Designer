@@ -24,7 +24,8 @@ export function WallArt({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const h = p.heightCm;
   const d = Math.max(1.5, p.depthCm);
   const style = p.params.artFrame ?? "thin";
-  const frame = style === "canvas" ? 0 : style === "box" ? Math.min(3.5, w * 0.08, h * 0.08) : Math.min(2.2, w * 0.06, h * 0.06);
+  const wide = { none: 0, slim: 0.5, standard: 1, wide: 2.6 }[p.params.frameWidth ?? "standard"];
+  const frame = style === "canvas" ? 0 : wide * (style === "box" ? Math.min(3.5, w * 0.08, h * 0.08) : Math.min(2.2, w * 0.06, h * 0.06));
   const mount = style !== "canvas" && p.params.artMount ? Math.min(mountWidth(w, h), (w - 2 * frame) * 0.3, (h - 2 * frame) * 0.3) : 0;
   const pw = Math.max(1, w - 2 * frame - 2 * mount);
   const ph = Math.max(1, h - 2 * frame - 2 * mount);

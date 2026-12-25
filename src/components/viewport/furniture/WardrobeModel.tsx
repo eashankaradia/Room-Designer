@@ -302,7 +302,7 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
   );
   let face: React.ReactNode;
   if (style === "shaker") {
-    const f = Math.min(8, w * 0.14);
+    const f = Math.min(8, w * 0.14, h * 0.2);
     face = (
       <>
         {frame(f)}
@@ -324,7 +324,7 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
       </>
     );
   } else if (style === "louvred") {
-    const f = Math.min(6, w * 0.12);
+    const f = Math.min(6, w * 0.12, h * 0.2);
     const n = Math.max(3, Math.floor((h - 2 * f) / 5));
     const step = (h - 2 * f) / n;
     face = (
@@ -347,7 +347,7 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
       </>
     );
   } else if (style === "rattan") {
-    const f = Math.min(5, w * 0.12);
+    const f = Math.min(5, w * 0.12, h * 0.2);
     face = (
       <>
         {frame(f)}

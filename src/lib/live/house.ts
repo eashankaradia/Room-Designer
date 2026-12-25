@@ -77,8 +77,7 @@ const drawn = (d: WindowDressing, closedPct: number): WindowDressing => ({ ...d,
 
 /** Curtains that are a piece of furniture, not part of a window. */
 function withDrawn(params: FurniturePlacement["params"], shut: boolean): FurniturePlacement["params"] {
-  const drawn = { drawn: shut ? "closed" : "open" };
-  return { ...params, ...drawn };
+  return { ...params, drawn: shut ? "closed" : "open" };
 }
 
 const sameLight = (a: LightSettings | undefined, b: LightSettings) => !!a && a.on === b.on && a.kelvin === b.kelvin;

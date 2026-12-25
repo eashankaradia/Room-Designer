@@ -23,6 +23,8 @@ export interface SurfaceFinishDef {
   sheen?: number;
   clearcoat?: number;
   tileCm: number;
+  /** See-through (glass): how solid it looks, 0 to 1. */
+  opacity?: number;
   /** Draws the detail at `size` px. Omit for a plain surface. */
   draw?: (ctx: CanvasRenderingContext2D, size: number) => void;
 }
@@ -89,6 +91,35 @@ function woodGrain(ctx: CanvasRenderingContext2D, size: number, seed: number, wa
       ctx.fillStyle = g(1, 0.18);
       ctx.fillRect(rand() * size, rand() * size, size / 30 + rand() * (size / 15), 1.5);
     }
+  }
+}
+
+/** Vertical bands across the tile, each [from, to, shade] as fractions of the tile. */
+function bands(ctx: CanvasRenderingContext2D, size: number, list: Array<[number, number, number]>, alpha = 1) {
+  for (const [a, b, v] of list) {
+    ctx.fillStyle = g(v, alpha);
+    ctx.fillRect(a * size, 0, (b - a) * size, size);
+  }
+}
+
+/** Marble-like veins wandering over the tile. */
+function veins(ctx: CanvasRenderingContext2D, size: number, seed: number, count: number, lo: number, hi: number, width: number) {
+  const rand = mulberry32(seed);
+  for (let i = 0; i < count; i++) {
+    let x = rand() * size;
+    let y = rand() * size;
+    let a = rand() * Math.PI * 2;
+    ctx.strokeStyle = g(lo + rand() * (hi - lo), 0.5);
+    ctx.lineWidth = 0.6 + rand() * width;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 60; k++) {
+      a += (rand() - 0.5) * 0.6;
+      x += Math.cos(a) * (size / 70);
+      y += Math.sin(a) * (size / 70);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
 }
 
@@ -226,6 +257,188 @@ export const SURFACE_FINISHES: SurfaceFinishDef[] = [
       }
     },
   },
+  // Patterns are drawn in shades of grey too, so a stripe or a check comes out tone on tone in whatever colour the piece is.
+  { id: "stripe", name: "Striped", group: "Fabric", roughness: 0.95, metalness: 0, tileCm: 9, draw: (c, s) => { weave(c, s, 21, 96, 0.1); bands(c, s, [[0.08, 0.42, 0.5], [0.52, 0.56, 0.5], [0.94, 0.98, 0.5]], 0.75); } },
+  {
+    id: "check",
+    name: "Checked",
+    group: "Fabric",
+    roughness: 0.95,
+    metalness: 0,
+    tileCm: 10,
+    draw: (c, s) => {
+      weave(c, s, 22, 96, 0.1);
+      c.fillStyle = g(0.4, 0.45);
+      c.fillRect(0, 0, s / 2, s);
+      c.fillRect(0, 0, s, s / 2);
+    },
+  },
+  {
+    id: "herringbone",
+    name: "Herringbone",
+    group: "Fabric",
+    roughness: 1,
+    metalness: 0,
+    tileCm: 8,
+    draw: (c, s) => {
+      base(c, s, 0.95);
+      const cols = 8;
+      const cw = s / cols;
+      const step = s / 32;
+      c.lineWidth = step * 0.5;
+      c.strokeStyle = g(0.55, 0.8);
+      for (let i = 0; i < cols; i++) {
+        c.save();
+        c.beginPath();
+        c.rect(i * cw, 0, cw, s);
+        c.clip();
+        for (let y = -cw; y < s + cw; y += step) {
+          c.beginPath();
+          c.moveTo(i * cw, i % 2 ? y : y + cw);
+          c.lineTo((i + 1) * cw, i % 2 ? y + cw : y);
+          c.stroke();
+        }
+        c.restore();
+      }
+    },
+  },
+  {
+    id: "corduroy",
+    name: "Corduroy",
+    group: "Fabric",
+    roughness: 0.95,
+    metalness: 0,
+    sheen: 0.6,
+    tileCm: 6,
+    draw: (c, s) => {
+      base(c, s, 0.95);
+      const ribs = 10;
+      for (let i = 0; i < ribs; i++) {
+        const grad = c.createLinearGradient((i * s) / ribs, 0, ((i + 1) * s) / ribs, 0);
+        grad.addColorStop(0, g(0.5));
+        grad.addColorStop(0.35, g(1));
+        grad.addColorStop(0.65, g(1));
+        grad.addColorStop(1, g(0.5));
+        c.fillStyle = grad;
+        c.fillRect((i * s) / ribs, 0, s / ribs + 1, s);
+      }
+      speckle(c, s, 24, 3000, 2, 0.6, 1, 0.2);
+    },
+  },
+  { id: "tweed", name: "Tweed", group: "Fabric", roughness: 1, metalness: 0, tileCm: 12, draw: (c, s) => { weave(c, s, 25, 64, 0.35); speckle(c, s, 26, 5000, 3, 0.35, 1, 0.55); } },
+  { id: "suede", name: "Suede", group: "Fabric", roughness: 0.95, metalness: 0, sheen: 0.4, tileCm: 24, draw: (c, s) => { base(c, s, 0.92); speckle(c, s, 27, 900, 26, 0.75, 1, 0.12); speckle(c, s, 28, 6000, 2, 0.75, 1, 0.2); } },
+  {
+    id: "quilted",
+    name: "Quilted",
+    group: "Fabric",
+    roughness: 0.85,
+    metalness: 0,
+    tileCm: 14,
+    draw: (c, s) => {
+      base(c, s, 0.97);
+      // soft shading towards each stitched line, so the diamonds look padded
+      for (const [w, a] of [[s / 9, 0.08], [s / 16, 0.12], [s / 34, 0.2], [s / 110, 0.7]] as const) {
+        c.strokeStyle = g(0.35, a);
+        c.lineWidth = w;
+        for (let k = -2; k <= 4; k++) {
+          c.beginPath();
+          c.moveTo((k * s) / 2, 0);
+          c.lineTo((k * s) / 2 + s, s);
+          c.moveTo((k * s) / 2, 0);
+          c.lineTo((k * s) / 2 - s, s);
+          c.stroke();
+        }
+      }
+    },
+  },
+  { id: "pine", name: "Pine", group: "Wood", swatch: "#dcb27a", roughness: 0.6, metalness: 0, tileCm: 60, draw: (c, s) => { woodGrain(c, s, 31, 1.1, false, 0.3); const r = mulberry32(32); for (let i = 0; i < 5; i++) { const x = r() * s, y = r() * s; for (const [k, v] of [[1, 0.6], [0.55, 0.4]] as const) { c.fillStyle = g(v, 0.7); c.beginPath(); c.ellipse(x, y, (s / 34) * k, (s / 55) * k, 0, 0, Math.PI * 2); c.fill(); } } } },
+  { id: "teak", name: "Teak", group: "Wood", swatch: "#a8713f", roughness: 0.5, metalness: 0, tileCm: 60, draw: (c, s) => woodGrain(c, s, 33, 1.2, false, 0.36) },
+  { id: "cherry", name: "Cherry", group: "Wood", swatch: "#8f4a2c", roughness: 0.4, metalness: 0, clearcoat: 0.2, tileCm: 60, draw: (c, s) => woodGrain(c, s, 34, 0.9, false, 0.26) },
+  { id: "whitewashed", name: "Whitewashed", group: "Wood", swatch: "#e6e0d5", roughness: 0.75, metalness: 0, tileCm: 60, draw: (c, s) => woodGrain(c, s, 35, 0.8, true, 0.4) },
+  { id: "reclaimed", name: "Reclaimed planks", group: "Wood", swatch: "#94714f", roughness: 0.85, metalness: 0, tileCm: 60, draw: (c, s) => { woodGrain(c, s, 36, 1.8, false, 0.6); const r = mulberry32(37); for (let i = 0; i < 4; i++) { c.fillStyle = g(r() < 0.5 ? 0.35 : 1, 0.18); c.fillRect(0, (i * s) / 4, s, s / 4); c.fillStyle = g(0.12, 0.8); c.fillRect(0, (i * s) / 4, s, 3); } } },
+  { id: "bamboo", name: "Bamboo", group: "Wood", swatch: "#d9bd84", roughness: 0.5, metalness: 0, tileCm: 30, draw: (c, s) => { base(c, s, 0.92); const r = mulberry32(38); for (let i = 0; i < 12; i++) { c.fillStyle = g(0.75 + r() * 0.25, 0.6); c.fillRect(0, (i * s) / 12, s, s / 12); c.fillStyle = g(0.5, 0.5); c.fillRect(0, (i * s) / 12, s, 1.5); c.fillRect(r() * s, (i * s) / 12, 4, s / 12); } } },
+  { id: "chalkPaint", name: "Chalk paint", group: "Wood", roughness: 0.98, metalness: 0, tileCm: 50, draw: (c, s) => { base(c, s, 0.96); const r = mulberry32(39); for (let i = 0; i < 240; i++) { c.fillStyle = g(0.86 + r() * 0.14, 0.35); c.fillRect(r() * s - s / 6, r() * s, s / 3, 2 + r() * 4); } } },
+  { id: "gold", name: "Polished gold", group: "Metal", swatch: "#d9b25a", roughness: 0.14, metalness: 1, tileCm: 100 },
+  { id: "copper", name: "Copper", group: "Metal", swatch: "#b8714c", roughness: 0.26, metalness: 1, tileCm: 100 },
+  { id: "steel", name: "Brushed steel", group: "Metal", swatch: "#b9bcbd", roughness: 0.38, metalness: 0.95, tileCm: 20, draw: (c, s) => { base(c, s, 0.95); const r = mulberry32(40); for (let i = 0; i < 500; i++) { c.fillStyle = g(0.75 + r() * 0.25, 0.3); c.fillRect(0, r() * s, s, 1); } } },
+  { id: "bronze", name: "Dark bronze", group: "Metal", swatch: "#5b4632", roughness: 0.4, metalness: 0.85, tileCm: 20, draw: (c, s) => { base(c, s, 0.9); speckle(c, s, 41, 2500, 3, 0.65, 1, 0.25); } },
+  // dark stones: a pale vein can only be lighter than a mid-grey ground, so the swatch is lighter than the stone looks
+  { id: "blackMarble", name: "Black marble", group: "Stone", swatch: "#a8a4a0", roughness: 0.16, metalness: 0, clearcoat: 0.4, tileCm: 90, draw: (c, s) => { base(c, s, 0.13); veins(c, s, 42, 13, 0.7, 1, 2); } },
+  { id: "greenMarble", name: "Green marble", group: "Stone", swatch: "#7fa58f", roughness: 0.16, metalness: 0, clearcoat: 0.4, tileCm: 80, draw: (c, s) => { base(c, s, 0.34); speckle(c, s, 43, 260, 34, 0.2, 0.5, 0.18); veins(c, s, 44, 18, 0.7, 1, 2.4); } },
+  {
+    id: "terrazzo",
+    name: "Terrazzo",
+    group: "Stone",
+    swatch: "#eee9e0",
+    roughness: 0.3,
+    metalness: 0,
+    clearcoat: 0.2,
+    tileCm: 45,
+    draw: (c, s) => {
+      base(c, s, 0.97);
+      const r = mulberry32(45);
+      const chips = ["#b98a6a", "#6f7f78", "#c9b07a", "#4c4a48", "#d8c6b6", "#94756a"];
+      for (let i = 0; i < 260; i++) {
+        c.save();
+        c.translate(r() * s, r() * s);
+        c.rotate(r() * Math.PI);
+        c.fillStyle = chips[Math.floor(r() * chips.length)];
+        const q = s / 110 + r() * (s / 34);
+        c.beginPath();
+        c.moveTo(-q, 0);
+        c.lineTo(-q * 0.2, -q * (0.4 + r() * 0.5));
+        c.lineTo(q, -q * 0.1);
+        c.lineTo(q * 0.3, q * (0.4 + r() * 0.4));
+        c.fill();
+        c.restore();
+      }
+    },
+  },
+  { id: "concrete", name: "Concrete", group: "Stone", swatch: "#b4b0a8", roughness: 0.85, metalness: 0, tileCm: 90, draw: (c, s) => { base(c, s, 0.92); speckle(c, s, 46, 300, 46, 0.75, 1, 0.12); speckle(c, s, 47, 1400, 2, 0.5, 0.8, 0.45); } },
+  { id: "slate", name: "Slate", group: "Stone", swatch: "#5c6266", roughness: 0.75, metalness: 0, tileCm: 60, draw: (c, s) => { base(c, s, 0.86); const r = mulberry32(48); for (let i = 0; i < 160; i++) { c.fillStyle = g(0.6 + r() * 0.4, 0.22); c.fillRect(r() * s - s / 4, r() * s, s / 2, 2 + r() * (s / 40)); } } },
+  {
+    id: "wicker",
+    name: "Wicker",
+    group: "Other",
+    swatch: "#a98a5f",
+    roughness: 0.8,
+    metalness: 0,
+    tileCm: 8,
+    draw: (c, s) => {
+      base(c, s, 0.3);
+      const n = 8;
+      const q = s / n;
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          const flat = (i + j) % 2 === 0;
+          for (let k = 0; k < 3; k++) {
+            c.fillStyle = g(0.78 + 0.1 * (k === 1 ? 2 : 0));
+            if (flat) c.fillRect(i * q, j * q + (k * q) / 3 + 1, q, q / 3 - 2);
+            else c.fillRect(i * q + (k * q) / 3 + 1, j * q, q / 3 - 2, q);
+          }
+        }
+    },
+  },
+  {
+    id: "tiles",
+    name: "Glazed tiles",
+    group: "Other",
+    roughness: 0.18,
+    metalness: 0,
+    clearcoat: 0.5,
+    tileCm: 40,
+    draw: (c, s) => {
+      base(c, s, 1);
+      const r = mulberry32(49);
+      const q = s / 4;
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 4; j++) {
+          c.fillStyle = g(0.78 + r() * 0.16);
+          c.fillRect(i * q + 3, j * q + 3, q - 6, q - 6);
+        }
+    },
+  },
+  { id: "clearGlass", name: "Clear glass", group: "Other", swatch: "#d5e2e0", roughness: 0.05, metalness: 0.1, opacity: 0.34, tileCm: 100 },
 ];
 
 export const surfaceFinish = (id: SurfaceFinishId | undefined): SurfaceFinishDef =>
