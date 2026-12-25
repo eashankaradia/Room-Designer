@@ -12,8 +12,10 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { useSettledShadows } from "../redraw";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
 import { MAX_ROADS, groundMaterial } from "./groundMaterial";
-import { STREET_BEYOND_CM, streetOf, sunkFrom } from "@/lib/garden/street";
-import { wallFrame, wallToPlan } from "@/lib/geometry/room";
+import { STREET_BEYOND_CM, roadRect, streetOf } from "@/lib/garden/street";
+import { gardensTogether, houseInRoom } from "@/lib/garden/outside";
+import { isGarden } from "@/lib/garden/boundaries";
+import { turnY } from "@/lib/doorways";
 import { useProjectStore } from "@/lib/store/projectStore";
 
 /**
@@ -121,7 +123,7 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
   const { o, sunDir, exposure } = outdoorState(room, sky);
-  const own = useRoad(room);
+  const own = useRoads(room);
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const targetRef = React.useRef<THREE.Object3D>(null);
   const r = (spanM ?? Math.hypot(room.lengthCm, room.widthCm) / 200) + 1.5;
@@ -190,20 +192,29 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
 export type Road = [number, number, number, number];
 const NO_ROADS: Road[] = [];
 
-/** The road past this front garden or driveway, in its own frame. */
-function useRoad(room: Room): Road[] {
+/** The roads past these gardens, in the frame of `from` (which is drawn unturned round its middle). */
+export function roadsBeside(from: Room, gardens: Room[], rooms: Room[]): Road[] {
+  const at = houseInRoom(from);
+  const place = (x: number, z: number) => {
+    const p = turnY(x, z, at.turnDeg);
+    return [(p.x + at.x - from.lengthCm / 2) / 100, (p.z + at.z - from.widthCm / 2) / 100];
+  };
+  const seen = new Set<string>();
+  return gardens.flatMap((g): Road[] => {
+    const road = streetOf(g, rooms, STREET_BEYOND_CM)?.leader;
+    const q = road && !seen.has(road) ? roadRect(g, rooms, STREET_BEYOND_CM) : null;
+    if (!q) return [];
+    seen.add(road!);
+    const [ax, az] = place(q[0], q[1]);
+    const [bx, bz] = place(q[2], q[3]);
+    return [[Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)]];
+  });
+}
+
+/** The roads past this garden and the ones that join on to it. */
+function useRoads(room: Room): Road[] {
   const rooms = useProjectStore((s) => s.rooms);
-  return React.useMemo(() => {
-    // measured with the place unturned at the corner of the plan, as it is drawn on its own
-    const run = streetOf(room, rooms, STREET_BEYOND_CM);
-    if (!run) return NO_ROADS;
-    const f = wallFrame(room, run.side);
-    const p = wallToPlan(f, run.from, -sunkFrom(run));
-    const q = wallToPlan(f, run.to, -run.farKerb);
-    const x = (v: number) => (v - room.lengthCm / 2) / 100;
-    const z = (v: number) => (v - room.widthCm / 2) / 100;
-    return [[x(Math.min(p.x, q.x)), z(Math.min(p.z, q.z)), x(Math.max(p.x, q.x)), z(Math.max(p.z, q.z))]];
-  }, [room, rooms]);
+  return React.useMemo(() => (isGarden(room) && room.house ? roadsBeside(room, gardensTogether(room, rooms), rooms) : NO_ROADS), [room, rooms]);
 }
 
 /** Grass outside the garden, running off into the distance. */

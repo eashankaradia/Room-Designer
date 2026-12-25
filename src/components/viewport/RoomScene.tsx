@@ -28,9 +28,11 @@ import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
+import { storeyAbove } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
+import { streetOf } from "@/lib/garden/street";
 import { hideButKeepShadow } from "./cutaway";
 
 /**
@@ -56,21 +58,28 @@ function GardenScene({ room }: { room: Room }) {
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
   // in the whole-house view the rooms themselves are the house wall
-  const whole = !!house && !house.lit;
+  const whole = !!house && (!house.lit || !!house.houseDrawn);
+  // the garden you're in draws its own road past, so one beside it on the same road leaves it out
+  const beside = house?.cutaway ? house.viewFrom : undefined;
+  const street = React.useMemo(() => {
+    if (!room.street) return false;
+    const from = beside && rooms.find((r) => r.id === beside);
+    return !from || streetOf(from, rooms, 0)?.leader !== streetOf(room, rooms, 0)?.leader;
+  }, [room, rooms, beside]);
   return (
     <RoomRootContext.Provider value={rootRef}>
     <SceneRoomContext.Provider value={room}>
     <SelectContext.Provider value={select}>
     <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <GardenGround room={room} onSelect={() => select({ kind: "room" })} />
-      {room.street && <StreetModel room={room} rooms={rooms} whole={whole} onSelect={(wall) => select({ kind: "wall", wall })} />}
+      {street && <StreetModel room={room} rooms={rooms} whole={whole} onSelect={(wall) => select({ kind: "wall", wall })} />}
       {wallsOf(room).map((w) =>
         isFenceSide(room, w.id) ? (
           <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
         ) : whole ? null : (
           <React.Fragment key={w.id}>
             <Wall room={shown} side={w.id} mats={mats} />
-            <Eaves room={shown} side={w.id} hidden={wallHidden} />
+            {!storeyAbove(room, w.id, rooms) && <Eaves room={shown} side={w.id} hidden={wallHidden} />}
           </React.Fragment>
         ),
       )}
@@ -202,10 +211,11 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
 }
 
 /** Is a wall hidden right now (by hand, or cut away because the camera is outside it)? */
-export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean) {
+export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean | "beside") {
   const ui = useUIStore.getState();
-  if (house) return false;
-  if (ui.hiddenWalls.includes(side)) return true;
+  if (house === true) return false;
+  // walls hidden by hand are this room's, not the garden's next to it
+  if (!house && ui.hiddenWalls.includes(side)) return true;
   const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house");
   if (!auto) return false;
   const w = wallsOf(room).find((x) => x.id === side);
@@ -295,7 +305,7 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
 
   // Cut-away: hide the wall when the camera is on its outer side (dollhouse view).
   useFrame(({ camera }) => {
-    const hidden = wallHidden(camera, root, room, side, !!house);
+    const hidden = wallHidden(camera, root, room, side, house?.cutaway ? "beside" : !!house);
     if (garden) hideButKeepShadow(fullRef.current, hidden);
     else if (fullRef.current) fullRef.current.visible = !hidden;
     if (stubRef.current) stubRef.current.visible = hidden;
