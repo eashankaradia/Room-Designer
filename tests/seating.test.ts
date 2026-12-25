@@ -4,6 +4,7 @@ import { buildSeating } from "@/components/viewport/furniture/seating/buildSeati
 import { PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { SEATING_KINDS, SEAT_LEGS, coverPatch, hasBack, legChoices, seatTop, seatingLabels, seatingLook, seatingPatch, seatingPresets, stoolHeight, type SeatingCategory } from "@/lib/furniture/seating";
 import { seatsIn } from "@/lib/furniture/people";
+import { swivels } from "@/lib/furniture/swivel";
 import { surfaceHeight } from "@/lib/geometry/furniture";
 import type { FurniturePlacement, SeatingKind } from "@/lib/types";
 
@@ -99,6 +100,11 @@ describe("dining chairs and stools", () => {
     expect(soft.color).not.toBe(c.color);
     const bare = with_(soft, coverPatch(soft, { seatCover: "wood" }));
     expect([bare.color, bare.finish?.main]).toEqual([c.accentColor, "ash"]);
+  });
+
+  it("turns on its base when it has a swivel one", () => {
+    expect(swivels(place("stool-swivel"))).toBe(true);
+    expect(swivels(place("stool-round"))).toBe(false);
   });
 
   it("only leaves out the back of stools", () => {

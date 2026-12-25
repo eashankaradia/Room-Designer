@@ -3,12 +3,12 @@
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as MapIcon, Maximize2, MessageSquare, Plus, Share2 } from "lucide-react";
-import { Badge, Button, cx } from "@/components/ui";
+import { Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { activeDesign } from "@/lib/designs";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { formatArea } from "@/lib/units";
+import { DesignCycler } from "../designs/DesignCycler";
 import { designSummary, money, moneyAll } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
 import { CreateRoomDialog } from "../room/RoomForm";
@@ -244,34 +244,34 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
 
 /** One room: the same size as every other, with its floor plan fitted inside. */
 function RoomTile({ room, summary, onOpen, owner }: { room: Room; summary: ReturnType<typeof designSummary>; onOpen: () => void; owner?: string }) {
-  const design = activeDesign(room);
   const comments = useCommentCount(room.id);
   return (
-    <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-surface text-left transition-colors hover:border-accent">
-      <div className="relative aspect-[4/3] w-full bg-[#f2eee7]">
-        <RoomPlanFit room={room} className="absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]" />
-      </div>
-      <div className="flex-1 border-t border-line p-2.5">
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{room.name}</span>
-          <OwnerTag owner={owner} />
-          {comments > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-accent" aria-label={comments === 1 ? "1 comment" : `${comments} comments`} data-testid="tile-comments">
-              <MessageSquare className="h-3 w-3" /> {comments}
-            </span>
-          )}
-          {room.designs.length > 1 && <Badge>{room.designs.length}</Badge>}
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-accent">
+      <button onClick={onOpen} aria-label={`Open ${room.name}`} data-testid="home-room" className="flex w-full flex-1 flex-col text-left">
+        <div className="relative aspect-[4/3] w-full bg-[#f2eee7]">
+          <RoomPlanFit room={room} className="absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]" />
         </div>
-        <p className="mt-0.5 truncate text-[11.5px] text-muted">
-          {room.lengthCm} × {room.widthCm} cm · {formatArea(floorAreaM2(room))}
-        </p>
-        <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">
-          {room.designs.length > 1 && `${design?.name}: `}
-          {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
-          {summary.fresh > 0 && `, ${summary.fresh} new`}
-          {summary.totals.length > 0 && ` (${moneyAll(summary.totals)})`}
-        </p>
-      </div>
-    </button>
+        <div className="w-full flex-1 border-t border-line p-2.5">
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{room.name}</span>
+            <OwnerTag owner={owner} />
+            {comments > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-accent" aria-label={comments === 1 ? "1 comment" : `${comments} comments`} data-testid="tile-comments">
+                <MessageSquare className="h-3 w-3" /> {comments}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 truncate text-[11.5px] text-muted">
+            {room.lengthCm} × {room.widthCm} cm · {formatArea(floorAreaM2(room))}
+          </p>
+          <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">
+            {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
+            {summary.fresh > 0 && `, ${summary.fresh} new`}
+            {summary.totals.length > 0 && ` (${moneyAll(summary.totals)})`}
+          </p>
+        </div>
+      </button>
+      <DesignCycler room={room} className="mx-1.5 mb-1.5" />
+    </div>
   );
 }

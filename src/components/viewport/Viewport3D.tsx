@@ -19,7 +19,7 @@ import { OUTDOOR_GROUND } from "./lightingContext";
 import { LightingContext } from "./lightingContext";
 import { CANDELA_TO_SCENE, effectiveLevel, isLight, kelvinToHex, lightOf } from "@/lib/lighting";
 import { GLASS_T, daylightBounce, daylightSetup } from "@/lib/realisticLight";
-import { styledSources } from "@/lib/furniture/lights";
+import { shadowSources } from "@/lib/furniture/lights";
 import { bounceLux, emittersOf } from "@/lib/lightMap";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
@@ -381,7 +381,7 @@ function useShadowIds(room: Room, quality: "balanced" | "high") {
     const ranked = room.furniture
       .filter((f) => isLight(f) && f.params.lamp !== "strip")
       // light bars can't cast shadows; a track has three lights, each with its own
-      .map((f) => ({ id: f.id, lights: styledSources(f)?.filter((x) => x.kind !== "bar").length ?? 1, power: effectiveLevel(f, room.lighting) * lightOf(f).lumens }))
+      .map((f) => ({ id: f.id, lights: shadowSources(f), power: effectiveLevel(f, room.lighting) * lightOf(f).lumens }))
       .filter((x) => x.power > 0 && x.lights > 0)
       .sort((a, b) => b.power - a.power);
     let left = 4;

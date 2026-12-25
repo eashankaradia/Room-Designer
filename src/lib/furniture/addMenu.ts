@@ -4,7 +4,8 @@ import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
 import { dressingGroups } from "./dressing";
-import { householdGroups, type HouseholdGroup } from "./household";
+import { HOUSEHOLD_BY_KIND, householdGroups, type HouseholdGroup } from "./household";
+import { applianceGroups } from "./kitchenware";
 import { lightGroups } from "./lights";
 import { PLANT_ORDER, PLANT_SPECIES } from "./plants";
 
@@ -35,6 +36,8 @@ export const foldsGroups = (s: AddSection) => s.groups.length > 1 && sectionItem
 const BLANKET_BOX = "blanket-box";
 const DRESSING_STOOL = "dressing-stool";
 const HALL_BENCH = "bench-hall";
+/** Cabinets that stand with the designer pieces as well as with the other cabinets. */
+const DESIGNER_CABINETS = ["cabinet-curved", "cabinet-curved-tall", "cabinet-niche", "cabinet-niche-tall", "cabinet-modular", "cabinet-modular-tall"];
 /** Pieces from other lists that a hallway wants, offered there as well. */
 const HALLWAY = {
   seats: [HALL_BENCH],
@@ -61,6 +64,10 @@ export function addMenuSections(garden: boolean): AddSection[] {
     const found = everyday.find((e) => e.id === g);
     return { title: title ?? found?.label ?? "", items: found?.items ?? [] };
   };
+  const kitchenThings = household("kitchen").items;
+
+  const designer = household("designer").items;
+  const swivel = designer.filter((p) => HOUSEHOLD_BY_KIND[p.params.household!].swivel && p.params.household !== "loungeStool");
 
   const sections: AddSection[] = garden
     ? [
@@ -74,29 +81,42 @@ export function addMenuSections(garden: boolean): AddSection[] {
         })),
         { id: "garden-lights", title: "Garden lights", kind: "garden", groups: [group("lighting")] },
         { id: "plants", title: "Plants in pots", kind: "garden", groups: plants },
+        { id: "cars", title: "Cars", kind: "garden", groups: [group("car")] },
         { id: "garden-people", title: "People", kind: "garden", groups: [group("person")] },
         { id: "garden-other", title: "Cushions and other things", kind: "garden", groups: [group("cushion"), group("other")] },
       ]
     : [
-        { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv"), household("living", "Fireplaces, tables and more")] },
-        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool", "Stools, low and high"), group("sideboard"), group("appliance", "Appliances, hobs and sinks"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), household("kitchen", "Trolleys, wine and worktop things")] },
+        { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Swivel armchairs", items: swivel }, { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv"), household("living", "Fireplaces, tables and more")] },
+        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool", "Stools, low and high"), group("sideboard"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), { title: "Islands, trolleys and splashbacks", items: kitchenThings.filter((p) => p.category === "household") }, ...applianceGroups(all), { title: "Worktop and table things", items: kitchenThings.filter((p) => p.category === "decoration") }] },
         { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }] },
         { id: "children", title: "Children's room", kind: "room", groups: [household("children")] },
         { id: "dressing-room", title: "Dressing room", kind: "room", note: "To stand something on a shelf or table, tap that piece first, then add it.", groups: dressingGroups(all).map((g) => ({ title: g.label, items: g.items })) },
         { id: "bathroom", title: "Bathroom", kind: "room", groups: [...BATHROOM_CATEGORIES.map((c) => group(c)), group("mirrorCabinet"), household("bathroom", "Towels, mats and accessories")] },
         { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }, household("office", "Filing and desk things")] },
-        { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }, household("hallway", "Clocks, keys, umbrellas and runners")] },
+        { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }, household("hallway", "Keys, umbrellas and runners")] },
         { id: "laundry", title: "Laundry and cleaning", kind: "room", groups: [household("laundry")] },
+        {
+          id: "designer",
+          title: "Designer pieces",
+          kind: "any",
+          groups: [
+            { title: "Swivel armchairs", items: swivel },
+            { title: "Statement seats", items: designer.filter((p) => !swivel.includes(p) && HOUSEHOLD_BY_KIND[p.params.household!].seatCm) },
+            { title: "Statement tables", items: designer.filter((p) => !HOUSEHOLD_BY_KIND[p.params.household!].seatCm) },
+            { title: "Statement cabinets", items: ids(DESIGNER_CABINETS) },
+          ],
+        },
         { id: "lighting", title: "Lighting", kind: "any", groups: lightGroups(all).map((g) => ({ title: g.label, items: g.items })) },
         { id: "storage", title: "Shelves and storage", kind: "any", note: "To stand something on a shelf, tap the shelf first, then add it.", groups: [group("shelf"), group("bookcase"), group("cabinet")] },
         { id: "tech", title: "TV, music and tech", kind: "any", groups: [group("tv"), group("tvUnit"), group("tvPanel"), group("mediaWall"), decor("music"), decor("tech")] },
-        { id: "walls", title: "Mirrors, pictures and curtains", kind: "any", groups: [group("mirror"), group("wallArt"), group("curtains")] },
+        { id: "walls", title: "Mirrors, pictures, clocks and curtains", kind: "any", groups: [group("mirror"), group("wallArt"), household("clocks"), group("curtains")] },
         { id: "soft", title: "Rugs, cushions and throws", kind: "any", groups: [group("rug"), group("cushion"), decor("soft"), group("doormat")] },
         { id: "plants", title: "Plants", kind: "any", groups: plants },
         { id: "home-items", title: "Home items", kind: "any", groups: [...(Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => !elsewhere.includes(g)).map(decor), group("bin")] },
         { id: "games", title: "Games and exercise", kind: "any", groups: [household("games"), household("fitness")] },
         { id: "pets", title: "Pets", kind: "any", groups: [household("pets")] },
         { id: "christmas", title: "Christmas", kind: "any", groups: [household("christmas")] },
+        { id: "cars", title: "Cars", kind: "any", note: "For the garage.", groups: [group("car")] },
         { id: "people", title: "People", kind: "any", groups: [group("person")] },
       ];
 
