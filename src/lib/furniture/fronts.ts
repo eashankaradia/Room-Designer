@@ -49,6 +49,8 @@ export function copyFronts(from: Input, to: Input): ProceduralParams {
   if (takes(to, d.doorStyle) && (to.category !== "cabinet" || hasCabinetDoors(to))) params.doorStyle = d.doorStyle;
   const parts = { ...to.params.parts };
   for (const id of ["handles", "fronts"] as const) {
+    // a steel-framed cabinet's handles are part of its frame
+    if (id === "handles" && to.params.cabinet === "modular") continue;
     if (!partsOf({ ...to, params }).some((p) => p.id === id)) continue;
     const def = partsOf(from).find((p) => p.id === id);
     if (!def) continue;

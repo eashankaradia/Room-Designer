@@ -27,6 +27,14 @@ describe("parts with their own colour", () => {
     expect(ids({ throwOver: true, scatter: 2 })).toEqual(["cushions", "scatter", "throw"]);
   });
 
+  it("lets a padded back differ from the seat, and offers none on a chair without one", () => {
+    const chair = piece("sofa-3");
+    const ids = (params: object) => partsOf({ ...chair, category: "diningChair", params }).map((d) => d.id);
+    expect(ids({ seating: "panel", seatCover: "fabric", backCover: "fabric" })).toEqual(["back"]);
+    expect(ids({ seating: "panel", seatCover: "fabric", backCover: "wood" })).toEqual([]);
+    expect(ids({})).toEqual([]);
+  });
+
   it("never lists a part twice", () => {
     for (const p of PRESETS) {
       const ids = partsOf(p).map((d) => d.id);

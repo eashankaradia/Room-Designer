@@ -41,9 +41,25 @@ export type FloorMaterialId =
   | "deck-composite"
   | "gravel"
   | "bark"
-  | "soil";
+  | "soil"
+  | "tarmac"
+  | "resin-gravel"
+  | "brushed-concrete"
+  | "pavement";
 
 /* ---------------------------------- Gardens --------------------------------- */
+
+/** Places round the house besides the garden itself (see lib/garden/outside.ts). */
+export type OutsidePlace = "frontGarden" | "driveway" | "garage";
+
+/** The public pavement and road running past one side of a front garden or driveway. */
+export interface Street {
+  side: WallId;
+  pavementCm: number;
+  roadCm: number;
+  /** The kerb is lowered along this side, for cars to cross. */
+  droppedKerb?: boolean;
+}
 
 /**
  * What stands along one side of a garden (see lib/garden/boundaries.ts).
@@ -116,6 +132,9 @@ export interface WindowDressing {
 }
 
 /** Surface finishes for generated furniture (manufacturer 3D files keep their own). */
+/** What fills a stair banister between its posts. */
+export type RailStyle = "spindles" | "turned" | "metal" | "bars" | "glass" | "panel";
+
 export type SurfaceFinishId =
   | "plain"
   | "linen"
@@ -283,6 +302,20 @@ export interface DoorFeature extends FeatureBase {
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
   toGarden?: boolean;
+  /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
+  garage?: GarageDoor;
+}
+
+/** How a garage door gets out of the way. */
+export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
+/** What the outside of a garage door looks like. A roller door is always slats. */
+export type GarageDoorLook = "ribbed" | "boarded" | "georgian" | "smooth";
+
+export interface GarageDoor {
+  opens: GarageDoorOpening;
+  look: GarageDoorLook;
+  /** A row of frosted panes near the top. */
+  windows?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
@@ -584,11 +617,27 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
+  tvArm?: boolean;
+  tvPulled?: boolean;
+  tvOutCm?: number;
+  tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
   legs?: LegStyle;
+  /** Dining chairs and stools: the design (left out, the original plain one). See lib/furniture/seating.ts. */
+  seating?: SeatingKind;
+  /** What their seat and back are made of. Fabric takes the piece's main colour, wood the colour of the legs. */
+  seatCover?: SeatCover;
+  backCover?: BackCover;
+  seatLegs?: SeatLegs;
+  seatArms?: boolean;
+  /** How the padding is finished. */
+  seatDetail?: SeatDetail;
+  /** Tall stools: somewhere to put your feet. */
+  footrest?: Footrest;
   /** Appliances: which machine. */
   appliance?: ApplianceKind;
   /** Appliances: a particular design (left out, the plain one of its kind). See lib/furniture/kitchenware.ts. */
@@ -624,6 +673,19 @@ export interface ProceduralParams {
   understairs?: "open" | "cupboard";
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
+  /** Staircases: what fills the banister (left out, square spindles), and its height above the steps' front edges (cm). */
+  railStyle?: RailStyle;
+  railHeightCm?: number;
+  /** Staircases: the handrail's profile, colour and finish. The posts take the accent colour, and so does a handrail with no colour of its own. */
+  railShape?: "square" | "round" | "flat";
+  railColor?: string;
+  railFinish?: SurfaceFinishId;
+  /** Staircases: spindle or bar colour, when it isn't the style's own. */
+  barColor?: string;
+  /** Staircases: the top of the banister's posts. */
+  postTop?: "plain" | "cap" | "ball";
+  /** Staircases: a handrail on the wall, on the sides with no banister. */
+  wallHandrail?: boolean;
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
   pedestal?: "none" | "left" | "right" | "both";
   /** Dressing tables: a mirror on top. */
@@ -726,8 +788,120 @@ export interface ProceduralParams {
 
 export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
 
-/** Things that go in a garden: one entry each in lib/garden/items.ts. */
+/** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
+export type GardenPlantKind =
+  // shade
+  | "oak"
+  | "copperBeech"
+  | "weepingWillow"
+  | "sweetgum"
+  | "rowan"
+  | "pleachedTree"
+  // blossom
+  | "cherryBlossom"
+  | "magnolia"
+  | "crabApple"
+  | "hawthorn"
+  | "laburnum"
+  // fruit trees
+  | "pearTree"
+  | "plumTree"
+  | "cherryTree"
+  | "figTree"
+  | "lemonTree"
+  | "espalierApple"
+  // evergreen
+  | "scotsPine"
+  | "blueSpruce"
+  | "italianCypress"
+  | "hollyTree"
+  | "oliveTree"
+  | "eucalyptus"
+  | "bayTree"
+  // exotic
+  | "fanPalm"
+  | "datePalm"
+  | "treeFern"
+  | "bananaPlant"
+  | "bamboo"
+  | "monkeyPuzzle"
+  | "cordyline"
+  | "yucca"
+  | "agave"
+  // shrubs
+  | "roseBush"
+  | "standardRose"
+  | "rhododendron"
+  | "camellia"
+  | "buddleia"
+  | "lilac"
+  | "ceanothus"
+  | "forsythia"
+  | "photinia"
+  | "fuchsia"
+  | "dogwood"
+  // topiary
+  | "topiaryCone"
+  | "topiarySpiral"
+  | "cloudTree"
+  | "lowHedge"
+  // flowers
+  | "tulips"
+  | "daffodils"
+  | "bluebells"
+  | "irises"
+  | "alliums"
+  | "peonies"
+  | "foxgloves"
+  | "delphiniums"
+  | "lupins"
+  | "hollyhocks"
+  | "agapanthus"
+  | "daisies"
+  | "coneflowers"
+  | "dahlias"
+  | "sunflowers"
+  | "poppies"
+  | "sedum"
+  | "wildflowers"
+  // leaves
+  | "pampasGrass"
+  | "featherGrass"
+  | "blueFescue"
+  | "fern"
+  | "hosta"
+  | "heuchera"
+  | "gunnera"
+  // climbers
+  | "climbingRose"
+  | "wisteria"
+  | "clematis"
+  | "jasmine"
+  | "honeysuckle"
+  | "bougainvillea"
+  | "ivy"
+  | "virginiaCreeper"
+  // edible
+  | "tomatoes"
+  | "runnerBeans"
+  | "strawberries"
+  | "raspberries"
+  | "blueberry"
+  | "pumpkins"
+  | "sweetcorn"
+  | "grapevine"
+  | "rosemary"
+  | "herbPlanter"
+  // pots
+  | "flowerPot"
+  | "barrelPlanter"
+  | "potGroup"
+  | "hangingBasket"
+  | "windowBox";
+
+/** Things that go in a garden: one entry each in lib/garden/items.ts, or lib/garden/plants.ts. */
 export type GardenKind =
+  | GardenPlantKind
   // trees and planting
   | "tree"
   | "birch"
@@ -782,6 +956,14 @@ export type GardenKind =
   | "evCharger"
   | "heatPump"
   | "solarPanel";
+
+/** Dining chairs and stools: the first three have no back. */
+export type SeatingKind = "round" | "square" | "saddle" | "panel" | "curved" | "tall" | "wing" | "tub" | "shell" | "wishbone" | "spindle" | "ladder" | "cross" | "cafe";
+export type SeatCover = "fabric" | "wood" | "woven";
+export type BackCover = "fabric" | "wood" | "cane";
+export type SeatLegs = "tapered" | "square" | "turned" | "slim" | "hairpin" | "sled" | "cantilever" | "swivel";
+export type SeatDetail = "plain" | "piped" | "buttoned" | "channels";
+export type Footrest = "bars" | "ring" | "none";
 
 /** Shelves that go up on a wall. */
 export type ShelfKind = "floating" | "ledge" | "bracket" | "hooks" | "cube" | "tiered" | "rails" | "pipe" | "corner";
@@ -1289,6 +1471,10 @@ export interface Room {
   name: string;
   /** A garden: open to the sky, lit by the sun, with fences and walls along its sides. Missing means an ordinary room. */
   kind?: "garden";
+  /** What this place outside is. A front garden and a driveway are gardens; a garage is an ordinary room. Missing on a garden means the back garden. */
+  outside?: OutsidePlace;
+  /** The road and pavement past a front garden or driveway. */
+  street?: Street;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are

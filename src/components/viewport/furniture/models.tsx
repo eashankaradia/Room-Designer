@@ -9,6 +9,7 @@ import { PersonBody } from "../people/Person";
 
 import * as React from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import type { DoorHandle, DoorStyle, FurniturePlacement, PartId, SurfaceFinishId } from "@/lib/types";
 import { HEADBOARD_OAK } from "@/lib/furniture/parts";
@@ -17,6 +18,7 @@ import { sofaLayout, type LRect } from "@/lib/furniture/sofa";
 import { KITCHEN_DOOR_T, unitLayout, type UnitCell } from "@/lib/furniture/units";
 import { UnitBody } from "./UnitBody";
 import { StyledFront, frontStyle } from "./StyledFront";
+import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { mediaWallLayout } from "@/lib/furniture/mediaWall";
@@ -29,9 +31,11 @@ import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dr
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { BathroomModel } from "./BathroomModel";
+import { StairRail } from "./StairRail";
 import { TvPanelModel } from "./TvPanelModel";
 import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
+import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingModel } from "./dressing/DressingModel";
@@ -40,6 +44,7 @@ import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
 import { drawStreamingMenu } from "@/lib/art/tvScreen";
+import { programmeTexture, showProgramme } from "./programme";
 import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
@@ -1082,6 +1087,8 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
+/** Its brightness follows the picture, so it isn't eased from hour to hour with the other lights. */
+const NO_EASE = { noEase: true };
 let tvPicture: THREE.CanvasTexture | null = null;
 /** A switched-on TV shows a streaming app's home menu as its holding screen. */
 function tvPictureTexture() {
@@ -1092,6 +1099,62 @@ function tvPictureTexture() {
   return tvPicture;
 }
 
+/** A screen that shows programmes while the day plays. One material, on or off: switching it builds nothing. */
+function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, live: boolean, realistic: boolean) {
+  const screen = React.useMemo(
+    () => (live ? new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.25 }) : null),
+    [live],
+  );
+  React.useEffect(() => () => screen?.dispose(), [screen]);
+  useFrame(() => {
+    if (!screen) return;
+    const glow = on ? showProgramme() : 0;
+    screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
+    if (light.current) light.current.intensity = on ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
+  });
+  return screen;
+}
+
+/** A pull-out bracket: a plate on the wall, two folding arms, and the rails on the back of the TV. */
+function TvArms({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const pose = tvPose(p);
+  const y = p.heightCm / 2;
+  const back = -p.depthCm / 2;
+  const plate = Math.min(11, p.heightCm * 0.2);
+  const rail = Math.min(21, p.heightCm * 0.32);
+  const reach = Math.min(20, p.widthCm * 0.2);
+  return (
+    <group>
+      <B x0={-12} x1={12} y0={y - plate} y1={y + plate} z0={back} z1={back + 1.2} m={m.metal} />
+      {armLines(p, pose).map((pts, i) => (
+        <group key={i}>
+          {pts.slice(1).map((b, j) => {
+            const a = pts[j];
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            return (
+              // the outer half sits just above the inner one, so they fold past each other
+              <mesh key={j} position={[(a[0] + b[0]) / 2, y + (i ? 5 : -5) + (j ? 1.6 : -1.6), (a[1] + b[1]) / 2]} rotation={[0, -Math.atan2(b[1] - a[1], b[0] - a[0]), 0]} material={m.metal} castShadow receiveShadow>
+                <boxGeometry args={[len + 2, 3, 1.8]} />
+              </mesh>
+            );
+          })}
+          {pts.map(([x, z], j) => (
+            <mesh key={`p${j}`} position={[x, y + (i ? 5 : -5), z]} material={m.metal} castShadow>
+              <cylinderGeometry args={[1.4, 1.4, 7.4, 12]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <group position={[0, 0, pose?.backZ ?? p.depthCm / 2 - TV_PANEL_CM]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
+        <B x0={-reach} x1={reach} y0={y - 4} y1={y + 4} z0={-1} z1={0} m={m.metal} />
+        {[-1, 1].map((s) => (
+          <B key={s} x0={s * reach - 1.5} x1={s * reach + 1.5} y0={y - rail} y1={y + rail} z0={-1.5} z1={0} m={m.metal} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
 function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
@@ -1100,27 +1163,38 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const on = !!p.params.tvOn;
   const house = useHouseRoom();
   const realistic = useUIStore((s) => s.settings.realisticLighting);
-  const panelT = Math.min(4, d);
+  const live = useUIStore((s) => s.live);
+  const light = React.useRef<THREE.RectAreaLight>(null);
+  const playing = useLiveScreen(light, on, live, realistic);
+  const arm = tvOnArm(p);
+  const pose = tvPose(p);
+  const panelT = Math.min(TV_PANEL_CM, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
   const bezel = 1;
-  const screen = React.useMemo(() => {
+  const still = React.useMemo(() => {
     const pic = on ? tvPictureTexture() : null;
     return on
       ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: tvScreenIntensity(realistic), roughness: 0.25, toneMapped: true })
       : new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.12, metalness: 0.4 });
   }, [on, realistic]);
-  React.useEffect(() => () => screen.dispose(), [screen]);
-  const zBack = stand ? -panelT / 2 : d / 2 - panelT;
+  React.useEffect(() => () => still.dispose(), [still]);
+  const screen = playing ?? still;
+  // pulled out on its bracket, the screen is drawn round the middle of its back
+  const zBack = pose ? 0 : stand ? -panelT / 2 : d / 2 - panelT;
   return (
     <group>
+      <group position={[0, 0, pose?.backZ ?? 0]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
       {/* panel and screen */}
       <B x0={-w / 2} x1={w / 2} y0={panelY0} y1={h} z0={zBack} z1={zBack + panelT} m={m.accent} r={0.6} />
       <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen}>
         <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {(on || !house) && <rectAreaLight position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
-      {stand ? (
+      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on && !house?.away ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
+      </group>
+      {arm ? (
+        <TvArms p={p} m={m} />
+      ) : stand ? (
         <>
           <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />
           <B x0={-2} x1={2} y0={1.2} y1={panelY0 + 4} z0={-2} z1={1} m={m.accent} />
@@ -1200,7 +1274,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "armchair":
       return <Sofa p={p} m={m} />;
     case "diningChair":
-      return <DiningChair p={p} m={m} />;
+      return p.params.seating ? <SeatingModel p={p} m={m} /> : <DiningChair p={p} m={m} />;
     case "coffeeTable":
     case "diningTable":
     case "sideTable":
@@ -1208,7 +1282,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "tv":
       return <Television p={p} m={m} />;
     case "barStool":
-      return <BarStool p={p} m={m} />;
+      return p.params.seating ? <SeatingModel p={p} m={m} /> : <BarStool p={p} m={m} />;
     case "mirrorCabinet":
       return <MirrorCabinet p={p} m={m} />;
     case "tvUnit":
@@ -1866,13 +1940,12 @@ function MediaWall({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-/** A staircase from treads, risers, strings and a banister with spindles. */
+/** A staircase from treads, risers, strings and its rail. */
 function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const L = stairLayout(p);
   const open = !!p.params.openRisers;
   const nose = 2;
   const t = 3.5; // tread thickness
-  const side = p.params.banister ?? "right";
   const parts: React.ReactNode[] = [];
   const cupboard = p.params.understairs === "cupboard";
   L.treads.forEach((tr, i) => {
@@ -1902,37 +1975,6 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       }
     });
   }
-  // banisters: a handrail 90 cm above the pitch line, on spindles from each tread
-  L.flights.forEach((f, fi) => {
-    const sides = side === "both" ? [f.left, f.right] : side === "left" ? [f.left] : side === "right" ? [f.right] : [];
-    for (const edge of sides) {
-      const [a, b] = edge;
-      const toward = { x: f.treads[0] ? ((f.treads[0].x0 + f.treads[0].x1) / 2 - a.x) : 0, z: f.treads[0] ? ((f.treads[0].z0 + f.treads[0].z1) / 2 - a.z) : 0 };
-      const off = (v: number) => (Math.abs(v) < 1 ? 0 : Math.sign(v) * 3);
-      const ox = f.dir.x === 0 ? off(toward.x) : 0;
-      const oz = f.dir.z === 0 ? off(toward.z) : 0;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const y0 = f.y0 + 90;
-      const y1 = f.y1 + 90;
-      const mid = { x: (a.x + b.x) / 2 + ox, z: (a.z + b.z) / 2 + oz };
-      const ang = Math.atan2(y1 - y0, len);
-      parts.push(
-        <mesh key={`rail${fi}${a.x}${a.z}`} position={[mid.x, (y0 + y1) / 2, mid.z]} rotation={f.dir.x !== 0 ? [0, 0, f.dir.x > 0 ? ang : -ang] : [f.dir.z < 0 ? ang : -ang, 0, 0]} material={m.accent} castShadow>
-          <boxGeometry args={f.dir.x !== 0 ? [Math.hypot(len, y1 - y0), 5, 6] : [6, 5, Math.hypot(len, y1 - y0)]} />
-        </mesh>,
-      );
-      f.treads.forEach((tr, i) => {
-        const c = f.dir.x !== 0 ? { x: (tr.x0 + tr.x1) / 2, z: a.z + oz } : { x: a.x + ox, z: (tr.z0 + tr.z1) / 2 };
-        const frac = f.treads.length > 1 ? i / (f.treads.length - 1) : 0;
-        const top = y0 + (y1 - y0) * frac;
-        parts.push(<B key={`sp${fi}${i}${a.x}${a.z}`} x0={c.x - 1.6} x1={c.x + 1.6} y0={tr.top} y1={top} z0={c.z - 1.6} z1={c.z + 1.6} m={m.accent} />);
-      });
-      // newel posts at both ends
-      for (const [q, yb, yt] of [[a, f.y0 - L.riseCm, y0 + 8], [b, f.y1, y1 + 8]] as const) {
-        parts.push(<B key={`n${fi}${q.x}${q.z}`} x0={q.x + ox - 4.5} x1={q.x + ox + 4.5} y0={Math.max(0, yb)} y1={yt} z0={q.z + oz - 4.5} z1={q.z + oz + 4.5} m={m.accent} />);
-      }
-    }
-  });
   // under-stairs cupboard door on the open side of the first flight
   const door = cupboard ? cupboardDoor(p) : null;
   if (door) {
@@ -1958,5 +2000,10 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
       </group>,
     );
   }
-  return <group>{parts}</group>;
+  return (
+    <group>
+      {parts}
+      <StairRail p={p} posts={m.accent} />
+    </group>
+  );
 }

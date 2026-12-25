@@ -1,5 +1,6 @@
-import type { FurnitureCategory, HouseholdKind } from "../types";
+import type { FurnitureCategory, HouseholdKind, Room } from "../types";
 import { GARDEN_BY_KIND, GARDEN_GROUPS, type GardenGroup } from "../garden/items";
+import { PLANT_HEADINGS, type PlantHeading } from "../garden/plants";
 import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
@@ -63,8 +64,16 @@ function garageThings(items: FurniturePreset[]): AddGroup[] {
 }
 
 /** A garage gets its own things first, then the cars; everything else follows as in any room. */
-export const isGarageRoom = (room: { name: string }): boolean => (room as { outside?: string }).outside === "garage" || /\bgarage\b/i.test(room.name);
+export const isGarageRoom = (room: Pick<Room, "name" | "outside">): boolean => room.outside === "garage" || /\bgarage\b/i.test(room.name);
 const GARAGE_FIRST = ["garage", "cars"];
+
+/** A garden section's pieces: trees and plants under their headings, everything else in one list. */
+function gardenGroups(g: GardenGroup, all: FurniturePreset[]): AddGroup[] {
+  const items = all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g);
+  const headings = (Object.keys(PLANT_HEADINGS) as PlantHeading[]).filter((h) => PLANT_HEADINGS[h].group === g);
+  if (!headings.length) return [{ title: GARDEN_GROUPS[g], items }];
+  return headings.map((h) => ({ title: PLANT_HEADINGS[h].title, items: items.filter((p) => GARDEN_BY_KIND[p.params.garden!].heading === h) }));
+}
 
 export function addMenuSections(garden: boolean, garage = false): AddSection[] {
   const all = presetsFor(garden);
@@ -98,7 +107,8 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
           id: `garden-${g}`,
           title: GARDEN_GROUPS[g],
           kind: "garden",
-          groups: [{ title: GARDEN_GROUPS[g], items: all.filter((p) => p.params.garden && GARDEN_BY_KIND[p.params.garden].group === g) }],
+          ...(g === "plants" ? { note: "Climbers go on a wall or fence. Every size and colour can be changed after placing." } : {}),
+          groups: gardenGroups(g, all),
         })),
         { id: "garden-lights", title: "Garden lights", kind: "garden", groups: [group("lighting")] },
         { id: "plants", title: "Plants in pots", kind: "garden", groups: plants },
@@ -108,7 +118,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
       ]
     : [
         { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Swivel armchairs", items: swivel }, { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv"), household("living", "Fireplaces, tables and more")] },
-        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool"), group("sideboard"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), { title: "Islands, trolleys and splashbacks", items: kitchenThings.filter((p) => p.category === "household") }, ...applianceGroups(all), { title: "Worktop and table things", items: kitchenThings.filter((p) => p.category === "decoration") }] },
+        { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool", "Stools, low and high"), group("sideboard"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), { title: "Islands, trolleys and splashbacks", items: kitchenThings.filter((p) => p.category === "household") }, ...applianceGroups(all), { title: "Worktop and table things", items: kitchenThings.filter((p) => p.category === "decoration") }] },
         { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }] },
         { id: "children", title: "Children's room", kind: "room", groups: [household("children")] },
         { id: "dressing-room", title: "Dressing room", kind: "room", note: "To stand something on a shelf or table, tap that piece first, then add it.", groups: dressingGroups(all).map((g) => ({ title: g.label, items: g.items })) },

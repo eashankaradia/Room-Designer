@@ -71,9 +71,9 @@ async function run(name, viewport, phone) {
   await page.waitForTimeout(500);
   await page.evaluate(seed);
   await page.reload();
-  await page.getByRole("button", { name: /^Continue with/ }).or(page.locator("canvas")).first().waitFor();
-  const cont = page.getByRole("button", { name: /^Continue with/ });
-  if (await cont.isVisible()) await cont.click();
+  const tile = page.getByTestId("home-room").first();
+  await tile.or(page.locator("canvas")).first().waitFor();
+  if (await tile.isVisible()) await tile.click();
 
   await page.getByRole("button", { name: "Switch room" }).click();
   await page.getByRole("menuitem", { name: "Shopping list" }).click();

@@ -1,5 +1,6 @@
 import { garageLayout, garageTop, TOOL_BOARD, type GarageMat } from "./garage";
 import type { FurniturePlacement, PartId, PartLook, ProceduralParams } from "../types";
+import { isSeating, seatingLook } from "./seating";
 
 /**
  * The parts of a piece that can have a colour and material of their own, on
@@ -70,7 +71,7 @@ export function partsOf(f: Input): PartDef[] {
     case "wardrobe":
       return p.wardrobeDoors === "open" ? [] : [{ ...HANDLES, label: "Handles and rails" }];
     case "cabinet":
-      return p.handle === "none" ? [] : [{ ...HANDLES, label: "Handles" }];
+      return p.handle === "none" ? [] : [{ ...HANDLES, label: p.cabinet === "modular" ? "Frame and handles" : "Handles" }];
     case "garageStorage": {
       const lay = garageLayout(f);
       const has = (mat: GarageMat) => lay.blocks.some((b) => b.mat === mat);
@@ -83,6 +84,12 @@ export function partsOf(f: Input): PartDef[] {
     }
     case "bench":
       return legsOf(p, "block").map((x) => ({ ...x, follows: "main" }));
+    case "diningChair":
+    case "barStool": {
+      // the main colour is the seat's; a padded back can differ from it (its height plays no part in that)
+      const look = isSeating(f) ? seatingLook({ ...f, heightCm: 90 }) : null;
+      return look?.padded && look.seat === "fabric" && look.back === "fabric" ? [{ id: "back", label: "Back", follows: "main" }] : [];
+    }
     case "officeChair":
       return [{ id: "back", label: "Back", follows: "main" }];
     case "bathroomSink":

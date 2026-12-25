@@ -24,6 +24,8 @@ import { Fence, Check,
   Blinds,
   Armchair,
   MonitorUp,
+  FoldHorizontal,
+  UnfoldHorizontal,
   Trash2,
   Unlock,
   Eye,
@@ -50,6 +52,7 @@ import { Fence, Check,
   Image as ImageIcon,
   House as HouseIcon,
 } from "lucide-react";
+import { StairRailMenu } from "@/components/furniture/StairRail";
 import { openHome } from "../home/HomePage";
 import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
@@ -58,10 +61,11 @@ import { HouseView } from "../house/HouseView";
 import { canOpen, opens, storageSpaces } from "@/lib/furniture/storage";
 import { StoragePanel } from "../furniture/StorageSection";
 import { freePanel } from "@/lib/furniture/tvPanel";
+import { tvOnArm } from "@/lib/furniture/tvArm";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
-import { createFeature, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
+import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
 import { TurnControl } from "../furniture/TurnControl";
@@ -69,7 +73,7 @@ import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { AddFurnitureMenu } from "./AddFurnitureMenu";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
-import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden, placeNoun } from "@/lib/garden/boundaries";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { useOptionAdder } from "../furniture/OptionsSection";
 import { SlideAlongWall } from "../furniture/SlideAlongWall";
@@ -97,6 +101,8 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { LiveBar, PlayButton } from "../live/LiveBar";
+import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
 import { SafeBoundary } from "../ui/SafeBoundary";
 
@@ -165,8 +171,12 @@ export function Workspace() {
   const setKitchenOpen = useUIStore((s) => s.setKitchenDialog);
   const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
+  const live = useUIStore((s) => s.live);
+  // the room as it is at this hour, while the day plays
+  const shown = useLive((s) => (s.on ? s.rooms.find((r) => r.id === room?.id) : undefined)) ?? room;
+
   const designLocked = useDesignLock(room).locked;
-  if (!room) return <EmptyState />;
+  if (!room || !shown) return <EmptyState />;
 
   const away = viewMode === "plan" || viewMode === "house" || onHome;
   return (
@@ -177,7 +187,7 @@ export function Workspace() {
         aria-hidden={away}
       >
         <SafeBoundary name="3D view" resetKey={room.id}>
-          <Viewport3D room={room} paused={away} />
+          <Viewport3D room={shown} paused={away} />
         </SafeBoundary>
       </div>
       {viewMode === "house" && (
@@ -194,8 +204,17 @@ export function Workspace() {
       )}
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {/* the show/hide toggle stays in the bottom-right corner either way */}
-      {viewMode !== "house" && !shaping && !openingsStep && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10">
+      {live && viewMode !== "house" && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
+          <div className="@container flex">
+            <ViewSwitcher />
+          </div>
+        </div>
+      )}
+      {live && !onHome && <LiveBar />}
+      {!live && viewMode !== "house" && !shaping && !openingsStep && (
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
+          {!controlsHidden && <PlayButton compact />}
           <Floating>
             <IconButton label={controlsHidden ? "Show buttons" : "Hide buttons (just the room)"} onClick={() => setControlsHidden(!controlsHidden)}>
               {controlsHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
@@ -213,7 +232,7 @@ export function Workspace() {
           <OpeningsBar />
         </div>
       )}
-      {viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
+      {!live && viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-3">
             {/* the views, the add buttons and the switches all on one line; names show where this row (not the window) has room */}
@@ -460,7 +479,7 @@ function MoreTools() {
     <div className="flex justify-end">
       <Floating className="no-scrollbar flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="more-tools">
         <LookFromMenu />
-        {!viewOnly && <ToolButton label={isGarden(room) ? "Shape the garden" : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
+        {!viewOnly && <ToolButton label={isGarden(room) ? `Shape the ${placeNoun(room)}` : "Shape the walls"} text="Shape" icon={PenLine} onClick={() => ui.setPlanTool("shape")} />}
         {is3D && !viewOnly && <MockupButton />}
         <ToolButton label="Save a photo" text="Save picture" icon={Camera} onClick={screenshot} className={flash ? "bg-accent-soft" : undefined} />
         {!viewOnly && <ToolButton label="Photos of the real room" text="Room photos" icon={ImagePlus} onClick={() => ui.openSection("references")} />}
@@ -717,6 +736,12 @@ export function useAddFeature() {
       addFeature(room.id, f);
       select({ kind: "feature", id: f.id });
     },
+    addGarageDoor: (wall: WallId = targetWall) => {
+      if (!room) return;
+      const f = createGarageDoor(wall, room);
+      addFeature(room.id, f);
+      select({ kind: "feature", id: f.id });
+    },
     addGlazing: (style: keyof typeof GLAZING_META, wall: WallId = targetWall) => {
       if (!room) return;
       const f = createGlazing(style, wall, room);
@@ -771,7 +796,7 @@ function OpeningsBar() {
 /** What goes on the sides of a garden: a gate in a fence, doors in the house wall, or a different fence. */
 function GardenSidesMenu() {
   const room = useActiveRoom()!;
-  const { add, addGlazing, targetWall, targetName } = useAddFeature();
+  const { add, addGlazing, addGarageDoor, targetWall, targetName } = useAddFeature();
   const setBoundary = useProjectStore((s) => s.setBoundary);
   const b = boundaryOf(room, targetWall);
   const house = b.style === "house";
@@ -802,7 +827,8 @@ function GardenSidesMenu() {
           <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">{targetName}</DropdownMenu.Label>
           {house ? (
             <>
-              {door("Back door", () => add("door"))}
+              {door(room.outside ? "Front door" : "Back door", () => add("door"))}
+              {room.outside && door("Garage door", () => addGarageDoor())}
               {door("French doors", () => addGlazing("frenchDoors"))}
               {door("Sliding doors", () => addGlazing("slidingDoors"))}
             </>
@@ -824,7 +850,7 @@ function GardenSidesMenu() {
 }
 
 function AddFeatureMenu({ compact }: { compact?: boolean }) {
-  const { add, addGlazing, targetName } = useAddFeature();
+  const { add, addGlazing, addGarageDoor, targetName } = useAddFeature();
   const addPiece = useAddFurniture();
   return (
     <DropdownMenu.Root>
@@ -866,6 +892,7 @@ function AddFeatureMenu({ compact }: { compact?: boolean }) {
               </DropdownMenu.Item>
             );
             const items = [item(type, type, FEATURE_META[type].label, FEATURE_META[type].description, () => add(type))];
+            if (type === "door") items.push(item("garageDoor", "door", "Garage door", "A big door that lifts up and back", () => addGarageDoor()));
             if (type === "window")
               for (const [style, meta] of Object.entries(GLAZING_META))
                 items.push(item(style, style === "glassWall" ? "window" : "door", meta.label, meta.description, () => addGlazing(style as keyof typeof GLAZING_META)));
@@ -1144,6 +1171,11 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
         >
           <MonitorUp className="h-4 w-4" />
         </IconButton>
+        {tvOnArm(item) && item.modelKind !== "manufacturer" && (
+          <IconButton label={item.params.tvPulled ? "Push the TV back to the wall" : "Pull the TV out"} active={!!item.params.tvPulled} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, tvPulled: !item.params.tvPulled } })} data-testid="tv-pull">
+            {item.params.tvPulled ? <FoldHorizontal className="h-4 w-4 rotate-90" /> : <UnfoldHorizontal className="h-4 w-4 rotate-90" />}
+          </IconButton>
+        )}
       </>
     );
   }
@@ -1155,6 +1187,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
       </IconButton>
     );
   }
+  if (item.category === "staircase" && item.modelKind !== "manufacturer") return <StairRailMenu item={item} onChange={(patch) => updateFurniture(room.id, item.id, patch)} />;
   if (item.category === "sofa" || item.category === "armchair") return <ReclineButton room={room} item={item} />;
   if (storageSpaces(item).length) {
     const open = !!item.params.doorsOpen;
@@ -1224,7 +1257,7 @@ function WindowTools({ room }: { room: Room }) {
   if (f && (f.type === "door" || (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors"))) && !(f.type === "window" && f.dressing && f.dressing.kind !== "none")) {
     return (
       <Floating className="flex items-center gap-0.5" data-testid="door-tools">
-        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? FEATURE_META.door.label : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
+        <span className="px-2 text-[12px] font-semibold text-ink">{f.type === "door" ? (f.garage ? "Garage door" : FEATURE_META.door.label) : f.style === "frenchDoors" ? "French doors" : "Sliding doors"}</span>
         <DoorToggle room={room} f={f} />
       </Floating>
     );
@@ -1292,7 +1325,7 @@ function BottomBar() {
     new Set(warnings.map((w) => w.featureId)).size + layout.length;
   const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-16">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-28">
       {hintDismissed ? <span /> : (
       <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
         <span className="min-w-0 py-1">

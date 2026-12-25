@@ -43,7 +43,7 @@ export function UnitBody({ p, lay, m, front, r = 0 }: { p: FurniturePlacement; l
       {cells.map((c) => {
         if (c.kind === "open") return null;
         // behind glass a space is hollow with its door shut
-        const opened = !!p.params.doorsOpen && hollow.includes(c);
+        const opened = hollow.includes(c) && (c.kind !== "door" || !!p.params.doorsOpen);
         if (!opened || c.kind === "solid")
           return (
             <group key={c.key} position={[0, 0, zF]}>

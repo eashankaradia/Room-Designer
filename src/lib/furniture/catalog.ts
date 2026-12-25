@@ -8,6 +8,7 @@ import { decorPresets } from "./decor";
 import { bathroomPresets } from "./bathroom";
 import { wardrobePresets } from "./wardrobe";
 import { shelvingPresets } from "./shelving";
+import { seatingPresets } from "./seating";
 import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
 import { carPresets } from "./cars";
@@ -41,7 +42,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   sideboard: { label: "Sideboard", plural: "Sideboards", needsCirculation: true },
   diningTable: { label: "Dining table", plural: "Dining tables", needsCirculation: true },
   diningChair: { label: "Dining chair", plural: "Dining chairs" },
-  barStool: { label: "Bar stool", plural: "Bar stools" },
+  barStool: { label: "Stool", plural: "Bar stools" },
   bed: { label: "Bed", plural: "Beds", needsCirculation: true },
   bedsideTable: { label: "Bedside table", plural: "Bedside tables" },
   wardrobe: { label: "Wardrobe", plural: "Wardrobes", needsCirculation: true },
@@ -94,14 +95,15 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
  * Real-world size of a 16:9 TV from its diagonal: panel plus a slim bezel; on a
  * stand it gains about 7 cm of height and 25 cm of footprint depth.
  */
-export function tvSize(inches: number, mount: "wall" | "stand") {
+export function tvSize(inches: number, mount: "wall" | "stand" | "arm") {
   const diag = inches * 2.54;
   const w = diag * (16 / Math.hypot(16, 9)) + 2;
   const h = diag * (9 / Math.hypot(16, 9)) + 2;
   return {
     widthCm: Math.round(w * 10) / 10,
     heightCm: Math.round((h + (mount === "stand" ? 7 : 0)) * 10) / 10,
-    depthCm: mount === "stand" ? 25 : 6,
+    // a pull-out bracket folded flat still holds the TV a little further off the wall
+    depthCm: mount === "stand" ? 25 : mount === "arm" ? 10 : 6,
   };
 }
 
@@ -148,6 +150,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "dining-rect", name: "Dining table (6 seats)", category: "diningTable", widthCm: 180, depthCm: 90, heightCm: 75, color: OAK, accentColor: OAK, params: { shape: "rect", legs: "block" } },
   { id: "dining-round", name: "Round dining table", category: "diningTable", widthCm: 120, depthCm: 120, heightCm: 75, color: WHITE, accentColor: OAK, params: { shape: "round", legs: "block" } },
   { id: "dining-chair", name: "Dining chair", category: "diningChair", widthCm: 45, depthCm: 52, heightCm: 82, color: OAK, accentColor: OAK, params: { seatHeightCm: 46, legs: "tapered" } },
+  ...seatingPresets("diningChair"),
   { id: "bed-double", name: "Double bed (135 × 190)", category: "bed", widthCm: 150, depthCm: 208, heightCm: 105, color: "#c9bda9", accentColor: WHITE, params: { legs: "block" } },
   { id: "bed-king", name: "King bed (150 × 200)", category: "bed", widthCm: 165, depthCm: 218, heightCm: 110, color: "#bdb4a6", accentColor: WHITE, params: { legs: "block" } },
   { id: "bed-single", name: "Single bed (90 × 190)", category: "bed", widthCm: 100, depthCm: 205, heightCm: 95, color: "#c9bda9", accentColor: "#8aa0b4", params: { legs: "block", headboard: "panel" } },
@@ -191,8 +194,10 @@ export const PRESETS: FurniturePreset[] = [
   { id: "mirror-cabinet", name: "Bathroom mirror cabinet", category: "mirrorCabinet", widthCm: 60, depthCm: 15, heightCm: 70, elevationCm: 120, color: "#f4f2ee", accentColor: "#c0c0c0", params: { sections: 2 } },
   { id: "side-table", name: "Side table", category: "sideTable", widthCm: 45, depthCm: 45, heightCm: 52, color: OAK, accentColor: BLACK, params: { shape: "round", legs: "tapered" } },
   { id: "bar-stool", name: "Bar stool", category: "barStool", widthCm: 40, depthCm: 40, heightCm: 75, color: "#8a6a4c", accentColor: BLACK, params: { seatHeightCm: 75 } },
+  ...seatingPresets("barStool"),
   { id: "tv-55-stand", name: "55\" TV on stand", category: "tv", ...tvSize(55, "stand"), color: "#111111", accentColor: "#2b2826", params: { screenInches: 55, tvMount: "stand", tvOn: false } },
   { id: "tv-65-wall", name: "65\" TV, wall-mounted", category: "tv", ...tvSize(65, "wall"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvOn: false } },
+  { id: "tv-65-arm", name: "65\" TV on a pull-out bracket", category: "tv", ...tvSize(65, "arm"), elevationCm: 80, color: "#111111", accentColor: "#2b2826", params: { screenInches: 65, tvMount: "wall", tvArm: true, tvPulled: true, tvOn: false } },
   { id: "mirror", name: "Wall mirror", category: "mirror", widthCm: 70, depthCm: 3, heightCm: 110, elevationCm: 100, color: "#c9b48d", accentColor: "#c9b48d", params: { shape: "rect" } },
   { id: "mirror-arch", name: "Arched mirror", category: "mirror", widthCm: 60, depthCm: 3, heightCm: 90, elevationCm: 110, color: "#b8934f", accentColor: "#b8934f", params: { shape: "arch" } },
   { id: "mirror-arch-leaning", name: "Arched floor mirror", category: "mirror", widthCm: 80, depthCm: 25, heightCm: 180, color: "#2b2826", accentColor: "#2b2826", params: { shape: "arch", mount: "leaning" } },
@@ -263,9 +268,9 @@ export const PRESETS: FurniturePreset[] = [
   { id: "tv-panel-marble", name: "Marble TV panel", category: "tvPanel", widthCm: 240, depthCm: 3, heightCm: 180, elevationCm: 30, color: "#efebe5", accentColor: "#b8934f", finish: { main: "marble" }, params: { panelStyle: "slabs", panelGlow: "warm" } },
   { id: "tv-panel-shaker", name: "Panelled TV backboard, painted", category: "tvPanel", widthCm: 240, depthCm: 4, heightCm: 180, elevationCm: 30, color: "#9aa38a", accentColor: "#5f6853", params: { panelStyle: "shaker", panelWide: true, panelGlow: "off" } },
   { id: "tv-panel-padded", name: "Padded TV panel, bouclé", category: "tvPanel", widthCm: 220, depthCm: 6, heightCm: 150, elevationCm: 40, color: "#e6dccb", accentColor: "#8d7f6b", finish: { main: "boucle" }, params: { panelStyle: "padded", panelGlow: "off" } },
-  { id: "stairs-straight", name: "Straight staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "straight", stairWidthCm: 90, openRisers: false, banister: "right" } },
-  { id: "stairs-turn", name: "Staircase turning at a landing", category: "staircase", widthCm: 190, depthCm: 230, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "turnLeft", stairWidthCm: 90, openRisers: false, banister: "right" } },
-  { id: "stairs-open", name: "Open-tread staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#9b7350", accentColor: "#2b2a28", params: { stairShape: "straight", stairWidthCm: 90, openRisers: true, banister: "both" } },
+  { id: "stairs-straight", name: "Straight staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "straight", stairWidthCm: 90, openRisers: false, banister: "right", railStyle: "spindles", railColor: "#c19a6b", railFinish: "oak", railShape: "square", postTop: "cap" } },
+  { id: "stairs-turn", name: "Staircase turning at a landing", category: "staircase", widthCm: 190, depthCm: 230, heightCm: 260, color: "#c8a77e", accentColor: "#f1eee8", params: { stairShape: "turnLeft", stairWidthCm: 90, openRisers: false, banister: "right", railStyle: "spindles", railColor: "#c19a6b", railFinish: "oak", railShape: "square", postTop: "cap" } },
+  { id: "stairs-open", name: "Open-tread staircase", category: "staircase", widthCm: 90, depthCm: 300, heightCm: 260, color: "#9b7350", accentColor: "#2b2a28", params: { stairShape: "straight", stairWidthCm: 90, openRisers: true, banister: "both", railStyle: "metal", railShape: "round", postTop: "plain" } },
   ...gardenPresets(),
   ...boundaryPresets(),
   { id: "garden-light-festoon", name: "Festoon lights on poles", category: "lighting", widthCm: 400, depthCm: 12, heightCm: 240, color: "#2b2c2d", accentColor: "#ffdf9e", params: { lamp: "festoon" } },

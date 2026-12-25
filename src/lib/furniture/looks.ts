@@ -140,16 +140,16 @@ export function copyLook(from: FurniturePlacement, to: FurniturePlacement): Part
   return { color: from.color, accentColor: from.accentColor, finish: from.finish ? { ...from.finish } : undefined, params: { ...params, ...keep } };
 }
 const OWN_KEYS = [
-  "arms", "chaise", "chaiseWidthCm", "corner", "returnEnd", "seatDepthCm", "cushionDepthCm", "recliners", "reclined", "openDepthCm", "pedestal", "fittingSide",
+  "contents", "arms", "chaise", "chaiseWidthCm", "corner", "returnEnd", "seatDepthCm", "cushionDepthCm", "recliners", "reclined", "openDepthCm", "pedestal", "fittingSide",
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
-  "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "bowls", "screenInches", "tvMount", "tvOn", "artDesign", "artImageKey",
-  "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm", "contents",
+  "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey",
+  "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm",
   "garage", "bays", "toolSet", "benchUnder", "benchBack", "vice", "castors", "filled",
 ] as const satisfies ReadonlyArray<keyof ProceduralParams>;
 
 /** Pieces a look can be copied to: the same kind of thing in the same room. */
 export const alike = (f: FurniturePlacement, others: FurniturePlacement[]) =>
-  others.filter((o) => o.id !== f.id && o.category === f.category && !o.locked && o.modelKind !== "manufacturer" && (["decor", "dressing", "household", "lamp", "appliance", "garage"] as const).every((k) => o.params[k] === f.params[k]));
+  others.filter((o) => o.id !== f.id && o.category === f.category && !o.locked && o.modelKind !== "manufacturer" && (["decor", "dressing", "household", "lamp", "appliance", "car", "garage"] as const).every((k) => o.params[k] === f.params[k]));
 
 /** A piece made bigger or smaller all round. */
 export function scaled(f: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">, by: number) {

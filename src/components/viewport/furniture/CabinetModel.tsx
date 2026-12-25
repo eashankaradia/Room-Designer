@@ -10,7 +10,7 @@ import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras, type WardrobeM
 import { ShelfFill, type FillKind } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
-import { hasThings } from "@/lib/furniture/storage";
+import { STEEL_JOINT, hasThings } from "@/lib/furniture/storage";
 import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 
 /**
@@ -123,11 +123,11 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
               {/* the middle comes forward level with the doors */}
               {[b.x0, b.x1 - t].map((bx) => <Box key={bx} x0={bx} x1={bx + t} y0={y0} y1={h} z0={zB} z1={zF + DOOR_T} m={m.main} />)}
               {[y0, h - t].map((by) => <Box key={by} x0={b.x0 + t} x1={b.x1 - t} y0={by} y1={by + t} z0={zF} z1={zF + DOOR_T} m={m.main} />)}
-              <Inside p={p} lay={lay} x0={b.x0 + t} x1={b.x1 - t} top={h - t} zB={zB + t} m={m} kind="books" />
+              <Inside p={p} lay={lay} x0={b.x0 + t} x1={b.x1 - t} top={h - t} zB={zB + t} m={m} kind="books" at="m" />
             </group>
           ))}
-          {lay.showInside && (lay.bays.length ? [[-w / 2 + t, lay.bays[0].x0], [lay.bays[0].x1, w / 2 - t]] : [[-w / 2 + curve + 2, w / 2 - curve - 2]]).map(([a, b]) => <Inside key={a} p={p} lay={lay} x0={a} x1={b} top={arched ? straight : curve ? top : h - t} zB={zB + t} m={m} />)}
-          {(lay.showInside || lay.bays.length > 0) && <Contents p={p} only={(s) => s.key.startsWith("s")} />}
+          {lay.showInside && (lay.bays.length ? [[-w / 2 + t, lay.bays[0].x0], [lay.bays[0].x1, w / 2 - t]] : [[-w / 2 + curve + 2, w / 2 - curve - 2]]).map(([a, b], i) => <Inside key={a} at={i ? "r" : "s"} p={p} lay={lay} x0={a} x1={b} top={arched ? straight : curve ? top : h - t} zB={zB + t} m={m} />)}
+          <Contents p={p} only={(s) => !s.key.startsWith("d")} />
           {lay.doors.map((dr, i) => (
             <Door key={i} dr={dr} lay={lay} p={p} m={m} x={x} />
           ))}
@@ -137,7 +137,7 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
   );
 }
 
-function Inside({ p, lay, x0, x1, top, zB, m, kind }: { p: FurniturePlacement; lay: CabinetLayout; x0: number; x1: number; top: number; zB: number; m: WardrobeMats; kind?: FillKind }) {
+function Inside({ p, lay, x0, x1, top, zB, m, kind, at }: { p: FurniturePlacement; lay: CabinetLayout; x0: number; x1: number; top: number; zB: number; m: WardrobeMats; kind?: FillKind; at: string }) {
   const standing = React.useContext(Standing);
   const z1 = lay.zF - 1.5;
   return (
@@ -149,7 +149,7 @@ function Inside({ p, lay, x0, x1, top, zB, m, kind }: { p: FurniturePlacement; l
         <ShelfFill
           kind={kind ?? (lay.doorStyle === "fluted" ? "bottles" : "crockery")}
           seed={Math.round(p.widthCm + p.heightCm + x0)}
-          spaces={lay.shelves.map((y, i) => ({ x0, x1, y, clear: (lay.shelves[i + 1] ?? top) - y - 1.4, z0: zB, z1 })).filter((_, i) => !standing.includes(`"s${i}"`))}
+          spaces={lay.shelves.map((y, i) => ({ x0, x1, y, clear: (lay.shelves[i + 1] ?? top) - y - 1.4, z0: zB, z1 })).filter((_, i) => !standing.includes(`"${at}${i}"`))}
         />
       )}
     </group>
@@ -216,8 +216,9 @@ function SteelFramed({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayo
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const { baseH } = lay;
   const { cols, rows } = lay.grid!;
+  const standing = React.useContext(Standing);
   const r = 0.95;
-  const joint = 1.35;
+  const joint = STEEL_JOINT;
   const frame = React.useMemo(() => {
     const xs = Array.from({ length: cols + 1 }, (_, i) => -w / 2 + joint + (i * (w - 2 * joint)) / cols);
     const ys = Array.from({ length: rows + 1 }, (_, i) => Math.max(joint, baseH) + (i * (h - joint - Math.max(joint, baseH))) / rows);
@@ -263,8 +264,9 @@ function SteelFramed({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayo
           </group>
         );
       })}
-      {p.params.filled !== false && lay.bays.length > 0 && (
-        <ShelfFill kind="books" seed={Math.round(w + h)} spaces={lay.bays.map((c) => ({ x0: xs[col(c)] + 1.5, x1: xs[col(c) + 1] - 1.5, y: ys[row(c)] + 0.5, clear: ys[row(c) + 1] - ys[row(c)] - 2, z0: -zf + 1, z1: zf - 3 }))} />
+      <Contents p={p} />
+      {p.params.filled !== false && !hasThings(p) && lay.bays.length > 0 && (
+        <ShelfFill kind="books" seed={Math.round(w + h)} spaces={lay.bays.map((c) => ({ x0: xs[col(c)] + 1.5, x1: xs[col(c) + 1] - 1.5, y: ys[row(c)] + 0.5, clear: ys[row(c) + 1] - ys[row(c)] - 2, z0: -zf + 1, z1: zf - 3 })).filter((_, i) => !standing.includes(`"b${i}"`))} />
       )}
     </group>
   );

@@ -88,24 +88,54 @@ function wardrobeSpaces(p: Piece): StorageSpace[] {
   return out;
 }
 
+/** Half the thickness of a steel frame where its tubes meet, as CabinetModel draws it. */
+export const STEEL_JOINT = 1.35;
+
 function cabinetSpaces(p: Piece): StorageSpace[] {
   const lay = cabinetLayout(p);
   const w = p.widthCm;
   const zB = -p.depthCm / 2;
   const out: StorageSpace[] = [];
-  const top = lay.kind === "arched" ? p.heightCm - archRise(p) : p.heightCm - 1.8;
-  const n = lay.shelves.length;
-  for (let i = n - 1; i >= 0; i--) {
-    const y = lay.shelves[i];
-    // the space under an arch is as wide as the arch half way up what stands there
-    const arch = lay.kind === "arched" && i === n - 1 && y > top - 1;
-    const next = lay.shelves[i + 1];
-    const clear = arch ? Math.max(6, archRise(p) * 0.6) : (next !== undefined ? next - 1.4 : top) - y;
-    const half = arch ? w * 0.32 : w / 2 - lay.curve - 2;
-    // with an open middle, that is where things show
-    const middle = lay.bays[0];
-    out.push({ key: `s${i}`, name: upwards(i, n, "shelf"), kind: "shelf", x0: middle ? middle.x0 + 2 : -half, x1: middle ? middle.x1 - 2 : half, z0: zB + 1.8, z1: lay.zF - 1.5, y, clear, drawn: true, visible: lay.showInside || !!middle });
+  // a steel frame: the top row is open, the fronts below it don't open in 3D
+  if (lay.grid) {
+    const { cols, rows } = lay.grid;
+    const y0 = Math.max(STEEL_JOINT, lay.baseH);
+    const step = (p.heightCm - STEEL_JOINT - y0) / rows;
+    const cell = (i: number) => ({ col: i % cols, y: y0 + Math.floor(i / cols) * step + 0.5, clear: step - 2 });
+    const of = (c: { x0: number; x1: number }) => ({ x0: c.x0 + 2.5, x1: c.x1 - 2.5, z0: zB + 2.5, z1: p.depthCm / 2 - 4 });
+    const n = lay.drawers.length;
+    lay.bays.forEach((b, i) => {
+      const { col, y, clear } = cell(n + i);
+      out.push({ ...of(b), key: `b${i}`, name: join(across(col, cols), "Open shelf"), kind: "shelf", y, clear, drawn: true, visible: true });
+    });
+    for (let r = n / cols - 1; r >= 0; r--)
+      for (let c = 0; c < cols; c++) {
+        const { col, y, clear } = cell(r * cols + c);
+        out.push({ ...of(lay.drawers[c]), key: `d${r * cols + c}`, name: join(across(col, cols), upwards(r, n / cols, "drawer")), kind: "drawer", y, clear, drawn: false, visible: false });
+      }
+    return out;
   }
+  const top = lay.kind === "arched" ? p.heightCm - archRise(p) : lay.curve ? lay.doorY1 : p.heightCm - 1.8;
+  const n = lay.shelves.length;
+  // an open middle has shelves of its own, on show whether or not the doors are open
+  const [bay] = lay.bays;
+  const parts = bay
+    ? [
+        { at: "s", name: "Left", x0: -w / 2 + 2, x1: bay.x0 - 0.5, visible: lay.showInside },
+        { at: "m", name: "Open middle", x0: bay.x0 + 2, x1: bay.x1 - 2, visible: true },
+        { at: "r", name: "Right", x0: bay.x1 + 0.5, x1: w / 2 - 2, visible: lay.showInside },
+      ]
+    : [{ at: "s", name: "", x0: -w / 2 + lay.curve + 2, x1: w / 2 - lay.curve - 2, visible: lay.showInside }];
+  for (const part of parts)
+    for (let i = n - 1; i >= 0; i--) {
+      const y = lay.shelves[i];
+      // the space under an arch is as wide as the arch half way up what stands there
+      const arch = lay.kind === "arched" && i === n - 1 && y > top - 1;
+      const next = lay.shelves[i + 1];
+      const clear = arch ? Math.max(6, archRise(p) * 0.6) : (next !== undefined ? next - 1.4 : top) - y;
+      const x = arch ? { x0: -w * 0.32, x1: w * 0.32 } : { x0: part.x0, x1: part.x1 };
+      out.push({ ...x, key: `${part.at}${i}`, name: join(part.name, upwards(i, n, "shelf")), kind: "shelf", z0: zB + 1.8, z1: lay.zF - 1.5, y, clear, drawn: true, visible: part.visible });
+    }
   const rows = [...new Set(lay.drawers.map((d) => d.y0))];
   const cols = rows.length ? lay.drawers.length / rows.length : 0;
   const keys = lay.drawers.map((_, i) => `d${i}`);
@@ -206,6 +236,8 @@ function closedSpaces(p: Piece): StorageSpace[] {
     case "bathroomSink":
       return p.params.basin === "vanity" || p.params.basin === "wallVanity" ? [part("inside", "Cupboard under the basin")] : [];
     case "appliance":
+      if (p.params.appliance === "wineCooler") return [part("inside", "Bottles")];
+      if (p.params.kitchenDesign === "retroSmall") return [part("fridge", "Fridge")];
       return p.params.appliance === "fridgeFreezer" ? [part("fridge", "Fridge", "shelf", h * 0.6, h), part("freezer", "Freezer", "shelf", 0, h * 0.6)] : [];
     case "staircase":
       return p.params.understairs === "cupboard" ? [part("inside", "Cupboard under the stairs", "shelf", 0, h * 0.35)] : [];
@@ -232,6 +264,13 @@ function closedSpaces(p: Piece): StorageSpace[] {
         case "kitchenTrolley":
         case "drinksTrolley":
           return [part("top", "Top", "shelf", h * 0.6, h), part("bottom", "Bottom shelf", "shelf", 0, h * 0.5)];
+        case "islandShaker":
+        case "islandWaterfall":
+        case "islandFarmhouse":
+        case "islandCurved":
+          return [part("left", "Left cupboards", "shelf", 0, h - 4, -w / 2, 0), part("right", "Right cupboards", "shelf", 0, h - 4, 0, w / 2)];
+        case "butcherBlock":
+          return [part("inside", "Shelf underneath")];
         case "wineRack":
           return [part("inside", "Bottles")];
         default:
@@ -266,7 +305,7 @@ export function storageSpaces(p: Piece): StorageSpace[] {
 export function canOpen(p: Piece): boolean {
   if (p.modelKind === "manufacturer") return false;
   if (p.category === "wardrobe") return p.params.wardrobeDoors !== "open";
-  if (p.category === "cabinet") return true;
+  if (p.category === "cabinet") return p.params.cabinet !== "modular";
   if (isGarage(p)) return garageLayout(p).fronts.length > 0;
   return isUnit(p) && unitLayout(p).cells.some((c) => c.kind === "door" || c.kind === "drawer");
 }
