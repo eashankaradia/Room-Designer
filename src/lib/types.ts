@@ -41,9 +41,25 @@ export type FloorMaterialId =
   | "deck-composite"
   | "gravel"
   | "bark"
-  | "soil";
+  | "soil"
+  | "tarmac"
+  | "resin-gravel"
+  | "brushed-concrete"
+  | "pavement";
 
 /* ---------------------------------- Gardens --------------------------------- */
+
+/** Places round the house besides the garden itself (see lib/garden/outside.ts). */
+export type OutsidePlace = "frontGarden" | "driveway" | "garage";
+
+/** The public pavement and road running past one side of a front garden or driveway. */
+export interface Street {
+  side: WallId;
+  pavementCm: number;
+  roadCm: number;
+  /** The kerb is lowered along this side, for cars to cross. */
+  droppedKerb?: boolean;
+}
 
 /**
  * What stands along one side of a garden (see lib/garden/boundaries.ts).
@@ -116,6 +132,9 @@ export interface WindowDressing {
 }
 
 /** Surface finishes for generated furniture (manufacturer 3D files keep their own). */
+/** What fills a stair banister between its posts. */
+export type RailStyle = "spindles" | "turned" | "metal" | "bars" | "glass" | "panel";
+
 export type SurfaceFinishId =
   | "plain"
   | "linen"
@@ -252,6 +271,20 @@ export interface DoorFeature extends FeatureBase {
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
   toGarden?: boolean;
+  /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
+  garage?: GarageDoor;
+}
+
+/** How a garage door gets out of the way. */
+export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
+/** What the outside of a garage door looks like. A roller door is always slats. */
+export type GarageDoorLook = "ribbed" | "boarded" | "georgian" | "smooth";
+
+export interface GarageDoor {
+  opens: GarageDoorOpening;
+  look: GarageDoorLook;
+  /** A row of frosted panes near the top. */
+  windows?: boolean;
 }
 
 export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
@@ -445,6 +478,18 @@ export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
 export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "plain";
 
+/** Something kept in storage: a kind from lib/furniture/stuff.ts, in its usual colours unless given one. */
+export interface StoredThing {
+  kind: string;
+  color?: string;
+}
+
+/** One shelf, rail or drawer: a label in your own words, and the things drawn in it. */
+export interface SpaceContents {
+  label?: string;
+  things?: StoredThing[];
+}
+
 /** Shape options for the procedural generators. Every field is optional. */
 export interface ProceduralParams {
   /** People: standing, seated (on a sofa, chair or stool) or walking round the room. */
@@ -496,6 +541,11 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
+  tvArm?: boolean;
+  tvPulled?: boolean;
+  tvOutCm?: number;
+  tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
@@ -536,6 +586,19 @@ export interface ProceduralParams {
   understairs?: "open" | "cupboard";
   /** Staircases: which side has a banister, as you go up. */
   banister?: "left" | "right" | "both" | "none";
+  /** Staircases: what fills the banister (left out, square spindles), and its height above the steps' front edges (cm). */
+  railStyle?: RailStyle;
+  railHeightCm?: number;
+  /** Staircases: the handrail's profile, colour and finish. The posts take the accent colour, and so does a handrail with no colour of its own. */
+  railShape?: "square" | "round" | "flat";
+  railColor?: string;
+  railFinish?: SurfaceFinishId;
+  /** Staircases: spindle or bar colour, when it isn't the style's own. */
+  barColor?: string;
+  /** Staircases: the top of the banister's posts. */
+  postTop?: "plain" | "cap" | "ball";
+  /** Staircases: a handrail on the wall, on the sides with no banister. */
+  wallHandrail?: boolean;
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
   pedestal?: "none" | "left" | "right";
   /** Dressing tables: a mirror on top. */
@@ -588,8 +651,10 @@ export interface ProceduralParams {
   /** Wardrobes: the look of every door, and doors (numbered from 0, left to right) that are mirrors whatever the style. */
   doorStyle?: DoorStyle;
   mirrorDoors?: number[];
-  /** Wardrobes: show the doors open, with the rail and shelves inside. */
+  /** Wardrobes, cabinets, chests, sideboards and kitchen units: show the doors and drawers open, with what is inside. */
   doorsOpen?: boolean;
+  /** Storage: what is kept in each part of it, by the part's key (see lib/furniture/storage.ts). */
+  contents?: Record<string, SpaceContents>;
   /** Wardrobes: drawers below the doors (0 to 3). */
   drawers?: number;
   /** Wardrobes: a moulded cornice round the top. */
@@ -1239,6 +1304,10 @@ export interface Room {
   name: string;
   /** A garden: open to the sky, lit by the sun, with fences and walls along its sides. Missing means an ordinary room. */
   kind?: "garden";
+  /** What this place outside is. A front garden and a driveway are gardens; a garage is an ordinary room. Missing on a garden means the back garden. */
+  outside?: OutsidePlace;
+  /** The road and pavement past a front garden or driveway. */
+  street?: Street;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are

@@ -6,9 +6,9 @@ import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as Map
 import { Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { floorsInUse } from "@/lib/house";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { formatArea } from "@/lib/units";
+import { floorsInUse, isOutside, type Storey } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
 import { designSummary, money, moneyAll } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
@@ -210,13 +210,13 @@ function HousePane({ title, icon: Icon, testId, children }: { title: string; ico
 }
 
 /** Small floor buttons in the corner of a pane, when there is more than one floor. */
-function FloorPills<T extends number | null>({ label, levels, value, onChange }: { label: string; levels: T[]; value: T; onChange: (l: T) => void }) {
+function FloorPills<T extends Storey | null>({ label, levels, value, onChange }: { label: string; levels: T[]; value: T; onChange: (l: T) => void }) {
   if (levels.filter((l) => l !== null).length < 2) return null;
   return (
     <div role="radiogroup" aria-label={label} className="absolute right-2 top-2 flex max-w-[calc(100%-6.5rem)] gap-1 overflow-x-auto rounded-full border border-line bg-surface/92 p-0.5 shadow-soft">
       {levels.map((l) => (
         <button key={String(l)} role="radio" aria-checked={l === value} onClick={() => onChange(l)} className={cx("shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px]", l === value ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel")}>
-          {l === null ? "All" : l === 0 ? "Ground" : l === -1 ? "Basement" : `Floor ${l}`}
+          {l === null ? "All" : l === "outside" ? "Outside" : l === 0 ? "Ground" : Number(l) < 0 ? "Basement" : `Floor ${l}`}
         </button>
       ))}
     </div>
@@ -236,11 +236,12 @@ function House3DPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) =>
 
 /** The plan of every room, one storey at a time; tap a room to open it. Nothing moves here. */
 function HousePlanPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
-  const levels = floorsInUse(rooms);
-  const [level, setLevel] = React.useState(levels.includes(0) ? 0 : levels[0]);
+  const levels: Storey[] = floorsInUse(rooms.filter((r) => !isOutside(r)));
+  if (rooms.some(isOutside)) levels.push("outside");
+  const [level, setLevel] = React.useState<Storey>(levels.includes(0) ? 0 : levels[0]);
   return (
     <>
-      <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} />
+      <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} inPage />
       <FloorPills label="Storey" levels={levels} value={level} onChange={setLevel} />
     </>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFillingStorage } from "../furniture/StorageSection";
 import { SceneLabel } from "./SceneLabel";
 
 import { forgetCutaway, markCutaway, markStub } from "./cutaway";
@@ -29,6 +30,7 @@ import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
+import { StreetModel } from "./garden/Street";
 import { hideButKeepShadow } from "./cutaway";
 
 /**
@@ -48,6 +50,7 @@ function GardenScene({ room }: { room: Room }) {
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const filling = useFillingStorage(room);
   const viewMode = useUIStore((s) => s.viewMode);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
@@ -60,6 +63,7 @@ function GardenScene({ room }: { room: Room }) {
     <SelectContext.Provider value={select}>
     <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <GardenGround room={room} onSelect={() => select({ kind: "room" })} />
+      {room.street && <StreetModel room={room} rooms={rooms} whole={whole} onSelect={(wall) => select({ kind: "wall", wall })} />}
       {wallsOf(room).map((w) =>
         isFenceSide(room, w.id) ? (
           <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
@@ -75,7 +79,7 @@ function GardenScene({ room }: { room: Room }) {
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {!house && <CommentPins room={room} />}
-      {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
+      {!house && <RoomDimensions room={room} hidden={!showDimensions || filling || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
     </SceneRoomContext.Provider>
@@ -89,6 +93,7 @@ function IndoorScene({ room }: { room: Room }) {
   const mats = useRoomMaterials(room);
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions);
+  const filling = useFillingStorage(room);
   const viewMode = useUIStore((s) => s.viewMode);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
@@ -115,7 +120,7 @@ function IndoorScene({ room }: { room: Room }) {
       {!house && <SelectionBox room={room} />}
       {!house && <CommentPins room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
-      {!house && <RoomDimensions room={room} hidden={!showDimensions || viewMode === "walk" || viewMode === "plan"} />}
+      {!house && <RoomDimensions room={room} hidden={!showDimensions || filling || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
     </SceneRoomContext.Provider>
@@ -411,7 +416,7 @@ function featureBounds(f: ArchitecturalFeature, room: Room) {
   let z0 = 0;
   let z1 = Math.max(featureDepth(f), 1);
   if (f.type === "door" || f.type === "window" || f.type === "alcove") z0 = -(f.type === "alcove" ? Math.max(f.depthCm, t) : t);
-  if (f.type === "door") z1 = f.swing === "inward" && f.openAngleDeg > 0 ? f.widthCm : 2;
+  if (f.type === "door") z1 = !f.garage && f.swing === "inward" && f.openAngleDeg > 0 ? f.widthCm : 2;
   if (f.type === "bayWindow") {
     z0 = -f.projectionCm - 10;
     z1 = 1;

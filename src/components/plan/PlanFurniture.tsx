@@ -8,10 +8,12 @@ import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { carDef } from "@/lib/furniture/cars";
 import { stairLayout } from "@/lib/furniture/stairs";
+import { POST_CM, railLayout, type RailRun } from "@/lib/furniture/stairRail";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
+import { TV_PANEL_CM, armLines, tvPose } from "@/lib/furniture/tvArm";
 import { ringRadius } from "@/lib/furniture/swivel";
 import { useUIStore } from "@/lib/store/uiStore";
 
@@ -37,6 +39,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   // lights that are bars, tracks or stand out from a wall: drawn square, with their front marked where they have one
   const longLight = p.category === "lighting" && (p.params.lamp === "strip" || p.params.lamp === "picture" || ["bar", "row", "track", "swing", "upDown", "ring"].includes(p.params.lampStyle ?? ""));
 
+  const pulled = tvPose(p);
   let body: React.ReactNode;
   switch (p.category) {
     case "rug":
@@ -204,6 +207,8 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
     case "staircase": {
       // every tread, then the walking line with an arrow pointing up the stairs
       const lay = stairLayout(p);
+      const rails = railLayout(p);
+      const railLine = (r: RailRun) => ({ x1: r.at.x + r.dir.x * r.s0, y1: r.at.z + r.dir.z * r.s0, x2: r.at.x + r.dir.x * r.s1, y2: r.at.z + r.dir.z * r.s1 });
       const pts: [number, number][] = [];
       lay.flights.forEach((f, i) => {
         const a = f.treads[0];
@@ -226,6 +231,16 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
           <polyline points={pts.map((q) => q.join(",")).join(" ")} fill="none" stroke={STROKE} strokeWidth={px(1.2)} />
           <path d={`M ${last[0]} ${last[1]} L ${last[0] - ah * Math.cos(ang - 0.45)} ${last[1] - ah * Math.sin(ang - 0.45)} M ${last[0]} ${last[1]} L ${last[0] - ah * Math.cos(ang + 0.45)} ${last[1] - ah * Math.sin(ang + 0.45)}`} stroke={STROKE} strokeWidth={px(1.2)} fill="none" />
           <circle cx={pts[0][0]} cy={pts[0][1] - 4} r={2.5} fill={STROKE} />
+          {/* the banister with its posts, and a finer line for a handrail on the wall */}
+          {rails.banisters.map((r, i) => (
+            <line key={`b${i}`} {...railLine(r)} stroke={stroke} strokeWidth={4} />
+          ))}
+          {rails.posts.map((q, i) => (
+            <rect key={`p${i}`} x={q.x - POST_CM / 2} y={q.z - POST_CM / 2} width={POST_CM} height={POST_CM} fill={stroke} />
+          ))}
+          {rails.handrails.map((r, i) => (
+            <line key={`h${i}`} {...railLine(r)} stroke={stroke} strokeWidth={2} />
+          ))}
         </>
       );
       break;
@@ -275,6 +290,22 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
       break;
+    case "tv":
+      body = pulled ? (
+        <>
+          {armLines(p, pulled).map((pts, i) => (
+            <polyline key={i} points={pts.map((q) => q.join(",")).join(" ")} fill="none" stroke={STROKE} strokeWidth={px(1.2)} strokeLinejoin="round" />
+          ))}
+          <rect x={-12} y={-d / 2} width={24} height={2} fill={STROKE} />
+          <g transform={`translate(0 ${pulled.backZ}) rotate(${pulled.turnDeg})`}>
+            <rect x={-w / 2} y={0} width={w} height={TV_PANEL_CM} fill={fill} stroke={stroke} strokeWidth={sw} />
+            <line x1={-w / 2 + 2} y1={TV_PANEL_CM} x2={w / 2 - 2} y2={TV_PANEL_CM} stroke={stroke} strokeWidth={px(selected ? 3 : 2)} strokeLinecap="round" />
+          </g>
+        </>
+      ) : (
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />
+      );
+      break;
     case "wardrobe":
       body = <WardrobeSymbol p={p} stroke={stroke} sw={sw} thin={thin} px={px} />;
       break;
@@ -303,7 +334,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !pulled && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
