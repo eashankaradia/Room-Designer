@@ -35,8 +35,8 @@ const personKey = (f: Room["furniture"][number], held: boolean) => JSON.stringif
 export function CrowdLife({ room, show, children }: { room: Room; show: boolean; children: React.ReactNode }) {
   const crowd = React.useRef<Crowd | null>(null);
   const house = useHouseRoom();
-  // seen through a doorway they move along with this room's pictures, without asking for any
-  const passive = !!house?.lit;
+  // seen through a doorway they move along with this room's pictures, without asking for any; nor on a floor out of sight
+  const passive = !!house?.lit || !!house?.away;
   const held = useUIStore((s) => (!house && s.selection?.kind === "furniture" ? s.selection.id : null));
   const get = useThree((s) => s.get);
   const people = room.furniture.some((f) => f.category === "person");

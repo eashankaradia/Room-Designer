@@ -4,6 +4,21 @@ import { touchShadows } from "./redraw";
 /** Layer only the sun's shadow camera sees: things on it cast shadows but are never drawn or clicked. */
 export const SHADOW_ONLY_LAYER = 2;
 
+/** Layer nothing looks at: things on it are not drawn, cast no shadow and can't be clicked. */
+const AWAY_LAYER = 3;
+
+/**
+ * Put everything of a room out of sight, or back, except its lights: their number must stay
+ * the same (see cutAway). Safe to call every frame, which also catches models that load meanwhile.
+ */
+export function putAway(obj: THREE.Object3D, away: boolean) {
+  const from = away ? 0 : AWAY_LAYER;
+  const to = away ? AWAY_LAYER : 0;
+  obj.traverse((o) => {
+    if (!(o as THREE.Light).isLight && o.layers.mask === 1 << from) o.layers.set(to);
+  });
+}
+
 /**
  * Walls (and everything on them) that are cut away or hidden by hand are only
  * hidden from the camera: a mirror still sees them. Code that hides an object

@@ -22,14 +22,15 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   const { room, shadowIds } = useSceneLighting();
   const house = useHouseRoom();
   const light = lightOf(p);
-  const level = effectiveLevel(p, room);
+  const set = effectiveLevel(p, room);
+  const level = house?.away ? 0 : set;
   const color = kelvinToHex(light.kelvin);
   const targetRef = React.useRef<THREE.Object3D>(null);
   const spotRef = React.useRef<THREE.SpotLight>(null);
   React.useLayoutEffect(() => {
     if (spotRef.current && targetRef.current) spotRef.current.target = targetRef.current;
   });
-  if (house && (level <= 0 || light.lumens <= 0)) return null;
+  if (house && (set <= 0 || light.lumens <= 0)) return null;
   const shadows = shadowIds.has(p.id);
   const lumens = light.lumens * source.share;
   const { at, dir } = source;
