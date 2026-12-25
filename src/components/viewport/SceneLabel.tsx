@@ -17,11 +17,14 @@ export function SceneLabel({ position, children, style, zIndex = 20 }: { positio
   const { gl, camera, size, events } = useThree();
   const [el] = React.useState(() => document.createElement("div"));
   const root = React.useRef<Root | null>(null);
+  const last = React.useRef("");
   const target = (events.connected as HTMLElement | undefined) ?? (gl.domElement.parentNode as HTMLElement | null);
 
   React.useLayoutEffect(() => {
     if (!target) return;
     el.style.cssText = `position:absolute;top:0;left:0;pointer-events:none;z-index:${zIndex};will-change:transform;`;
+    // the line above wiped where it was put: place it again on the next frame
+    last.current = "";
     target.appendChild(el);
     const r = (root.current ??= createRoot(el));
     return () => {
@@ -41,7 +44,6 @@ export function SceneLabel({ position, children, style, zIndex = 20 }: { positio
   });
 
   const v = React.useMemo(() => new THREE.Vector3(), []);
-  const last = React.useRef("");
   useFrame(() => {
     if (!group.current) return;
     group.current.getWorldPosition(v);

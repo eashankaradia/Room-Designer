@@ -221,18 +221,27 @@ export function StorageSection({ room, item }: { room: Room; item: FurniturePlac
   );
 }
 
+/** The "What's inside" panel is up for the selected piece: the measurements make way for the labels. */
+export function useFillingStorage(room: Room): boolean {
+  const id = useUIStore((s) => (s.storageOpen && s.selection?.kind === "furniture" ? s.selection.id : null));
+  return React.useMemo(() => {
+    const item = id ? room.furniture.find((f) => f.id === id) : undefined;
+    return !!item && storageSpaces(item).length > 0;
+  }, [id, room.furniture]);
+}
+
 /** The same as a panel over the 3D view, so on a phone you can watch things go in. */
 export function StoragePanel({ room }: { room: Room }) {
-  const open = useUIStore((s) => s.storageOpen);
+  const open = useFillingStorage(room);
   const setOpen = useUIStore((s) => s.setStorageOpen);
   const selection = useUIStore((s) => s.selection);
   const item = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
-  if (!open || !item || !storageSpaces(item).length) return null;
+  if (!open || !item) return null;
   return (
     <section
       aria-label="What's inside"
       data-testid="storage-panel"
-      className="pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex max-h-[48%] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-float sm:inset-x-auto sm:bottom-16 sm:left-3 sm:max-h-[65%] sm:w-80"
+      className="pointer-events-auto absolute inset-x-3 bottom-3 z-30 flex max-h-[48%] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-float sm:inset-x-auto sm:bottom-16 sm:right-3 sm:max-h-[65%] sm:w-80"
     >
       <header className="flex items-center justify-between border-b border-line py-1.5 pl-3 pr-1.5">
         <h2 className="min-w-0 truncate text-[13px] font-semibold text-ink">Inside: {item.name}</h2>
