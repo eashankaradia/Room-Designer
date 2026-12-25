@@ -73,9 +73,10 @@ function lookFor(garden: Room): Pt[] {
 /**
  * The windows and glazed or open outside doors of a room you can see a garden
  * through: the garden is in front of them, however far off, with none of the
- * house in the way. Upstairs windows look down on it.
+ * house in the way. Upstairs windows look down on it. `closing` are doors (by
+ * shared id) on their way shut, which can still be seen under.
  */
-export function openingsOntoGardens(room: Room, rooms: Room[]): { opening: OutsideOpening; gardens: Room[] }[] {
+export function openingsOntoGardens(room: Room, rooms: Room[], closing: string[] = []): { opening: OutsideOpening; gardens: Room[] }[] {
   if (isGarden(room)) return [];
   const home = rooms.filter((r) => r.projectId === room.projectId);
   const gardens = home.filter((r) => isGarden(r) && r.house.level <= room.house.level);
@@ -86,7 +87,7 @@ export function openingsOntoGardens(room: Room, rooms: Room[]): { opening: Outsi
   const out: { opening: OutsideOpening; gardens: Room[] }[] = [];
   for (const f of room.features) {
     if (f.type !== "window" && f.type !== "bayWindow" && f.type !== "door") continue;
-    if (f.type === "door" && !(seeThrough(f) && (f.toGarden || f.leadsOutside))) continue;
+    if (f.type === "door" && !((seeThrough(f) || (f.sharedId && closing.includes(f.sharedId))) && (f.toGarden || f.leadsOutside))) continue;
     const w = walls.find((x) => x.id === f.wall);
     if (!w) continue;
     const away = { x: -w.normal.x, z: -w.normal.z };

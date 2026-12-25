@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import { roomToHouse } from "./house";
 import { wallsOf, type Pt } from "./geometry/shape";
-import type { ArchitecturalFeature, DoorFeature, Room, WallId, WindowFeature } from "./types";
+import type { ArchitecturalFeature, Boundary, DoorFeature, Room, WallId, WindowFeature } from "./types";
 
 /**
  * Doors between rooms. When a door sits in a wall that backs onto another room
@@ -21,6 +21,8 @@ import type { ArchitecturalFeature, DoorFeature, Room, WallId, WindowFeature } f
  *    other room; a door already drawn there in the same place becomes its other
  *    side instead of a second door.
  */
+
+const HOUSE_WALL: Boundary = { style: "house", heightCm: 260, color: "#a4553c" };
 
 type SharedFeature = DoorFeature | WindowFeature;
 
@@ -211,8 +213,21 @@ export function reconcileSharedDoors(rooms: Room[], projectId: string, opts: Rec
       replace(r.id, toGarden ? rest : { ...f, toGarden: true });
     }
 
-  if (!changed.size) return rooms;
-  return rooms.map((r) => (changed.has(r.id) ? { ...r, features: feats.get(r.id)!, updatedAt: now } : r));
+  // 4. The side of a driveway a garage opens onto is the garage's front, not a fence or nothing.
+  const fronts = new Map<string, WallId[]>();
+  for (const r of inHome) {
+    if (r.kind !== "garden") continue;
+    const sides = feats.get(r.id)!.filter((f) => f.type === "door" && f.garage && f.sharedId && (r.boundaries?.[f.wall] ?? r.boundary)?.style !== "house").map((f) => f.wall);
+    if (sides.length) fronts.set(r.id, sides);
+  }
+
+  if (!changed.size && !fronts.size) return rooms;
+  return rooms.map((r) => {
+    const sides = fronts.get(r.id);
+    if (!sides && !changed.has(r.id)) return r;
+    const boundaries = sides && { boundaries: { ...r.boundaries, ...Object.fromEntries(sides.map((w) => [w, HOUSE_WALL])) } };
+    return { ...r, ...boundaries, features: feats.get(r.id)!, updatedAt: now };
+  });
 }
 
 /** The room on the other side of a shared door, for showing "Shared with Kitchen". */

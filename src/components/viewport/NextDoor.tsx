@@ -25,6 +25,7 @@ import { isGarden } from "@/lib/garden/boundaries";
 import { outdoorState } from "./garden/OutdoorLight";
 import { OutsideView } from "./garden/OutsideView";
 import { useDoorways } from "./useDoorways";
+import { useClosing } from "./features/garageMotion";
 
 /**
  * The rooms on the other side of this room's doors. Each open, ajar or glazed
@@ -45,10 +46,12 @@ export function NextDoor({ room }: { room: Room }) {
   const cameraKey = useThree((s) => s.camera.uuid);
   const setup = React.useMemo(() => daylightSetup(room, room.lighting, sky), [room, sky]);
   const here = React.useMemo(() => roomGlow(room, room.lighting, setup), [room, setup]);
+  // a garage door coming down still shows what's behind it until it's shut
+  const closing = useClosing((s) => s.ids);
   const views = React.useMemo(() => {
     // gardens are seen through OutsideView, and from a garden the next one is simply there
-    return doorways.filter((d) => d.seeThrough && !isGarden(d.next));
-  }, [doorways]);
+    return doorways.filter((d) => !isGarden(d.next) && (d.seeThrough || (!!d.feature.sharedId && closing.includes(d.feature.sharedId))));
+  }, [doorways, closing]);
   return (
     <group name="next-door">
       {views.map((v) => (

@@ -30,6 +30,7 @@ const LINING = 2;
 export function doorOpening(f: DoorLike): { open: number; glass: number } {
   if (f.type === "door") {
     const deg = Math.min(90, Math.max(0, f.openAngleDeg));
+    if (f.garage) return { open: deg / 90, glass: 0 };
     // the gap at the free edge grows as 1 - cos; light also gets round the edge of the leaf
     const open = deg <= 0 ? 0 : Math.min(1, 1 - Math.cos((deg * Math.PI) / 180) + 0.15 * Math.sin((deg * Math.PI) / 180));
     const g = f.glazing && f.glazing !== "none" ? DOOR_GLASS[f.glazing] : null;

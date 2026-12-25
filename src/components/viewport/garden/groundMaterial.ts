@@ -28,8 +28,11 @@ const growing = (id: FloorMaterialId) => id === "lawn" || id === "meadow" || id 
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 
-/** `fade`: the ground outside the garden, which melts into the sky's colour far away. */
-export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color }): THREE.MeshStandardMaterial {
+/** How many sunken roads the ground outside can be left open over. */
+export const MAX_ROADS = 4;
+
+/** `fade`: the ground outside the garden, which melts into the sky's colour far away. `holes`: rectangles (x0, z0, x1, z1, in its own frame) left open in it. */
+export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color }, holes?: { value: THREE.Vector4[] }): THREE.MeshStandardMaterial {
   const key = `${id}${fade ? ":far" : ""}`;
   const hit = fade ? undefined : cache.get(key);
   if (hit) return hit;
@@ -42,23 +45,25 @@ export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color 
   const amount = patchiness(id).toFixed(3);
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vGroundPos;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroundPos = (modelMatrix * vec4(position, 1.0)).xyz;");
+      .replace("#include <common>", `#include <common>\nvarying vec3 vGroundPos;${holes ? "varying vec2 vGroundOwn;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvGroundPos = (modelMatrix * vec4(position, 1.0)).xyz;${holes ? "vGroundOwn = position.xz;" : ""}`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${NOISE}${fade ? "uniform vec3 uFar;" : ""}`)
+      .replace("#include <common>", `#include <common>\n${NOISE}${fade ? "uniform vec3 uFar;" : ""}${holes ? `uniform vec4 uHoles[${MAX_ROADS}]; varying vec2 vGroundOwn;` : ""}`)
       .replace(
         "#include <map_fragment>",
-        `#include <map_fragment>
+        `${holes ? `for (int i = 0; i < ${MAX_ROADS}; i++) if (vGroundOwn.x > uHoles[i].x && vGroundOwn.y > uHoles[i].y && vGroundOwn.x < uHoles[i].z && vGroundOwn.y < uHoles[i].w) discard;` : ""}
+        #include <map_fragment>
         float gp = gNoise(vGroundPos.xz * 0.55) * 0.5 + gNoise(vGroundPos.xz * 1.7 + 9.0) * 0.32 + gNoise(vGroundPos.xz * 5.0 + 3.0) * 0.18;
         diffuseColor.rgb *= 1.0 + (gp - 0.5) * 2.0 * ${amount};`,
       );
     if (growing(id)) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", MATT);
+    if (holes) s.uniforms.uHoles = holes;
     if (fade) {
       s.uniforms.uFar = fade;
       s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, uFar, smoothstep(30.0, 165.0, length(vGroundPos.xz)));\n#include <opaque_fragment>");
     }
   };
-  m.customProgramCacheKey = () => `ground:${amount}:${!!fade}:${growing(id)}`;
+  m.customProgramCacheKey = () => `ground:${amount}:${!!fade}:${!!holes}:${growing(id)}`;
   if (!fade) cache.set(key, m);
   return m;
 }

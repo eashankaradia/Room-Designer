@@ -223,6 +223,8 @@ function wardrobeThings(f: FurniturePlacement, floor: Floor): ThingPlace[] {
 function doorPlaces(room: FloorRoom, floor: Floor): DoorPlace[] {
   const out: DoorPlace[] = [];
   const add = (f: DoorLike) => {
+    // too big to open by hand in passing
+    if (f.type === "door" && f.garage) return;
     const frame = wallFrame(room, f.wall);
     const x0 = f.offsetCm;
     const x1 = x0 + f.widthCm;

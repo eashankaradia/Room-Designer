@@ -105,6 +105,18 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number) {
   k.box("plastic", WHITE, x0, x1, y1 - 6, y1, face + 4, face + 12);
   k.box("render", STONE, x0 - 2, x1 + 2, -4, Math.max(0.5, y0), face - 6, face + 12);
   if (isOpen(f)) return;
+  if (f.garage) {
+    // five sections, or the slats of a roller door
+    const rows = f.garage.opens === "roller" ? 14 : 5;
+    const h = (y1 - 6 - y0) / rows;
+    for (let i = 0; i < rows; i++) k.box("plastic", f.color, x0 + 6, x1 - 6, y0 + i * h + 0.8, y0 + (i + 1) * h, face + 7, face + 11, { vary: 0 });
+    if (f.garage.windows && rows === 5) {
+      const n = Math.max(2, Math.round(f.widthCm / 58));
+      const w = (x1 - x0 - 12) / n;
+      for (let i = 0; i < n; i++) k.box("glass", "#ffffff", x0 + 6 + i * w + 9, x0 + 6 + (i + 1) * w - 9, y0 + 3 * h + 9, y0 + 4 * h - 9, face + 6.4, face + 7);
+    }
+    return;
+  }
   const leaves = Math.max(1, f.leaves);
   const w = (x1 - x0 - 12) / leaves;
   const h = y1 - 6 - y0;

@@ -13,17 +13,20 @@ import { isGarden } from "@/lib/garden/boundaries";
 import { storeyHeights } from "@/lib/house";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { useClosing } from "../features/garageMotion";
 import { RoomRootContext } from "../houseContext";
 import { SmoothPortal } from "../redraw";
 import { wallHidden } from "../RoomScene";
 import { outdoorColours, realisticExposure } from "../Viewport3D";
 import { GardenBeside, HouseOutside } from "./HouseOutside";
-import { OutdoorLighting, outdoorState, seenFromInside } from "./OutdoorLight";
+import { OutdoorLighting, outdoorState, roadsBeside, seenFromInside } from "./OutdoorLight";
 
 /** The garden seen through a room's windows and open or glazed doors, or nothing if none of them looks onto one. */
 export function OutsideView({ room, realistic, here }: { room: Room; realistic: boolean; here: RoomGlow }) {
   const rooms = useProjectStore((s) => s.rooms);
-  const seen = React.useMemo(() => openingsOntoGardens(room, rooms), [room, rooms]);
+  // a garage door coming down still shows the drive until it's shut
+  const closing = useClosing((s) => s.ids);
+  const seen = React.useMemo(() => openingsOntoGardens(room, rooms, closing), [room, rooms, closing]);
   if (!seen.length) return null;
   return <Outside room={room} rooms={rooms} seen={seen} realistic={realistic} here={here} />;
 }
@@ -138,6 +141,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
   const floors = React.useMemo(() => storeyHeights(rooms.filter((r) => r.projectId === room.projectId && !isGarden(r))), [rooms, room.projectId]);
   const down = (floors.get(room.house.level) ?? 0) - (floors.get(main.house.level) ?? 0);
   const lit = React.useMemo(() => ({ ...main, lighting: sameMoment(main.lighting, room.lighting) }), [main, room.lighting]);
+  const roads = React.useMemo(() => roadsBeside(main, gardens, rooms), [main, gardens, rooms]);
   const outdoor = outdoorColours(Math.min(1, lit.lighting.daylight));
   return (
     <mesh ref={ref} name="garden-view" geometry={geometry} raycast={() => null}>
@@ -145,7 +149,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
         <color attach="background" args={[outdoor.background]} />
         <SmoothPortal>
           <group position={[place.x / CM_PER_UNIT, -down / CM_PER_UNIT, place.z / CM_PER_UNIT]} rotation={[0, (place.turnDeg * Math.PI) / 180, 0]}>
-            <OutdoorLighting room={lit} sky={sky} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
+            <OutdoorLighting room={lit} sky={sky} roads={roads} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
             <HouseOutside from={lit} gardens={gardens} indoorsAt={floors.get(room.house.level) ?? 0} />
             {gardens.map((g) => (
               <GardenBeside key={g.id} from={lit} garden={g} />
