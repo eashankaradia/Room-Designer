@@ -1,3 +1,4 @@
+import { TV_PANEL_CM, onScreen, tvPose } from "./furniture/tvArm";
 import type { FurniturePlacement, Room, RoomLighting } from "./types";
 import { pointInRoom, surfaceM2, type ShapeRoom } from "./geometry/shape";
 import { TV_NITS, effectiveLevel, isLight, lightOf, pointCandela, spotCandela } from "./lighting";
@@ -74,6 +75,15 @@ export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting
       const areaM2 = (Math.max(0, p.widthCm - 2) * Math.max(0, p.heightCm - y0 - 2)) / 10000;
       const rot = (p.rotationDeg * Math.PI) / 180;
       const candela = TV_NITS * areaM2;
+      // pulled out on its bracket, it shines from there and the way it is turned
+      const pose = tvPose(p);
+      if (pose) {
+        const face = onScreen(pose, 0, TV_PANEL_CM);
+        const way = rot + (pose.turnDeg * Math.PI) / 180;
+        const [c, s] = [Math.cos(rot), Math.sin(rot)];
+        out.push({ id: p.id, kind: "lambertFront", x: p.xCm + face.x * c - face.z * s, z: p.zCm + face.x * s + face.z * c, y: p.elevationCm + p.heightCm / 2, candela, lumens: Math.PI * candela, front: [-Math.sin(way), Math.cos(way)] });
+        continue;
+      }
       out.push({ id: p.id, kind: "lambertFront", x: p.xCm, z: p.zCm, y: p.elevationCm + (y0 + p.heightCm) / 2, candela, lumens: Math.PI * candela, front: [-Math.sin(rot), Math.cos(rot)] });
       continue;
     }

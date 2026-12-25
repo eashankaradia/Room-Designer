@@ -22,13 +22,13 @@ export default function Page() {
   const [turn] = React.useState(() => (typeof window !== "undefined" ? Number(new URLSearchParams(location.search).get("turn") ?? 0) : 0));
   // ?cat=household for the bigger things for every room (one room of them with &group=children)
   // ?cat=car for the cars, on a sunny drive
-  // ?cat=garden, gardenArea or gardenWall shows the garden pieces (one group of items with &group=plants), under a real sky
+  // ?cat=garden, gardenArea or gardenWall shows the garden pieces (one group of items with &group=trees, or a heading of plants with &group=climbers), under a real sky
   const [group] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(location.search).get("group") ?? "" : ""));
   // ?cat=appliance&group=sink,hob for kitchen appliances of those kinds
   // ?cat=light shows every light and lit picture, switched on in a dim room, on a wall where they hang on one
   const lights = cat === "light";
   const outdoors = cat.startsWith("garden") || cat === "car";
-  const list = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.appliance ? group.split(",").includes(p.params.appliance) : p.params.garden ? GARDEN_BY_KIND[p.params.garden].group === group : p.params.household ? HOUSEHOLD_BY_KIND[p.params.household].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
+  const list = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.appliance ? group.split(",").includes(p.params.appliance) : p.params.garden ? [GARDEN_BY_KIND[p.params.garden].group, GARDEN_BY_KIND[p.params.garden].heading as string].includes(group) : p.params.household ? HOUSEHOLD_BY_KIND[p.params.household].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
   const cols = Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
