@@ -5,6 +5,7 @@ import * as React from "react";
 import { TooltipProvider } from "@/components/ui";
 import { useProjectStore, undo, redo } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
+import { useLive, useLiveClock } from "@/lib/live/liveStore";
 import { TopBar } from "./TopBar";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightPanel } from "./RightPanel";
@@ -44,6 +45,7 @@ export function AppShell() {
 
   useCommentSync(shared === "ready");
   useKeyboardShortcuts();
+  useLiveClock();
 
   // The home page shows when the home has rooms; opening or creating a room goes to the editor.
   const page = useUIStore((s) => s.page);
@@ -52,8 +54,14 @@ export function AppShell() {
   // Before the first room there is nothing for the menu or the properties panel to show.
   const firstRun = useProjectStore((s) => s.rooms.length === 0);
   const viewMode = useUIStore((s) => s.viewMode);
+  // the day plays in 3D: going to the plan, the home page or anywhere else ends it
+  const live = useUIStore((s) => s.live);
+  React.useEffect(() => {
+    if (live && (page !== "editor" || viewMode === "plan")) useLive.getState().stop();
+  }, [live, page, viewMode]);
+  React.useEffect(() => () => useLive.getState().stop(), []);
   // The properties panel is about the room on screen, so it shows only in the room editor.
-  const showRight = !firstRun && page === "editor" && viewMode !== "house";
+  const showRight = !live && !firstRun && page === "editor" && viewMode !== "house";
   // opening a room goes to the editor; switching homes (which changes the room too) stays on the home view
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const lastRoom = React.useRef({ room: activeRoomId, project: activeProjectId });
@@ -68,7 +76,7 @@ export function AppShell() {
     return (
       <TooltipProvider>
         <div className="flex h-dvh flex-col bg-canvas text-ink" data-testid="view-only">
-          <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />
+          {!live && <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />}
           <div className="relative flex min-h-0 flex-1">
             <main className="relative min-w-0 flex-1">
               <Workspace />
@@ -82,9 +90,9 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col bg-canvas text-ink">
-        <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />
+        {!live && <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />}
         <div className="relative flex min-h-0 flex-1">
-          {!firstRun && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
+          {!firstRun && !live && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
           <main className="relative min-w-0 flex-1">
             <Workspace />
             {page === "home" && hasRooms && <HomePage />}
@@ -109,6 +117,17 @@ function useKeyboardShortcuts() {
       const el = document.activeElement as HTMLElement | null;
       const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.getAttribute("role") === "combobox");
       const mod = e.metaKey || e.ctrlKey;
+      const day = useLive.getState();
+      if (day.on) {
+        // only for looking at: play, pause, leave and change the view, and nothing else
+        if (typing || mod || e.altKey) return;
+        if (e.key === "Escape") day.stop();
+        else if (e.key === " " && el?.tagName !== "BUTTON") {
+          e.preventDefault();
+          day.setPlaying(!day.playing);
+        } else if (VIEW_KEYS[e.key]) useUIStore.getState().setViewMode(VIEW_KEYS[e.key]);
+        return;
+      }
       if (mod && e.key.toLowerCase() === "z") {
         if (typing) return;
         e.preventDefault();

@@ -77,10 +77,10 @@ function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
  * the floor; use the gizmo to move on any axis, rotate or resize.
  */
 export function FurnitureLayer({ room }: { room: Room }) {
-  const show = useUIStore((s) => s.showFurniture);
+  const show = useUIStore((s) => s.showFurniture || s.live);
   const live = useLiveRoom(room);
   const house = useHouseRoom();
-  const showPeople = useUIStore((s) => s.showPeople);
+  const showPeople = useUIStore((s) => s.showPeople || s.live);
   const filling = useFillingStorage(room);
   const flatId = useUIStore((s) => s.wallFlat?.wall ?? null);
   // looking at a wall flat: only what's on that wall, so nothing in the room stands in the way

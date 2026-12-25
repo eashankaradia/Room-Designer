@@ -204,6 +204,14 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
 - **Labels**: hover a button with a mouse, or long-press it on a phone, to see what it does.
 - **Inspiration**: paste a Pinterest, Instagram or web link to save the post's picture, title and author (a copy of the picture is kept in this browser). Instagram usually hides posts from servers; add a screenshot instead and the link is kept. Tag a pin to a room, add a note, open the board, or use a pin as a room reference image.
 
+## Playing the house through its day
+
+The play button (bottom right of a room, or at the top of the House view) shows the home live, for looking at only. An hour passes every half minute or so: the sun goes round, curtains close and lamps come on when it gets dark, the TV plays while somebody watches it, and everyone in the home gets something else to do each hour. Pick a vibe (cosy, film night, friends over, bedtime) or drag the clock.
+
+- `lib/live/day.ts` is the clock and the vibes, `cast.ts` decides who does what and where, `house.ts` makes copies of the rooms as they are at that hour, and `liveStore.ts` plays them. Nothing is written to the project.
+- To add something for people to do: a `Doing` in `cast.ts` (with what it needs and when they fancy it), how it goes in `lib/people/day.ts`, and its pose in `viewport/people/body.ts`.
+- The number of lights and materials must stay the same from hour to hour, or phones freeze while shaders are built: `node tests/e2e/live-day.mjs` checks it.
+
 ## Home page and product library page
 
 - **Home page** (Home in the menu, or the logo): quick links to your rooms and your furniture and products.

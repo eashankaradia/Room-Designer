@@ -21,6 +21,10 @@ import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import type { HousePlacement, Room } from "@/lib/types";
+import { PlayButton } from "../live/LiveBar";
+import { HouseClock, HouseLamps, houseLights } from "../live/HouseLife";
+import { useShownRooms } from "@/lib/live/liveStore";
+import { EaseLights } from "../viewport/EaseLights";
 import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { PlanRuler } from "./PlanRuler";
@@ -43,10 +47,13 @@ import { boundaryDef, boundaryOf, isGarden } from "@/lib/garden/boundaries";
 /** The whole home: every room laid out on a plan, or all of them together in 3D. */
 export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const projectId = useProjectStore((s) => s.activeProjectId);
-  const allRooms = useProjectStore((s) => s.rooms);
+  const allRooms = useShownRooms();
   const rooms = React.useMemo(() => allRooms.filter((r) => r.projectId === projectId), [allRooms, projectId]);
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
-  const [mode, setMode] = React.useState<"plan" | "3d">("plan");
+  const live = useUIStore((s) => s.live);
+  const [picked, setMode] = React.useState<"plan" | "3d">("plan");
+  // the day plays in 3D
+  const mode = live ? "3d" : picked;
   const levels = React.useMemo(() => [...new Set([0, ...rooms.filter((r) => !isOutside(r)).map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   // open on the floor of the room you came from
@@ -78,9 +85,9 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       <div className="@container pointer-events-none absolute inset-x-3 top-3">
         <div className="flex flex-wrap items-start gap-2">
           {switcher}
-          <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
+          {!live && <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
             <Segmented<"plan" | "3d"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }]} />
-          </div>
+          </div>}
           {mode === "plan" && (
             <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
               <Segmented<string>
@@ -94,7 +101,8 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
               />
             </div>
           )}
-          <div className="pointer-events-auto ml-auto flex items-center gap-2">
+          {!live && <div className="pointer-events-auto ml-auto flex items-center gap-2">
+            {rooms.length > 0 && <PlayButton />}
             {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
             {!viewOnly && <AddOutside />}
             {!viewOnly && (
@@ -102,10 +110,10 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
                 <Plus className="h-4 w-4" /> Add room
               </Button>
             )}
-          </div>
+          </div>}
         </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
+      {!live && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
         <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur">
           <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
           {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : " · click a room to open it"}
@@ -115,7 +123,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
             {overlaps.map(([a, b]) => `${a.name} overlaps ${b.name}`).join(" · ")}
           </div>
         )}
-      </div>
+      </div>}
       {mode === "plan" && !measuring && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
       {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={setCreating} />}
     </div>
@@ -518,9 +526,14 @@ function DrawWhenNeeded() {
   return null;
 }
 
+/** While its day plays, the house is never darker outside than under a full moon, or there would be nothing to see. */
+const MOONLIT = 0.0008;
+const NO_LAMPS: Room["furniture"] = [];
+
 export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
   // the house stands in the garden's light, so its time of day shows here too
-  const gardenLight = rooms.find((r) => isGarden(r))?.lighting;
+  const live = useUIStore((s) => s.live);
+  const gardenLight = (rooms.find((r) => isGarden(r)) ?? (live ? rooms[0] : undefined))?.lighting;
   const daylight = React.useMemo(() => gardenLight ?? defaultRoomLighting(), [gardenLight]);
   const sky = useUIStore((s) => s.settings.sky);
   const b = houseBounds(rooms);
@@ -532,9 +545,11 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
   // The house plan's north comes from any room with a compass set, allowing for how that room is turned in the house.
   const oriented = rooms.find((r) => r.compass);
   const houseUp = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : null;
+  // the eye adjusts to the lamps that are on, when it is dark out
+  const lamps = React.useMemo(() => (live ? houseLights(rooms) : NO_LAMPS), [live, rooms]);
   const sunRoom = React.useMemo(
-    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], furniture: [], compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
-    [b.x1, b.x0, b.z1, b.z0, daylight, houseUp],
+    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: live ? { ...daylight, daylight: Math.max(MOONLIT, daylight.daylight), fixtures: 1, overhead: true } : daylight, features: [], furniture: lamps, compass: houseUp === null ? undefined : { wall: "north", bearingDeg: houseUp } }) as unknown as Room,
+    [b.x1, b.x0, b.z1, b.z0, daylight, houseUp, lamps, live],
   );
   const roads = React.useMemo(
     () => streetLeaders(rooms).flatMap((r): [number, number, number, number][] => {
@@ -551,6 +566,9 @@ export function House3D({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string)
       <DrawWhenNeeded />
       <SmoothRender />
       <SteadyCoast />
+      {live && <EaseLights />}
+      {live && <HouseClock />}
+      {live && <HouseLamps rooms={rooms} storeys={storeys} />}
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands outside, in the sun and under the sky */}
       <group position={[cx, 0, cz]}>
