@@ -1433,6 +1433,12 @@ export interface RoomDesign extends DesignContent {
   /** Account that made it, when signed in (households show whose design is whose). */
   createdBy?: string;
   /**
+   * Accounts of the people in the household whose design it is, when someone
+   * has said so. Until then it belongs to whoever made it; an empty list is
+   * nobody's.
+   */
+  owners?: string[];
+  /**
    * Account that locked it. Only that person can change or delete a locked
    * design; everyone else in the household can look and make their own copy.
    */

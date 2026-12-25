@@ -12,6 +12,7 @@ import { RightPanel } from "./RightPanel";
 import { Workspace } from "./Workspace";
 import { AddProductDialog } from "../products/AddProductDialog";
 import { HomePage } from "../home/HomePage";
+import { DesignsPage } from "../designs/DesignsPage";
 import { ProductsPage } from "../products/ProductsPage";
 import { activeLockedForMe } from "@/lib/designs";
 import { whenLockRefused } from "@/lib/store/projectStore";
@@ -81,6 +82,7 @@ export function AppShell() {
             <main className="relative min-w-0 flex-1">
               <Workspace />
               {page === "home" && hasRooms && <HomePage />}
+              {page === "designs" && hasRooms && <DesignsPage />}
             </main>
           </div>
         </div>
@@ -96,6 +98,7 @@ export function AppShell() {
           <main className="relative min-w-0 flex-1">
             <Workspace />
             {page === "home" && hasRooms && <HomePage />}
+            {page === "designs" && hasRooms && <DesignsPage />}
             {page === "products" && <ProductsPage />}
           </main>
           {showRight && <RightPanel open={rightOpen} onClose={() => setRightOpen(false)} />}

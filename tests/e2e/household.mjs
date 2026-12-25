@@ -234,7 +234,8 @@ await eashan.getByRole("button", { name: "Get latest" }).click();
 await eashan.getByTestId("household-members").getByText("neelam@x.com").waitFor();
 await closeProfile(eashan);
 await openPanel(eashan, "designs");
-await eashan.getByText("Neelam's").first().waitFor({ timeout: 15000 });
+const tagged = (p, name) => p.getByTestId("design-owner").filter({ hasText: name });
+await tagged(eashan, "Neelam").first().waitFor({ timeout: 15000 });
 check(true, "Eashan sees Neelam's design with her name on it");
 const eOpen = await eashan.evaluate(() => {
   const r = JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms.find((x) => x.name === "Living room");
@@ -242,11 +243,44 @@ const eOpen = await eashan.evaluate(() => {
 });
 check(eOpen, "Neelam opening her design doesn't switch Eashan's screen away from the one he had open");
 await eashan.screenshot({ path: `${out}/05-eashan-designs-everyone.png` });
-await eashan.getByRole("radio", { name: "Mine" }).click();
-await eashan.waitForTimeout(300);
-check((await eashan.getByText("Neelam's").count()) === 0 && (await eashan.getByText(/by others hidden/).count()) === 1, "Mine hides Neelam's design and says so");
+// only one person's designs
+const whose = (p, name) => p.getByTestId("design-owner-filter").last().getByRole("radio", { name }).click();
+await whose(eashan, "Eashan");
+check((await tagged(eashan, "Neelam").count()) === 0 && (await eashan.getByText(/1 design hidden/).count()) === 1, "picking Eashan hides Neelam's design and says so");
 await eashan.screenshot({ path: `${out}/06-eashan-designs-mine.png` });
-await eashan.getByRole("radio", { name: "Everyone's" }).click();
+
+/* ------------------------------- designs page ------------------------------- */
+// the filter carries over to the page of pictures, where nothing is Eashan's yet
+await eashan.getByRole("button", { name: "See them all together" }).click();
+const pics = eashan.getByTestId("designs-page");
+const cards = pics.getByTestId("design-card");
+await pics.getByTestId("no-designs").waitFor();
+check((await cards.count()) === 0, "a starter room is nobody's until someone is chosen");
+await whose(eashan, "Everyone");
+check((await cards.count()) === 2, "the designs page shows both designs");
+const neelams = cards.filter({ hasText: "copy" });
+await neelams.getByTestId("design-owners").click();
+await eashan.getByRole("menuitemcheckbox", { name: "Eashan" }).click();
+await eashan.keyboard.press("Escape");
+check((await neelams.getByTestId("design-owner").allTextContents()).join() === "Neelam,Eashan", "a design can belong to both");
+await whose(eashan, "Eashan");
+check((await cards.count()) === 1, "a shared design shows under Eashan");
+await whose(eashan, "Neelam");
+check((await cards.count()) === 1, "and under Neelam");
+await neelams.getByTestId("design-owners").click();
+await eashan.getByRole("menuitemcheckbox", { name: "Eashan" }).click();
+await eashan.keyboard.press("Escape");
+await whose(eashan, "Everyone");
+await pics.getByRole("button", { name: "Add an owner to Starter room", exact: true }).click();
+await eashan.getByRole("menuitemcheckbox", { name: "Eashan" }).click();
+await eashan.keyboard.press("Escape");
+await eashan.waitForTimeout(2500);
+const owned = tables.rd_rooms.find((r) => r.data.name === "Living room").data.designs.map((d) => (d.owners ?? []).join());
+check(owned.join("|") === "u-eashan|u-neelam", "the owners are saved with the designs");
+await pics.getByTestId("design-snapshot").nth(1).waitFor({ timeout: 90000 });
+await eashan.screenshot({ path: `${out}/06b-designs-page.png` });
+await pics.getByRole("button", { name: "Back" }).click();
+await openPanel(eashan, "designs");
 
 /* ------------------------------ locked designs ------------------------------ */
 // Eashan puts a coffee table in his starter room and locks it

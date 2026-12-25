@@ -217,10 +217,12 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
 /** Is a wall hidden right now (by hand, or cut away because the camera is outside it)? */
 export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean | "beside") {
   const ui = useUIStore.getState();
-  if (house === true) return false;
+  // a picture of a design always looks in over the nearest walls, whatever the room view is set to
+  const still = !!camera.userData.still;
+  if (house === true && !still) return false;
   // walls hidden by hand are this room's, not the garden's next to it
   if (!house && ui.hiddenWalls.includes(side)) return true;
-  const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house");
+  const auto = still || (ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house"));
   if (!auto) return false;
   const w = wallsOf(room).find((x) => x.id === side);
   if (!w) return false;

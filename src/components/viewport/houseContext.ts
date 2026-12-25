@@ -23,6 +23,8 @@ export interface HouseRoomContextValue {
   cutaway?: boolean;
   /** With `lit`: the outside of the house is drawn already, so a garden leaves out its own house wall. */
   houseDrawn?: boolean;
+  /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
+  still?: boolean;
 }
 export const HouseRoomContext = React.createContext<HouseRoomContextValue | null>(null);
 export const useHouseRoom = () => React.useContext(HouseRoomContext);
