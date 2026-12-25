@@ -23,6 +23,7 @@ import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/fur
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
+import { carDef } from "@/lib/furniture/cars";
 import { householdDef } from "@/lib/furniture/household";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
 import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
@@ -157,15 +158,16 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       <Section title="Colours & finishes">
         <div className="space-y-4">
-          {f.modelKind !== "manufacturer" && !outdoor && (
+          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
             <FinishSelect label={`${mainLabel(f.category)} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
             }} />
           )}
           {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+          {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
           {f.category !== "gardenArea" && <ColorField label={mainLabel(f.category)} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
-          {f.modelKind !== "manufacturer" && !outdoor && (
+          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
             <FinishSelect label={`${accentLabel(f.category)} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
@@ -374,6 +376,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "garden") return "Main colour";
   if (c === "gardenWall") return "Colour";
   if (c === "person") return "Top";
+  if (c === "car") return "Paint";
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory) {
@@ -387,6 +390,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
   if (c === "person") return "Trousers";
+  if (c === "car") return "Wheels";
   return "Legs, handles & frame";
 }
 

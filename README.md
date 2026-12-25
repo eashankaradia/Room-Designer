@@ -61,13 +61,22 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | A patio, bed, path or pond | `src/lib/garden/items.ts` (`GARDEN_AREAS`) | nothing, unless it needs a new shape (`AreaModel.tsx`) |
 | A fence, wall or hedge | `src/lib/garden/boundaries.ts` (`BOUNDARIES`) | `src/components/viewport/garden/buildBoundary.ts` |
 | A ground covering | `src/lib/materials/grounds.ts` | the same entry |
+| A car | `src/lib/furniture/cars.ts` (`CARS`) and its lines in `scripts/cars/cars.py` | `public/cars`, made by `scripts/cars` |
 
 The Add menu's sections and the headings inside them are in `src/lib/furniture/addMenu.ts`. A new piece shows up under
 its category or home item group by itself; a whole new category or group shows under "Everything else" until it is given a
 section there.
 
-See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall` or
-`?cat=decoration`.
+See every model at once in `npm run dev` at `/plants-preview?cat=garden`, `?cat=gardenArea`, `?cat=gardenWall`, `?cat=car`
+or `?cat=decoration`.
+
+The cars are original shapes, built from the makers' published measurements and lines drawn for this app, so there is no
+outside model or licence to keep track of. To change one, edit `scripts/cars/cars.py` and run:
+
+```
+pip install numpy scipy matplotlib scikit-image && npm i --no-save meshoptimizer
+mkdir -p /tmp/cars && python scripts/cars/build.py /tmp/cars && node scripts/cars/pack.mjs /tmp/cars public/cars
+```
 
 A garden is a room with `kind: "garden"`. Outdoors the sun is one light with real shadows, placed by the date, the time and
 the way the garden faces (`src/lib/garden/outdoorLight.ts`).

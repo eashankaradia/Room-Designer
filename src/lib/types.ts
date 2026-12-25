@@ -425,6 +425,7 @@ export type FurnitureCategory =
   | "staircase"
   | "garden"
   | "gardenArea"
+  | "car"
   | "gardenWall"
   | "other";
 
@@ -564,6 +565,8 @@ export interface ProceduralParams {
   decor?: DecorKind;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
+  /** Cars: which one (see lib/furniture/cars.ts). */
+  car?: CarKind;
   /** Bathroom pieces: which kind (see lib/furniture/bathroom.ts). */
   basin?: BasinKind;
   toilet?: ToiletKind;
@@ -759,6 +762,9 @@ export type DecorKind =
   | "petBowls"
   | "chessSet"
   | "presents";
+
+/** Cars for the driveway and the garage: see lib/furniture/cars.ts. */
+export type CarKind = "cClass" | "golf";
 
 /** Bigger things for every room of the house: see lib/furniture/household.ts. */
 export type HouseholdKind =

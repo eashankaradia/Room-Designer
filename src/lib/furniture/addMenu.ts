@@ -74,6 +74,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
         })),
         { id: "garden-lights", title: "Garden lights", kind: "garden", groups: [group("lighting")] },
         { id: "plants", title: "Plants in pots", kind: "garden", groups: plants },
+        { id: "cars", title: "Cars", kind: "garden", groups: [group("car")] },
         { id: "garden-people", title: "People", kind: "garden", groups: [group("person")] },
         { id: "garden-other", title: "Cushions and other things", kind: "garden", groups: [group("cushion"), group("other")] },
       ]
@@ -97,6 +98,7 @@ export function addMenuSections(garden: boolean): AddSection[] {
         { id: "games", title: "Games and exercise", kind: "any", groups: [household("games"), household("fitness")] },
         { id: "pets", title: "Pets", kind: "any", groups: [household("pets")] },
         { id: "christmas", title: "Christmas", kind: "any", groups: [household("christmas")] },
+        { id: "cars", title: "Cars", kind: "any", note: "For the garage.", groups: [group("car")] },
         { id: "people", title: "People", kind: "any", groups: [group("person")] },
       ];
 

@@ -4,7 +4,7 @@ import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, 
 import { AlignVerticalSpaceAround, DoorClosed } from "lucide-react";
 import { Brush, Gem, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
 import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
-import { Baby, CakeSlice, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
+import { Baby, CakeSlice, CarFront, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
 import { GARDEN_BY_KIND, type GardenGroup } from "@/lib/garden/items";
 import { boundaryDef } from "@/lib/garden/boundaries";
 import type { GardenKind } from "@/lib/types";
@@ -64,6 +64,7 @@ const ICONS: Record<FurnitureCategory, React.ElementType> = {
   garden: Trees,
   gardenArea: LayoutGrid,
   gardenWall: Fence,
+  car: CarFront,
   other: Box,
 };
 
