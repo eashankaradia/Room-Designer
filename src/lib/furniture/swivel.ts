@@ -2,10 +2,11 @@ import type { FurniturePlacement } from "../types";
 import { moveResting } from "../geometry/rest";
 import { householdDef } from "./household";
 import { seatsIn } from "./people";
+import { isSeating, seatingLook } from "./seating";
 
 /** Seats that turn on their base: they get a ring to turn them by, and turn with whoever sits in them. */
 export function swivels(p: FurniturePlacement): boolean {
-  return p.category === "officeChair" || !!householdDef(p)?.swivel;
+  return p.category === "officeChair" || (isSeating(p) && seatingLook(p).legs === "swivel") || !!householdDef(p)?.swivel;
 }
 
 const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
