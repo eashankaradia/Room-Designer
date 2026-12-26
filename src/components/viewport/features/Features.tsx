@@ -16,7 +16,7 @@ import type {
   StructuralFeature,
   WindowFeature,
 } from "@/lib/types";
-import { decomposeWall, splitRects } from "@/lib/geometry/walls";
+import { decomposeWall } from "@/lib/geometry/walls";
 import { alcoveOf, BOX_CM, FRAME_CM, SILL_PROUD_CM, SILL_THICK_CM, wallBackAt } from "@/lib/windowAlcove";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
@@ -301,25 +301,18 @@ function AlcoveWindow({ f, t, frameMat, mats }: { f: WindowFeature; t: number; f
   const out = mats.exterior;
   const sill = f.sillFinish === "oak" ? mats.oak : f.sillFinish === "stone" ? mats.stone : mats.skirting;
   const sillY = { y0: y0 + SILL_PROUD_CM - SILL_THICK_CM, y1: y0 + SILL_PROUD_CM };
-  // the sides carry on the wall's finish, which can change part of the way up
-  const side = { x0: 0, x1: BOX_CM, y0, y1 };
-  const { below, above } = wall.split === null ? { below: [side], above: [] } : splitRects([side], wall.split);
-  const sides = [...below.map((r) => ({ r, m: wall.lower as THREE.Material })), ...above.map((r) => ({ r, m: (wall.upper ?? wall.lower) as THREE.Material }))];
-  const head = wall.split !== null && y1 > wall.split ? (wall.upper ?? wall.lower) : wall.lower;
   return (
     <group>
       {back > t && (
         <>
-          {sides.map(({ r, m }, i) => (
-            <React.Fragment key={i}>
-              <Box uvCm x0={x0 - BOX_CM} x1={x0} y0={r.y0} y1={r.y1} z0={-back} z1={-t} material={[m, out, out, out, out, out]} />
-              <Box uvCm x0={x1} x1={x1 + BOX_CM} y0={r.y0} y1={r.y1} z0={-back} z1={-t} material={[out, m, out, out, out, out]} />
-              <Box uvCm x0={x0} x1={x0 + skim} y0={r.y0} y1={r.y1} z0={-back} z1={0} material={m} castShadow={false} />
-              <Box uvCm x0={x1 - skim} x1={x1} y0={r.y0} y1={r.y1} z0={-back} z1={0} material={m} castShadow={false} />
-            </React.Fragment>
+          {/* the sides carry on the wall's finish, wherever it changes on the way up */}
+          <WallBox wall={wall} x0={x0 - BOX_CM} x1={x0} y0={y0} y1={y1} z0={-back} z1={-t} faces={(paint) => [paint, out, out, out, out, out]} />
+          <WallBox wall={wall} x0={x1} x1={x1 + BOX_CM} y0={y0} y1={y1} z0={-back} z1={-t} faces={(paint) => [out, paint, out, out, out, out]} />
+          {[x0, x1 - skim].map((x) => (
+            <WallBox key={x} wall={wall} x0={x} x1={x + skim} y0={y0} y1={y1} z0={-back} z1={0} faces={(paint) => [paint, paint, paint, paint, paint, paint]} />
           ))}
-          <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y1} y1={y1 + BOX_CM} z0={-back} z1={-t} material={[out, out, out, head, out, out]} />
-          <Box uvCm x0={x0} x1={x1} y0={y1 - skim} y1={y1} z0={-back} z1={0} material={head} castShadow={false} />
+          <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y1} y1={y1 + BOX_CM} z0={-back} z1={-t} material={[out, out, out, finishAt(wall, y1), out, out]} />
+          <Box uvCm x0={x0} x1={x1} y0={y1 - skim} y1={y1} z0={-back} z1={0} material={finishAt(wall, y1)} castShadow={false} />
           <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y0 - BOX_CM} y1={y0} z0={-back} z1={-t} material={out} />
         </>
       )}
