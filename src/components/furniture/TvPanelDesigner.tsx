@@ -5,6 +5,7 @@ import { Button, FieldLabel, Section, Segmented, cx } from "@/components/ui";
 import type { FurniturePlacement, PanelStyle, ProceduralParams, Room } from "@/lib/types";
 import { FURNITURE_PRESETS, typeName } from "@/lib/furniture/catalog";
 import { PANEL_LOOKS, PANEL_STYLES, fitPanel, isTvPanel, panelBehind, panelStyleOf, tvOnPanel, unitOnWall, type PanelFit } from "@/lib/furniture/tvPanel";
+import { mediaWallBehind } from "@/lib/furniture/mediaWallTv";
 import { mountTvOnWall } from "@/lib/furniture/tvMount";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -39,12 +40,12 @@ export function TvPanelSection({ room, panel, set, locked }: { room: Room; panel
   const style = panelStyleOf(panel.params);
   const setParams = (patch: Partial<ProceduralParams>) => set({ params: { ...panel.params, ...patch } });
   const on = tvOnPanel(panel, room.furniture);
-  const loose = on ? null : (room.furniture.find((o) => o.category === "tv" && !panelBehind(o, room.furniture)) ?? null);
+  const loose = on ? null : (room.furniture.find((o) => o.category === "tv" && !panelBehind(o, room.furniture) && !mediaWallBehind(o, room.furniture)) ?? null);
   const unit = unitOnWall(panel, room);
   const mountHere = () => {
     if (!loose) return;
     // only this panel counts, so the TV goes on the one being designed
-    const only = { ...room, furniture: room.furniture.filter((o) => !isTvPanel(o) || o.id === panel.id) };
+    const only = { ...room, furniture: room.furniture.filter((o) => o.category !== "mediaWall" && (!isTvPanel(o) || o.id === panel.id)) };
     useProjectStore.getState().updateFurniture(room.id, loose.id, mountTvOnWall(loose, only).patch);
   };
   const chip = "rounded-lg border text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
@@ -125,12 +126,22 @@ export function TvPanelSection({ room, panel, set, locked }: { room: Room; panel
 export function TvBackboardSection({ room, tv, locked }: { room: Room; tv: FurniturePlacement; locked: boolean }) {
   const add = useAddFurniture();
   const select = useUIStore((s) => s.select);
+  const media = mediaWallBehind(tv, room.furniture);
   const panel = panelBehind(tv, room.furniture);
   const addBehind = () => {
     if (tv.params.tvMount !== "wall") useProjectStore.getState().updateFurniture(room.id, tv.id, mountTvOnWall(tv, room, { over: "unit" }).patch);
     select({ kind: "furniture", id: tv.id });
     add(FURNITURE_PRESETS.find((p) => p.id === "tv-panel-slats")!);
   };
+  if (media)
+    return (
+      <Section title="Media wall">
+        <Button size="sm" onClick={() => select({ kind: "furniture", id: media.wall.id })}>
+          Design the media wall
+        </Button>
+        <p className="mt-1.5 text-[11px] text-muted">{media.hollow ? "The TV is in its alcove, and goes with it when it moves." : "The TV hangs on the front: it isn't over the alcove, or is too big for it."}</p>
+      </Section>
+    );
   return (
     <Section title="Backboard panel">
       {panel ? (

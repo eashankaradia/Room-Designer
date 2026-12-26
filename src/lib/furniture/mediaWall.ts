@@ -1,5 +1,6 @@
 import type { FurniturePlacement } from "@/lib/types";
-import { tvSize } from "./catalog";
+import type { ShelfSpace, ShelvingLayout } from "./shelving";
+import { tvSize } from "./tvSize";
 
 /**
  * Media wall openings in the local frame (cm): X across the wall (centre 0),
@@ -66,4 +67,44 @@ export function mediaWallLayout(p: Pick<FurniturePlacement, "widthCm" | "depthCm
     }
   }
   return { tv, fire, shelves: out };
+}
+
+type Input = Parameters<typeof mediaWallLayout>[0];
+
+/** Thickness of a side shelf's board. */
+export const SHELF_BOARD_CM = 2.5;
+
+/** A hollow in the front of a media wall: the TV alcove, or the space above one of the side shelves. */
+export interface Hollow extends Opening {
+  key: string;
+}
+
+/** The alcove first, then each side's shelves from the bottom up. The fire's recess is taken by the fire. */
+export function mediaWallHollows(p: Input): Hollow[] {
+  const L = mediaWallLayout(p);
+  const sides = L.shelves.flatMap((s, side) =>
+    [s.y0, ...s.boards].map((y0, i, all): Hollow => ({ key: `${side ? "right" : "left"}${i}`, x0: s.x0, x1: s.x1, y0, y1: i + 1 < all.length ? all[i + 1] - SHELF_BOARD_CM : s.y1, depth: s.depth })),
+  );
+  return [...(L.tv ? [{ ...L.tv, key: "alcove" }] : []), ...sides];
+}
+
+/** Does it have an alcove or shelves that things can go in? */
+export const hasHollows = (p: Pick<Input, "params">) => !!p.params.sideShelves || p.params.recessInches !== 0;
+
+/** Where things stand in a media wall, for the same rules as shelves and bookcases (see shelving.ts), and what each level is called. */
+export function mediaWallShelving(p: Input): ShelvingLayout & { names: string[]; keys: Map<ShelfSpace, string> } {
+  const hollows = mediaWallHollows(p);
+  const levels = [...new Set(hollows.map((h) => (h.key === "alcove" ? -1 : h.y0)))].sort((a, b) => (a < 0 ? hollows[0].y0 : a) - (b < 0 ? hollows[0].y0 : b));
+  const shelves = levels.filter((l) => l >= 0);
+  const keys = new Map<ShelfSpace, string>();
+  const spaces = hollows.map((h) => {
+    const space: ShelfSpace = { x0: h.x0, x1: h.x1, z0: -p.depthCm / 2 + h.depth, z1: p.depthCm / 2, row: levels.indexOf(h.key === "alcove" ? -1 : h.y0), y: h.y0, clear: h.y1 - h.y0 };
+    keys.set(space, h.key);
+    return space;
+  });
+  const names = levels.map((l) => {
+    const i = shelves.indexOf(l);
+    return l < 0 ? "Alcove" : i === 0 ? "Bottom shelf" : i === shelves.length - 1 ? "Top shelf" : `Shelf ${i + 1}`;
+  });
+  return { boards: [], panels: [], spaces, rows: levels.length, cupboardH: 0, names, keys };
 }

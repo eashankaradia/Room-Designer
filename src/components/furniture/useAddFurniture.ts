@@ -1,10 +1,11 @@
 "use client";
 
 import { ARCHITECTURE_CATEGORIES, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
-import { fitsInside, isSurface, placeOn, sitsOnThings } from "@/lib/furniture/placeOn";
+import { fitsInside, goesOn, placeOn, putOn, sitsOnThings } from "@/lib/furniture/placeOn";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { LAMP_META, isLight, lampOf } from "@/lib/lighting";
-import { isTvPanel, placeNewPanel } from "@/lib/furniture/tvPanel";
+import { isMediaWall, mediaWallBehind } from "@/lib/furniture/mediaWallTv";
+import { fitPanel, isTvPanel, panelBehind, placeNewPanel } from "@/lib/furniture/tvPanel";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { isTopPiece, isWallPiece } from "@/lib/geometry/drag";
@@ -22,13 +23,21 @@ export function startingPlace(preset: FurniturePreset, room: Room): FurniturePla
   // small things (a record player, a lamp, books) added while a cabinet, table or shelf is selected go straight on top of it
   const sel = useUIStore.getState().selection;
   // a TV panel goes behind the wall TV (the selected one first), or above the TV unit
-  if (isTvPanel(item)) item = placeNewPanel(item, room, sel?.kind === "furniture" ? sel.id : undefined);
+  // (a TV in a media wall already has its backing)
+  const loose = { ...room, furniture: room.furniture.filter((o) => !mediaWallBehind(o, room.furniture)) };
+  if (isTvPanel(item)) item = placeNewPanel(item, loose, sel?.kind === "furniture" ? sel.id : undefined);
+  // a media wall goes on the wall behind the TV, if it is hanging on one with room for it, and the TV goes in it
+  if (isMediaWall(item)) {
+    const tv = loose.furniture.find((o) => o.category === "tv" && o.params.tvMount === "wall" && !panelBehind(o, room.furniture));
+    const at = tv && fitPanel(item, room, "full", tv);
+    if (at && at.widthCm === item.widthCm) item = { ...item, xCm: at.xCm!, zCm: at.zCm!, rotationDeg: at.rotationDeg! };
+  }
   const target = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
   // ...or on its windowsill, with a window in an alcove selected
   const sill = sel?.kind === "feature" ? sillPieces({ ...room, features: room.features.filter((f) => f.id === sel.id) })[0] : undefined;
   // ...or inside, when it is a cupboard standing open
   if (target?.params.doorsOpen && sitsOnThings(item) && fitsInside(item, target)) item = { ...item, ...placeOn(item, target, room, "inside") };
-  else if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
+  else if (target && (item.category !== "tv" || isMediaWall(target)) && goesOn(item, target, room.furniture)) item = { ...item, ...putOn(item, target, room) };
   else if (sill && item.category !== "tv" && sitsOnThings(item)) item = { ...item, ...placeOn(item, sill, room) };
   // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
   else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, withSills(room), { climb: isTopPiece(item) }) };

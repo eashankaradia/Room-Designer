@@ -1,9 +1,12 @@
 import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
-import { footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
+import { againstWall, footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
 import { sofaLayout } from "./sofa";
 import { isShelving, rowNames } from "./shelving";
 import { insideShelves } from "./storage";
-import { hasInside, shelfUnder, standSpaces } from "../geometry/shelves";
+import { fitsShelf as fitsSpace, hasInside, shelfUnder, standSpaces } from "../geometry/shelves";
+import { tvInMediaWall } from "./mediaWallTv";
+import { mountTvOnWall } from "./tvMount";
+import { nearestWallTo, offWall } from "../geometry/wallPlace";
 
 /**
  * Putting small things on other pieces: a cushion on the sofa, a lamp on the
@@ -23,12 +26,46 @@ export function sitsOnThings(p: Pick<FurniturePlacement, "category" | "params" |
   return false;
 }
 
-const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "mediaWall", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
+/** Things that hang on a wall but can stand on a shelf instead. */
+const canLean = (p: Pick<FurniturePlacement, "category">) => p.category === "wallArt" || p.category === "mirror";
+
+/** Fixed in place, laid on the floor, hung up or alive: these never go on a shelf, whatever their size. */
+const NEVER_ON_SHELVES = new Set<FurnitureCategory>(["person", "curtains", "rug", "doormat", "car", "staircase", "mediaWall", "tvPanel", "shelf", "kitchenWall", "worktop", "mirrorCabinet", "toilet", "bath", "shower", "bathroomSink", "gardenArea", "gardenWall"]);
+
+/** Could it stand on a shelf it fits on? Anything loose can: a stool, a box, a big plant, a picture leaning at the back. */
+function canGoOnShelves(p: FurniturePlacement): boolean {
+  if (sitsOnThings(p) || canLean(p)) return true;
+  if (NEVER_ON_SHELVES.has(p.category) || p.params.mount === "wall" || p.params.hanging || p.category === "tv") return false;
+  if (p.category === "lighting") return p.params.lamp === "floor";
+  return !(p.category === "appliance" && p.params.appliance === "extractor");
+}
+
+/** The piece as it is when it stands on something: a picture or mirror comes off the wall and leans at the back. */
+function standing(p: FurniturePlacement): FurniturePlacement {
+  if (!canLean(p) || p.params.mount === "leaning") return p;
+  return { ...p, params: { ...p.params, mount: "leaning" }, ...(p.category === "mirror" ? { depthCm: Math.max(p.depthCm, Math.round(p.heightCm * 0.14)) } : {}) };
+}
+
+const fitsAShelf = (p: FurniturePlacement, t: FurniturePlacement) => standSpaces(t).some((s) => fitsSpace(p, s));
+
+/** Can this go on (or in) that piece? */
+export function goesOn(item: FurniturePlacement, t: FurniturePlacement, furniture: FurniturePlacement[]): boolean {
+  // a TV hangs in the alcove (or on the front), whatever its size, unless another is there
+  if (item.category === "tv" && t.category === "mediaWall") return item.id !== t.id && (tvInMediaWall(t, furniture)?.id ?? item.id) === item.id;
+  if (item.id === t.id || !isSurface(t)) return false;
+  if (item.category === "tv" && item.params.tvMount === "wall") return false;
+  if (isShelving(t) && canGoOnShelves(item) && fitsAShelf(standing(item), t)) return true;
+  // small things go on anything with a top, but a media wall has none
+  return sitsOnThings(item) && t.category !== "mediaWall";
+}
+
+const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
 
 /** Can things be put on this piece? */
 export function isSurface(o: FurniturePlacement): boolean {
   if (NOT_SURFACES.has(o.category)) return false;
   if (isShelving(o)) return true;
+  if (o.category === "mediaWall") return false;
   if (o.params.mount === "wall") return false;
   if (!holdsThings(o)) return false;
   if (o.category === "appliance") return ["washer", "dryer", "dishwasher", "cooker"].includes(o.params.appliance ?? "");
@@ -36,7 +73,7 @@ export function isSurface(o: FurniturePlacement): boolean {
 }
 
 /** Can this go on one of the shelves behind the doors of `t` (a cupboard or wardrobe)? */
-export const fitsInside = (item: FurniturePlacement, t: FurniturePlacement): boolean => item.id !== t.id && insideShelves(t).some((s) => fitsShelf(item, s));
+export const fitsInside = (item: FurniturePlacement, t: FurniturePlacement): boolean => item.id !== t.id && canGoOnShelves(item) && !canLean(item) && insideShelves(t).some((s) => fitsShelf(item, s));
 const fitsShelf = (item: FurniturePlacement, s: { x0: number; x1: number; z0: number; z1: number; clear: number }) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5 && item.depthCm <= s.z1 - s.z0 + 2;
 
 /** Where on a piece something goes: a shelf counted from the bottom, or any free one behind its doors. */
@@ -105,7 +142,9 @@ function shelfSpots(item: FurniturePlacement, t: FurniturePlacement, where?: Whe
   const row = where === "inside" ? undefined : where;
   if (!all.length) return spotsOn(item, t);
   const asked = row === undefined ? all : all.filter((s) => s.row === row);
-  const fit = asked.filter((s) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5);
+  const deep = asked.filter((s) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5);
+  // where it doesn't stick out, if there is such a shelf
+  const fit = deep.some((s) => fitsSpace(item, s)) ? deep.filter((s) => fitsSpace(item, s)) : deep;
   const from = fit.length ? fit : asked.filter((s) => s.y === Math.max(...asked.map((o) => o.y)));
   const EYE = 130;
   const inside = all.some((s) => s.clear !== Infinity);
@@ -119,7 +158,7 @@ function shelfSpots(item: FurniturePlacement, t: FurniturePlacement, where?: Whe
     .flatMap((s) => {
       const c = (s.x0 + s.x1) / 2;
       const hx = Math.max(0, (s.x1 - s.x0 - item.widthCm) / 2);
-      const z = (s.z0 + s.z1) / 2;
+      const z = item.params.mount === "leaning" ? s.z0 + item.depthCm / 2 : (s.z0 + s.z1) / 2;
       const xs = [0, -0.6, 0.6, -1, 1, -0.3, 0.3, -0.85, 0.85].map((f) => c + f * hx);
       return (keep ? [Math.max(c - hx, Math.min(c + hx, here)), ...xs] : xs).map((x) => ({ x, z, turn: 0, y: s.y }));
     });
@@ -154,17 +193,45 @@ export function placeOn(item: FurniturePlacement, target: FurniturePlacement, ro
   const there = room.furniture.filter((o) => o.id !== item.id && o.id !== target.id && o.elevationCm > target.elevationCm + 1 && partsOverlap(footprintParts(o), tParts));
   for (const s of spots) {
     const w = toWorld(target, s);
-    const poly = footprint({ ...item, ...w, widthCm: item.widthCm - 0.5, depthCm: item.depthCm - 0.5 });
-    const busy = there.some((o) => Math.abs(o.elevationCm - w.elevationCm) < 5 && footprintParts(o).some((q) => polygonsOverlap(poly, q)));
+    // a picture leaning at the back wants nothing standing in front of it
+    const front = item.params.mount === "leaning" ? 60 : 0;
+    const poly = footprint({ ...item, ...w, widthCm: item.widthCm - 0.5, depthCm: item.depthCm - 0.5 + front });
+    // on shelves, a TV or picture hanging in the space is in the way too
+    const level = (o: FurniturePlacement) => Math.abs(o.elevationCm - w.elevationCm) < 5 || (isShelving(target) && o.elevationCm < w.elevationCm + item.heightCm && w.elevationCm < o.elevationCm + o.heightCm);
+    const busy = there.some((o) => level(o) && footprintParts(o).some((q) => polygonsOverlap(poly, q)));
     if (!busy) return w;
   }
   return toWorld(target, spots[0]);
 }
 
+/** The whole change that puts `item` on `target`: as placeOn, with a TV hung in a media wall's alcove and a picture or mirror taken off the wall to lean on a shelf. */
+export function putOn(item: FurniturePlacement, target: FurniturePlacement, room: Room, row?: Where): Partial<FurniturePlacement> {
+  if (item.category === "tv" && target.category === "mediaWall" && row === undefined) return mountTvOnWall(item, room, { media: target.id }).patch;
+  const it = standing(item);
+  return { ...placeOn(it, target, room, row), ...(it === item ? {} : { params: it.params, depthCm: it.depthCm }) };
+}
+
+/** A picture or mirror standing on something, hung back up on the nearest wall. Null for anything else. */
+export function hangUp(item: FurniturePlacement, room: Room): Partial<FurniturePlacement> | null {
+  if (!canLean(item) || item.params.mount !== "leaning" || item.elevationCm <= 0.5) return null;
+  const w = nearestWallTo(room, item.xCm, item.zCm);
+  const depthCm = item.category === "mirror" ? 3 : item.depthCm;
+  const by = depthCm / 2 - offWall(w, { x: item.xCm, z: item.zCm });
+  return { ...againstWall({ ...item, depthCm, xCm: item.xCm + w.normal.x * by, zCm: item.zCm + w.normal.z * by }, room, w.id), depthCm, params: { ...item.params, mount: "wall" } };
+}
+
+/** Everything in the room that could go on (or in) this piece and isn't there yet: TVs first, then the nearest. */
+export function thingsFor(target: FurniturePlacement, room: Room): FurniturePlacement[] {
+  const far = (o: FurniturePlacement) => Math.hypot(o.xCm - target.xCm, o.zCm - target.zCm) - (o.category === "tv" ? 1e5 : 0);
+  return room.furniture
+    .filter((o) => !o.locked && goesOn(o, target, room.furniture) && standingOn(o, room)?.id !== target.id && !(o.category === "tv" && tvInMediaWall(target, room.furniture)?.id === o.id))
+    .sort((a, b) => far(a) - far(b));
+}
+
 /** Pieces in the room this one could go on, nearest first. */
 export function surfacesFor(item: FurniturePlacement, room: Pick<Room, "furniture">): FurniturePlacement[] {
   return room.furniture
-    .filter((o) => o.id !== item.id && isSurface(o) && !(o.elevationCm > 0 && partsOverlap(footprintParts(o), footprintParts(item)) && o.elevationCm >= item.elevationCm + item.heightCm - 1))
+    .filter((o) => goesOn(item, o, room.furniture) && !(o.elevationCm > 0 && partsOverlap(footprintParts(o), footprintParts(item)) && o.elevationCm >= item.elevationCm + item.heightCm - 1))
     .sort((a, b) => Math.hypot(a.xCm - item.xCm, a.zCm - item.zCm) - Math.hypot(b.xCm - item.xCm, b.zCm - item.zCm));
 }
 

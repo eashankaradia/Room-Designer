@@ -32,6 +32,11 @@ export function shelvesAt(o: FurniturePlacement, at: Spot): Array<ShelfSpace & {
 
 const EPS = 1.5;
 
+/** Can all of this stand in this space, give or take a little sticking out in front? */
+export const fitsShelf = (p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">, s: ShelfSpace): boolean => p.heightCm <= Math.min(s.clear + 0.5, TALLEST_ON_TOP_CM) && p.widthCm <= s.x1 - s.x0 + 0.5 && p.depthCm <= s.z1 - s.z0 + 6;
+/** Taller than this it isn't something you would stand on a shelf. */
+const TALLEST_ON_TOP_CM = 120;
+
 /** The shelf of `o` that `p` is standing on, if it is. */
 export const shelfUnder = (p: Spot & Pick<FurniturePlacement, "elevationCm">, o: FurniturePlacement) => shelvesAt(o, p).find((s) => Math.abs(s.top - p.elevationCm) < EPS);
 
@@ -55,13 +60,14 @@ export const takenRows = (o: FurniturePlacement, others: FurniturePlacement[]): 
  * The shelf height for a small thing dragged to where it is now over `others`:
  * the shelf nearest its own height that it fits on. `climb` lets it get onto
  * shelving it isn't on yet; things too deep for a shelf (a basket on the floor
- * below one) never do. Nothing climbs into a cupboard: that is up to "Put it on".
+ * below one) never do. `whole` is for bigger things (a stool, a box): they only
+ * go where all of them fits, and don't climb on top. Nothing climbs into a cupboard: that is up to "Put it on".
  */
-export function shelfHeightFor(p: FurniturePlacement, others: FurniturePlacement[], opts: { climb: boolean }): number | null {
+export function shelfHeightFor(p: FurniturePlacement, others: FurniturePlacement[], opts: { climb: boolean; whole?: boolean }): number | null {
   let best: number | null = null;
   for (const o of others) {
     const open = isShelving(o);
-    const here = shelvesAt(o, p).filter((s) => (open || s.clear !== Infinity) && p.heightCm <= s.clear + 0.5 && Math.min(p.depthCm, p.widthCm) <= s.z1 - s.z0 + 6);
+    const here = shelvesAt(o, p).filter((s) => (open || s.clear !== Infinity) && p.heightCm <= s.clear + 0.5 && (opts.whole ? fitsShelf(p, s) && !(opts.climb && s.clear === Infinity) : Math.min(p.depthCm, p.widthCm) <= s.z1 - s.z0 + 6));
     if (!here.length) continue;
     if ((!opts.climb || !open) && !here.some((s) => Math.abs(s.top - p.elevationCm) < EPS)) continue;
     for (const s of here) if (best === null || Math.abs(s.top - p.elevationCm) < Math.abs(best - p.elevationCm)) best = s.top;

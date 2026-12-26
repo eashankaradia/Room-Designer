@@ -14,7 +14,7 @@ import { alongWallOf, onWallPos, wallFacedBy } from "../geometry/wallPlace";
  */
 
 type Pose = Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "widthCm" | "depthCm" | "heightCm" | "elevationCm">;
-type Piece = Pose & Pick<FurniturePlacement, "id" | "category" | "params">;
+export type Piece = Pose & Pick<FurniturePlacement, "id" | "category" | "params">;
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -76,19 +76,19 @@ export function panelStrips(style: PanelStyle, wide: boolean, span: number): { c
 
 /** Things that never go in front of a panel by themselves. */
 const LEFT_ALONE = new Set<FurnitureCategory>(["tvPanel", "curtains", "person", "rug", "doormat", "staircase", "garden", "gardenArea", "gardenWall"]);
-const goesInFront = (p: Pick<FurniturePlacement, "category" | "params">) =>
+export const goesInFront = (p: Pick<FurniturePlacement, "category" | "params">) =>
   !LEFT_ALONE.has(p.category) && !p.params.hanging && !["pendant", "ceiling", "spot"].includes(p.params.lamp ?? "");
 
-const sameWay = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180) < 1;
+export const sameWay = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180) < 1;
 
 /** Unit vectors of a piece: along its width, and out of its front, in plan. */
-function frame(deg: number) {
+export function frame(deg: number) {
   const r = (deg * Math.PI) / 180;
   return { ax: Math.cos(r), az: Math.sin(r), nx: -Math.sin(r), nz: Math.cos(r) };
 }
 
 /** Where `p` is on `panel`: across from its centre, and how far p's back is in front of the panel's back. Null when it faces another way or isn't over the panel. */
-function against(panel: Pose, p: Pose): { across: number; back: number } | null {
+export function against(panel: Pose, p: Pose): { across: number; back: number } | null {
   if (!sameWay(panel.rotationDeg, p.rotationDeg)) return null;
   const f = frame(panel.rotationDeg);
   const dx = p.xCm - panel.xCm;
@@ -120,7 +120,7 @@ const hangsOn = (p: Piece, panel: Piece, furniture: Piece[]) => {
   const mid = p.elevationCm + p.heightCm / 2;
   return !!a && panelBehind(p, furniture)?.id === panel.id && p.elevationCm > 1 && Math.abs(a.across) <= panel.widthCm / 2 && mid >= panel.elevationCm && mid <= panel.elevationCm + panel.heightCm && isHung(p);
 };
-const isHung = (p: Pick<FurniturePlacement, "category" | "params">) =>
+export const isHung = (p: Pick<FurniturePlacement, "category" | "params">) =>
   p.params.mount === "wall" || (p.category === "tv" ? p.params.tvMount === "wall" : p.category === "lighting" ? !["table", "floor"].includes(p.params.lamp ?? "") : !!CATEGORY_META[p.category].wallMounted && p.params.mount !== "leaning");
 
 /** The TV hanging on a panel. */
@@ -146,7 +146,7 @@ const moved = <T extends { xCm: number; zCm: number }>(at: T, deg: number, by: n
   return { ...at, xCm: r1(at.xCm + f.nx * by), zCm: r1(at.zCm + f.nz * by) };
 };
 
-type Move = (all: FurniturePlacement[], id: string, to: Partial<FurniturePlacement>) => FurniturePlacement[];
+export type Move = (all: FurniturePlacement[], id: string, to: Partial<FurniturePlacement>) => FurniturePlacement[];
 
 /** Pieces hanging on a panel, moved the way the panel was moved (a shelf takes what is on it). Locked ones stay. */
 function carryHung(before: FurniturePlacement[], after: FurniturePlacement[], id: string, move: Move): FurniturePlacement[] {

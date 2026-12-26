@@ -20,7 +20,7 @@ import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from 
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
 import { useUIStore } from "./uiStore";
-import { settlePanels } from "../furniture/tvPanel";
+import { settleTvWalls } from "../furniture/mediaWallTv";
 import { followSill, onSills } from "../windowAlcove";
 import { moveResting, removeResting } from "../geometry/rest";
 
@@ -151,9 +151,9 @@ export interface ProjectState {
 
 const stamp = () => new Date().toISOString();
 
-/** Furniture after a change, with everything in front of the TV panels, not buried in them (see lib/furniture/tvPanel.ts). */
+/** Furniture after a change, with everything in front of the TV panels, not buried in them, and TVs in their media walls (see lib/furniture/tvPanel.ts and mediaWallTv.ts). */
 const settled = (room: Room, after: FurniturePlacement[], carryId?: string) =>
-  settlePanels(room.furniture, after, carryId, floating() ? undefined : (all, id, to) => onSills(room, all, (x) => moveResting(x, id, to)));
+  settleTvWalls(room.furniture, after, carryId, floating() ? undefined : (all, id, to) => onSills(room, all, (x) => moveResting(x, id, to)));
 
 /** A room with one of its features changed or taken away, and whatever stood on that window's sill kept on it (in every design you can change). */
 const withFeatures = (r: Room, featureId: string, features: ArchitecturalFeature[]): Room => {

@@ -685,7 +685,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   if (f.category === "mediaWall") {
     rows.push(
       <Row key="recess" label="TV recess">
-        <Select<string> ariaLabel="TV recess" value={String(p.recessInches ?? 65)} onChange={guard((v) => setParams({ recessInches: Number(v) }))} options={[{ value: "0", label: "No recess" }, ...[43, 50, 55, 65, 75, 85].map((n) => ({ value: String(n), label: `For a ${n}" TV` }))]} />
+        <Select<string> ariaLabel="TV recess" value={String(p.recessInches ?? 65)} onChange={guard((v) => setParams({ recessInches: Number(v) }))} options={[{ value: "0", label: "No recess" }, ...[...new Set([32, 43, 50, 55, 65, 75, 77, 83, 85, 98, p.recessInches || 65])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `For a ${n}" TV` }))]} />
       </Row>,
       <Row key="fire" label="Electric fire">
         <Segmented ariaLabel="Electric fire" value={p.fire ? "yes" : "no"} onChange={guard((v) => setParams({ fire: v === "yes" }))} options={[{ value: "yes", label: "Fire" }, { value: "no", label: "None" }]} />
@@ -696,7 +696,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       <Row key="led" label="LED strips">
         <Segmented ariaLabel="LED strips" value={p.led === false ? "off" : "on"} onChange={guard((v) => setParams({ led: v === "on" }))} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
       </Row>,
-      <p key="mw-hint" className="text-[11px] text-muted">Main colour is the plaster, accent colour the shelves and fire surround. Add a wall-mounted TV and slide it into the recess.</p>,
+      <p key="mw-hint" className="text-[11px] text-muted">Main colour is the plaster, accent colour the shelves and fire surround. Drag a wall TV over the recess, or use Put in on the toolbar, and the recess is cut to fit it. Other things can stand in the recess and on the shelves.</p>,
     );
   }
   if (f.category === "staircase") {
