@@ -5,7 +5,7 @@ import { PRESETS, placementFromPreset, tvSize } from "../src/lib/furniture/catal
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { kelvinToRgb, applyPreset, editLighting, effectiveLevel, defaultLight, pointCandela, spotCandela } from "../src/lib/lighting";
 import { migrateRoomV4 } from "../src/lib/store/projectStore";
-import { panelSplit, resolveWallFinish, WALLPAPERS, PANELLING, DECORATIVE } from "../src/lib/materials/walls";
+import { finishLabel, panelSplit, resolveWallFinish, WALLPAPERS, PANELLING, DECORATIVE } from "../src/lib/materials/walls";
 import type { FurniturePlacement, Room } from "../src/lib/types";
 
 const room = (): Room => createRoom("p", { ...DEFAULT_ROOM_INPUT, name: "Living room" });
@@ -115,6 +115,16 @@ describe("wall finishes", () => {
     expect(panelSplit({ kind: "paint", color: "#fff" }, 240)).toBeNull();
     const full = panelSplit({ kind: "panelling", color: "#fff", panelling: "shaker", panelHeightCm: 400 }, 240);
     expect(full === null || full <= 240).toBe(true);
+  });
+
+  it("stops tiles at their own height, and leaves tiles saved without one full height", () => {
+    const tiles = { kind: "decorative", color: "#fff", decorative: "metroTile" } as const;
+    expect(panelSplit({ ...tiles, decorativeHeightCm: 135 }, 240)).toBe(135);
+    expect(panelSplit({ ...tiles, decorativeHeightCm: 0 }, 240)).toBeNull();
+    // a height left over from panelling tried earlier doesn't cut tiles short
+    expect(panelSplit({ ...tiles, panelHeightCm: 90 }, 240)).toBeNull();
+    expect(finishLabel({ ...tiles, decorativeHeightCm: 135 }, 240)).toBe("Metro tiles up to 135 cm");
+    expect(finishLabel(tiles, 240)).toBe("Metro tiles");
   });
 
   it("defines every pattern with a real tile size", () => {

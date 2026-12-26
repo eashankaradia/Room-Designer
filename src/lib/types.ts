@@ -107,7 +107,9 @@ export interface WallFinish {
   panelling?: PanellingStyle;
   /** Panelling height from the floor. 0 means full height. Painted wall above. */
   panelHeightCm?: number;
-  /** Paint colour above the panelling (defaults to the room's paint). */
+  /** How far up tiles, brick or plaster go from the floor. 0 or unset means full height. Painted wall above. */
+  decorativeHeightCm?: number;
+  /** Paint colour above part-height panelling, tiles, brick or plaster. */
   upperColor?: string;
   decorative?: DecorativeFinish;
 }

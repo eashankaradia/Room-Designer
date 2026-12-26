@@ -175,7 +175,7 @@ function RoomInspector({ room, warnings }: { room: Room; warnings: FeatureWarnin
           <Select<FloorMaterialId> label="Floor" value={room.floorMaterial} onChange={(v) => set({ floorMaterial: v })} options={floorOptions} />
           <ColorField label="Wall colour" value={room.wallFinish.color} onChange={(c) => set({ wallFinish: { ...room.wallFinish, color: c } })} />
           <p className="text-[11.5px] text-muted">
-            {finishLabel(room.wallFinish)}. Wallpaper, panelling, plaster and per-wall finishes are under{" "}
+            {finishLabel(room.wallFinish, room.ceilingHeightCm)}. Wallpaper, panelling, plaster and per-wall finishes are under{" "}
             <button className="font-medium text-ink underline-offset-2 hover:underline" onClick={() => setSidebarSection("materials")}>
               More finishes
             </button>
@@ -508,7 +508,7 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
       <Section title="Finish">
         <Switch
           label="Own finish for this wall"
-          description={room.wallFinishes[wall] ? finishLabel(room.wallFinishes[wall]!) : `Using the room's ${finishLabel(room.wallFinish).toLowerCase()}`}
+          description={room.wallFinishes[wall] ? finishLabel(room.wallFinishes[wall]!, room.ceilingHeightCm) : `Using the room's ${finishLabel(room.wallFinish, room.ceilingHeightCm).toLowerCase()}`}
           checked={!!room.wallFinishes[wall]}
           onChange={(on) => setWallFinish(room.id, wall, on ? structuredClone(room.wallFinish) : null)}
         />
