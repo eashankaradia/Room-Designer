@@ -3,7 +3,7 @@ import { PLANT_SPECIES } from "../furniture/plants";
 import { CATEGORY_META } from "../furniture/catalog";
 import { PICTURE_LIGHT_FINISHES, lightLabel } from "../furniture/lights";
 import { LAMP_META, lampOf } from "../lighting";
-import { hasMirrorLights } from "../furniture/dressingTable";
+import { hasMirrorLights, tableDef } from "../furniture/dressingTable";
 import { FLOOR_MATERIALS } from "../materials/floors";
 import { finishLabel, resolveWallFinish } from "../materials/walls";
 import { wallName, wallsOf } from "../geometry/shape";
@@ -46,9 +46,10 @@ export function colourName(hex: string | undefined): string {
 
 function describePiece(p: FurniturePlacement): string {
   const type = p.category === "plant" && p.params.plantSpecies ? `${PLANT_SPECIES[p.params.plantSpecies].label.toLowerCase()} in a pot` : p.category === "lighting" ? lightLabel(p, LAMP_META[lampOf(p)].label).toLowerCase() : CATEGORY_META[p.category].label.toLowerCase();
+  const design = p.category === "dressingTable" && p.params.tableDesign ? `${tableDef(p).label.toLowerCase()} style ` : "";
   const size = `${Math.round(p.widthCm)}×${Math.round(p.depthCm)}×${Math.round(p.heightCm)} cm`;
   // a product's own name usually says what it is better than its type does
-  const what = p.productId && p.name ? `${p.name} (${type})` : `${colourName(p.color)} ${type}`;
+  const what = p.productId && p.name ? `${p.name} (${type})` : `${colourName(p.color)} ${design}${type}`;
   const accent = p.accentColor && p.accentColor !== p.color ? `, ${colourName(p.accentColor)} details` : "";
   const lit = p.category === "wallArt" && p.params.pictureLight ? `, with a ${PICTURE_LIGHT_FINISHES[p.params.pictureLightFinish ?? "brass"].label.toLowerCase()} picture light above it` : p.category !== "dressingTable" ? "" : p.params.withMirror === false ? ", with no mirror" : hasMirrorLights(p) ? `, with ${p.params.mirrorLights === "strips" ? "light strips down the sides" : "round light bulbs around the frame"} of its mirror` : ", with a mirror on top";
   return `${what}${accent}${lit}, ${size}`;

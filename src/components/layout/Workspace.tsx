@@ -1207,6 +1207,21 @@ function PowerButton({ item }: { item: FurniturePlacement }) {
   );
 }
 
+function LightButton({ item }: { item: FurniturePlacement }) {
+  const room = useActiveRoom()!;
+  if (!isLight(item)) return null;
+  const light = lightOf(item);
+  return (
+    <IconButton
+      label={light.on ? "Turn light off" : "Turn light on"}
+      active={light.on}
+      onClick={() => useProjectStore.getState().switchLights(room.id, item.id, !light.on)}
+    >
+      <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
+    </IconButton>
+  );
+}
+
 function PieceToggles({ item }: { item: FurniturePlacement }) {
   const room = useActiveRoom()!;
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
@@ -1273,20 +1288,12 @@ function PieceToggles({ item }: { item: FurniturePlacement }) {
         >
           <PackageOpen className="h-4 w-4" /> Inside
         </button>
+        {/* a dressing table can have lights on its mirror as well as drawers */}
+        <LightButton item={item} />
       </>
     );
   }
-  if (!isLight(item)) return null;
-  const light = lightOf(item);
-  return (
-    <IconButton
-      label={light.on ? "Turn light off" : "Turn light on"}
-      active={light.on}
-      onClick={() => useProjectStore.getState().switchLights(room.id, item.id, !light.on)}
-    >
-      <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
-    </IconButton>
-  );
+  return <LightButton item={item} />;
 }
 
 /**

@@ -29,7 +29,7 @@ import { useFoldPlanes } from "./foldWalls";
 import { foldGeometry, foldPoint } from "@/lib/furniture/plantFold";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
-import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
+import { CASE_CM, TABLE_TOP_CM, dressingMirror, dressingTop, hasMirrorLights, tableDef } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { LaptopModel, MonitorModel } from "./ComputerModel";
@@ -42,6 +42,7 @@ import { ShelvingModel } from "./ShelvingModel";
 import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
+import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingTableModel";
 import { DressingModel } from "./dressing/DressingModel";
 import { CurtainRail } from "../CurtainRail";
 import { GarageModel } from "./garage/GarageModel";
@@ -1022,7 +1023,7 @@ function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: numb
     return (
       <group>
       <group position={[0, h / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <mesh scale={[w / 2, 1, h / 2]} material={m.main} castShadow>
+        <mesh scale={[w / 2, 1, h / 2]} material={m.main} castShadow receiveShadow>
           <cylinderGeometry args={[1, 1, d, 48]} />
         </mesh>
       </group>
@@ -1369,8 +1370,9 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "decoration":
       return <DecorModel p={p} m={m} />;
     case "desk":
-    case "dressingTable":
       return <Desk p={p} m={m} />;
+    case "dressingTable":
+      return p.params.tableDesign ? <DressingTable p={p} m={m} /> : <Desk p={p} m={m} />;
     case "officeChair":
       return <OfficeChair p={p} m={m} />;
     case "footstool":
@@ -1428,7 +1430,6 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const dressing = p.category === "dressingTable";
-  const mirror = dressingMirror(p);
   // a dressing table's quoted height includes its mirror
   const h = dressingTop(p);
   const top = 2.5;
@@ -1475,12 +1476,36 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
       ) : (
         <Legs w={w} d={d} h={h - top - drawerH} style={legStyle === "plinth" ? "block" : legStyle} m={legStyle === "metal" ? m.metal : m.accent} inset={4} size={4} />
       )}
-      {mirror && (
-        <group position={[0, mirror.y, mirror.z]}>
-          <MirrorBody w={mirror.w} h={mirror.h} d={mirror.d} shape="rect" m={m} band={mirror.band} />
-        </group>
-      )}
+      <TableMirror p={p} m={m} />
+    </group>
+  );
+}
+
+/** The mirror standing on a dressing table, with its wings, foot and lights if it has them. */
+function TableMirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const mirror = dressingMirror(p);
+  if (!mirror) return null;
+  return (
+    <group>
+      <group position={[0, mirror.y, mirror.z]}>
+        <MirrorBody w={mirror.w} h={mirror.h} d={mirror.d} shape={mirror.shape === "triple" ? "rect" : mirror.shape} m={m} band={mirror.band} />
+        {mirror.shape === "triple" && <MirrorWings mirror={mirror} m={m.main} />}
+        {mirror.shape === "round" && <MirrorFoot w={mirror.w} m={m.metal} />}
+      </group>
       {hasMirrorLights(p) && <DressingMirrorLights p={p} m={m} />}
+    </group>
+  );
+}
+
+/** A dressing table in one of the designs in lib/furniture/dressingTable.ts. */
+function DressingTable({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const def = tableDef(p);
+  const style = p.params.legs ?? def.legs;
+  return (
+    <group>
+      <DressingTableBody p={p} m={m} fronts={m.part("fronts", m.main)} />
+      {def.legs && <Legs w={p.widthCm} d={p.depthCm} h={dressingTop(p) - TABLE_TOP_CM - CASE_CM} style={style === "plinth" || style === "none" ? "block" : style} m={["metal", "hairpin", "sled"].includes(style ?? "") ? m.metal : m.accent} inset={5} size={4.2} />}
+      <TableMirror p={p} m={m} />
     </group>
   );
 }

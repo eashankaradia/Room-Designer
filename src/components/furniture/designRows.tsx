@@ -4,6 +4,7 @@ import * as React from "react";
 import { NumberField, Segmented, Select, Switch } from "@/components/ui";
 import type { FurniturePlacement, LegStyle, ProceduralParams, RugPattern } from "@/lib/types";
 import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
+import { tableDef } from "@/lib/furniture/dressingTable";
 import { Row } from "../layout/RightPanel";
 
 /**
@@ -63,6 +64,7 @@ export function legRow(f: Input, setParams: SetParams, locked: boolean): React.R
   const def = LEGGED[f.category];
   const p = f.params;
   if (!def) return null;
+  if (f.category === "dressingTable" && !tableDef(f).legs) return null;
   if (f.category === "bed" && (p.bedBase ?? "frame") !== "frame") return null;
   // a desk with drawers each side stands on them
   if (f.category === "desk" && p.pedestal === "both") return null;

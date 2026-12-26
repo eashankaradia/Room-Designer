@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
 import { PICTURE_LIGHT_FINISHES, headLayout, pictureLightLayout, ringLayout, trackHeads } from "@/lib/furniture/lights";
-import { dressingMirror, mirrorBulbs } from "@/lib/furniture/dressingTable";
+import { dressingMirror, mirrorBulbs, mirrorEdge } from "@/lib/furniture/dressingTable";
 import { StyledBulbs, useGlow } from "./Bulb";
 
 type Mats = Record<"main" | "accent" | "metal" | "glow" | "bulb", THREE.MeshStandardMaterial>;
@@ -350,12 +350,15 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
 export function DressingMirrorLights({ p, m }: { p: FurniturePlacement; m: Pick<Mats, "glow" | "bulb"> }) {
   useGlow(p, m);
   const mirror = dressingMirror(p);
-  const key = mirror ? [mirror.w, mirror.h, mirror.band].join() : "";
+  const key = mirror ? [mirror.w, mirror.h, mirror.band, mirror.shape].join() : "";
   const strips = p.params.mirrorLights === "strips";
   const geometry = React.useMemo(() => {
     if (!mirror) return null;
     const { w, h, band } = mirror;
-    const parts = strips
+    const curved = mirror.shape === "round" || mirror.shape === "arch";
+    const parts = strips && curved
+      ? [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mirrorEdge(mirror, band / 2).slice(0, mirror.shape === "round" ? -1 : undefined).map(([x, y]) => new THREE.Vector3(x, y, 0.2)), mirror.shape === "round"), 96, band * 0.24, 8, mirror.shape === "round")]
+      : strips
       ? [-1, 1].map((s) => new THREE.BoxGeometry(band * 0.5, h - 2 * band, 1.2).translate((s * (w - band)) / 2, h / 2, 0.6))
       : mirrorBulbs(mirror).map(([x, y]) => new THREE.SphereGeometry(band * 0.36, 16, 12).translate(x, y, band * 0.25));
     const merged = mergeGeometries(parts);

@@ -62,6 +62,7 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
 | A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
 | A choice of design for a kind of piece | `src/components/furniture/designRows.tsx`, stored in `ProceduralParams` | the piece's model |
+| A dressing table design | `src/lib/furniture/dressingTable.ts` (`TABLE_DESIGNS`, `dressingTablePresets`; its mirror, side shelves and outline from above are there too) | `src/components/viewport/furniture/dressing/buildDressingTable.ts` |
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
 | A TV panel style or material | `src/lib/furniture/tvPanel.ts` (`PANEL_STYLES`, `PANEL_LOOKS`) | `src/components/viewport/furniture/TvPanelModel.tsx` |
 | A cooker, hob, hood, sink, fridge or other kitchen appliance design | `src/lib/furniture/kitchenware.ts` (`KITCHEN_DESIGNS`) | `src/components/viewport/furniture/kitchen/buildKitchen.ts` |

@@ -17,7 +17,7 @@ import { LooksSection, PartsEditor } from "./CustomiseSections";
 import { FinishSelect } from "./FinishSelect";
 import { RUG_PATTERNS, designRows, legRow } from "./designRows";
 import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
-import { MIRROR_LIGHTS, hasMirrorLights, setDressingMirror } from "@/lib/furniture/dressingTable";
+import { MIRROR_LIGHTS, MIRROR_SHAPES, TABLE_DESIGNS, hasMirrorLights, setDressingMirror, setTableDesign, tableDef, tableDesign, tableMirror } from "@/lib/furniture/dressingTable";
 import { LIGHT_STYLES, PICTURE_LIGHT_FINISHES, hangsFromCeiling, lightLabel, stylesFor } from "@/lib/furniture/lights";
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
@@ -50,7 +50,7 @@ import { MIN_OUT_CM, maxOut, maxTurn, pulledSetting, tvOnArm } from "@/lib/furni
 import { alongWall, elevationForCentre, mountTvAs, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, seatToFace, turnToFace, tvMountKind, tvWall, wallLengthOf, type TvMountKind } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
 import { isHanded, mirrorHand, turnRound } from "@/lib/furniture/flip";
-import type { CabinetKind, ClockFace, ClockStyle, DressingKind, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, TapStyle, WallId } from "@/lib/types";
+import type { CabinetKind, ClockFace, ClockStyle, DressingKind, DressingTableDesign, FurnitureCategory, FurniturePlacement, KitchenBuiltIn, LightStyle, MirrorLights, PictureLightFinish, PlantSize, PlantSpecies, PotStyle, ProceduralParams, Room, TableMirrorShape, TapStyle, WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
 import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/views";
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
@@ -915,12 +915,36 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   }
   if (f.category === "dressingTable") {
     const withMirror = p.withMirror !== false;
+    const [mirrorLabel, mirrorNote] = tableDef(f).mirrorSwitch ?? ["Mirror", "A mirror standing on the table"];
     rows.push(
-      <Switch key="withMirror" label="Mirror" description="A mirror standing on the table" checked={withMirror} disabled={locked} onChange={(on) => {
+      <Row key="tableDesign" label="Design">
+        <Select<DressingTableDesign>
+          ariaLabel="Dressing table design"
+          value={tableDesign(f)}
+          disabled={locked}
+          onChange={guard((design: DressingTableDesign) => {
+            const next = setTableDesign(f, design);
+            setParams(next.params, next.extra);
+          })}
+          options={(Object.keys(TABLE_DESIGNS) as DressingTableDesign[]).map((value) => ({ value, label: TABLE_DESIGNS[value].label }))}
+        />
+      </Row>,
+      <Switch key="withMirror" label={mirrorLabel} description={mirrorNote} checked={withMirror} disabled={locked} onChange={(on) => {
         const next = setDressingMirror(f, on);
         setParams(next.params, next.extra);
       }} />,
     );
+    if (withMirror && tableDesign(f) !== "liftUp")
+      rows.push(
+        <Row key="tableMirror" label="Mirror shape">
+          <Segmented<TableMirrorShape>
+            ariaLabel="Mirror shape"
+            value={tableMirror(f)}
+            onChange={guard((shape: TableMirrorShape) => setParams({ tableMirror: shape }))}
+            options={(Object.keys(MIRROR_SHAPES) as TableMirrorShape[]).map((v) => ({ value: v, label: MIRROR_SHAPES[v] }))}
+          />
+        </Row>,
+      );
     if (withMirror)
       rows.push(
         <Row key="mirrorLights" label="Lights on the mirror">

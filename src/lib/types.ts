@@ -517,6 +517,10 @@ export type ModelKind = "procedural" | "manufacturer" | "image";
 export type LightStyle = "chandelier" | "cluster" | "row" | "bar" | "flush" | "track" | "upDown" | "swing" | "arc" | "tripod" | "reading" | "desk" | "mushroom" | "ring";
 /** Lights on a dressing table's mirror. */
 export type MirrorLights = "none" | "bulbs" | "strips";
+/** Dressing table designs (see lib/furniture/dressingTable.ts). */
+export type DressingTableDesign = "classic" | "hollywood" | "french" | "deco" | "curved" | "scandi" | "floating" | "liftUp" | "kidney" | "shelves" | "steel";
+/** How a dressing table's mirror is cut. "triple" has a wing hinged to each side. */
+export type TableMirrorShape = "rect" | "round" | "arch" | "triple";
 export type PictureLightFinish = "brass" | "black" | "chrome" | "white";
 
 /** The look of a TV panel (see lib/furniture/tvPanel.ts). */
@@ -726,6 +730,10 @@ export interface ProceduralParams {
   wallHandrail?: boolean;
   /** Desks and dressing tables: a bank of drawers, and on which side (as you face it). */
   pedestal?: "none" | "left" | "right" | "both";
+  /** Dressing tables: which design (left out, the classic one on four legs). */
+  tableDesign?: DressingTableDesign;
+  /** Dressing tables: the mirror's shape, when it isn't the design's own. */
+  tableMirror?: TableMirrorShape;
   /** Dressing tables: a mirror on top. */
   withMirror?: boolean;
   /** Dressing tables: lights on the mirror's frame (their bulb is the piece's `light`). */
