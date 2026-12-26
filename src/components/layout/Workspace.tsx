@@ -54,7 +54,7 @@ import { Fence, Check,
 } from "lucide-react";
 import { StairRailMenu } from "@/components/furniture/StairRail";
 import { openHome } from "../home/HomePage";
-import { Badge, Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
+import { Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
@@ -66,11 +66,11 @@ import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
-import { validateFeatures } from "@/lib/geometry/validation";
 import { turnRound } from "@/lib/furniture/flip";
 import { TurnControl } from "../furniture/TurnControl";
 import { type FeatureType, type WallId } from "@/lib/types";
 import { wallIds, wallName } from "@/lib/geometry/shape";
+import { NoticesChip } from "./Notices";
 import { AddFurnitureMenu } from "./AddFurnitureMenu";
 import { FloorPlan2D } from "../plan/FloorPlan2D";
 import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, isGarden, placeNoun } from "@/lib/garden/boundaries";
@@ -97,7 +97,6 @@ import {
   ARCHITECTURE_PRESETS,
   typeName,
 } from "@/lib/furniture/catalog";
-import { activeIssues } from "@/lib/geometry/furniture";
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
@@ -1314,18 +1313,6 @@ function BottomBar() {
   const setHintDismissed = useUIStore((s) => s.setHintDismissed);
   const viewMode = useUIStore((s) => s.viewMode);
   const flatWall = useUIStore((s) => !!s.wallFlat);
-  const select = useUIStore((s) => s.select);
-  const warnings = React.useMemo(() => validateFeatures(room), [room]);
-  const errorCount = new Set(
-    warnings.filter((w) => w.severity === "error").map((w) => w.featureId),
-  ).size;
-  const layout = React.useMemo(
-    () => activeIssues(room).filter((i) => i.severity !== "info"),
-    [room],
-  );
-  const warnCount =
-    new Set(warnings.map((w) => w.featureId)).size + layout.length;
-  const layoutErrors = layout.filter((i) => i.severity === "error").length;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-28">
       {hintDismissed ? <span /> : (
@@ -1370,17 +1357,7 @@ function BottomBar() {
         </IconButton>
       </Floating>
       )}
-      {warnCount > 0 && !isViewOnly() && (
-        <button
-          onClick={() => select({ kind: "room" })}
-          className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] shadow-soft backdrop-blur hover:border-line-strong"
-        >
-          <Badge tone={errorCount || layoutErrors ? "danger" : "warn"}>
-            {warnCount}
-          </Badge>
-          {warnCount === 1 ? "thing needs a look" : "things need a look"}
-        </button>
-      )}
+      {!isViewOnly() && <NoticesChip key={room.id} room={room} />}
     </div>
   );
 }
