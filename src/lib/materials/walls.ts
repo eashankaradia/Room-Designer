@@ -655,10 +655,9 @@ export function patternOf(f: WallFinish): PatternDef<string> | null {
   }
 }
 
-/** Where the panelling stops; null when the finish is not panelling or covers the full height. */
+/** Where panelling, tiles, brick or plaster stop and paint takes over; null when one finish covers the full height. */
 export function panelSplit(f: WallFinish, ceilingCm: number): number | null {
-  if ((f.kind ?? "paint") !== "panelling") return null;
-  const hgt = f.panelHeightCm ?? 0;
+  const hgt = (f.kind === "panelling" ? f.panelHeightCm : f.kind === "decorative" ? f.decorativeHeightCm : 0) ?? 0;
   return hgt > 0 && hgt < ceilingCm ? hgt : null;
 }
 
@@ -677,8 +676,10 @@ export function patternKey(f: WallFinish, bandHeightCm: number) {
   return [def.id, f.color, f.patternColor ?? def.defaultPattern, def.tileHCm ? "" : Math.round(bandHeightCm)].join("|");
 }
 
-export function finishLabel(f: WallFinish): string {
+/** The finish in words; given the ceiling height, it also says where a part-height finish stops. */
+export function finishLabel(f: WallFinish, ceilingCm?: number): string {
   const def = patternOf(f);
   if (!def) return `${SHEENS[f.sheen ?? "matt"].label} paint`;
-  return def.name;
+  const split = ceilingCm === undefined ? null : panelSplit(f, ceilingCm);
+  return split === null ? def.name : `${def.name} up to ${Math.round(split)} cm`;
 }

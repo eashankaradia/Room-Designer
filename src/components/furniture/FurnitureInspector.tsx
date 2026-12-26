@@ -9,7 +9,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, newLight } from "@/lib/furniture/catalog";
-import { activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
+import { insideRoom, activeIssues, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { scaled } from "@/lib/furniture/looks";
 import { LooksSection, PartsEditor } from "./CustomiseSections";
@@ -60,6 +60,7 @@ import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { DEFAULT_HAIR, DEFAULT_SKIN, HAIR_COLOURS, SKIN_TONES, formatFeetInches, fromFeetInches, isChild, personSize, toFeetInches } from "@/lib/people/figure";
+import { garageRows } from "./GarageFields";
 import { NameInput, PanelHeader, Row, Stat } from "../layout/RightPanel";
 import { PlacementSource } from "../products/PlacementSource";
 import { useDesignLock } from "../household/Whose";
@@ -70,7 +71,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const { updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, f.id, patch);
-  const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => set({ params: { ...f.params, ...patch }, ...extra });
+  const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => {
+    const to = { params: { ...f.params, ...patch }, ...extra };
+    // garage storage grows a section at a time: it slides along rather than out through a wall
+    set(f.category === "garageStorage" && extra?.widthCm ? { ...to, ...insideRoom({ ...f, ...to }, room) } : to);
+  };
   const designLock = useDesignLock(room);
   const locked = !!f.locked || designLock.locked;
   const issues = React.useMemo(() => activeIssues(room).filter((i) => i.ids.includes(f.id)), [room, f.id]);
@@ -88,7 +93,9 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   const [inProportion, setInProportion] = React.useState(false);
   const resize = (to: Partial<Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">>) => {
     const [key, value] = Object.entries(to)[0] as ["widthCm" | "depthCm" | "heightCm", number];
-    set(inProportion && sizeable ? { ...scaled(f, value / f[key]), ...to } : to);
+    const next = inProportion && sizeable ? { ...scaled(f, value / f[key]), ...to } : to;
+    // what hangs from the ceiling stays up there when it gets taller or shorter
+    set(f.category === "garageStorage" && f.params.hanging && next.heightCm ? { ...next, elevationCm: Math.max(0, f.elevationCm + f.heightCm - next.heightCm) } : next);
   };
   const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category), accent: accentLabel(f.category, f.params) };
   // cord has its own weave: only its colour changes
@@ -604,6 +611,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   if (f.category === "shelf" || f.category === "bookcase") rows.push(...shelvingRows(f, setParams, locked));
   if (f.category === "cabinet") rows.push(...cabinetRows(f, setParams, locked));
   if (f.category === "dressingRoom") rows.push(...dressingRows(f, setParams, locked));
+  if (f.category === "garageStorage") rows.push(...garageRows(f, setParams, locked));
   const house = householdDef(f);
   if (house) {
     if (house.kind === "wallClock") rows.push(...clockRows(f, setParams, locked));

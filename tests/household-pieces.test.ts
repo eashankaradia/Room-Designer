@@ -43,7 +43,7 @@ describe("household pieces", () => {
     for (const d of HOUSEHOLD) expect(ids).toContain(`household-${d.kind}`);
     for (const k of SMALL_KINDS) expect(ids).toContain(`decor-${k}`);
     for (const id of ["yoga-mat", "bath-mat", "rug-runner"]) expect(ids).toContain(id);
-    expect(DECOR.filter((d) => ["kitchen", "bathroom", "desk", "pets", "games", "christmas"].includes(d.group)).map((d) => d.kind).sort()).toEqual([...SMALL_KINDS].sort());
+    expect(DECOR.filter((d) => ["kitchen", "bathroom", "desk", "pets", "games", "christmas", "garage"].includes(d.group)).map((d) => d.kind).sort()).toEqual([...SMALL_KINDS].sort());
   });
 
   it("builds every piece about the size it says, full and empty, with no broken shapes and few enough triangles for a phone", () => {

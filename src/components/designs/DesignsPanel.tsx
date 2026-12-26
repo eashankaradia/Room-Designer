@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Copy, GitCompare, Lock, LockOpen, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Copy, GitCompare, LayoutGrid, Lock, LockOpen, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -11,8 +11,8 @@ import { CATEGORY_META } from "@/lib/furniture/catalog";
 import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
 import { isBuyable, shoppingList, shoppingTotal } from "@/lib/shopping";
 import { ShoppingListButton } from "../shopping/ShoppingListDialog";
-import { designOwner } from "@/lib/cloud/household";
-import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
+import { designOwners } from "@/lib/cloud/household";
+import { DesignOwnerFilter, DesignOwners, useDesignOwnerFilter, useHousehold } from "../household/Whose";
 
 /** Pieces, how many are new, and what the new ones cost (where the product's price is known). New means on the shopping list. */
 export function designSummary(room: Room, designId: string, products: Product[]) {
@@ -70,6 +70,7 @@ export function DesignsPanel() {
   const [confirmDelete, setConfirmDelete] = React.useState<RoomDesign | null>(null);
   const [comparing, setComparing] = React.useState(false);
   const household = useHousehold();
+  const owner = useDesignOwnerFilter();
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create a room first.</p>;
 
   const starter = baseDesign(room);
@@ -83,7 +84,7 @@ export function DesignsPanel() {
   const missingOwned = onStarter ? 0 : (starter?.furniture ?? []).filter((f) => f.owned && !have.has(f.id)).length;
   const roomOwner = household.ownerOf(room.id);
   // The starter room and the design you're in always show; the filter hides other people's ideas.
-  const listed = room.designs.filter((d) => d.isBase || d.id === room.activeDesignId || household.show(designOwner(d, roomOwner)));
+  const listed = room.designs.filter((d) => d.isBase || d.id === room.activeDesignId || owner === null || designOwners(d, roomOwner).includes(owner));
   const hidden = room.designs.length - listed.length;
   const switchTo = (id: string) => {
     select(null);
@@ -94,7 +95,12 @@ export function DesignsPanel() {
     <div className="p-4">
       <div className="mb-1 flex items-center justify-between">
         <h2 className="label-caps">Designs of {room.name}</h2>
-        <Badge>{room.designs.length}</Badge>
+        <span className="flex items-center gap-1">
+          <Badge>{room.designs.length}</Badge>
+          <IconButton size="sm" label="See them all together" onClick={() => useUIStore.getState().openDesigns(room.id)}>
+            <LayoutGrid className="h-4 w-4" />
+          </IconButton>
+        </span>
       </div>
       <p className="mb-3 text-[12px] leading-relaxed text-muted">
         The <strong className="font-medium text-ink-soft">starter room</strong> is your room with the things you own. Every design shares its walls, doors and windows.
@@ -140,7 +146,7 @@ export function DesignsPanel() {
           </div>
         </div>
       )}
-      <WhoseToggle className="mb-2" />
+      <DesignOwnerFilter className="mb-2" />
       <ul className="space-y-2">
         {listed.map((d) => {
           const active = d.id === room.activeDesignId;
@@ -174,7 +180,6 @@ export function DesignsPanel() {
                         <span className="flex items-center gap-1.5">
                           <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
                           {d.isBase && <Badge tone="accent">Starter</Badge>}
-                          {!d.isBase && <OwnerTag owner={designOwner(d, roomOwner)} />}
                           {d.lockedBy && (
                             <Tooltip content={theirs ? `${household.nameOf(d.lockedBy)} locked it. Copy it to make changes.` : "Locked: only you can change it"}>
                               <Lock className="h-3.5 w-3.5 shrink-0 text-accent" aria-label={theirs ? `Locked by ${household.nameOf(d.lockedBy)}` : "Locked by you"} data-testid="design-locked" />
@@ -195,6 +200,7 @@ export function DesignsPanel() {
                         )}
                       </button>
                     )}
+                    <DesignOwners room={room} design={d} className="mt-0.5" />
                     {sum.fresh > 0 && <ShoppingListButton roomId={room.id} designId={d.id} />}
                     <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       {theirs ? (
@@ -266,7 +272,7 @@ export function DesignsPanel() {
           );
         })}
       </ul>
-      {hidden > 0 && <p className="mt-2 text-[11.5px] text-muted">{hidden} {hidden === 1 ? "design" : "designs"} by others hidden. Switch to Everyone&apos;s to see them.</p>}
+      {hidden > 0 && <p className="mt-2 text-[11.5px] text-muted">{hidden} {hidden === 1 ? "design" : "designs"} hidden. Switch to Everyone to see {hidden === 1 ? "it" : "them"}.</p>}
 
       {missingOwned > 0 && (
         <div className="mt-3 rounded-xl border border-line bg-panel/60 p-3">

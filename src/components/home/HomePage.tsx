@@ -2,20 +2,20 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, Map as MapIcon, Maximize2, MessageSquare } from "lucide-react";
+import { ArrowRight, BookMarked, Box, Check, ChevronDown, FolderOpen, LayoutGrid, Map as MapIcon, Maximize2, MessageSquare } from "lucide-react";
 import { Button, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { floorAreaM2 } from "@/lib/geometry/room";
 import { formatArea } from "@/lib/units";
-import { isOutside, type Storey } from "@/lib/house";
+import { floorsInUse, isOutside, type Storey } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
 import { designSummary, money, moneyAll } from "../designs/DesignsPanel";
 import { ProductThumb } from "../products/ProductImage";
 import type { Room } from "@/lib/types";
 import { HouseholdInviteBanner } from "../household/HouseholdSection";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
-import { House3D, HousePlan, RoomPlanFit } from "../house/HouseView";
+import { House3D, HousePlan, RoomPlanFit, useShownFloor } from "../house/HouseView";
 import { useCommentCount } from "../share/Comments";
 import { SafeBoundary } from "../ui/SafeBoundary";
 import { isViewOnly } from "@/lib/share/viewOnly";
@@ -78,7 +78,7 @@ export function HomePage() {
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <HousePane title="3D" icon={Box} testId="home-house-3d">
                 <SafeBoundary name="House in 3D">
-                  <House3D rooms={rooms} onOpen={openRoom} />
+                  <House3DPane rooms={rooms} onOpen={openRoom} />
                 </SafeBoundary>
               </HousePane>
               <HousePane title="Floor plan" icon={MapIcon} testId="home-house-plan">
@@ -89,7 +89,7 @@ export function HomePage() {
         )}
 
         <section className="mt-8">
-          <SectionHead title="Rooms" />
+          <SectionHead title="Rooms" action={rooms.some((r) => r.designs.length > 1) ? { label: "See all designs", icon: LayoutGrid, onClick: () => ui.openDesigns(null) } : undefined} />
           {rooms.length === 0 ? (
             <p className="text-[13px] text-muted">No rooms to show here. Add one from Rooms in the menu.</p>
           ) : (
@@ -186,23 +186,40 @@ function HousePane({ title, icon: Icon, testId, children }: { title: string; ico
   );
 }
 
+/** Small floor buttons in the corner of a pane, when there is more than one floor. */
+function FloorPills<T extends Storey | null>({ label, levels, value, onChange }: { label: string; levels: T[]; value: T; onChange: (l: T) => void }) {
+  if (levels.filter((l) => l !== null).length < 2) return null;
+  return (
+    <div role="radiogroup" aria-label={label} className="absolute right-2 top-2 flex max-w-[calc(100%-6.5rem)] gap-1 overflow-x-auto rounded-full border border-line bg-surface/92 p-0.5 shadow-soft">
+      {levels.map((l) => (
+        <button key={String(l)} role="radio" aria-checked={l === value} onClick={() => onChange(l)} className={cx("shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px]", l === value ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel")}>
+          {l === null ? "All" : l === "outside" ? "Outside" : l === 0 ? "Ground" : Number(l) < 0 ? "Basement" : `Floor ${l}`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The house in 3D: all of it, or one floor at a time. */
+function House3DPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
+  const { floors, floor, setFloor } = useShownFloor(rooms);
+  return (
+    <>
+      <House3D rooms={rooms} floor={floor} onOpen={onOpen} />
+      <FloorPills<number | null> label="Floor shown" levels={[null, ...floors]} value={floor} onChange={setFloor} />
+    </>
+  );
+}
+
 /** The plan of every room, one storey at a time; tap a room to open it. Nothing moves here. */
 function HousePlanPane({ rooms, onOpen }: { rooms: Room[]; onOpen: (id: string) => void }) {
-  const levels: Storey[] = [...new Set(rooms.filter((r) => !isOutside(r)).map((r) => r.house.level))].sort((a, b) => a - b);
+  const levels: Storey[] = floorsInUse(rooms.filter((r) => !isOutside(r)));
   if (rooms.some(isOutside)) levels.push("outside");
   const [level, setLevel] = React.useState<Storey>(levels.includes(0) ? 0 : levels[0]);
   return (
     <>
       <HousePlan rooms={rooms} level={level} locked activeRoomId={null} onPick={onOpen} onOpen={onOpen} padding={0.04} inPage />
-      {levels.length > 1 && (
-        <div className="absolute right-2 top-2 flex gap-1 rounded-full border border-line bg-surface/92 p-0.5 shadow-soft">
-          {levels.map((l) => (
-            <button key={l} onClick={() => setLevel(l)} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px]", l === level ? "bg-ink text-canvas" : "text-ink-soft hover:bg-panel")}>
-              {l === "outside" ? "Outside" : l === 0 ? "Ground" : l < 0 ? "Basement" : `Floor ${l}`}
-            </button>
-          ))}
-        </div>
-      )}
+      <FloorPills label="Storey" levels={levels} value={level} onChange={setLevel} />
     </>
   );
 }

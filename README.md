@@ -55,6 +55,7 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | To add | Edit | Draw it in |
 | --- | --- | --- |
 | An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
+| Garage storage | `src/lib/furniture/garage.ts` (`garageLayout` says where every shelf, door and tool board is; `GARAGE` is what the Add menu offers) | `src/components/viewport/furniture/garage`; its controls are in `src/components/furniture/GarageFields.tsx` |
 | A material (fabric, wood, metal, stone) | `src/lib/materials/surfaces.ts` (`SURFACE_FINISHES`) | the same entry |
 | A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
 | A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
@@ -197,6 +198,10 @@ the way the garden faces (`src/lib/garden/outdoorLight.ts`).
   designs as you like. A new design starts from the starter (only owned pieces) or copies the current one.
   Switch designs from the breadcrumb, and compare up to three side by side with plans and the cost of the
   new pieces.
+- **All designs together**: the grid icon beside the design arrows opens every design as a picture, for one room
+  or the whole home. Pictures are drawn on the device and kept until the design changes (`lib/designSnapshots.ts`).
+- **Owners**: a design can belong to one or more people in the household (`RoomDesign.owners`), shown as name tags,
+  with a filter by person. Until someone chooses, it belongs to whoever made it; a starter room is nobody's.
 - **I already own this** on any piece marks it as owned.
 - **Options to compare**: put several TV units, coffee tables or sofas in one spot and flick between them with
   the arrows on the toolbar. Each option keeps the spot's back edge, so wall pieces stay on the wall.

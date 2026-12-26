@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid, Lock } from "lucide-react";
 import { IconButton, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -9,7 +9,8 @@ import { viewerMay } from "@/lib/share/viewOnly";
 import type { Room } from "@/lib/types";
 
 /**
- * Step through a room's designs with two arrows, wherever the room is shown.
+ * Step through a room's designs with two arrows, or see them all together,
+ * wherever the room is shown.
  * Shows nothing until the room has a second design.
  */
 export function DesignCycler({ room, className }: { room: Room; className?: string }) {
@@ -36,6 +37,9 @@ export function DesignCycler({ room, className }: { room: Room; className?: stri
       </span>
       <IconButton label={`Next design of ${room.name}`} onClick={() => go(1)}>
         <ChevronRight className="h-4 w-4" />
+      </IconButton>
+      <IconButton label={`See all designs of ${room.name} together`} onClick={() => useUIStore.getState().openDesigns(room.id)} data-testid="see-designs">
+        <LayoutGrid className="h-4 w-4" />
       </IconButton>
     </div>
   );

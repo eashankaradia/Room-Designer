@@ -14,6 +14,7 @@ import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
+import { baysOf, garageAcross, garageKind, garageOnWall } from "@/lib/furniture/garage";
 import { TV_PANEL_CM, armLines, tvPose } from "@/lib/furniture/tvArm";
 import { ringRadius } from "@/lib/furniture/swivel";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -200,6 +201,9 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
       );
       break;
     }
+    case "garageStorage":
+      body = <GarageSymbol p={p} fill={fill} selected={selected} stroke={stroke} sw={sw} thin={thin} px={px} />;
+      break;
     case "cabinet":
       body = (
         <>
@@ -365,6 +369,31 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
         </text>
       )}
     </g>
+  );
+}
+
+/** Garage storage from above: what is on the wall or the ceiling is dashed, over whatever stands below; its sections, boxes or bikes are marked. */
+function GarageSymbol({ p, fill, selected, stroke, sw, thin, px }: { p: FurniturePlacement; fill: string; selected: boolean; stroke: string; sw: number; thin: number; px: Px }) {
+  const { widthCm: w, depthCm: d } = p;
+  const kind = garageKind(p);
+  const over = kind === "overhead" || garageOnWall(kind);
+  const n = kind === "wallSystem" ? baysOf(p).length : garageAcross(p);
+  const bikes = kind === "bikeHooks" || kind === "bikeStand";
+  const line = { stroke: STROKE, strokeWidth: thin };
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} fillOpacity={over ? (selected ? 0.55 : 0.35) : 1} stroke={stroke} strokeWidth={sw} strokeDasharray={over ? `${px(5)} ${px(3)}` : undefined} />
+      {kind === "overhead" && <path d={`M ${-w / 2} ${-d / 2} L ${w / 2} ${d / 2} M ${w / 2} ${-d / 2} L ${-w / 2} ${d / 2}`} {...line} />}
+      {bikes
+        ? Array.from({ length: n }, (_, i) => -w / 2 + (w * (i + 0.5)) / n).map((x) => (
+            <g key={x} {...line} fill="none">
+              <line x1={x} y1={-d / 2 + 4} x2={x} y2={d / 2 - 4} />
+              <line x1={x - Math.min(20, w / n / 2 - 2)} y1={d * 0.1} x2={x + Math.min(20, w / n / 2 - 2)} y2={d * 0.1} />
+            </g>
+          ))
+        : kind !== "binWall" && Array.from({ length: n - 1 }, (_, i) => -w / 2 + (w * (i + 1)) / n).map((x) => <line key={x} x1={x} y1={-d / 2} x2={x} y2={d / 2} {...line} />)}
+      {(kind === "workbench" || kind === "racking") && <rect x={-w / 2 + 4} y={-d / 2 + 4} width={Math.max(1, w - 8)} height={Math.max(1, d - 8)} fill="none" {...line} />}
+    </>
   );
 }
 

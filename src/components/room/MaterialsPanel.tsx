@@ -108,7 +108,7 @@ export function MaterialsPanel() {
                   <WallSwatch finish={f} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] text-ink">{wallName(room, w)}</p>
-                    <p className="truncate text-[11px] text-muted">{own ? finishLabel(own) : "Same as the room"}</p>
+                    <p className="truncate text-[11px] text-muted">{own ? finishLabel(own, room.ceilingHeightCm) : "Same as the room"}</p>
                   </div>
                   {own ? (
                     <>

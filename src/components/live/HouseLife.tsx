@@ -65,12 +65,12 @@ export function houseLights(rooms: Room[]): FurniturePlacement[] {
  * One light for each room of the house whose lamps are on. The house has many
  * more lamps than a phone could light it with, and they go on and off all day,
  * which would build every shader again: these are always there, at no
- * brightness when the room is dark.
+ * brightness when the room is dark or on a floor that isn't the one looked at.
  */
-export function HouseLamps({ rooms, storeys }: { rooms: Room[]; storeys: Map<number, number> }) {
+export function HouseLamps({ rooms, storeys, floor }: { rooms: Room[]; storeys: Map<number, number>; floor: number | null }) {
   const indoor = rooms.filter((r) => !isGarden(r) && r.furniture.some(isLight));
   const count = Math.min(MOST, indoor.length);
-  const lit = indoor.map((room) => ({ room, light: lightIn(room) }));
+  const lit = indoor.map((room) => ({ room, light: floor === null || room.house.level === floor ? lightIn(room) : { lumens: 0, kelvin: 2700 } }));
   // each room keeps its own light as long as there are enough to go round
   const shown = lit.length <= MOST ? lit : [...lit].sort((a, b) => b.light.lumens - a.light.lumens).slice(0, MOST);
   return (
@@ -82,7 +82,7 @@ export function HouseLamps({ rooms, storeys }: { rooms: Room[]; storeys: Map<num
         return (
           <pointLight
             key={i}
-            position={[(r.x0 + r.x1) / 2 / CM_PER_UNIT, ((storeys.get(room.house.level) ?? 0) + room.ceilingHeightCm * 0.8) / CM_PER_UNIT, (r.z0 + r.z1) / 2 / CM_PER_UNIT]}
+            position={[(r.x0 + r.x1) / 2 / CM_PER_UNIT, ((floor === null ? (storeys.get(room.house.level) ?? 0) : 0) + room.ceilingHeightCm * 0.8) / CM_PER_UNIT, (r.z0 + r.z1) / 2 / CM_PER_UNIT]}
             color={kelvinToHex(light.kelvin)}
             intensity={pointCandela(Math.min(4000, light.lumens)) * CANDELA_TO_SCENE}
             // no further than its own walls, which cast no shadows here

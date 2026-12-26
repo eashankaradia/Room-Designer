@@ -121,9 +121,11 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
 /**
  * Sky, sun and exposure for an outdoor scene centred on the origin.
  * `scale` dims all of it, for a garden seen from inside a room (whose exposure
- * is the room's); `spanM` is how far the sun's shadows need to reach.
+ * is the room's); `spanM` is how far the sun's shadows need to reach. `open`
+ * is for standing in it: the sky is there, and grass to the horizon. Without it
+ * you look at the place as a model, and whatever nobody has designed is left empty.
  */
-export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, ground = true, roads }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; ground?: boolean; roads?: Road[] }) {
+export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
   const { o, sunDir, exposure } = outdoorState(room, sky);
@@ -186,8 +188,8 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, gr
       <Environment key={skyKey} resolution={64} frames={1} environmentIntensity={1}>
         {surroundings}
       </Environment>
-      <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />
-      {ground && <FarGround far={far} roads={roads ?? own} />}
+      {open && <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />}
+      {open && <FarGround far={far} roads={roads ?? own} />}
     </>
   );
 }

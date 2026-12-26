@@ -24,7 +24,7 @@ import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
 import { useLiveOpen } from "../people/liveOpen";
 import { surfaceMaterial } from "../surfaceMaterials";
-import type { RoomMaterials } from "../materials";
+import type { RoomMaterials, WallMaterials } from "../materials";
 
 /**
  * All feature components render in their wall's local frame, in centimetres:
@@ -488,7 +488,7 @@ function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
         return (
           <group key={i} position={[a[0], 0, a[1]]} rotation={[0, rot, 0]}>
             {/* knee wall below the sill: wall-coloured inside */}
-            <Box uvCm x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} material={[mats.exterior, mats.exterior, mats.skirting, mats.exterior, mats.walls[f.wall].lower, mats.exterior]} />
+            <WallBox wall={mats.walls[f.wall]} x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} faces={(paint) => [mats.exterior, mats.exterior, mats.skirting, mats.exterior, paint, mats.exterior]} />
             <Box x0={-1} x1={len + 1} y0={sill} y1={sill + 2.5} z0={-tb} z1={4} material={mats.skirting} />
             <GlazedFrame x0={0} x1={len} y0={sill + 2.5} y1={top} zCentre={-tb / 2} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={len > 110 ? 2 : 1} rows={1} />
           </group>
@@ -583,10 +583,48 @@ function Cupboard({ feature: f, mats }: FeatureProps<CupboardFeature>) {
   );
 }
 
+/* ------------------------ Parts in the wall's finish ----------------------- */
+
+/** A box in its wall's finish, changing to the paint above where a part-height finish stops. `base` is the height of the parent's origin. */
+function WallBox({ wall, base = 0, y0, y1, faces, ...box }: { wall: WallMaterials; base?: number; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; faces: (paint: THREE.Material) => THREE.Material[] }) {
+  const split = wall.split === null ? Infinity : wall.split - base;
+  const upper = wall.upper ?? wall.lower;
+  return (
+    <>
+      {y0 < split && <Box uvCm {...box} y0={y0} y1={Math.min(y1, split)} material={faces(wall.lower)} />}
+      {y1 > split && <Box uvCm {...box} y0={Math.max(y0, split)} y1={y1} material={faces(upper)} />}
+    </>
+  );
+}
+
+/** The wall's material at a height. */
+const finishAt = (wall: WallMaterials, y: number) => (wall.split !== null && wall.upper && y > wall.split ? wall.upper : wall.lower);
+
+/** The wall's edging carried round the front and sides of something that stands out from it. `gap` leaves out part of the front. */
+function RailRound({ wall, x0, x1, y0, y1, depth, gap }: { wall: WallMaterials; x0: number; x1: number; y0: number; y1: number; depth: number; gap?: [number, number] }) {
+  const { rail, split } = wall;
+  if (!rail || split === null || split <= y0 || split >= y1) return null;
+  return (
+    <>
+      {wall.railBars.map((bar, i) => {
+        const at = { y0: split - bar.below, y1: split + bar.above, material: rail, castShadow: bar.out > 2 };
+        const front = gap ? [[x0 - bar.out, gap[0]], [gap[1], x1 + bar.out]] : [[x0 - bar.out, x1 + bar.out]];
+        return (
+          <group key={i}>
+            <Box {...at} x0={x0 - bar.out} x1={x0} z0={0} z1={depth} />
+            <Box {...at} x0={x1} x1={x1 + bar.out} z0={0} z1={depth} />
+            {front.map(([a, b], k) => b > a && <Box key={k} {...at} x0={a} x1={b} z0={depth} z1={depth + bar.out} />)}
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 /* ----------------------------- Chimney breast ----------------------------- */
 
 function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFeature>) {
-  const paint = mats.walls[f.wall].lower;
+  const wall = mats.walls[f.wall];
   const w = f.widthCm;
   const d = f.depthCm;
   const x0 = f.offsetCm;
@@ -599,8 +637,9 @@ function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFea
   return (
     <group position={[x0, y0, 0]}>
       {solids.map((r, i) => (
-        <Box
-          uvCm
+        <WallBox
+          wall={wall}
+          base={y0}
           key={i}
           x0={r.x0}
           x1={r.x1}
@@ -608,9 +647,13 @@ function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFea
           y1={r.y1}
           z0={0}
           z1={d}
-          material={[paint, paint, y0 + r.y1 >= H - 0.01 ? mats.section : paint, paint, paint, paint]}
+          faces={(paint) => [paint, paint, y0 + r.y1 >= H - 0.01 ? mats.section : paint, paint, paint, paint]}
         />
       ))}
+      <group position={[0, -y0, 0]}>
+        {/* the edging stops either side of a fireplace it would cross */}
+        <RailRound wall={wall} x0={0} x1={w} y0={y0} y1={y0 + f.heightCm} depth={d} gap={fire && wall.split !== null && wall.split - y0 < f.fireplaceHeightCm + 18 ? [fx0 - 22, fx1 + 22] : undefined} />
+      </group>
       {fire && (
         <>
           {/* firebox lining, hearth and mantel */}
@@ -641,26 +684,28 @@ function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFea
 
 function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
   const t = room.wallThicknessCm;
-  const paint = mats.walls[f.wall].lower;
+  const wall = mats.walls[f.wall];
   const x0 = f.offsetCm;
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
   const y1 = y0 + f.heightCm;
   const d = Math.max(0.5, f.depthCm);
   const shell = 8;
-  const backMat = [mats.exterior, mats.exterior, mats.exterior, mats.exterior, paint, mats.exterior];
+  const out = mats.exterior;
+  const back = (paint: THREE.Material) => [out, out, out, out, paint, out];
   return (
     <group>
       {d < t ? (
         // recess within the wall thickness: fill the wall behind the niche
-        <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={-t} z1={-d} material={backMat} />
+        <WallBox wall={wall} x0={x0} x1={x1} y0={y0} y1={y1} z0={-t} z1={-d} faces={back} />
       ) : (
         <>
-          <Box x0={x0 - shell} x1={x1 + shell} y0={y0 - (y0 > 0 ? shell : 0)} y1={y1 + shell} z0={-d - shell} z1={-d} material={backMat} />
-          <Box uvCm x0={x0 - shell} x1={x0} y0={y0} y1={y1} z0={-d} z1={-t} material={[paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
-          <Box uvCm x0={x1} x1={x1 + shell} y0={y0} y1={y1} z0={-d} z1={-t} material={[mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior, mats.exterior]} />
-          <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior]} />
-          {y0 > 0 && <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} material={[mats.exterior, mats.exterior, paint, mats.exterior, mats.exterior, mats.exterior]} />}
+          <WallBox wall={wall} x0={x0 - shell} x1={x1 + shell} y0={y0 - (y0 > 0 ? shell : 0)} y1={y1 + shell} z0={-d - shell} z1={-d} faces={back} />
+          <WallBox wall={wall} x0={x0 - shell} x1={x0} y0={y0} y1={y1} z0={-d} z1={-t} faces={(paint) => [paint, out, out, out, out, out]} />
+          <WallBox wall={wall} x0={x1} x1={x1 + shell} y0={y0} y1={y1} z0={-d} z1={-t} faces={(paint) => [out, paint, out, out, out, out]} />
+          {/* the head and base each show one level face, so they take the finish at that height */}
+          <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} material={[out, out, out, finishAt(wall, y1), out, out]} />
+          {y0 > 0 && <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} material={[out, out, finishAt(wall, y0), out, out, out]} />}
         </>
       )}
       {y0 === 0 && <Box x0={x0} x1={x1} y0={-2} y1={0} z0={-d} z1={0} material={mats.oak} castShadow={false} />}
@@ -671,15 +716,16 @@ function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
 /* ------------------------------- Structural ------------------------------- */
 
 function Structural({ feature: f, room, mats }: FeatureProps<StructuralFeature>) {
-  const paint = mats.walls[f.wall].lower;
+  const wall = mats.walls[f.wall];
   const x0 = f.offsetCm;
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
   const y1 = y0 + f.heightCm;
-  const top = y1 >= room.ceilingHeightCm - 0.01 ? mats.section : paint;
+  const top = y1 >= room.ceilingHeightCm - 0.01 ? mats.section : null;
   return (
     <group>
-      <Box uvCm x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={f.depthCm} material={[paint, paint, top, paint, paint, paint]} />
+      <WallBox wall={wall} x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={f.depthCm} faces={(paint) => [paint, paint, top ?? paint, paint, paint, paint]} />
+      <RailRound wall={wall} x0={x0} x1={x1} y0={y0} y1={y1} depth={f.depthCm} />
       {y0 === 0 && room.skirtingHeightCm > 0 && (
         <>
           <Box x0={x0 - 1.8} x1={x0} y0={0} y1={room.skirtingHeightCm} z0={0} z1={f.depthCm + 1.8} material={mats.skirting} />
