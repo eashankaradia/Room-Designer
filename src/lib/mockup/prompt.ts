@@ -81,11 +81,11 @@ export function mockupPrompt(room: Room, angle: string, photos = 0): string {
   if (isGarden(room)) return gardenPrompt(room, angle, photos);
   const floor = FLOOR_MATERIALS.find((f) => f.id === room.floorMaterial)?.name ?? "wood";
   const walls = wallsOf(room);
-  const wallBits = [...new Set(walls.map((w) => finishLabel(resolveWallFinish(room, w.id)) + " " + colourName(resolveWallFinish(room, w.id).color)))];
+  const wallBits = [...new Set(walls.map((w) => finishLabel(resolveWallFinish(room, w.id), room.ceilingHeightCm) + " " + colourName(resolveWallFinish(room, w.id).color)))];
   const special = walls
     .map((w) => ({ w, f: room.wallFinishes[w.id] }))
     .filter((x) => x.f)
-    .map((x) => `${wallName(room, x.w.id).toLowerCase()}: ${finishLabel(x.f!).toLowerCase()} in ${colourName(x.f!.color)}`);
+    .map((x) => `${wallName(room, x.w.id).toLowerCase()}: ${finishLabel(x.f!, room.ceilingHeightCm).toLowerCase()} in ${colourName(x.f!.color)}`);
   const pieces = room.furniture.filter((f) => f.category !== "person").slice(0, 30).map(describePiece);
   const t = room.lighting.sunTime;
   const light = t ? `${TIME_WORDS[t.hour] ?? "natural daylight"} in ${t.season}` : "natural daylight";
