@@ -1,5 +1,6 @@
 "use client";
 
+import { wallBackAt } from "@/lib/windowAlcove";
 import { planUpBearing } from "@/lib/daylight";
 import { areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import * as React from "react";
@@ -432,9 +433,11 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
         .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
         .map((f) => {
           const fr = wallFrame(room, f.wall);
-          const a = wallToPlan(fr, f.offsetCm, -t / 2);
-          const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -t / 2);
-          return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={t * 0.8} />;
+          // a window in an alcove is drawn as far back as the alcove goes
+          const back = wallBackAt(f, t);
+          const a = wallToPlan(fr, f.offsetCm, -back / 2);
+          const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -back / 2);
+          return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={back * 0.8} />;
         })}
       {items.map((f) => OUTDOOR_CATEGORIES.has(f.category) ? (
           <g key={f.id} transform={`translate(${f.xCm} ${f.zCm}) rotate(${f.rotationDeg})`}>

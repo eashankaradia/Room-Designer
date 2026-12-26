@@ -6,6 +6,7 @@ import { useFrame } from "@react-three/fiber";
 import { MeshPortalMaterial } from "@react-three/drei";
 import type { Room } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
+import { alcoveOf, wallBackAt } from "@/lib/windowAlcove";
 import { wallFrame } from "@/lib/geometry/room";
 import { placeNextTo, sameMoment, type RoomGlow } from "@/lib/doorways";
 import { openingsOntoGardens, outsideRect, gardensTogether, type OutsideOpening } from "@/lib/garden/outside";
@@ -37,7 +38,7 @@ function panesOf(f: OutsideOpening, t: number): THREE.Vector3[][] {
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   if (f.type !== "bayWindow") {
     const r = outsideRect(f);
-    const z = -t + 0.05;
+    const z = -wallBackAt(f, t) + 0.05;
     return [[v(r.x0, r.y0, z), v(r.x1, r.y0, z), v(r.x1, r.y1, z), v(r.x0, r.y1, z)]];
   }
   // the three sides of the bay, just outside its glass
@@ -91,7 +92,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
   const root = React.useContext(RoomRootContext);
   const ref = React.useRef<THREE.Mesh>(null);
   const t = room.wallThicknessCm;
-  const key = JSON.stringify([seen.map((s) => [s.opening.type, s.opening.wall, s.opening.offsetCm, s.opening.widthCm, s.opening.elevationCm, s.opening.heightCm, s.opening.type === "bayWindow" ? s.opening.projectionCm : 0]), t, room.shape, room.lengthCm, room.widthCm]);
+  const key = JSON.stringify([seen.map((s) => [s.opening.type, s.opening.wall, s.opening.offsetCm, s.opening.widthCm, s.opening.elevationCm, s.opening.heightCm, s.opening.type === "bayWindow" ? s.opening.projectionCm : alcoveOf(s.opening)]), t, room.shape, room.lengthCm, room.widthCm]);
   const { geometry, panes } = React.useMemo(() => {
     const pos: number[] = [];
     const list: { wall: string; at: THREE.Vector3; into: THREE.Vector3; box: THREE.Box3 }[] = [];

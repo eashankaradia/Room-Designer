@@ -16,7 +16,8 @@ import type {
   StructuralFeature,
   WindowFeature,
 } from "@/lib/types";
-import { decomposeWall } from "@/lib/geometry/walls";
+import { decomposeWall, splitRects } from "@/lib/geometry/walls";
+import { alcoveOf, BOX_CM, FRAME_CM, SILL_PROUD_CM, SILL_THICK_CM, wallBackAt } from "@/lib/windowAlcove";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
 import { GarageDoorMesh } from "./GarageDoor";
@@ -272,6 +273,7 @@ function Window({ feature: f, room, mats }: FeatureProps<WindowFeature>) {
   const y1 = y0 + f.heightCm;
   if (f.style === "frenchDoors") return <FrenchDoors f={f} t={t} frameMat={frameMat} mats={mats} />;
   if (f.style === "slidingDoors") return <SlidingDoors f={f} t={t} frameMat={frameMat} mats={mats} />;
+  if (alcoveOf(f)) return <AlcoveWindow f={f} t={t} frameMat={frameMat} mats={mats} />;
   return (
     <group>
       <GlazedFrame x0={x0} x1={x1} y0={y0} y1={y1} zCentre={-t * 0.6} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={f.paneColumns} rows={f.paneRows} />
@@ -281,6 +283,51 @@ function Window({ feature: f, room, mats }: FeatureProps<WindowFeature>) {
       )}
       {/* external sill (not under glazing that runs to the floor) */}
       {y0 > 3 && <Box x0={x0 - 3} x1={x1 + 3} y0={y0 - 4} y1={y0 - 1} z0={-t - 5} z1={-t * 0.6 - 3.5} material={mats.stone} />}
+    </group>
+  );
+}
+
+/** A window pushed back into an alcove, with a windowsill across it. Deeper than the wall, the alcove is boxed out behind it. */
+function AlcoveWindow({ f, t, frameMat, mats }: { f: WindowFeature; t: number; frameMat: THREE.Material; mats: RoomMaterials }) {
+  const a = alcoveOf(f);
+  const back = wallBackAt(f, t);
+  const x0 = f.offsetCm;
+  const x1 = x0 + f.widthCm;
+  const y0 = f.elevationCm;
+  const y1 = y0 + f.heightCm;
+  // a skim of plaster from the window to the wall's face, over the joint between wall and box
+  const skim = 1.2;
+  const wall = mats.walls[f.wall];
+  const out = mats.exterior;
+  const sill = f.sillFinish === "oak" ? mats.oak : f.sillFinish === "stone" ? mats.stone : mats.skirting;
+  const sillY = { y0: y0 + SILL_PROUD_CM - SILL_THICK_CM, y1: y0 + SILL_PROUD_CM };
+  // the sides carry on the wall's finish, which can change part of the way up
+  const side = { x0: 0, x1: BOX_CM, y0, y1 };
+  const { below, above } = wall.split === null ? { below: [side], above: [] } : splitRects([side], wall.split);
+  const sides = [...below.map((r) => ({ r, m: wall.lower as THREE.Material })), ...above.map((r) => ({ r, m: (wall.upper ?? wall.lower) as THREE.Material }))];
+  const head = wall.split !== null && y1 > wall.split ? (wall.upper ?? wall.lower) : wall.lower;
+  return (
+    <group>
+      {back > t && (
+        <>
+          {sides.map(({ r, m }, i) => (
+            <React.Fragment key={i}>
+              <Box uvCm x0={x0 - BOX_CM} x1={x0} y0={r.y0} y1={r.y1} z0={-back} z1={-t} material={[m, out, out, out, out, out]} />
+              <Box uvCm x0={x1} x1={x1 + BOX_CM} y0={r.y0} y1={r.y1} z0={-back} z1={-t} material={[out, m, out, out, out, out]} />
+              <Box uvCm x0={x0} x1={x0 + skim} y0={r.y0} y1={r.y1} z0={-back} z1={0} material={m} castShadow={false} />
+              <Box uvCm x0={x1 - skim} x1={x1} y0={r.y0} y1={r.y1} z0={-back} z1={0} material={m} castShadow={false} />
+            </React.Fragment>
+          ))}
+          <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y1} y1={y1 + BOX_CM} z0={-back} z1={-t} material={[out, out, out, head, out, out]} />
+          <Box uvCm x0={x0} x1={x1} y0={y1 - skim} y1={y1} z0={-back} z1={0} material={head} castShadow={false} />
+          <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y0 - BOX_CM} y1={y0} z0={-back} z1={-t} material={out} />
+        </>
+      )}
+      <GlazedFrame x0={x0} x1={x1} y0={y0} y1={y1} zCentre={-a - FRAME_CM / 2} depth={FRAME_CM} frameMat={frameMat} glassMat={mats.glass} columns={f.paneColumns} rows={f.paneRows} />
+      {/* the windowsill: across the alcove, then out over the wall with a little either side */}
+      <Box x0={x0} x1={x1} {...sillY} z0={-a} z1={0} material={sill} />
+      {f.sillDepthCm > 0 && <Box x0={x0 - 4} x1={x1 + 4} {...sillY} z0={0} z1={f.sillDepthCm} material={sill} />}
+      {y0 > 3 && <Box x0={x0 - 3} x1={x1 + 3} y0={y0 - 4} y1={y0 + 0.2} z0={-back - 5} z1={-a - FRAME_CM} material={mats.stone} />}
     </group>
   );
 }

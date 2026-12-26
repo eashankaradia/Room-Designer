@@ -5,6 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ArrowDownToLine, Layers } from "lucide-react";
 import { Select, Tooltip } from "@/components/ui";
 import { cupboardsFor, placeOn, shelfChoices, sitsOnThings, standingOn, surfacesFor } from "@/lib/furniture/placeOn";
+import { withSills } from "@/lib/windowAlcove";
 import { canOpen } from "@/lib/furniture/storage";
 import { onAShelf } from "@/lib/geometry/shelves";
 import { isShelving } from "@/lib/furniture/shelving";
@@ -26,8 +27,10 @@ function putInside(room: Room, item: FurniturePlacement, t: FurniturePlacement, 
 }
 
 /** Inspector: "Put it on…" any piece in the room with a top, for cushions, lamps, plants and the like. */
-export function PutOnSelect({ room, item, disabled, onPlace }: { room: Room; item: FurniturePlacement; disabled?: boolean; onPlace: (patch: Partial<FurniturePlacement>) => void }) {
+export function PutOnSelect({ room: bare, item, disabled, onPlace }: { room: Room; item: FurniturePlacement; disabled?: boolean; onPlace: (patch: Partial<FurniturePlacement>) => void }) {
   if (!sitsOnThings(item)) return null;
+  // windowsills count as somewhere to put things
+  const room = { ...bare, furniture: withSills(bare) };
   const targets = surfacesFor(item, room);
   const cupboards = cupboardsFor(item, room);
   const on = standingOn(item, room);
@@ -66,8 +69,10 @@ export function PutOnSelect({ room, item, disabled, onPlace }: { room: Room; ite
 }
 
 /** Floating toolbar button: the same, as a menu, for phones. */
-export function PutOnMenu({ room, item, onPlace }: { room: Room; item: FurniturePlacement; onPlace: (patch: Partial<FurniturePlacement>) => void }) {
+export function PutOnMenu({ room: bare, item, onPlace }: { room: Room; item: FurniturePlacement; onPlace: (patch: Partial<FurniturePlacement>) => void }) {
   if (!sitsOnThings(item)) return null;
+  // windowsills count as somewhere to put things
+  const room = { ...bare, furniture: withSills(bare) };
   const targets = surfacesFor(item, room);
   const cupboards = cupboardsFor(item, room);
   const on = standingOn(item, room);

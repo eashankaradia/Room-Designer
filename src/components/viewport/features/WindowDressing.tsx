@@ -8,6 +8,7 @@ import { surfaceMaterial } from "../surfaceMaterials";
 import { useThree } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
 import { touchShadows } from "../redraw";
+import { alcoveOf, SILL_PROUD_CM } from "@/lib/windowAlcove";
 
 /**
  * Curtains and blinds, in the wall's local frame (cm): x along the wall, y up,
@@ -21,15 +22,19 @@ export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeatur
   const top = f.elevationCm + f.heightCm;
   const sill = f.type === "bayWindow" ? 0 : f.elevationCm;
   const blindSill = f.type === "bayWindow" ? f.elevationCm : sill;
+  // curtains hang in front of the wall; a blind or shutters go back into an alcove, against the window
+  const set = alcoveOf(f);
+  const inside = set >= 10;
+  const blindIn = (b: WindowDressing) => (inside ? <group position={[0, 0, -set]}><Blind d={b} x0={x0 + 5} x1={x1 - 5} top={top - 8} sill={blindSill + SILL_PROUD_CM + 0.2} room={room} /></group> : <Blind d={b} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />);
   if (d.kind === "curtains" || d.kind === "sheers")
     return (
       <group>
         <Curtains d={d} x0={x0} x1={x1} top={top} sill={sill} room={room} />
-        {d.blind && d.blind.kind !== "none" && <Blind d={d.blind} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />}
+        {d.blind && d.blind.kind !== "none" && blindIn(d.blind)}
       </group>
     );
-  if (d.kind === "shutters") return <Shutters d={d} x0={x0} x1={x1} top={top} sill={blindSill} />;
-  return <Blind d={d} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />;
+  if (d.kind === "shutters") return <group position={[0, 0, inside ? -set : 0]}><Shutters d={d} x0={x0} x1={x1} top={top} sill={inside ? blindSill + SILL_PROUD_CM + 0.2 : blindSill} /></group>;
+  return blindIn(d);
 }
 
 const DRAW_MS = 1800;

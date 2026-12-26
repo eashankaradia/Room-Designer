@@ -34,6 +34,7 @@ import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
 import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
 import { hideButKeepShadow } from "./cutaway";
+import { wallBackAt } from "@/lib/windowAlcove";
 
 /**
  * The room is modelled in centimetres inside a group scaled by 1/100, so the
@@ -433,6 +434,7 @@ function featureBounds(f: ArchitecturalFeature, room: Room) {
   let z1 = Math.max(featureDepth(f), 1);
   if (f.type === "door" || f.type === "window" || f.type === "alcove") z0 = -(f.type === "alcove" ? Math.max(f.depthCm, t) : t);
   if (f.type === "door") z1 = !f.garage && f.swing === "inward" && f.openAngleDeg > 0 ? f.widthCm : 2;
+  if (f.type === "window") z0 = -wallBackAt(f, t);
   if (f.type === "bayWindow") {
     z0 = -f.projectionCm - 10;
     z1 = 1;

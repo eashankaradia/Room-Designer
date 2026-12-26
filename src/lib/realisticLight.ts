@@ -2,6 +2,7 @@ import type { ArchitecturalFeature, DoorGlazing, Room, RoomLighting, WindowDress
 import { surfaceM2, wallsOf, type ShapeRoom } from "./geometry/shape";
 import { wallFrame, type Rect, type WallFrame } from "./geometry/room";
 import { dressingOpenness, sunPlanAzimuth } from "./daylight";
+import { alcoveOf } from "./windowAlcove";
 
 /**
  * Realistic daylight: only what comes in through the glass.
@@ -44,6 +45,8 @@ export interface Aperture {
   openness: number;
   /** Blinds come down from the top; curtains close in from the sides. */
   closesFrom: "top" | "sides" | null;
+  /** How far behind the wall's face the glass is, for a window in an alcove: its sides then get in the way of light from the side. */
+  setBackCm?: number;
 }
 
 /** Where the glass sits in a door leaf, as fractions of the leaf (matches the 3D model). */
@@ -65,7 +68,7 @@ export function apertures(room: Pick<Room, "features">): Aperture[] {
   const out: Aperture[] = [];
   for (const f of room.features as ArchitecturalFeature[]) {
     if (f.type === "window") {
-      out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
+      out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing), ...(alcoveOf(f) ? { setBackCm: alcoveOf(f) } : {}) });
     } else if (f.type === "bayWindow") {
       out.push({ featureId: f.id, kind: "bay", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
     } else if (f.type === "door" && ((f.leadsOutside && !f.sharedId) || f.toGarden) && f.glazing && f.glazing !== "none") {
@@ -165,8 +168,12 @@ export function inSunThrough(a: Aperture, f: WallFrame, setup: DaylightSetup, x:
   const hz = z + sz * t;
   const hy = h + sy * t;
   const u = (hx - f.originX) * f.dirX + (hz - f.originZ) * f.dirZ;
-  const r = uncoveredRect(a);
-  return !!r && u >= r.x0 && u <= r.x1 && hy >= r.y0 && hy <= r.y1;
+  const through = (r: Rect | null, pu: number, py: number) => !!r && pu >= r.x0 && pu <= r.x1 && py >= r.y0 && py <= r.y1;
+  if (!through(uncoveredRect(a), u, hy)) return false;
+  if (!a.setBackCm) return true;
+  // on through the alcove to the glass
+  const on = a.setBackCm / -toward;
+  return through(a.rect, u + (sx * f.dirX + sz * f.dirZ) * on, hy + sy * on);
 }
 
 /** Light straight from the sky through the glass on a level surface at (x, z), height h. */
@@ -179,16 +186,24 @@ export function skyLuxAt(a: Aperture, f: WallFrame, luminance: number, x: number
   const nv = Math.max(2, Math.min(10, Math.ceil(hgt / 25)));
   const dA = (w / nu) * (hgt / nv) / 10000;
   let e = 0;
+  const set = a.setBackCm ?? 0;
+  // where the point is as seen from the wall, and how far along the way from glass to point the wall's face is
+  const pu = (x - f.originX) * f.dirX + (z - f.originZ) * f.dirZ;
+  const pn = (x - f.originX) * f.normalX + (z - f.originZ) * f.normalZ;
+  const k = set ? set / (set + pn) : 0;
   for (let i = 0; i < nu; i++) {
     const u = a.rect.x0 + ((i + 0.5) * w) / nu;
-    const px = f.originX + f.dirX * u;
-    const pz = f.originZ + f.dirZ * u;
+    // the alcove's sides hide this part of the glass from here
+    if (set && pn > 0 && (u + (pu - u) * k < a.rect.x0 || u + (pu - u) * k > a.rect.x1)) continue;
+    const px = f.originX + f.dirX * u - f.normalX * set;
+    const pz = f.originZ + f.dirZ * u - f.normalZ * set;
     for (let j = 0; j < nv; j++) {
       const py = a.rect.y0 + ((j + 0.5) * hgt) / nv;
       const dx = (x - px) / 100;
       const dz = (z - pz) / 100;
       const dy = (py - h) / 100; // the glass above the surface lights it
       if (dy <= 0) continue;
+      if (set && pn > 0 && py + (h - py) * k < a.rect.y0) continue;
       const d2 = dx * dx + dy * dy + dz * dz;
       const d = Math.sqrt(d2);
       const cosW = (dx * f.normalX + dz * f.normalZ) / d;

@@ -28,7 +28,7 @@ import { FEATURE_META, GLAZING_META, defaultRadiatorCover } from "@/lib/defaults
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { wallLength } from "@/lib/geometry/room";
 import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
-import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type GlazingStyle, type Room, type WallId } from "@/lib/types";
+import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature } from "@/lib/types";
 import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
 import { viewAspect, wallView } from "@/lib/views";
 
@@ -40,6 +40,7 @@ import { useAddFeature } from "./Workspace";
 import { wallColor } from "../viewport/materials";
 import { finishLabel } from "@/lib/materials/walls";
 import { WallFinishEditor } from "../room/WallFinishEditor";
+import { ALCOVE_MAX_CM, ALCOVE_START_CM, alcoveOf, wallBackAt } from "@/lib/windowAlcove";
 import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
@@ -687,6 +688,42 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
   );
 }
 
+/** Push a window back into an alcove, and set up its windowsill. */
+function AlcoveSection({ f, room, locked, set }: { f: WindowFeature; room: Room; locked: boolean; set: (patch: Partial<WindowFeature>) => void }) {
+  const depth = alcoveOf(f);
+  const t = room.wallThicknessCm;
+  const out = Math.round((wallBackAt(f, t) - t) * 10) / 10;
+  return (
+    <Section title="Alcove & windowsill">
+      <div className="space-y-3" data-testid="window-alcove">
+        <Row label="Window">
+          <Segmented
+            ariaLabel="Where the window sits"
+            value={depth ? "alcove" : "wall"}
+            onChange={(v) => !locked && (v === "alcove") !== !!depth && set({ alcoveCm: v === "alcove" ? ALCOVE_START_CM : undefined })}
+            options={[{ value: "wall", label: "In the wall" }, { value: "alcove", label: "In an alcove" }]}
+          />
+        </Row>
+        <div className="grid grid-cols-2 gap-3">
+          {depth > 0 && <NumberField label="Pushed back" value={depth} disabled={locked} min={1} max={ALCOVE_MAX_CM} onCommit={(alcoveCm) => set({ alcoveCm })} />}
+          <NumberField label="Sill sticks out" value={f.sillDepthCm} disabled={locked} min={0} max={60} onCommit={(sillDepthCm) => set({ sillDepthCm })} />
+        </div>
+        {depth > 0 && (
+          <>
+            <Row label="Sill">
+              <Segmented<SillFinish> ariaLabel="Windowsill" value={f.sillFinish ?? "painted"} onChange={(sillFinish) => !locked && set({ sillFinish })} options={[{ value: "painted", label: "Painted" }, { value: "oak", label: "Oak" }, { value: "stone", label: "Stone" }]} />
+            </Row>
+            <p className="text-[11.5px] text-muted">
+              The windowsill is <b className="font-semibold tabular-nums text-ink">{Math.round((depth + f.sillDepthCm) * 10) / 10} cm</b> deep, and plants and ornaments can stand on it.
+              {out > 0 && <> The wall is {t} cm thick, so the alcove sticks out {out} cm outside.</>}
+            </p>
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: (p: Partial<ArchitecturalFeature>) => void; locked: boolean; room: Room }) {
   const s = set as (p: Record<string, unknown>) => void;
   const gate = isFenceSide(room, f.wall);
@@ -757,6 +794,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
         s({ style: v, elevationCm: 0, sillDepthCm: 0, leaves: f.leaves ?? 2, swing: f.swing ?? "outward", openAngleDeg: 0 });
       };
       return (
+        <>
         <Section title="Glazing">
           <div className="mb-3 space-y-3">
             <Select<GlazingStyle>
@@ -808,12 +846,13 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
           <div className="grid grid-cols-2 gap-3">
             <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneColumns) => s({ paneColumns })} />
             <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneRows) => s({ paneRows })} />
-            <NumberField label="Window board" hint="projection" value={f.sillDepthCm} disabled={locked || (f.style !== undefined && f.style !== "window")} min={0} max={60} onCommit={(sillDepthCm) => s({ sillDepthCm })} />
           </div>
           <div className="mt-3">
             <ColorField label="Frame colour" value={f.frameColor} disabled={locked} onChange={(frameColor) => s({ frameColor })} />
           </div>
         </Section>
+        {style === "window" && <AlcoveSection f={f} room={room} locked={locked} set={s} />}
+        </>
       );
     }
     case "bayWindow":
