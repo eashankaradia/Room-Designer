@@ -125,8 +125,12 @@ export interface WindowDressing {
   length: "sill" | "belowSill" | "floor";
   /** Curtains: 0 = drawn open, 100 = fully closed. Blinds: 0 = raised, 100 = fully lowered. */
   closedPct: number;
-  /** Curtains: how far the pole extends past each side of the opening. */
+  /** Curtains: how far they reach past each side of the opening (see curtainSpan for corners). */
   extendCm: number;
+  /** Curtains: what they hang from (left out, a pole). */
+  hanging?: "pole" | "track";
+  /** Curtains: width of each one when drawn open (left out, worked out from the full width). */
+  openWidthCm?: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
   /** Curtains only: a blind hung inside them, behind the fabric. */
@@ -535,6 +539,8 @@ export interface PartLook {
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
 export interface ProceduralParams {
+  /** Curtains: what they hang from (left out, a pole). */
+  curtainRail?: "pole" | "track";
   /** Parts given their own colour and material. A part left out follows the piece's main or second colour. */
   parts?: Partial<Record<PartId, PartLook>>;
   /** Sofas and armchairs: the back (loose cushions unless set), the shape of the arms, scatter cushions, and a throw over the arm or seat. */

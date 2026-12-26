@@ -30,6 +30,8 @@ import { isSeating, seatingLabels, seatingLook } from "@/lib/furniture/seating";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { PRESETS } from "@/lib/furniture/catalog";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
+import { HANGING_OPTIONS } from "../room/WindowDressingEditor";
+import { hangingColor } from "@/lib/curtains";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { carDef } from "@/lib/furniture/cars";
@@ -95,7 +97,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
     // what hangs from the ceiling stays up there when it gets taller or shorter
     set(f.category === "garageStorage" && f.params.hanging && next.heightCm ? { ...next, elevationCm: Math.max(0, f.elevationCm + f.heightCm - next.heightCm) } : next);
   };
-  const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category), accent: accentLabel(f.category) };
+  const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category), accent: accentLabel(f.category, f.params) };
   // cord has its own weave: only its colour changes
   const cordOnly = isSeating(f) && seatingLook(f).seat === "woven" && !seatingLook(f).padded;
   const plant = gardenItemOf(f);
@@ -427,7 +429,7 @@ export function mainLabel(c: FurnitureCategory) {
   if (c === "car") return "Paint";
   return "Main finish";
 }
-export function accentLabel(c: FurnitureCategory) {
+export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   if (c === "rug") return "Border";
   if (c === "wallArt") return "Mount";
   if (c === "bed") return "Bedding";
@@ -435,7 +437,7 @@ export function accentLabel(c: FurnitureCategory) {
   if (c === "lighting") return "Base & stand";
   if (c === "tvPanel") return "Backing & gaps";
   if (c === "staircase") return "Rail posts & sides";
-  if (c === "curtains") return "Pole";
+  if (c === "curtains") return params?.curtainRail === "track" ? "Track" : "Pole";
   if (isBathroom(c)) return "Taps & fittings";
   if (c === "garden") return "Second colour";
   if (c === "person") return "Trousers";
@@ -443,7 +445,7 @@ export function accentLabel(c: FurnitureCategory) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -582,6 +584,13 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         <NumberField key="od" label="Open depth" hint="back to footrest" value={p.openDepthCm ?? Math.round(lay.sectionDepth + 60)} min={lay.sectionDepth} max={300} disabled={locked} onCommit={(openDepthCm) => setParams({ openDepthCm })} />,
       );
     }
+  }
+  if (f.category === "curtains") {
+    rows.push(
+      <Row key="hanging" label="Hang from">
+        <Segmented ariaLabel="Hang curtains from" value={p.curtainRail ?? "pole"} onChange={guard((curtainRail) => setParams({ curtainRail }, f.accentColor ? { accentColor: hangingColor(f.accentColor, curtainRail) } : undefined))} options={HANGING_OPTIONS} />
+      </Row>,
+    );
   }
   if (f.category === "diningChair" || f.category === "barStool") rows.push(...seatingRows(f, setParams, locked));
   if (f.category === "barStool" && !isSeating(f)) {

@@ -657,7 +657,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
 
       {(f.type === "window" || f.type === "bayWindow") && (
         <Section title="Curtains & blinds">
-          <WindowDressingEditor dressing={f.dressing} onChange={(dressing) => set({ dressing } as Partial<ArchitecturalFeature>)} />
+          <WindowDressingEditor dressing={f.dressing} spot={{ offsetCm: f.offsetCm, widthCm: f.widthCm, wallCm: wallLength(room, f.wall) }} onChange={(dressing) => set({ dressing } as Partial<ArchitecturalFeature>)} />
         </Section>
       )}
 
