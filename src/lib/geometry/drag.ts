@@ -5,7 +5,7 @@ import { CATEGORY_META } from "../furniture/catalog";
 import { hangsOnFence, isOverhead } from "../garden/items";
 import { withSills } from "../windowAlcove";
 import { nearestSeat } from "../furniture/people";
-import { inFrontOfPanels } from "../furniture/tvPanel";
+import { inFrontOfWalls } from "../furniture/mediaWallTv";
 import { needsSupport, restHeight } from "./rest";
 import { isShelving } from "../furniture/shelving";
 import { onAShelf, shelfHeightFor } from "./shelves";
@@ -62,8 +62,8 @@ type DragRoom = Pick<Room, "lengthCm" | "widthCm" | "furniture" | "ceilingHeight
 export function dragPlacement(p: FurniturePlacement, room: DragRoom, x: number, z: number, opts: { pxToCm: number; free?: boolean; floating?: boolean }): DragResult {
   const all = withSills(room);
   const r0 = dragFree(p, all === room.furniture ? room : { ...room, furniture: all }, x, z, opts);
-  // against a wall with a TV panel on it, a piece goes in front of the panel
-  const r = opts.free ? r0 : inFrontOfPanels({ ...p, rotationDeg: r0.rotationDeg, elevationCm: r0.elevationCm }, r0, room.furniture);
+  // against a wall with a TV panel on it, a piece goes in front of the panel; a TV goes in a media wall's recess
+  const r = opts.free ? r0 : inFrontOfWalls({ ...p, rotationDeg: r0.rotationDeg, elevationCm: r0.elevationCm }, r0, room.furniture);
   if (opts.floating !== false || !needsSupport(p) || p.category === "person") return r;
   const others = all.filter((o) => o.id !== p.id);
   return { ...r, elevationCm: restHeight({ ...p, xCm: r.xCm, zCm: r.zCm, rotationDeg: r.rotationDeg, elevationCm: r.elevationCm }, others, { climb: isTopPiece(p) }) };
@@ -118,6 +118,15 @@ function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, o
     if (p.category !== "tv") return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: 0 };
     const s = snapPosition({ ...p, xCm: x, zCm: z }, room, sameLayer(p, others), pieceTol, wallTol);
     return { ...s, rotationDeg: p.rotationDeg, elevationCm: 0 };
+  }
+
+  // a stool, a box, a bedside table: along the shelf it is on, or into a bookcase or media wall it fits in.
+  // It isn't lifted onto a wall shelf it only passes under: "Put on" does that.
+  if (needsSupport(p)) {
+    const at = { ...p, xCm: x, zCm: z };
+    const on = others.some((o) => onAShelf(p, o));
+    const shelf = shelfHeightFor(at, on ? others : others.filter((o) => !isWallPiece(o)), { climb: !on, whole: true });
+    if (shelf !== null) return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: round(shelf, 0.1) };
   }
 
   const s = snapPosition({ ...p, xCm: x, zCm: z }, room, sameLayer(p, others), pieceTol, wallTol);

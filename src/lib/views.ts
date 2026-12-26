@@ -1,4 +1,4 @@
-import { panelDepthBehind } from "./furniture/tvPanel";
+import { depthBehind } from "./furniture/mediaWallTv";
 import { nanoid } from "nanoid";
 import type { FurniturePlacement, Room, SavedView, WallId } from "./types";
 import { wallById, wallName, wallsOf, type ShapeRoom } from "./geometry/shape";
@@ -78,7 +78,7 @@ export function alongWall(room: Room, p: FurniturePlacement): { wall: WallId; le
   if (!w) return null;
   const turned = Math.abs(((facingRotation(w) - p.rotationDeg + 540) % 360) - 180) > 1;
   if (turned) return null;
-  const off = (p.xCm - w.a.x) * w.normal.x + (p.zCm - w.a.z) * w.normal.z - p.depthCm / 2 - panelDepthBehind(p, room.furniture);
+  const off = (p.xCm - w.a.x) * w.normal.x + (p.zCm - w.a.z) * w.normal.z - p.depthCm / 2 - depthBehind(p, room.furniture);
   if (Math.abs(off) > 5) return null;
   const along = (p.xCm - w.a.x) * w.dir.x + (p.zCm - w.a.z) * w.dir.z;
   const left = Math.round((along - p.widthCm / 2) * 10) / 10;

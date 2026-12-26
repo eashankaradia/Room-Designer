@@ -21,7 +21,8 @@ import { StyledFront, frontStyle } from "./StyledFront";
 import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
-import { mediaWallLayout } from "@/lib/furniture/mediaWall";
+import { SHELF_BOARD_CM, mediaWallLayout } from "@/lib/furniture/mediaWall";
+import { Contents } from "./storage/Contents";
 import { MirrorGlass } from "./MirrorGlass";
 import { drawFringe, drawRugPattern } from "./rugPatterns";
 import { PlantModel } from "./PlantModel";
@@ -1949,11 +1950,12 @@ function MediaWall({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {L.shelves.map((s, i) => (
         <group key={i}>
           {s.boards.map((y) => (
-            <B key={y} x0={s.x0 + 0.5} x1={s.x1 - 0.5} y0={y - 2.5} y1={y} z0={back + s.depth} z1={front - 1} m={m.accent} />
+            <B key={y} x0={s.x0 + 0.5} x1={s.x1 - 0.5} y0={y - SHELF_BOARD_CM} y1={y} z0={back + s.depth} z1={front - 1} m={m.accent} />
           ))}
           {p.params.led !== false && <B x0={s.x0 + 1} x1={s.x1 - 1} y0={s.y1 - 0.8} y1={s.y1} z0={front - 3} z1={front - 2} m={led} />}
         </group>
       ))}
+      <Contents p={p} />
       {L.tv && p.params.led !== false && (
         <>
           <B x0={L.tv.x0 + 0.5} x1={L.tv.x1 - 0.5} y0={L.tv.y1 - 0.8} y1={L.tv.y1} z0={back + L.tv.depth} z1={back + L.tv.depth + 1} m={led} />

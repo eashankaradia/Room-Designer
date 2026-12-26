@@ -2,7 +2,7 @@ import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../
 import { CATEGORY_META, typeName } from "../furniture/catalog";
 import { FEATURE_META } from "../defaults";
 import { footprintParts } from "./furniture";
-import { inFrontOfPanels, panelDepthBehind } from "../furniture/tvPanel";
+import { depthBehind, inFrontOfWalls } from "../furniture/mediaWallTv";
 import { distToSegment, wallsOf, type Wall } from "./shape";
 import { foldsAtWalls, solidPart } from "./plantWalls";
 import { facingRotation, offWall, wallFacedBy } from "./wallPlace";
@@ -88,7 +88,7 @@ export function wallBehind(room: RoomLike, p: FurniturePlacement, prefer?: WallI
   const w = wallFacedBy(room, p);
   if (!w) return null;
   if (Math.abs(((facingRotation(w) - p.rotationDeg + 540) % 360) - 180) > 1) return null;
-  const off = (p.xCm - w.a.x) * w.normal.x + (p.zCm - w.a.z) * w.normal.z - p.depthCm / 2 - panelDepthBehind(p, room.furniture);
+  const off = (p.xCm - w.a.x) * w.normal.x + (p.zCm - w.a.z) * w.normal.z - p.depthCm / 2 - depthBehind(p, room.furniture);
   return Math.abs(off) <= ON_WALL_CM ? w : null;
 }
 
@@ -106,10 +106,11 @@ function featureThing(f: ArchitecturalFeature): WallThing {
 }
 
 /** A piece's span along a wall, if it stands within 30 cm of it. */
-function pieceSpan(w: Wall, o: FurniturePlacement) {
+function pieceSpan(w: Wall, o: FurniturePlacement, room: RoomLike) {
   const pts = footprintParts(o).flat();
   const dist = Math.min(...pts.map((q) => distToSegment(q, w.a, w.b)));
-  if (dist > NEAR_WALL_CM) return null;
+  // a TV on the front of a media wall is on the wall too
+  if (dist > NEAR_WALL_CM + (o.category === "tv" ? depthBehind(o, room.furniture) : 0)) return null;
   const us = pts.map((q) => along(w, q.x, q.z));
   const x0 = Math.min(...us);
   const x1 = Math.max(...us);
@@ -133,7 +134,7 @@ export function wallContext(room: RoomLike, p: FurniturePlacement, prefer?: Wall
   for (const o of room.furniture) {
     if (o.id === p.id || SKIP.has(o.category) || CATEGORY_META[o.category].underlay) continue;
     if (o.category === "lighting" && o.elevationCm < 0) continue; // ceiling lights
-    const s = pieceSpan(wall, o);
+    const s = pieceSpan(wall, o, room);
     if (!s) continue;
     pieces.push({ key: `p:${o.id}`, kind: "piece", id: o.id, name: typeName(o.category), type: o.category, ...s, y0: o.elevationCm, y1: o.elevationCm + o.heightCm });
   }
@@ -234,7 +235,7 @@ export function relationTo(ctx: WallContext, t: WallThing): { across: string; up
 export function onWallForFlat(room: RoomLike, wall: Wall, o: FurniturePlacement): boolean {
   if (SKIP.has(o.category) || CATEGORY_META[o.category].underlay) return false;
   if (o.category === "lighting" && o.elevationCm < 0) return false;
-  return !!pieceSpan(wall, o);
+  return !!pieceSpan(wall, o, room);
 }
 
 export interface FlatDrag {
@@ -297,5 +298,5 @@ export function flatDrag(room: RoomLike, wall: Wall, p: FurniturePlacement, u: n
     elevationCm: r1(bottom),
     snaps,
   };
-  return inFrontOfPanels({ ...p, elevationCm: at.elevationCm }, at, room.furniture);
+  return inFrontOfWalls({ ...p, elevationCm: at.elevationCm }, at, room.furniture);
 }

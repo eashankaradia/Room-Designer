@@ -61,6 +61,7 @@ import { HouseView } from "../house/HouseView";
 import { canOpen, opens, storageSpaces } from "@/lib/furniture/storage";
 import { StoragePanel } from "../furniture/StorageSection";
 import { freePanel } from "@/lib/furniture/tvPanel";
+import { freeMediaWall } from "@/lib/furniture/mediaWallTv";
 import { tvOnArm } from "@/lib/furniture/tvArm";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
@@ -90,7 +91,7 @@ import { useImageUrl } from "../reference/ReferencesPanel";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
-import { PutOnMenu } from "../furniture/PutOn";
+import { PutHereMenu, PutOnMenu } from "../furniture/PutOn";
 import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
 import {
   CATEGORY_META,
@@ -1050,6 +1051,7 @@ function FurnitureTools() {
         {CATEGORY_META[item.category].label}
       </span>
       <QuickToggles item={item} />
+      <PutHereMenu room={room} target={item} />
       <OptionCycler room={room} item={item} />
       <TurnControl room={room} item={item} />
       <SlideAlongWall room={room} item={item} />
@@ -1153,6 +1155,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
     const on = !!item.params.tvOn;
     const wall = item.params.tvMount === "wall";
     const unit = nearestUnit(item, room);
+    const media = wall ? null : freeMediaWall(item, room.furniture);
     const panel = wall ? null : freePanel(item, room.furniture);
     const mount = () => {
       if (item.locked) return;
@@ -1165,7 +1168,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
           <Power className={cx("h-4 w-4", on && "text-accent")} />
         </IconButton>
         <IconButton
-          label={wall ? (unit ? `Stand it on the ${typeName(unit.category)}` : "Take it off the wall") : panel ? "Put it on the TV panel" : unit ? `Mount on the wall above the ${typeName(unit.category)}` : "Mount on the nearest wall"}
+          label={wall ? (unit ? `Stand it on the ${typeName(unit.category)}` : "Take it off the wall") : media ? "Put it in the media wall" : panel ? "Put it on the TV panel" : unit ? `Mount on the wall above the ${typeName(unit.category)}` : "Mount on the nearest wall"}
           active={wall}
           disabled={!!item.locked}
           onClick={mount}

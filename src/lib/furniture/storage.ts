@@ -1,3 +1,4 @@
+import { mediaWallShelving } from "./mediaWall";
 import type { DecorKind, FurniturePlacement, SpaceContents, StoredThing } from "../types";
 import { cabinetLayout, archRise } from "./cabinets";
 import { dressingDef, dressingShelving, hasDressingShelves } from "./dressing";
@@ -176,6 +177,15 @@ function unitSpaces(p: Piece): StorageSpace[] {
   return out;
 }
 
+/** The side shelves of a media wall. The alcove isn't storage: it is for the TV, or things of your own. */
+function mediaWallSpaces(p: Piece): StorageSpace[] {
+  const { spaces, names, keys } = mediaWallShelving(p);
+  return spaces
+    .filter((s) => keys.get(s) !== "alcove")
+    .sort((a, b) => b.row - a.row || a.x0 - b.x0)
+    .map((s) => ({ key: keys.get(s)!, name: join(s.x0 < 0 ? "Left" : "Right", names[s.row]), kind: "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1, y: s.y, clear: s.clear, drawn: true, visible: true }));
+}
+
 function shelvingSpaces(p: Piece): StorageSpace[] {
   const lay = shelvingLayout(p);
   const names = rowNames(p);
@@ -297,6 +307,7 @@ export function storageSpaces(p: Piece): StorageSpace[] {
   if (p.category === "cabinet") return cabinetSpaces(p);
   if (isUnit(p)) return unitSpaces(p);
   if (isGarage(p)) return garageSpaces(p);
+  if (p.category === "mediaWall") return mediaWallSpaces(p);
   if (isShelving(p)) return shelvingSpaces(p);
   return closedSpaces(p);
 }

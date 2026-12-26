@@ -4,6 +4,7 @@ import type { Wall } from "../geometry/shape";
 import { tvSize } from "./catalog";
 import { bearingTo } from "./swivel";
 import { maxTurn, pulledSetting } from "./tvArm";
+import { mediaWallBehind, freeMediaWall, placeInMediaWall } from "./mediaWallTv";
 import { freePanel } from "./tvPanel";
 
 /**
@@ -70,11 +71,17 @@ export interface TvMountPlan {
  * wall behind the nearest unit, centred over it, its bottom 15 cm above the
  * unit's top (or higher, so the screen centre is at least at seated eye level).
  * Without one it goes on the nearest wall at seated eye level.
- * A TV panel comes first: the TV is centred across it, at eye level when the
- * panel reaches that far. `over: "unit"` leaves the panels out.
+ * A media wall comes first: the TV goes in its recess. Then a TV panel: the TV is centred across it, at eye level when the
+ * panel reaches that far. `over: "unit"` leaves both out;
+ * `media` is the media wall to go in.
  */
-export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number; over?: "unit" } = {}): TvMountPlan {
+export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number; over?: "unit"; media?: string } = {}): TvMountPlan {
   const size = tvSize(tv.params.screenInches ?? 55, tv.params.tvArm ? "arm" : "wall");
+  const media = room.furniture.find((o) => o.id === opts.media) ?? (opts.wall || opts.over ? null : freeMediaWall(tv, room.furniture));
+  if (media) {
+    const params = { ...tv.params, tvMount: "wall" as const };
+    return { patch: { ...size, ...placeInMediaWall({ ...tv, ...size, params } as FurniturePlacement, media), params }, note: `In ${media.name}.` };
+  }
   const panel = opts.wall || opts.over ? null : freePanel(tv, room.furniture);
   const unit = opts.wall || panel ? null : nearestUnit(tv, room);
   let wall: WallId;
@@ -127,9 +134,12 @@ export function standTv(tv: Tv, room: RoomLike): TvMountPlan {
       note: `Standing on ${unit.name}.`,
     };
   }
+  // in front of a media wall it was in, not inside it
+  const media = mediaWallBehind(tv as FurniturePlacement, room.furniture);
+  const inFront = media?.wall.depthCm ?? 0;
   // step off the wall so the deeper stand stays inside the room
   const wall = tvWall(tv, room);
-  const pos = onWall(room, wall, alongWall(tv, wall, room), size.widthCm, size.depthCm + 10);
+  const pos = onWall(room, wall, alongWall(tv, wall, room), size.widthCm, size.depthCm + 10 + 2 * inFront);
   return { patch: { ...size, ...pos, elevationCm: 0, params }, note: "Standing on the floor. Add a TV unit to stand it on." };
 }
 

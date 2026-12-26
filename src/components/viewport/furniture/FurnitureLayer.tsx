@@ -11,7 +11,7 @@ import {TransformControls } from "@react-three/drei";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
-import { settlePanels } from "@/lib/furniture/tvPanel";
+import { settleTvWalls } from "@/lib/furniture/mediaWallTv";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
@@ -52,8 +52,8 @@ export function useLiveRoom(room: Room): Room {
     const was = room.furniture.find((f) => f.id === preview.id);
     // a chair turning on its base takes whoever and whatever is on it round with it
     if (was && swivels(was) && was.xCm === preview.xCm && was.zCm === preview.zCm) return { ...room, furniture: turnOnBase(room.furniture, preview.id, preview.rotationDeg) };
-    // a TV panel takes the TV along as it is dragged
-    return { ...room, furniture: settlePanels(room.furniture, furniture, preview.id) };
+    // a TV panel or media wall takes the TV along as it is dragged
+    return { ...room, furniture: settleTvWalls(room.furniture, furniture, preview.id) };
   }, [room, preview]);
 }
 
