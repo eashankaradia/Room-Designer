@@ -19,9 +19,9 @@ import { PieceModel } from "./PieceModel";
 import { standingOn } from "@/lib/furniture/placeOn";
 import { sillUnder, withSills } from "@/lib/windowAlcove";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
-import { hasInside, standingIn, takenRows } from "@/lib/geometry/shelves";
+import { hasInside, standingAnywhere, takenRows } from "@/lib/geometry/shelves";
 import { isShelving } from "@/lib/furniture/shelving";
-import { Standing } from "./storage/Contents";
+import { Contents, Standing } from "./storage/Contents";
 import { useFillingStorage } from "../../furniture/StorageSection";
 import { StorageTags } from "./storage/StorageTags";
 import { kitchenFit } from "@/lib/furniture/kitchenware";
@@ -136,7 +136,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
 
   const taken = React.useMemo(() => (hasDressingShelves(p) ? takenRows(p, room.furniture) : ""), [p, room.furniture]);
   // where their own things stand on its shelves, so what is drawn there makes room
-  const standing = React.useMemo(() => (isShelving(p) || hasInside(p) ? standingIn(p, room.furniture) : ""), [p, room.furniture]);
+  const standing = React.useMemo(() => (isShelving(p) || hasInside(p) || p.params.contents ? standingAnywhere(p, room.furniture) : ""), [p, room.furniture]);
   // worktops open up for the sinks and cookers set into them
   const fit = React.useMemo(() => kitchenFit(p, room.furniture), [p, room.furniture]);
   // a plant up against a wall folds its leaves back from it (as text, so a plant that stays put isn't rebuilt)
@@ -347,6 +347,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
               <KitchenFit.Provider value={fit}>
                 <FoldWalls.Provider value={folds}>
                   <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+                  <Contents p={p} ceilingCm={room.ceilingHeightCm} />
                 </FoldWalls.Provider>
               </KitchenFit.Provider>
             </Standing.Provider>

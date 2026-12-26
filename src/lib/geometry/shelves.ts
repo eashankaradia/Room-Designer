@@ -1,6 +1,6 @@
 import type { FurniturePlacement } from "../types";
 import { isShelving, openSpaces, type ShelfSpace } from "../furniture/shelving";
-import { insideShelves, storageSpaces } from "../furniture/storage";
+import { insideShelves, isOnTop, storageSpaces, type StorageSpace } from "../furniture/storage";
 import { footprint, footprintParts, holdsThings, localRectToPlan, partsOverlap } from "./furniture";
 
 /** Standing things on shelves: which shelf of a wall shelf, bookcase or cupboard a piece is on, or would go on. */
@@ -81,10 +81,26 @@ export function shelfHeightFor(p: FurniturePlacement, others: FurniturePlacement
  */
 export function standingIn(o: FurniturePlacement, others: FurniturePlacement[]): string {
   const near = others.filter((f) => f.id !== o.id && f.elevationCm > o.elevationCm && f.elevationCm < o.elevationCm + o.heightCm + EPS && onAShelf(f, o));
+  return stretches(o, storageSpaces(o).filter((s) => !isOnTop(s.key)), near);
+}
+
+/** The same for its own top (shelving's is among its shelves). */
+export function standingOnTop(o: FurniturePlacement, others: FurniturePlacement[]): string {
+  const top = o.elevationCm + o.heightCm;
+  return stretches(o, storageSpaces(o).filter((s) => isOnTop(s.key)), others.filter((f) => f.id !== o.id && Math.abs(f.elevationCm - top) < EPS));
+}
+
+/** Both of them. */
+export const standingAnywhere = (o: FurniturePlacement, others: FurniturePlacement[]): string => {
+  const [a, b] = [standingIn(o, others), standingOnTop(o, others)];
+  return a && b ? JSON.stringify({ ...JSON.parse(a), ...JSON.parse(b) }) : a || b;
+};
+
+function stretches(o: FurniturePlacement, spaces: StorageSpace[], near: FurniturePlacement[]): string {
   if (!near.length) return "";
   const out: Record<string, Array<[number, number]>> = {};
   const r = (-o.rotationDeg * Math.PI) / 180;
-  for (const s of storageSpaces(o)) {
+  for (const s of spaces) {
     if (s.kind !== "shelf" || !s.drawn) continue;
     const { cx, cz, yaw } = s.run ?? { cx: 0, cz: 0, yaw: 0 };
     for (const f of near) {

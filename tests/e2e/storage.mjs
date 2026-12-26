@@ -63,7 +63,7 @@ await page.getByTestId("whats-inside").click();
 await panel.waitFor();
 const keys = await panel.getByTestId("storage-space").evaluateAll((els) => els.map((e) => e.dataset.space));
 const rail = keys.find((k) => k.endsWith("rail"));
-const shelf = keys.find((k) => k.endsWith("top"));
+const shelf = keys.find((k) => k.endsWith("top") && k !== "ontop");
 const drawer = keys.find((k) => /d\d+c\d+$/.test(k));
 check(rail && shelf && drawer, `a wardrobe lists its rail, shelves and drawers (${keys.length} places)`);
 await putIn(rail, "Dresses");
@@ -94,15 +94,32 @@ check((await piece("ward")).params.contents[rail].things.length === 2, "and undo
 await page.waitForTimeout(4000);
 await page.screenshot({ path: `${shots}/storage-wardrobe.png` });
 
+// on top of it: boxes, without the doors having anything to do with it
+await putIn("ontop", "Storage boxes");
+check((await piece("ward")).params.contents.ontop.things.length === 1, "storage boxes go on top of the wardrobe");
+await page.waitForTimeout(3000);
+await page.screenshot({ path: `${shots}/storage-on-top.png` });
+
 // a chest: the drawer something is put in pulls out
 await pick("chest");
-const first = await panel.getByTestId("storage-space").first().getAttribute("data-space");
+const first = await panel.getByTestId("storage-space").nth(1).getAttribute("data-space");
 await putIn(first, "Socks");
 const chest = await piece("chest");
 check(chest.params.doorsOpen && chest.params.contents[first].things.length === 1, "something goes in a chest's top drawer, which opens");
 
-// one of the person's own pieces goes inside
-await pick("vase");
+// one of the person's own pieces goes on top, beside a plant
+await putIn("ontop", "Small plants");
+await row("ontop").getByTestId("put-in").click();
+await row("ontop").getByRole("group", { name: "Already in this room" }).getByRole("button", { name: "Vase" }).click();
+await settle();
+check(Math.abs((await piece("vase")).elevationCm - 90) < 1, "the vase from the room stands on top of the chest");
+check(/Small plants, Vase/.test(await row("ontop").getByRole("button").first().innerText()), "and is listed with what else is there");
+await page.waitForTimeout(3000);
+await page.screenshot({ path: `${shots}/storage-chest-top.png` });
+
+// one of the person's own pieces goes inside, picked from the list
+await row("ontop").getByRole("button", { name: /^Vase/ }).click();
+await settle();
 await page.getByRole("button", { name: "Put it on another piece" }).click();
 const menu = page.getByRole("menu").last();
 await menu.getByText("Put it inside", { exact: true }).waitFor();
@@ -130,13 +147,15 @@ check((await page.getByTestId("storage-tag").count()) === 0, "and they go again 
 
 await page.reload();
 await page.locator("canvas").waitFor();
-check(Object.keys((await piece("ward")).params.contents).length === 3, "it is all still there after a reload");
+check(Object.keys((await piece("ward")).params.contents).length === 4, "it is all still there after a reload");
 
 // on a phone, the panel leaves the wardrobe in view and its rows are big enough to tap
 await page.setViewportSize({ width: 390, height: 844 });
 await pick("ward");
 if (!(await panel.count())) await page.getByTestId("whats-inside").click();
 await panel.waitFor();
+const topTap = await row("ontop").getByRole("button").first().boundingBox();
+check(topTap.height >= 43, "what is on top comes first, and is easy to tap");
 await row(rail).getByRole("button").first().click();
 await row(rail).getByTestId("put-in").click();
 await page.waitForTimeout(4000);

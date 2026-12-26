@@ -1,7 +1,7 @@
 import type { FurniturePlacement, Room, StoredThing } from "../types";
-import { standingIn } from "../geometry/shelves";
+import { standingAnywhere } from "../geometry/shelves";
 import { HOUSEHOLD_BY_KIND } from "./household";
-import { canOpen, contentsOf, storageSpaces, thingsIn, withContents, type StorageSpace } from "./storage";
+import { canOpen, contentsOf, isOnTop, storageSpaces, thingsIn, withContents, type StorageSpace } from "./storage";
 import { STUFF_BY_KIND, type Stuff, type StuffPlace } from "./stuff";
 
 /**
@@ -59,7 +59,7 @@ const THEMES: FillTheme[] = [
   { id: "diy", label: "Tools and paint", shelf: ["tools", "paint", "powerTools", "screws", "sprayPaint"], drawer: ["screws", "tools", "sprayPaint"], top: BOXES },
   { id: "outdoors", label: "Sports, camping and garden", shelf: ["sportsBalls", "camping", "gardenBits", "carCare"], drawer: ["gymKit", "sportsBalls"], top: ["camping", "storageBoxes"] },
   { id: "boxes", label: "Boxes and baskets", shelf: BOXES, drawer: ["storageBoxes", "lightBulbs"], top: BOXES },
-  { id: "fridge", label: "A full fridge", shelf: ["milk", "fruit", "jars", "foodTubs", "bottles", "snacks"], drawer: ["fruit"] },
+  { id: "fridge", label: "A full fridge", shelf: ["milk", "fruit", "jars", "foodTubs", "bottles", "snacks"], drawer: ["fruit"], top: [] },
   { id: "wine", label: "Wine", shelf: ["wine"], drawer: ["wine"], top: ["wine"] },
 ];
 const THEME = Object.fromEntries(THEMES.map((t) => [t.id, t]));
@@ -281,7 +281,7 @@ function dice(seed: number) {
   };
 }
 
-const isTop = (s: StorageSpace) => /on top$/i.test(s.name);
+export const isTop = (s: StorageSpace) => /on top$/i.test(s.name);
 /** Too high up to put anything on. */
 const OUT_OF_REACH_CM = 215;
 
@@ -290,7 +290,7 @@ const theirs = (f: FurniturePlacement, key: string) => !!contentsOf(f, key).labe
 
 /** The spaces there is something to do in: not ones the person filled, labelled or stands their own things on. */
 export function spacesToFill(f: FurniturePlacement, others: FurniturePlacement[]): StorageSpace[] {
-  const standing = JSON.parse(standingIn(f, others) || "{}") as Record<string, unknown>;
+  const standing = JSON.parse(standingAnywhere(f, others) || "{}") as Record<string, unknown>;
   return storageSpaces(f).filter((s) => !theirs(f, s.key) && !standing[s.key]);
 }
 
@@ -331,7 +331,8 @@ export function filledWith(f: FurniturePlacement, others: FurniturePlacement[], 
   const free = spacesToFill(f, others);
   for (const s of free) {
     const top = isTop(s);
-    if (top && f.elevationCm + s.y > OUT_OF_REACH_CM) continue;
+    // and a TV unit's top is for the TV
+    if (top && (f.elevationCm + s.y > OUT_OF_REACH_CM || f.category === "tvUnit")) continue;
     const list = (top ? (theme.top ?? DECOR) : (theme[s.kind as StuffPlace] ?? [])).filter((k) => fitsIn(STUFF_BY_KIND[k], s));
     if (!list.length) continue;
     const w = s.x1 - s.x0;
@@ -348,6 +349,6 @@ export function filledWith(f: FurniturePlacement, others: FurniturePlacement[], 
   }
   // open the doors if that is the only way to see any of it
   const now = { ...f, params };
-  const drawn = storageSpaces(now).filter((s) => s.drawn && thingsIn(now, s.key).some((t) => t.auto));
+  const drawn = storageSpaces(now).filter((s) => s.drawn && !isOnTop(s.key) && thingsIn(now, s.key).some((t) => t.auto));
   return drawn.length && canOpen(now) && !drawn.some((s) => s.visible) ? { ...params, doorsOpen: true } : params;
 }
