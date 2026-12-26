@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Copy, GitCompare, LayoutGrid, Lock, LockOpen, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, GitCompare, LayoutGrid, Lock, LockOpen, NotebookPen, PackageCheck, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { useFold } from "@/lib/store/foldStore";
 import { baseDesign, designContent, lockedForMe, unownedInStarter } from "@/lib/designs";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
@@ -71,6 +72,7 @@ export function DesignsPanel() {
   const [comparing, setComparing] = React.useState(false);
   const household = useHousehold();
   const owner = useDesignOwnerFilter();
+  const ownedFold = useFold("designs:owned");
   if (!room) return <p className="p-4 text-[12.5px] text-muted">Create a room first.</p>;
 
   const starter = baseDesign(room);
@@ -116,11 +118,15 @@ export function DesignsPanel() {
       </div>
 
       <div className="mb-3 rounded-xl border border-line bg-panel/50 p-3" data-testid="owned-list">
-        <p className="mb-1 text-[12px] font-semibold text-ink">You own</p>
-        {ownedItems.length === 0 ? (
-          <p className="text-[12px] text-muted">Nothing yet.</p>
+        <button type="button" onClick={ownedFold.toggle} aria-expanded={!ownedFold.folded} className="group -m-3 flex w-[calc(100%+1.5rem)] items-center gap-1.5 rounded-xl p-3 text-left">
+          <ChevronDown className={cx("h-3.5 w-3.5 shrink-0 text-muted transition-transform group-hover:text-ink", ownedFold.folded && "-rotate-90")} />
+          <span className="min-w-0 flex-1 text-[12px] font-semibold text-ink">You own</span>
+          {ownedItems.length > 0 && <span className="text-[12px] tabular-nums text-muted">{ownedItems.length}</span>}
+        </button>
+        {ownedFold.folded ? null : ownedItems.length === 0 ? (
+          <p className="mt-1 text-[12px] text-muted">Nothing yet.</p>
         ) : (
-          <ul className="space-y-0.5 text-[12px] text-ink-soft">
+          <ul className="mt-1 space-y-0.5 text-[12px] text-ink-soft">
             {ownedItems.map((f) => (
               <li key={f.id} className="truncate">
                 {CATEGORY_META[f.category].label}
