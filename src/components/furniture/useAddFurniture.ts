@@ -1,7 +1,7 @@
 "use client";
 
 import { ARCHITECTURE_CATEGORIES, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
-import { fitsInside, goesOn, placeOn, putOn, sitsOnThings } from "@/lib/furniture/placeOn";
+import { fitsInside, goesOn, placeOn, putInside, putOn, sitsOnThings } from "@/lib/furniture/placeOn";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { LAMP_META, isLight, lampOf } from "@/lib/lighting";
 import { isMediaWall, mediaWallBehind } from "@/lib/furniture/mediaWallTv";
@@ -12,6 +12,19 @@ import { isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { sillPieces, withSills } from "@/lib/windowAlcove";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import type { FurniturePlacement, Room } from "@/lib/types";
+
+/** Seats a new TV isn't put on just because one is selected; "Put on" still does it. */
+const SEATS = new Set(["sofa", "armchair", "bed", "footstool", "bench", "diningChair", "barStool", "officeChair"]);
+
+/** The selected cupboard, standing open, if a new TV on its stand would go in it. */
+export function openCupboardFor(preset: FurniturePreset, room: Room): { patch: Partial<FurniturePlacement>; also: { id: string; patch: Partial<FurniturePlacement> } | null } | null {
+  const sel = useUIStore.getState().selection;
+  const t = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
+  const item = placementFromPreset(preset, room);
+  if (!t?.params.doorsOpen || item.category !== "tv" || item.params.tvMount === "wall" || !fitsInside(item, t, room.furniture)) return null;
+  const { patch, cupboard } = putInside(item, t, room);
+  return { patch, also: cupboard && { id: t.id, patch: cupboard } };
+}
 
 /** A library piece where it starts off in a room: on the selected piece, on its wall, or on free floor. */
 export function startingPlace(preset: FurniturePreset, room: Room): FurniturePlacement {
@@ -36,8 +49,8 @@ export function startingPlace(preset: FurniturePreset, room: Room): FurniturePla
   // ...or on its windowsill, with a window in an alcove selected
   const sill = sel?.kind === "feature" ? sillPieces({ ...room, features: room.features.filter((f) => f.id === sel.id) })[0] : undefined;
   // ...or inside, when it is a cupboard standing open
-  if (target?.params.doorsOpen && sitsOnThings(item) && fitsInside(item, target)) item = { ...item, ...placeOn(item, target, room, "inside") };
-  else if (target && (item.category !== "tv" || isMediaWall(target)) && goesOn(item, target, room.furniture)) item = { ...item, ...putOn(item, target, room) };
+  if (target?.params.doorsOpen && item.category !== "tv" && sitsOnThings(item) && fitsInside(item, target)) item = { ...item, ...placeOn(item, target, room, "inside") };
+  else if (target && (item.category !== "tv" || isMediaWall(target) || (item.params.tvMount !== "wall" && !SEATS.has(target.category))) && goesOn(item, target, room.furniture)) item = { ...item, ...putOn(item, target, room) };
   else if (sill && item.category !== "tv" && sitsOnThings(item)) item = { ...item, ...placeOn(item, sill, room) };
   // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
   else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, withSills(room), { climb: isTopPiece(item) }) };
@@ -59,9 +72,10 @@ export function useAddFurniture() {
     const { rooms, activeRoomId, addFurniture, addArchitecturePiece } = useProjectStore.getState();
     const room = rooms.find((r) => r.id === activeRoomId);
     if (!room) return;
-    const item = startingPlace(preset, room);
+    const inside = openCupboardFor(preset, room);
+    const item = { ...startingPlace(preset, room), ...inside?.patch };
     if (ARCHITECTURE_CATEGORIES.has(item.category)) addArchitecturePiece(room.id, item);
-    else addFurniture(room.id, item);
+    else addFurniture(room.id, item, inside?.also);
     // a new light shines: if the room's lights are dimmed to nothing (or the overhead ones are off), they come up
     if (isLight(item) && (room.lighting.fixtures <= 0 || (LAMP_META[lampOf(item)].overhead && !room.lighting.overhead))) useProjectStore.getState().switchLights(room.id, item.id, true);
     const ui = useUIStore.getState();

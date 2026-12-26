@@ -1,3 +1,4 @@
+import { monitorSize } from "./screens";
 import { tvSize } from "./tvSize";
 import { hoodHeight, kitchenDesign, kitchenwarePresets } from "./kitchenware";
 import { nanoid } from "nanoid";
@@ -216,6 +217,8 @@ export const PRESETS: FurniturePreset[] = [
   { id: "cushion", name: "Scatter cushion", category: "cushion", widthCm: 45, depthCm: 14, heightCm: 45, color: "#c78c5b", accentColor: "#c78c5b", params: {} },
   { id: "cushion-lumbar", name: "Long cushion", category: "cushion", widthCm: 60, depthCm: 12, heightCm: 30, color: SAGE, accentColor: SAGE, params: {} },
   { id: "monitor", name: "Computer monitor (27\")", category: "monitor", widthCm: 61, depthCm: 20, heightCm: 46, color: "#151515", accentColor: "#3a3a3a", params: { screenInches: 27 } },
+  { id: "monitor-light-bar", name: "Monitor with a light bar (27\")", category: "monitor", widthCm: 61, depthCm: 20, heightCm: 46, color: "#151515", accentColor: "#3a3a3a", params: { screenInches: 27, lightBar: true } },
+  { id: "monitor-wide", name: "Ultrawide monitor (34\")", category: "monitor", ...monitorSize(34, true), color: "#151515", accentColor: "#8d9094", params: { screenInches: 34, screenWide: true } },
   { id: "laptop", name: "Laptop (open)", category: "laptop", widthCm: 31, depthCm: 22, heightCm: 21, color: "#b9bcc0", accentColor: "#1c1c1c", params: {} },
   { id: "washer", name: "Washing machine", category: "appliance", widthCm: 60, depthCm: 60, heightCm: 85, color: "#f2f2f0", accentColor: "#3c3f44", params: { appliance: "washer" } },
   { id: "dryer", name: "Tumble dryer", category: "appliance", widthCm: 60, depthCm: 60, heightCm: 85, color: "#f2f2f0", accentColor: "#3c3f44", params: { appliance: "dryer" } },

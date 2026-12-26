@@ -73,16 +73,16 @@ export interface TvMountPlan {
  * Without one it goes on the nearest wall at seated eye level.
  * A media wall comes first: the TV goes in its recess. Then a TV panel: the TV is centred across it, at eye level when the
  * panel reaches that far. `over: "unit"` leaves both out;
- * `media` is the media wall to go in.
+ * `media` is the media wall to go in, `panel` the TV panel to go on.
  */
-export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number; over?: "unit"; media?: string } = {}): TvMountPlan {
+export function mountTvOnWall(tv: Tv, room: RoomLike, opts: { wall?: WallId; along?: number; over?: "unit"; media?: string; panel?: string } = {}): TvMountPlan {
   const size = tvSize(tv.params.screenInches ?? 55, tv.params.tvArm ? "arm" : "wall");
-  const media = room.furniture.find((o) => o.id === opts.media) ?? (opts.wall || opts.over ? null : freeMediaWall(tv, room.furniture));
+  const media = room.furniture.find((o) => o.id === opts.media) ?? (opts.wall || opts.over || opts.panel ? null : freeMediaWall(tv, room.furniture));
   if (media) {
     const params = { ...tv.params, tvMount: "wall" as const };
     return { patch: { ...size, ...placeInMediaWall({ ...tv, ...size, params } as FurniturePlacement, media), params }, note: `In ${media.name}.` };
   }
-  const panel = opts.wall || opts.over ? null : freePanel(tv, room.furniture);
+  const panel = room.furniture.find((o) => o.id === opts.panel) ?? (opts.wall || opts.over ? null : freePanel(tv, room.furniture));
   const unit = opts.wall || panel ? null : nearestUnit(tv, room);
   let wall: WallId;
   let along: number;

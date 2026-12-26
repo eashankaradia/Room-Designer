@@ -1,6 +1,7 @@
 import type { FurniturePlacement } from "../types";
 import { CATEGORY_META } from "../furniture/catalog";
 import { isSurface, restingTop } from "../furniture/placeOn";
+import { takesTv } from "../furniture/tvPlaces";
 import { stairLayout } from "../furniture/stairs";
 import { footprint, footprintParts, partsOverlap, type Polygon } from "./furniture";
 import { isWallPiece } from "./drag";
@@ -95,10 +96,10 @@ export function supportsUnder(p: FurniturePlacement, others: FurniturePlacement[
     }
     // shelves behind a cupboard's doors
     if (hasInside(o)) for (const s of shelvesAt(o, p)) if (s.clear !== Infinity) out.push({ top: r1(s.top), id: o.id, underCentre: true, climbable: false });
-    if (!isSurface(o) || isWallPiece(o)) continue;
+    if (!isSurface(o, p) || (isWallPiece(o) && !takesTv(o))) continue;
     const parts = footprintParts(o);
     if (!partsOverlap(mine, parts)) continue;
-    out.push({ top: r1(o.elevationCm + restingTop(o)), id: o.id, underCentre: partsOverlap(dot, parts), climbable: o.heightCm <= 150 });
+    out.push({ top: r1(o.elevationCm + restingTop(o)), id: o.id, underCentre: partsOverlap(dot, parts), climbable: o.heightCm <= 150 && isSurface(o) });
   }
   return out;
 }
@@ -130,12 +131,12 @@ function restsOn(a: FurniturePlacement | undefined, b: FurniturePlacement, all: 
 function directRiders(t: FurniturePlacement, all: FurniturePlacement[]): FurniturePlacement[] {
   if (isShelving(t)) return all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= 1 && !!shelfUnder(r, t));
   const within = hasInside(t) ? all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= 1 && onAShelf(r, t)) : [];
-  if (!(isSurface(t) || t.category === "staircase") || isWallPiece(t)) return within;
+  if (!(isSurface(t) || takesTv(t) || t.category === "staircase") || (isWallPiece(t) && !takesTv(t))) return within;
   const parts = footprintParts(t);
   const top = t.elevationCm + restingTop(t);
   return all.filter((r) => {
     if (within.includes(r)) return true;
-    if (r.id === t.id || !needsSupport(r) || r.elevationCm < 1) return false;
+    if (r.id === t.id || !needsSupport(r) || r.elevationCm < 1 || (t.category !== "staircase" && !isSurface(t, r))) return false;
     const dot = [footprint({ xCm: r.xCm, zCm: r.zCm, widthCm: 2, depthCm: 2, rotationDeg: 0 })];
     if (t.category === "staircase") {
       return stairLayout(t).treads.some((tr) => Math.abs(t.elevationCm + tr.top - r.elevationCm) < 1.5 && partsOverlap(dot, [treadPolygon(t, tr)]));
@@ -186,7 +187,8 @@ export function moveResting(furniture: FurniturePlacement[], id: string, patch: 
   const moved = ["xCm", "zCm", "rotationDeg", "elevationCm", "widthCm", "depthCm"].some((k) => k in patch);
   if (moved && needsSupport(next)) next.elevationCm = restHeight(next, others.filter((o) => !ride.has(o.id)));
 
-  const dTop = next.elevationCm + (isSurface(next) ? restingTop(next) : next.heightCm) - (old.elevationCm + (isSurface(old) ? restingTop(old) : old.heightCm));
+  const topOf = (t: FurniturePlacement) => t.elevationCm + (isSurface(t) || takesTv(t) ? restingTop(t) : t.heightCm);
+  const dTop = topOf(next) - topOf(old);
   const shelfTops = (p: FurniturePlacement) => standSpaces(p).reduce<number[]>((a, s) => ((a[s.row] = p.elevationCm + s.y), a), []);
   const before = rows.size ? shelfTops(old) : [];
   const after = rows.size && standSpaces(next).length ? shelfTops(next) : [];

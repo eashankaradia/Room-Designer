@@ -20,7 +20,7 @@ export function HouseholdModel({ p, m }: { p: FurniturePlacement; m: DressingMat
     // wall pieces hang from the top of their size, and are shorter with nothing on them
     return householdDef(piece)?.wallAtCm ? built : fill(built, w, d, h);
   }, [household, filled, clock, clockFace, w, d, h, fit]);
-  return <Parts parts={parts} m={m} />;
+  return <Parts parts={parts} m={m} flames={household === "woodStove" || household === "fireSurround"} />;
 }
 
 /** The small things for the kitchen, the bathroom, the desk, pets, games and Christmas. */

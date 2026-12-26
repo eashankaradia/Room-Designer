@@ -14,13 +14,14 @@ import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
-import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
 import { useUIStore } from "./uiStore";
 import { settleTvWalls } from "../furniture/mediaWallTv";
+import { settleTvShelves } from "../furniture/tvPlaces";
 import { followSill, onSills } from "../windowAlcove";
 import { moveResting, removeResting } from "../geometry/rest";
 
@@ -122,12 +123,12 @@ export interface ProjectState {
   duplicateFeature: (roomId: string, featureId: string) => string | null;
   deleteFeature: (roomId: string, featureId: string) => void;
 
-  addFurniture: (roomId: string, item: FurniturePlacement) => void;
+  addFurniture: (roomId: string, item: FurniturePlacement, also?: Also) => void;
   /** Architecture placed as a piece (staircases): added to every design of the room. */
   addArchitecturePiece: (roomId: string, item: FurniturePlacement) => void;
   /** Several pieces in one step (one undo puts them all back). */
   addFurnitureMany: (roomId: string, items: FurniturePlacement[]) => void;
-  updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>) => void;
+  updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>, also?: Also) => void;
   /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
   updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
   /** Lock (or unlock) every piece in the room at once, as one undo step. */
@@ -151,9 +152,13 @@ export interface ProjectState {
 
 const stamp = () => new Date().toISOString();
 
-/** Furniture after a change, with everything in front of the TV panels, not buried in them, and TVs in their media walls (see lib/furniture/tvPanel.ts and mediaWallTv.ts). */
+/** Furniture after a change, with everything in front of the TV panels, not buried in them, and TVs in their media walls (see lib/furniture/tvPanel.ts and mediaWallTv.ts). A cupboard gets back the shelves that made way for a TV that has gone. */
 const settled = (room: Room, after: FurniturePlacement[], carryId?: string) =>
-  settleTvWalls(room.furniture, after, carryId, floating() ? undefined : (all, id, to) => onSills(room, all, (x) => moveResting(x, id, to)));
+  settleTvShelves(settleTvWalls(room.furniture, after, carryId, floating() ? undefined : (all, id, to) => onSills(room, all, (x) => moveResting(x, id, to))));
+
+/** Another piece changed in the same step: a cupboard opened, its shelves out, for what goes in it. */
+type Also = { id: string; patch: Partial<FurniturePlacement> } | null;
+const withAlso = (furniture: FurniturePlacement[], also?: Also) => (also ? furniture.map((f) => (f.id === also.id ? { ...f, ...also.patch } : f)) : furniture);
 
 /** A room with one of its features changed or taken away, and whatever stood on that window's sill kept on it (in every design you can change). */
 const withFeatures = (r: Room, featureId: string, features: ArchitecturalFeature[]): Room => {
@@ -216,16 +221,9 @@ const viewerMayIf = (allowed: boolean, set: Setter, fn: (s: ProjectState) => Par
 const onlyTvSwitch = (rooms: Room[], roomId: string, id: string, patch: Partial<FurniturePlacement>) => {
   const f = rooms.find((r) => r.id === roomId)?.furniture.find((x) => x.id === id);
   if (!f || Object.keys(patch).some((k) => k !== "params") || !patch.params) return false;
-  // switching a TV on or off, pulling it out on its bracket, or opening a wardrobe's doors
-  const { tvOn: _a, doorsOpen: _c, tvPulled: _e, ...rest } = patch.params;
-  const { tvOn: _b, doorsOpen: _d, tvPulled: _f, ...was } = f.params;
-  void _a;
-  void _b;
-  void _c;
-  void _d;
-  void _e;
-  void _f;
-  return JSON.stringify(rest) === JSON.stringify(was);
+  // switching a TV (or anything else) on or off, pulling it out on its bracket, or opening a wardrobe's doors
+  const rest = ({ tvOn: _a, on: _b, doorsOpen: _c, tvPulled: _d, ...params }: ProceduralParams) => JSON.stringify(params);
+  return rest(patch.params) === rest(f.params);
 };
 
 export const useProjectStore = create<ProjectState>()(
@@ -509,18 +507,21 @@ export const useProjectStore = create<ProjectState>()(
           }),
 
         // The starter room only holds what you own, so anything added to it is marked owned.
-        addFurniture: (roomId, item) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r, [...r.furniture, D.asAdded(r, item)]) })) })),
+        addFurniture: (roomId, item, also) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r, [...withAlso(r.furniture, also), D.asAdded(r, item)]) })) })),
         addArchitecturePiece: (roomId, item) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addToEveryDesign(r, item)) })),
         addFurnitureMany: (roomId, items) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
-        updateFurniture: (roomId, id, patch) =>
-          viewerMayIf(onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
-            rooms: mapRoom(s.rooms, roomId, (r) => ({
+        updateFurniture: (roomId, id, patch, also) =>
+          viewerMayIf(!also && onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
+            rooms: mapRoom(s.rooms, roomId, (was) => {
+              const r = also ? { ...was, furniture: withAlso(was.furniture, also) } : was;
+              return {
               ...r,
               // moving a TV panel takes the TV along; resizing or refitting it leaves the TV where it is
               furniture: settled(r, turnSitters(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : onSills(r, r.furniture, (all) => moveResting(all, id, patch)), id), "widthCm" in patch || "heightCm" in patch ? undefined : id),
-            })),
+              };
+            }),
           })),
         updateFurnitureMany: (roomId, patches) =>
           set((s) => ({

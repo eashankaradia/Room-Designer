@@ -144,7 +144,7 @@ function Run({ run, index, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; 
             <Box key={i} x0={dx - t / 2} x1={dx + t / 2} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 0.5} m={m.white} />
           ))}
           {run.bays.map((b, i) => (
-            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} m={m} x={x} seed={i * 7 + Math.round(L)} clothes={ready} empty={(j) => standing.includes(`"r${index}b${i}s${j}"`)} />
+            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} bare={p.params.noShelves?.includes(`r${index}b${i}`)} m={m} x={x} seed={i * 7 + Math.round(L)} clothes={ready} empty={(j) => standing.includes(`"r${index}b${i}s${j}"`)} />
           ))}
           <Contents p={p} shut={!!opened} only={(s) => s.key.startsWith(`r${index}b`)} />
         </group>
@@ -206,11 +206,12 @@ export function WardrobeLegs({ L, zB, zF, h, style, m }: { L: number; zB: number
 }
 
 /** Inside one bay: a rail with clothes under a hat shelf, or shelves of folded clothes. */
-function Bay({ x0, x1, y0, y1, z0, z1, fill, m, x, seed, shelf = true, clothes = true, empty }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; m: WardrobeMats; x: Extras; seed: number; shelf?: boolean; clothes?: boolean; empty?: (shelf: number) => boolean }) {
+function Bay({ x0, x1, y0, y1, z0, z1, fill, bare = false, m, x, seed, shelf = true, clothes = true, empty }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; bare?: boolean; m: WardrobeMats; x: Extras; seed: number; shelf?: boolean; clothes?: boolean; empty?: (shelf: number) => boolean }) {
   const w = x1 - x0;
   if (w < 8) return null;
   const zc = (z0 + z1) / 2;
   const depth = z1 - z0;
+  if (bare) return null;
   if (fill === "shelves") {
     const n = bayInside(y0, y1, fill).shelves.length;
     const gap = (y1 - y0) / n;

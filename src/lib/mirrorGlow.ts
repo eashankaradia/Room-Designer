@@ -165,7 +165,7 @@ export function mirrorGlow(room: Room, sky: SkyKind, p: MirrorPose, most = MAX_I
     if (v <= 0) continue;
     lux += v;
     const fitting = room.furniture.find((f) => f.id === e.id);
-    const kelvin = e.kind === "lambertFront" || !fitting ? TV_K : lightOf(fitting).kelvin;
+    const kelvin = e.kelvin ?? (e.kind === "lambertFront" || !fitting ? TV_K : lightOf(fitting).kelvin);
     mix(colour, kelvin, v);
     const dx = p.x - e.x, dy = p.y - e.y, dz = p.z - e.z;
     const d = Math.hypot(dx, dy, dz);
