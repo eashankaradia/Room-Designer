@@ -13,7 +13,7 @@ import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, cx, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { floorsInUse, houseBounds, houseRect, houseSize, isOutside, levelName, overlappingRooms, snapRoom, storeyHeights, storeyName, storeyOf, type Storey, svgTransform, turnRoom } from "@/lib/house";
+import { floorsInUse, houseBounds, houseRect, houseSize, isOutside, levelName, overlappingRooms, storeyHeights, storeyName, storeyOf, type Storey, svgTransform, turnRoom } from "@/lib/house";
 import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
@@ -33,6 +33,7 @@ import { PlanRuler } from "./PlanRuler";
 import { usePlanCamera } from "./usePlanCamera";
 import { planPoint } from "@/lib/planView";
 import { moveRuler, newRuler, rulerEdges, type Ruler, type RulerPart } from "@/lib/ruler";
+import { alignFloors, snapOnPlan } from "@/lib/alignFloors";
 import { RoomScene } from "../viewport/RoomScene";
 import { drawFrames, SmoothRender, SteadyCoast, touchShadows } from "../viewport/redraw";
 import { putAway } from "../viewport/cutaway";
@@ -278,7 +279,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
       const p = toHouse(at);
       const r = rooms.find((x) => x.id === drag.id)!;
       const tolerance = Math.max(10, 14 / camera.scale);
-      const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapRoom(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
+      const snap = e.altKey ? { xCm: Math.round(p.x + drag.dx), zCm: Math.round(p.z + drag.dz), guides: [] } : snapOnPlan(r, p.x + drag.dx, p.z + drag.dz, rooms.filter((o) => o.id !== r.id), tolerance);
       setDrag({ ...drag, x: snap.xCm, z: snap.zCm, guides: snap.guides, moved: true });
     }
   };
@@ -584,6 +585,9 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
   const sky = useUIStore((s) => s.settings.sky);
   const b = houseBounds(rooms);
   const storeys = storeyHeights(rooms);
+  // the floors are drawn lined up with each other; the rooms themselves keep their size and place
+  const aligned = React.useMemo(() => alignFloors(rooms), [rooms]);
+  const placed = React.useMemo(() => rooms.map((r) => ({ ...r, house: aligned.get(r.id)!.house })), [rooms, aligned]);
   const cx = (b.x0 + b.x1) / 2 / CM_PER_UNIT;
   const cz = (b.z0 + b.z1) / 2 / CM_PER_UNIT;
   const span = Math.max(b.x1 - b.x0, b.z1 - b.z0) / CM_PER_UNIT;
@@ -607,19 +611,20 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
       <SteadyCoast />
       {live && <EaseLights />}
       {live && <HouseClock />}
-      {live && <HouseLamps rooms={rooms} storeys={storeys} floor={floor} />}
+      {live && <HouseLamps rooms={placed} storeys={storeys} floor={floor} />}
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands in the sun, with nothing round it but what's been designed */}
       <group position={[cx, 0, cz]}>
         <OutdoorLighting room={sunRoom} sky={sky} open={false} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
       {rooms.map((r) => {
-        const rect = houseRect(r);
+        const { house, walls, riseCm } = aligned.get(r.id)!;
+        const rect = houseRect({ ...r, house });
         const away = floor !== null && r.house.level !== floor;
         const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0 }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>

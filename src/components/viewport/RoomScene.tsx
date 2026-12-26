@@ -156,6 +156,14 @@ function cameraInRoom(camera: THREE.Camera, root: React.RefObject<THREE.Group | 
 
 /* ---------------------------------- Floor ---------------------------------- */
 
+/** How thick each wall is drawn: the room's own, unless the whole house needs it thicker to line its floors up. */
+function useWallThickness(room: Room) {
+  const walls = useHouseRoom()?.walls;
+  const t = room.wallThicknessCm;
+  const key = JSON.stringify([t, walls]);
+  return React.useMemo(() => ({ key, of: (id: WallId) => walls?.[id] ?? t }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /** A flat shape in the plan (x, z) as geometry lying on the floor (y = 0), facing up or down. */
 function planShapeGeometry(pts: Pt[], facingUp: boolean) {
   const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, facingUp ? -p.z : p.z)));
@@ -190,8 +198,9 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const showCeiling = useUIStore((s) => s.showCeiling);
   const viewMode = useUIStore((s) => s.viewMode);
   const root = React.useContext(RoomRootContext);
-  const key = JSON.stringify([outline(room), room.wallThicknessCm]);
-  const geometry = React.useMemo(() => planShapeGeometry(outerCorners(room, room.wallThicknessCm), false), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const thick = useWallThickness(room);
+  const key = JSON.stringify([outline(room), thick.key]);
+  const geometry = React.useMemo(() => planShapeGeometry(outerCorners(room, thick.of), false), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   useFrame(({ camera }) => {
     if (!ref.current) return;
@@ -203,9 +212,10 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
 
 /** The concrete slab under the floor and walls. */
 function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
-  const key = JSON.stringify([outline(room), room.wallThicknessCm]);
+  const thick = useWallThickness(room);
+  const key = JSON.stringify([outline(room), thick.key]);
   const geometry = React.useMemo(() => {
-    const pts = outerCorners(room, room.wallThicknessCm);
+    const pts = outerCorners(room, thick.of);
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: 19.8, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     g.translate(0, -20, 0);
@@ -254,13 +264,14 @@ function paintInnerFaces(g: THREE.BufferGeometry, corner: { x: number; z: number
  * its own length), as a post the height of the room. Inside corners need none.
  */
 function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
-  const t = room.wallThicknessCm;
-  const H = room.ceilingHeightCm;
+  const thick = useWallThickness(room);
+  const houseRoom = useHouseRoom();
+  const H = room.ceilingHeightCm + (houseRoom?.riseCm ?? 0);
   // a part-height finish stops at the same line in the corner as on its wall
   const splitOf = (id: WallId) => mats.walls[id].split;
-  const key = JSON.stringify([outline(room), t, H, wallsOf(room).map((w) => splitOf(w.id))]);
+  const key = JSON.stringify([outline(room), thick.key, H, wallsOf(room).map((w) => splitOf(w.id))]);
   const posts = React.useMemo(() => {
-    return cornerPostQuads(room, t).flatMap(({ quad, walls }) => {
+    return cornerPostQuads(room, thick.of).flatMap(({ quad, walls }) => {
       const split = splitOf(walls[1]);
       const lengths = split === null ? [{ y0: 0, y1: H, above: false }] : [{ y0: 0, y1: split, above: false }, { y0: split, y1: H, above: true }];
       return lengths.map(({ y0, y1, above }) => {
@@ -275,7 +286,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   React.useEffect(() => () => posts.forEach((p) => p.g.dispose()), [posts]);
   const refs = React.useRef<Array<THREE.Mesh | null>>([]);
   const root = React.useContext(RoomRootContext);
-  const house = !!useHouseRoom();
+  const house = !!houseRoom;
   useFrame(({ camera }) => {
     posts.forEach((p, i) => {
       const m = refs.current[i];
@@ -295,9 +306,11 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
 
 /* ---------------------------------- Walls ---------------------------------- */
 
-function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMaterials }) {
+function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomMaterials }) {
+  const t = useWallThickness(own).of(side);
+  // doors and windows sit in the wall as deep as it is drawn
+  const room = React.useMemo(() => (t === own.wallThicknessCm ? own : { ...own, wallThicknessCm: t }), [own, t]);
   const frame = wallFrame(room, side);
-  const t = room.wallThicknessCm;
   const H = room.ceilingHeightCm;
   // corners are filled by CornerPosts, so each wall runs exactly its own length
   const ext = 0;
@@ -368,6 +381,9 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
         {parts.map(({ r, m }, i) => (
           <Box key={i} uvCm name={`wall-${side}`} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r, m)} onClick={onClick} />
         ))}
+        {!!house?.riseCm && (
+          <Box uvCm name={`wall-${side}`} x0={0} x1={frame.length} y0={H} y1={H + house.riseCm} z0={-t} z1={0} material={[mats.exterior, mats.exterior, mats.section, mats.section, mats.section, mats.exterior]} onClick={onClick} />
+        )}
         {wm.rail &&
           railRuns.map(([a, b], i) => (
             <group key={`rail${i}`}>

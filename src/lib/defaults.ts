@@ -255,6 +255,8 @@ export function defaultDressing(kind: import("./types").WindowDressingKind, prev
     closedPct: prev?.closedPct ?? (curtains ? 0 : kind === "shutters" ? 0 : 35),
     extendCm: prev?.extendCm ?? 20,
     hardwareColor: prev?.hardwareColor ?? (kind === "shutters" ? "#eeebe4" : "#2d2a27"),
+    ...(curtains && prev?.hanging ? { hanging: prev.hanging } : {}),
+    ...(curtains && prev?.openWidthCm ? { openWidthCm: prev.openWidthCm } : {}),
     ...(curtains && prev?.blind ? { blind: prev.blind } : {}),
   };
 }

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BayWindowFeature, DoorFeature, WallFinish, WindowFeature } from "@/lib/types";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
+import { SLAB_CM } from "@/lib/house";
 import type { Pt } from "@/lib/geometry/shape";
 import { openingRect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
@@ -181,7 +182,7 @@ function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string]) {
 }
 
 function wallKit(w: OutsideWall, look: [MatName, string]): Kit | null {
-  const t = w.room.wallThicknessCm;
+  const t = w.thick;
   const face = -t;
   const holes = [...w.gaps, ...w.features.map((f) => openingRect(f)!)].map((r) => ({ ...r, y0: r.y0 - w.y0, y1: r.y1 - w.y0 }));
   const solids = decomposeWall(w.x0 + 0.4, w.x1 - 0.4, w.y1 - w.y0, holes);
@@ -258,7 +259,7 @@ export function showParts(meshes: HouseMesh[], shown: boolean[]) {
 /** Solid blocks the shape of the rooms, a little smaller than their walls: all the sun needs to know of the house. */
 export function houseShadow(rooms: OutsideRoom[]): THREE.BufferGeometry | null {
   if (!rooms.length) return null;
-  const geos = rooms.map((r) => flat(grown(r.edge, -3), r.floor - (r.floor > 0 ? 30 : 0), r.floor + r.top + 14));
+  const geos = rooms.map((r) => flat(grown(r.edge, -3), r.floor - (r.floor > 0 ? SLAB_CM : 0), r.floor + r.top + 14));
   const g = mergeGeometries(geos, false);
   geos.forEach((x) => x.dispose());
   return g;

@@ -2,9 +2,12 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { BayWindowFeature, Room, WindowDressing, WindowFeature } from "@/lib/types";
+import type { BayWindowFeature, Room, WallId, WindowDressing, WindowFeature } from "@/lib/types";
 import { Box, useStandardMaterial } from "../primitives";
 import { surfaceMaterial } from "../surfaceMaterials";
+import { CurtainRail, FABRIC_BELOW } from "../CurtainRail";
+import { curtainSpan, curtainWidth, hangingOf } from "@/lib/curtains";
+import { wallLength } from "@/lib/geometry/room";
 import { useThree } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
 import { touchShadows } from "../redraw";
@@ -29,7 +32,7 @@ export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeatur
   if (d.kind === "curtains" || d.kind === "sheers")
     return (
       <group>
-        <Curtains d={d} x0={x0} x1={x1} top={top} sill={sill} room={room} />
+        <Curtains d={d} wall={f.wall} x0={x0} x1={x1} top={top} sill={sill} room={room} />
         {d.blind && d.blind.kind !== "none" && blindIn(d.blind)}
       </group>
     );
@@ -133,18 +136,17 @@ function pleatGeometry(width: number, height: number, folds: number, depth: numb
   return g;
 }
 
-function Curtains({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; x1: number; top: number; sill: number; room: Room }) {
+function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wall: WallId; x0: number; x1: number; top: number; sill: number; room: Room }) {
   const sheer = d.kind === "sheers";
-  const poleY = Math.min(room.ceilingHeightCm - 4, top + 12);
+  const hanging = hangingOf(d);
+  const wallCm = wallLength(room, wall);
+  const railY = hanging === "track" ? Math.min(room.ceilingHeightCm - 1.5, top + 8) : Math.min(room.ceilingHeightCm - 4, top + 12);
   const z = 9;
-  const span0 = x0 - d.extendCm;
-  const span1 = x1 + d.extendCm;
-  const half = (span1 - span0) / 2;
+  const span = curtainSpan(d, { offsetCm: x0, widthCm: x1 - x0, wallCm });
   const closed = Math.min(100, Math.max(0, d.closedPct)) / 100;
-  const stack = Math.max(14, (span1 - span0) * 0.16);
-  const panelW = stack + (half - stack) * closed;
+  const panelW = curtainWidth(d, span.widthCm);
   const bottom = d.length === "floor" ? 1 : d.length === "belowSill" ? Math.max(1, sill - 15) : Math.max(1, sill - 1);
-  const drop = Math.max(10, poleY - 3 - bottom);
+  const drop = Math.max(10, railY - FABRIC_BELOW[hanging] - bottom);
   // more, deeper folds when the fabric is bunched up
   const folds = Math.max(3, Math.round((panelW / 11) * (1.6 - 0.6 * closed)));
   const depth = (sheer ? 3 : 6) * (1.3 - 0.5 * closed);
@@ -157,23 +159,26 @@ function Curtains({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: numbe
   React.useEffect(() => () => fabric.dispose(), [fabric]);
   const geo = React.useMemo(() => pleatGeometry(panelW, drop, folds, depth), [panelW, drop, folds, depth]);
   React.useEffect(() => () => geo.dispose(), [geo]);
-  const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.35, metalness: 0.6 }, d.hardwareColor);
+  // a pole is metal, a track is painted
+  const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.35, metalness: hanging === "track" ? 0.05 : 0.6 }, `${hanging} ${d.hardwareColor}`);
   const y = bottom + drop / 2;
   return (
     <group>
-      <mesh position={[(span0 + span1) / 2, poleY, z]} rotation={[0, 0, Math.PI / 2]} material={hw} castShadow>
-        <cylinderGeometry args={[1.4, 1.4, span1 - span0 + 12, 12]} />
-      </mesh>
-      {[span0 - 6, span1 + 6].map((x) => (
-        <mesh key={x} position={[x, poleY, z]} material={hw}>
-          <sphereGeometry args={[2.4, 12, 10]} />
-        </mesh>
-      ))}
-      {[span0 - 1, span1 + 1].map((x) => (
-        <Box key={`b${x}`} x0={x - 0.8} x1={x + 0.8} y0={poleY - 1} y1={poleY + 1} z0={0} z1={z} material={hw} castShadow={false} />
-      ))}
-      <mesh geometry={geo} material={fabric} position={[span0 + panelW / 2, y, z]} castShadow={!sheer} receiveShadow />
-      <mesh geometry={geo} material={fabric} position={[span1 - panelW / 2, y, z]} castShadow={!sheer} receiveShadow />
+      <CurtainRail
+        hanging={hanging}
+        x0={span.x0}
+        x1={span.x1}
+        y={railY}
+        z={z}
+        min={0}
+        max={wallCm}
+        panels={[span.x0, span.x1 - panelW]}
+        panelW={panelW}
+        folds={folds}
+        material={hw}
+      />
+      <mesh geometry={geo} material={fabric} position={[span.x0 + panelW / 2, y, z]} castShadow={!sheer} receiveShadow />
+      <mesh geometry={geo} material={fabric} position={[span.x1 - panelW / 2, y, z]} castShadow={!sheer} receiveShadow />
     </group>
   );
 }
