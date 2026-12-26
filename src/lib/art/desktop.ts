@@ -1,5 +1,29 @@
 "use client";
 
+/** Where the window with the chart is on the desktop, as shares of its width and height from the top left; its top bar isn't part of it. */
+export const CHART = { x: 0.56, y: 0.15 + 24 / 576, w: 0.39, h: 0.56 - 24 / 576 };
+
+/** That window's inside at second `t`: bars going slowly up and down and a line running along above them. */
+export function drawChart(c: HTMLCanvasElement, t: number) {
+  const { width: W, height: H } = c;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#1f2530";
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = "#dfe6ee";
+  x.fillRect(W * 0.08, H * 0.07, W * 0.34, H * 0.035);
+  BARS.forEach((n, i) => {
+    const h = H * 0.6 * Math.min(1, n + 0.12 * Math.sin(t * 0.9 + i * 1.7));
+    x.fillStyle = i === 5 ? "#f0a25a" : "#4f9bd0";
+    x.fillRect(W * (0.08 + i * 0.123), H * 0.92 - h, W * 0.08, h);
+  });
+  x.strokeStyle = "#8fe0b0";
+  x.lineWidth = Math.max(1.5, H * 0.018);
+  x.beginPath();
+  for (let i = 0; i <= 40; i++) x.lineTo(W * (0.08 + i * 0.0205), H * (0.24 + 0.05 * Math.sin(i * 0.45 + t * 1.6) + 0.025 * Math.sin(i * 1.3 + t * 2.3)));
+  x.stroke();
+}
+const BARS = [0.35, 0.52, 0.44, 0.7, 0.6, 0.86, 0.78];
+
 /**
  * What a switched-on computer shows: a desktop with a wallpaper, a page of
  * writing and a chart in two windows, and a bar of icons along the bottom.
@@ -53,7 +77,7 @@ export function drawDesktop(c: HTMLCanvasElement, W: number, H: number) {
   const [bl, bt, bw, bh] = [W * 0.56, H * 0.15, W * 0.39, H * 0.56];
   pane(bl, bt, bw, bh, "#1f2530", "#2c3442");
   line(bl + bw * 0.08, bt + 44 * s, bw * 0.34, "#dfe6ee", 9);
-  [0.35, 0.52, 0.44, 0.7, 0.6, 0.86, 0.78].forEach((n, i) => {
+  BARS.forEach((n, i) => {
     x.fillStyle = i === 5 ? "#f0a25a" : "#4f9bd0";
     x.fillRect(bl + bw * (0.08 + i * 0.123), bt + bh * 0.9 - bh * 0.62 * n, bw * 0.08, bh * 0.62 * n);
   });

@@ -1,10 +1,13 @@
 "use client";
 
+import { useUIStore } from "@/lib/store/uiStore";
+
 /**
  * The sign itself, also used by the placeholder shown while the 3D code downloads.
  * On a phone it sits under the toolbar: panels open over the bottom of the view.
  */
 export function LoadingSign({ pct, label, visible = true }: { pct: number; label: string; visible?: boolean }) {
+  const controls = useUIStore((s) => s.controlsHidden);
   return (
     <div
       role="status"
@@ -12,7 +15,9 @@ export function LoadingSign({ pct, label, visible = true }: { pct: number; label
       aria-hidden={!visible}
       data-testid="view-progress"
       className={
-        "pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 sm:bottom-3 sm:left-3 sm:top-auto sm:translate-x-0 flex items-center gap-2 rounded-full border border-line bg-surface/95 py-1.5 pl-1.5 pr-3 text-[12px] font-medium text-ink shadow-soft transition-opacity duration-300 " +
+        "pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 sm:left-3 sm:top-auto sm:translate-x-0 flex items-center gap-2 rounded-full border border-line bg-surface/95 py-1.5 pl-1.5 pr-3 text-[12px] font-medium text-ink shadow-soft transition-opacity duration-300 " +
+        // above the room's switches, which are there while the buttons are hidden
+        (controls ? "sm:bottom-20 " : "sm:bottom-3 ") +
         (visible ? "opacity-100" : "opacity-0")
       }
     >
