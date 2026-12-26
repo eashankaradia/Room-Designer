@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { PlantSpecies, PotStyle } from "../types";
 import { mulberry32 } from "../materials/patterns";
-import { PLANT_SPECIES } from "./plants";
+import { PLANT_SPECIES, potSpan } from "./plants";
 
 /**
  * Procedural plant models. A plant is a pot plus many instanced parts (leaves,
@@ -775,8 +775,7 @@ export function buildPlant(opts: { species: PlantSpecies; size?: string; widthCm
   const style = opts.potStyle ?? "cylinder";
   const trailing = !!PLANT_SPECIES[species].trailing;
   const hanging = !!opts.hanging;
-  const potW = Math.max(4, Math.min(opts.potCm ?? w * 0.45, w, style === "tray" ? d / 0.72 : d));
-  const potD = style === "tray" ? potW * 0.72 : potW;
+  const { widthCm: potW, depthCm: potD } = potSpan({ widthCm: w, depthCm: d, heightCm: h, params: { plantSpecies: species, potStyle: style, potCm: opts.potCm } });
   const shape = potShape(style, potW);
   const P = shape.heightCm * shape.soil;
   const size = opts.size ?? (h > 130 ? "tall" : h > 60 ? "medium" : "small");

@@ -25,6 +25,8 @@ import { mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { MirrorGlass } from "./MirrorGlass";
 import { drawFringe, drawRugPattern } from "./rugPatterns";
 import { PlantModel } from "./PlantModel";
+import { useFoldPlanes } from "./foldWalls";
+import { foldGeometry, foldPoint } from "@/lib/furniture/plantFold";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
@@ -1222,6 +1224,7 @@ function Plant({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const h = p.heightCm;
   const potH = Math.min(40, h * 0.32);
   const potR = Math.min(w * 0.3, 22);
+  const planes = useFoldPlanes();
   const blobs = React.useMemo(() => {
     const rand = mulberry32(Math.round(w * 13 + h * 7));
     return Array.from({ length: 14 }, () => {
@@ -1229,9 +1232,11 @@ function Plant({ p, m }: { p: FurniturePlacement; m: Mats }) {
       const rr = rand() * w * 0.3;
       const y = potH + 8 + rand() * (h - potH - 14);
       const s = 7 + rand() * Math.min(14, w * 0.18);
-      return { x: Math.cos(a) * rr, z: Math.sin(a) * rr, y, s };
+      const at = new THREE.Vector3(Math.cos(a) * rr, Math.min(y, h - s * 0.6), Math.sin(a) * rr);
+      if (planes.length) foldPoint(at, planes, { x: 0, z: 0, heightCm: h - s * 0.6 }, s + 0.5);
+      return { x: at.x, y: at.y, z: at.z, s };
     });
-  }, [w, h, potH]);
+  }, [w, h, potH, planes]);
   return (
     <group>
       <mesh position={[0, potH / 2, 0]} material={m.accent} castShadow receiveShadow>
@@ -1244,11 +1249,26 @@ function Plant({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <cylinderGeometry args={[0.8, 1.2, (h - potH) * 0.7, 6]} />
       </mesh>
       {blobs.map((b, i) => (
-        <mesh key={i} position={[b.x, Math.min(b.y, h - b.s * 0.6), b.z]} material={m.leaf} castShadow>
+        <mesh key={i} position={[b.x, b.y, b.z]} material={m.leaf} castShadow>
           <icosahedronGeometry args={[b.s, 0]} />
         </mesh>
       ))}
     </group>
+  );
+}
+
+/** A garden piece. Shrubs and flowers against a wall or fence fold back from it. */
+function GardenPiece({ p }: { p: FurniturePlacement }) {
+  const planes = useFoldPlanes();
+  return (
+    <KitModel
+      id={JSON.stringify([p.params.garden, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, planes])}
+      build={() => {
+        const parts = buildItem(p);
+        if (planes.length) for (const part of parts) foldGeometry(part.geometry, planes, p.heightCm, !!part.leaves);
+        return parts;
+      }}
+    />
   );
 }
 
@@ -1376,7 +1396,7 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "staircase":
       return <Staircase p={p} m={m} />;
     case "garden":
-      return <KitModel id={JSON.stringify([p.params.garden, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor])} build={() => buildItem(p)} />;
+      return <GardenPiece p={p} />;
     case "gardenArea":
       return <AreaModel p={p} />;
     case "gardenWall":

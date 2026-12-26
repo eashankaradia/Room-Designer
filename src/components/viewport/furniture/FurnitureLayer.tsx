@@ -25,6 +25,8 @@ import { useFillingStorage } from "../../furniture/StorageSection";
 import { StorageTags } from "./storage/StorageTags";
 import { kitchenFit } from "@/lib/furniture/kitchenware";
 import { KitchenFit } from "./kitchen/fit";
+import { foldPlanes } from "@/lib/geometry/plantWalls";
+import { FoldWalls } from "./foldWalls";
 import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
@@ -136,6 +138,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const standing = React.useMemo(() => (isShelving(p) || hasInside(p) ? standingIn(p, room.furniture) : ""), [p, room.furniture]);
   // worktops open up for the sinks and cookers set into them
   const fit = React.useMemo(() => kitchenFit(p, room.furniture), [p, room.furniture]);
+  // a plant up against a wall folds its leaves back from it (as text, so a plant that stays put isn't rebuilt)
+  const folds = React.useMemo(() => JSON.stringify(foldPlanes(room, p)), [p, room]);
 
   // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
   const root = React.useContext(RoomRootContext);
@@ -338,7 +342,9 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
           <TakenRows.Provider value={taken}>
             <Standing.Provider value={standing}>
               <KitchenFit.Provider value={fit}>
-                <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+                <FoldWalls.Provider value={folds}>
+                  <PieceModel p={p} ceilingCm={room.ceilingHeightCm} />
+                </FoldWalls.Provider>
               </KitchenFit.Provider>
             </Standing.Provider>
           </TakenRows.Provider>

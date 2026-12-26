@@ -1,4 +1,4 @@
-import type { PlantSize, PlantSpecies, PotStyle, ProceduralParams } from "../types";
+import type { FurniturePlacement, PlantSize, PlantSpecies, PotStyle, ProceduralParams } from "../types";
 
 /**
  * The plant library: each species in the sizes it is usually sold at in the UK,
@@ -317,4 +317,13 @@ export function plantSpeciesFromName(name: string | undefined | null): PlantSpec
 export function nearestPlantSize(species: PlantSpecies, heightCm: number): PlantSize {
   const sizes = PLANT_SPECIES[species].sizes;
   return [...sizes].sort((a, b) => Math.abs(a.heightCm - heightCm) - Math.abs(b.heightCm - heightCm))[0].size;
+}
+
+/** How much floor a plant's pot takes up. The leaves above it can fold back from a wall; the pot can't. */
+export function potSpan({ widthCm: w, depthCm: d, params }: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm" | "params">): { widthCm: number; depthCm: number } {
+  // the original floor plant, from before the library
+  if (!params.plantSpecies) return { widthCm: Math.min(w * 0.6, 44), depthCm: Math.min(w * 0.6, 44) };
+  const tray = params.potStyle === "tray";
+  const across = Math.max(4, Math.min(params.potCm ?? w * 0.45, w, tray ? d / 0.72 : d));
+  return { widthCm: across, depthCm: tray ? across * 0.72 : across };
 }

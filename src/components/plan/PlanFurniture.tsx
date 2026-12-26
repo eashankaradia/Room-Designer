@@ -29,7 +29,7 @@ type Px = (n: number) => number;
  * Top-down symbols for furniture. Each piece is drawn at its true footprint
  * (cm), rotated clockwise about its centre; the front edge is marked.
  */
-export function PlanPiece({ p, selected, severity, px, showLabel }: { p: FurniturePlacement; selected: boolean; severity?: SpatialIssue["severity"]; px: Px; showLabel: boolean }) {
+export function PlanPiece({ p, selected, severity, px, showLabel, within }: { p: FurniturePlacement; selected: boolean; severity?: SpatialIssue["severity"]; px: Px; showLabel: boolean; /** A clip path to draw the piece (not its name) inside. */ within?: string }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const stroke = selected ? SELECTED : severity && severity !== "info" ? SEVERITY[severity] : STROKE;
@@ -346,9 +346,11 @@ export function PlanPiece({ p, selected, severity, px, showLabel }: { p: Furnitu
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
-      <g transform={`translate(${p.xCm} ${p.zCm}) rotate(${p.rotationDeg})`}>
-        {body}
-        {showFront && <line x1={-w / 2 + 2} y1={d / 2} x2={w / 2 - 2} y2={d / 2} stroke={stroke} strokeWidth={px(selected ? 3 : 2)} strokeLinecap="round" />}
+      <g clipPath={within}>
+        <g transform={`translate(${p.xCm} ${p.zCm}) rotate(${p.rotationDeg})`}>
+          {body}
+          {showFront && <line x1={-w / 2 + 2} y1={d / 2} x2={w / 2 - 2} y2={d / 2} stroke={stroke} strokeWidth={px(selected ? 3 : 2)} strokeLinecap="round" />}
+        </g>
       </g>
       {showLabel && (
         <text

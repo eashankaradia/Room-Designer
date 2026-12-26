@@ -4,6 +4,7 @@ import { FEATURE_META } from "../defaults";
 import { footprintParts } from "./furniture";
 import { inFrontOfPanels, panelDepthBehind } from "../furniture/tvPanel";
 import { distToSegment, wallsOf, type Wall } from "./shape";
+import { foldsAtWalls, solidPart } from "./plantWalls";
 import { facingRotation, offWall, wallFacedBy } from "./wallPlace";
 
 /**
@@ -67,12 +68,14 @@ export function turnsFree(p: Pick<FurniturePlacement, "category" | "params" | "e
 function wallBeside(room: RoomLike, p: FurniturePlacement, prefer?: WallId): Wall | null {
   const pts = footprintParts(p).flat();
   const facing = wallFacedBy(room, p);
+  // a plant's leaves fold back from the wall, so it may stand as close as its pot allows
+  const pot = foldsAtWalls(p) ? footprintParts(solidPart(p)).flat() : null;
   let best: { w: Wall; d: number } | null = null;
   for (const w of wallsOf(room)) {
     const u = along(w, p.xCm, p.zCm);
     if (u < 0 || u > w.length || offWall(w, { x: p.xCm, z: p.zCm }) <= 0) continue;
     const d = Math.min(...pts.map((q) => offWall(w, q)));
-    if (Math.abs(d) > ON_WALL_CM) continue;
+    if (pot ? d > ON_WALL_CM || Math.min(...pot.map((q) => offWall(w, q))) < -ON_WALL_CM : Math.abs(d) > ON_WALL_CM) continue;
     const score = Math.abs(d) - (w.id === facing.id ? 0.5 : 0) - (w.id === prefer ? 10 : 0);
     if (!best || score < best.d) best = { w, d: score };
   }
