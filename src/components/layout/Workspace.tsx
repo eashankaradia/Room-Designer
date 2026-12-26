@@ -94,6 +94,7 @@ import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
 import { PutHereMenu, PutOnMenu } from "../furniture/PutOn";
 import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
+import { RoomControls } from "../lighting/RoomControls";
 import {
   CATEGORY_META,
   ARCHITECTURE_PRESETS,
@@ -227,6 +228,7 @@ export function Workspace() {
           </Floating>
         </div>
       )}
+      {!live && controlsHidden && !away && !shaping && !openingsStep && <HiddenModeControls room={room} />}
       {shaping && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
           <ShapeToolbar room={room} />
@@ -273,6 +275,25 @@ export function Workspace() {
         </>
       )}
     </div>
+  );
+}
+
+/** With the buttons hidden: the room's own switches along the bottom, and a word about the lock if one was refused. */
+function HiddenModeControls({ room }: { room: Room }) {
+  const nudge = useUIStore((s) => s.lockNudge);
+  const [before] = React.useState(nudge);
+  return (
+    <>
+      {nudge !== before && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
+          <LockedDesignBar room={room} />
+        </div>
+      )}
+      {/* clear of the button that brings the others back, which is on the right */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-start pl-3 pr-16 sm:justify-center sm:pl-16">
+        <RoomControls key={room.id} room={room} />
+      </div>
+    </>
   );
 }
 

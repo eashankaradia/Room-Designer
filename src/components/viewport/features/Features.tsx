@@ -23,7 +23,7 @@ import { Box, useStandardMaterial } from "../primitives";
 import { GarageDoorMesh } from "./GarageDoor";
 import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
-import { useLiveOpen } from "../people/liveOpen";
+import { useDoorMotion } from "./doorMotion";
 import { surfaceMaterial } from "../surfaceMaterials";
 import type { RoomMaterials, WallMaterials } from "../materials";
 
@@ -93,12 +93,12 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
   const leafH = h - lining - 1; // 1 cm floor gap
   const leafT = 4;
   const angle = THREE.MathUtils.degToRad(Math.min(110, Math.max(0, f.openAngleDeg)));
-  // someone in the room may be opening or closing it
+  // it swings open and shut, and someone in the room may be opening or closing it
   const swung = React.useRef<Array<{ g: THREE.Group; way: number } | null>>([]);
   const beyond = React.useRef<THREE.Mesh>(null);
-  useLiveOpen(f.id, (open) => {
-    for (const l of swung.current) if (l) l.g.rotation.y = l.way * (open === null ? angle : (open * Math.PI) / 2);
-    if (beyond.current) beyond.current.visible = !!open && f.openAngleDeg <= 0;
+  useDoorMotion(f, angle / (Math.PI / 2), (open, someone) => {
+    for (const l of swung.current) if (l) l.g.rotation.y = (l.way * open * Math.PI) / 2;
+    if (beyond.current) beyond.current.visible = someone && open > 0 && f.openAngleDeg <= 0;
   });
   // a door shared with the room next door is drawn by both rooms: in the whole-house
   // view only the side it swings into draws the leaf, so it isn't drawn twice
@@ -359,8 +359,8 @@ function FrenchDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; fr
   const inward = f.swing === "inward";
   const angle = THREE.MathUtils.degToRad(Math.min(100, Math.max(0, f.openAngleDeg ?? 0)));
   const swung = React.useRef<Array<{ g: THREE.Group; way: number } | null>>([]);
-  useLiveOpen(f.id, (open) => {
-    for (const l of swung.current) if (l) l.g.rotation.y = l.way * (open === null ? angle : (open * Math.PI) / 2);
+  useDoorMotion(f, angle / (Math.PI / 2), (open) => {
+    for (const l of swung.current) if (l) l.g.rotation.y = (l.way * open * Math.PI) / 2;
   });
   const zc = -t * 0.6;
   return (
@@ -412,8 +412,8 @@ function SlidingDoors({ f, t, frameMat, mats }: { f: WindowFeature; t: number; f
   const zc = -t * 0.6;
   const slid = React.useRef<THREE.Group>(null);
   const handle = React.useRef<THREE.Mesh>(null);
-  useLiveOpen(f.id, (now) => {
-    const by = ((now ?? open) - open) * (panelW - lap);
+  useDoorMotion(f, open, (now) => {
+    const by = (now - open) * (panelW - lap);
     if (slid.current) slid.current.position.x = by;
     if (handle.current) handle.current.position.x = x0 + open * (panelW - lap) + panelW - 6 + by;
   });

@@ -26,7 +26,7 @@ import { isGarden } from "@/lib/garden/boundaries";
 import { outdoorState } from "./garden/OutdoorLight";
 import { OutsideView } from "./garden/OutsideView";
 import { useDoorways } from "./useDoorways";
-import { useClosing } from "./features/garageMotion";
+import { useStillOpen } from "./features/doorMotion";
 
 /**
  * The rooms on the other side of this room's doors. Each open, ajar or glazed
@@ -48,19 +48,23 @@ export function NextDoor({ room }: { room: Room }) {
   const setup = React.useMemo(() => daylightSetup(room, room.lighting, sky), [room, sky]);
   const here = React.useMemo(() => roomGlow(room, room.lighting, setup), [room, setup]);
   const live = useUIStore((s) => s.live);
-  // a garage door coming down still shows what's behind it until it's shut
-  const closing = useClosing((s) => s.ids);
+  // a door on its way shut still shows what's behind it
+  const closing = useStillOpen(room.features);
   const views = React.useMemo(() => {
     // gardens are seen through OutsideView, and from a garden the next one is simply there
     return doorways.filter((d) => !isGarden(d.next) && (d.seeThrough || (!!d.feature.sharedId && closing.includes(d.feature.sharedId))));
   }, [doorways, closing]);
+  // once a door has been open its light stays, at no brightness when shut: taking it away would rebuild every shader as the door swings
+  const [opened, setOpened] = React.useState<string[]>([]);
+  const fresh = doorways.filter((d) => d.transmission > 0 && d.glow.luminance > 0 && !opened.includes(d.feature.id));
+  if (fresh.length) setOpened([...opened, ...fresh.map((d) => d.feature.id)]);
   return (
     <group name="next-door">
       {views.map((v) => (
         <Doorway key={`${v.feature.id}:${cameraKey}`} room={room} d={v} realistic={realistic} setup={setup} here={here} />
       ))}
       {!isGarden(room) && <OutsideView key={cameraKey} room={room} realistic={realistic} here={here} />}
-      {realistic && doorways.map((d) => d.transmission > 0 && (d.glow.luminance > 0 || (live && !isGarden(d.next))) && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
+      {realistic && doorways.map((d) => (d.transmission > 0 || opened.includes(d.feature.id)) && (opened.includes(d.feature.id) || d.glow.luminance > 0 || (live && !isGarden(d.next))) && <DoorwayGlow key={d.feature.id} room={room} d={d} />)}
     </group>
   );
 }
@@ -108,7 +112,6 @@ function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; 
   const sky = useUIStore((s) => s.settings.sky);
   const daylight = Math.min(1, d.lighting.daylight);
   const outdoor = outdoorColours(daylight);
-  const live = useUIStore((s) => s.live);
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
       {/* at the far face of the wall, so the door's lining, leaf and glass are drawn in front of it */}
@@ -116,7 +119,7 @@ function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; 
         <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
           <color attach="background" args={[outdoor.background]} />
           <SmoothPortal>
-          {live && <EaseLights inside />}
+          <EaseLights inside />
           <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
             <circleGeometry args={[80, 64]} />
             {realistic ? <meshBasicMaterial color={outdoor.ground} toneMapped={false} /> : <meshStandardMaterial color={outdoor.ground} roughness={1} />}
@@ -207,8 +210,8 @@ function NextRoomLighting({ next, d, realistic, setup, here, outside }: { next: 
         shadow-normalBias={0.02}
         shadow-radius={6}
       />
-      {realistic && through > 0 && (
-        // our light going into the next room: the doorway glows on its side too
+      {realistic && (
+        // our light going into the next room: the doorway glows on its side too (at no brightness while a door swings shut)
         <group scale={1 / CM_PER_UNIT} position={[-next.lengthCm / 200, 0, -next.widthCm / 200]}>
           <group position={[twin.originX, 0, twin.originZ]} rotation={[0, twin.rotationY, 0]}>
             <rectAreaLight position={[(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 0.5]} rotation={[0, Math.PI, 0]} width={(o.x1 - o.x0) / 100} height={(o.y1 - o.y0) / 100} intensity={back} color={kelvinToHex(here.kelvin)} />

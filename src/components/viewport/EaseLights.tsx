@@ -5,8 +5,12 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { OUTDOOR_GROUND } from "./lightingContext";
 import { touchShadows } from "./redraw";
+import { easingLights, pictureHeld } from "./motion";
+import { useUIStore } from "@/lib/store/uiStore";
 
 const SECONDS = 2.2;
+/** With a curtain or a door. */
+const QUICK_SECONDS = 1.4;
 
 /** Something that is a few numbers: a light's strength, colour and place, or how bright the picture is. */
 interface Eased {
@@ -22,6 +26,8 @@ interface Eased {
  * come up, the sun goes round and the sky darkens. Whatever sets the lights
  * sets them outright; this notices, and takes them there gradually. Only
  * brightness, colour and place move, so no shader is ever built for it.
+ * Outside the playing day it does so only when curtains, doors or the time of
+ * day are changing the light (see motion.ts); anything else shows at once.
  * `inside`: for a scene of its own, seen through a doorway.
  */
 export function EaseLights({ inside = false }: { inside?: boolean }) {
@@ -37,6 +43,9 @@ export function EaseLights({ inside = false }: { inside?: boolean }) {
   useFrame(({ scene, gl, invalidate }, seconds) => {
     const all = known.current;
     const seen = new Set<object>();
+    const live = useUIStore.getState().live;
+    const gradual = live || easingLights();
+    const step = pictureHeld() ? 0 : Math.min(seconds, 0.1) / (live ? SECONDS : QUICK_SECONDS);
     let moving = false;
     let sun = false;
     const ease = (key: object, now: number[], put: (v: number[]) => void, shadows = false) => {
@@ -44,9 +53,11 @@ export function EaseLights({ inside = false }: { inside?: boolean }) {
       let e = all.get(key);
       if (!e) return void all.set(key, { shown: now, from: now, to: now, at: 1, put });
       e.put = put;
-      if (now.some((v, i) => Math.abs(v - e!.shown[i]) > 1e-6)) e = Object.assign(e, { from: e.shown, to: now, at: 0 });
+      const changed = now.some((v, i) => Math.abs(v - e!.shown[i]) > 1e-6);
+      if (changed && !gradual) return void Object.assign(e, { shown: now, from: now, to: now, at: 1 });
+      if (changed) e = Object.assign(e, { from: e.shown, to: now, at: 0 });
       if (e.at >= 1) return;
-      e.at = Math.min(1, e.at + Math.min(seconds, 0.1) / SECONDS);
+      e.at = Math.min(1, e.at + step);
       const k = e.at * e.at * (3 - 2 * e.at);
       const { from, to } = e;
       e.shown = e.at === 1 ? to : from.map((v, i) => v + (to[i] - v) * k);

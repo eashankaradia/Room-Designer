@@ -6,6 +6,7 @@ import { pageStorage } from "./deviceStorage";
 import { turnSitters } from "../furniture/swivel";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
+import { changeRoom, type RoomChange } from "../roomControls";
 import * as D from "../designs";
 import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
@@ -83,6 +84,8 @@ export interface ProjectState {
   redrawRoom: (roomId: string, corners: Array<{ xCm: number; zCm: number }>) => void;
   /** Switch a light (or every light, id null) on or off; switching on makes sure it shines. */
   switchLights: (roomId: string, id: string | null, on: boolean) => void;
+  /** Open or close several doors, curtains and blinds, and switch several screens, in one undo step. */
+  controlRoom: (roomId: string, change: RoomChange) => void;
   addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
   updateView: (roomId: string, id: string, patch: Partial<SavedView>) => void;
   deleteView: (roomId: string, id: string) => void;
@@ -223,8 +226,8 @@ const viewerMayIf = (allowed: boolean, set: Setter, fn: (s: ProjectState) => Par
 const onlyTvSwitch = (rooms: Room[], roomId: string, id: string, patch: Partial<FurniturePlacement>) => {
   const f = rooms.find((r) => r.id === roomId)?.furniture.find((x) => x.id === id);
   if (!f || Object.keys(patch).some((k) => k !== "params") || !patch.params) return false;
-  // switching a TV (or anything else) on or off, pulling it out on its bracket, or opening a wardrobe's doors
-  const rest = ({ tvOn: _a, on: _b, doorsOpen: _c, tvPulled: _d, ...params }: ProceduralParams) => JSON.stringify(params);
+  // switching a TV (or anything else) on or off, pulling it out on its bracket, drawing a pair of curtains, or opening a wardrobe's doors
+  const rest = ({ tvOn: _a, on: _b, doorsOpen: _c, tvPulled: _d, drawn: _e, ...params }: ProceduralParams) => JSON.stringify(params);
   return rest(patch.params) === rest(f.params);
 };
 
@@ -388,6 +391,18 @@ export const useProjectStore = create<ProjectState>()(
         setLighting: (roomId, lighting) => viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
         switchLights: (roomId, id, on) =>
           viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on) })) })),
+        controlRoom: (roomId, change) =>
+          viewerMayIf(true, set, (s) => {
+            const was = s.rooms.find((r) => r.id === roomId);
+            if (!was) return {};
+            const now = changeRoom(was, change);
+            // each door that moved takes its other side in the next room with it
+            return {
+              rooms: now.features
+                .filter((f, i) => f !== was.features[i] && f.sharedId)
+                .reduce((rooms, f) => shareDoors(rooms, roomId, { edited: { roomId, featureId: f.id } }), mapRoom(s.rooms, roomId, () => now)),
+            };
+          }),
         addView: (roomId, view) => {
           const id = nanoid();
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, views: [...r.views, { ...view, id, createdAt: stamp() }] })) }));

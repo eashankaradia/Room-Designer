@@ -23,16 +23,18 @@ export function programmeTexture() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = false;
   texture.minFilter = THREE.LinearFilter;
+  // something to show before the first tick
+  showProgramme();
   return texture;
 }
 
-/** Moves the programme on (about ten pictures a second, however many are asked for) and says how bright it is, 0 to 1. */
+/** Moves the programme on (scenery, or what's on at this hour while the day plays; about ten pictures a second, however many are asked for) and says how bright it is, 0 to 1. */
 export function showProgramme(): number {
   const now = performance.now();
   if (!canvas || !texture || now - last < EVERY_MS) return glow;
   last = now;
-  const { hour, vibe } = useLive.getState();
-  const bright = drawProgramme(canvas.getContext("2d")!, W, H, programmeAt(hour, vibe), now / 1000);
+  const { on, hour, vibe } = useLive.getState();
+  const bright = drawProgramme(canvas.getContext("2d")!, W, H, on ? programmeAt(hour, vibe) : "nature", now / 1000);
   glow += (bright - glow) * 0.4;
   texture.needsUpdate = true;
   return glow;

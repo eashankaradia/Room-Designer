@@ -8,9 +8,8 @@ import { surfaceMaterial } from "../surfaceMaterials";
 import { CurtainRail, FABRIC_BELOW } from "../CurtainRail";
 import { curtainSpan, curtainWidth, hangingOf } from "@/lib/curtains";
 import { wallLength } from "@/lib/geometry/room";
-import { useThree } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
-import { touchShadows } from "../redraw";
+import { useGlide } from "../motion";
 import { alcoveOf, SILL_PROUD_CM } from "@/lib/windowAlcove";
 
 /**
@@ -40,43 +39,21 @@ export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeatur
   return blindIn(d);
 }
 
-const DRAW_MS = 1800;
-const DRAW_STEPS = 16;
-/** These are made of more or fewer parts the further they are down, which costs a moment every time: straight there. */
+const DRAW_SECONDS = 1.6;
+/** These are made of more or fewer parts the further they are down, which costs a moment every time: while the day plays they go straight there. */
 const STEPPED = new Set(["venetian", "roman"]);
 
-/** While the day plays, curtains and blinds are drawn over a couple of seconds instead of all at once. */
+/** Curtains and blinds are drawn over a second or two instead of all at once. */
 function useDrawn(d: WindowDressing | undefined): WindowDressing | undefined {
   const live = useUIStore((s) => s.live);
-  const get = useThree((s) => s.get);
-  const to = d?.closedPct ?? 0;
-  const [now, setNow] = React.useState(to);
-  const shown = React.useRef(to);
-  const eased = live && !!d && !STEPPED.has(d.kind) && !(d.blind && STEPPED.has(d.blind.kind));
-  React.useEffect(() => {
-    const show = (pct: number) => {
-      shown.current = pct;
-      setNow(pct);
-      touchShadows();
-      get().invalidate();
-    };
-    const from = shown.current;
-    if (from === to) return;
-    if (!eased) return show(to);
-    let step = 0;
-    const id = setInterval(() => {
-      step += 1;
-      const k = step / DRAW_STEPS;
-      show(step === DRAW_STEPS ? to : from + (to - from) * k * k * (3 - 2 * k));
-      if (step === DRAW_STEPS) clearInterval(id);
-    }, DRAW_MS / DRAW_STEPS);
-    return () => clearInterval(id);
-  }, [to, eased, get]);
+  const steps = !!d && (STEPPED.has(d.kind) || (!!d.blind && STEPPED.has(d.blind.kind)));
+  const how = { seconds: DRAW_SECONDS, whole: 100, on: !(live && steps) };
+  const main = useGlide(d?.closedPct ?? 0, how);
+  const blind = useGlide(d?.blind?.closedPct ?? 0, how);
   return React.useMemo(() => {
-    const pct = eased ? now : to;
-    if (!d || pct === d.closedPct) return d;
-    return { ...d, closedPct: pct, ...(d.blind ? { blind: { ...d.blind, closedPct: pct } } : {}) };
-  }, [d, eased, now, to]);
+    if (!d || (main === d.closedPct && (!d.blind || blind === d.blind.closedPct))) return d;
+    return { ...d, closedPct: main, ...(d.blind ? { blind: { ...d.blind, closedPct: blind } } : {}) };
+  }, [d, main, blind]);
 }
 
 /** Plantation shutters fitted across the opening: hinged panels of louvres that tilt shut. */
@@ -147,8 +124,8 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
   const panelW = curtainWidth(d, span.widthCm);
   const bottom = d.length === "floor" ? 1 : d.length === "belowSill" ? Math.max(1, sill - 15) : Math.max(1, sill - 1);
   const drop = Math.max(10, railY - FABRIC_BELOW[hanging] - bottom);
-  // more, deeper folds when the fabric is bunched up
-  const folds = Math.max(3, Math.round((panelW / 11) * (1.6 - 0.6 * closed)));
+  // the same folds however far they are drawn, closer and deeper when the fabric is bunched up
+  const folds = Math.max(3, Math.round(span.widthCm / 2 / 11));
   const depth = (sheer ? 3 : 6) * (1.3 - 0.5 * closed);
   const fabric = React.useMemo(() => {
     if (sheer) return new THREE.MeshStandardMaterial({ color: d.color, roughness: 0.9, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });

@@ -1,7 +1,5 @@
 "use client";
 
-import { seeded } from "./tvScreen";
-
 import type { ArtDesign } from "../types";
 export type { ArtDesign };
 
@@ -16,6 +14,18 @@ export const ART_DESIGNS: Array<{ id: ArtDesign; name: string }> = [
   { id: "coastal", name: "Coastal" },
   { id: "brushwork", name: "Black and white brushwork" },
 ];
+
+/** Steady made-up numbers, 0 to 1. */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 /** Draw a design to fill a canvas of the given aspect (width / height). */
 export function drawArt(design: ArtDesign, aspect: number, canvas: HTMLCanvasElement = document.createElement("canvas")) {

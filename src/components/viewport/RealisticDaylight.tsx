@@ -13,6 +13,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
 import { useHouseRoom } from "./houseContext";
+import { useClosing } from "./features/doorMotion";
 
 // both sides go into the shadow map: by default only back faces do, which would put the
 // ceiling's shadow at its underside and leave the cut tops of the walls in the sun
@@ -128,6 +129,7 @@ function NextRooms({ room }: { room: Room }) {
   // (the next room seen through a doorway keeps its own dim backings, except on the doorway you're looking through)
   const rooms = useProjectStore((s) => s.rooms);
   const house = useHouseRoom();
+  const closing = useClosing((s) => s.ids);
   const showsRoom = (f: DoorFeature) => {
     if (!f.sharedId) return false;
     if (house) return !!house.viewFrom && !!rooms.find((r) => r.id === house.viewFrom)?.features.some((x) => x.sharedId === f.sharedId);
@@ -139,7 +141,8 @@ function NextRooms({ room }: { room: Room }) {
       {doors.map((d) => {
         const f = wallFrame(room, d.wall);
         // clear of a leaf that swings outwards
-        const out = d.swing === "outward" ? (d.widthCm / d.leaves) * Math.sin((Math.min(90, d.openAngleDeg) * Math.PI) / 180) : 0;
+        const deg = closing.includes(d.sharedId ?? d.id) ? 90 : d.openAngleDeg;
+        const out = d.swing === "outward" ? (d.widthCm / d.leaves) * Math.sin((Math.min(90, deg) * Math.PI) / 180) : 0;
         return (
           <group key={d.id} position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
             <mesh position={[d.offsetCm + d.widthCm / 2, d.elevationCm + d.heightCm / 2, -t - 2 - out]} material={nextRoomMaterial} raycast={() => null}>
