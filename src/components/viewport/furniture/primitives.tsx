@@ -35,7 +35,7 @@ export function Bar({ a, b, r0, r1 = r0, m, seg = 12 }: { a: [number, number, nu
   const along = new THREE.Vector3(...b).sub(from);
   const len = along.length();
   return (
-    <mesh position={from.addScaledVector(along, 0.5)} quaternion={new THREE.Quaternion().setFromUnitVectors(UP, along.normalize())} material={m} castShadow>
+    <mesh position={from.addScaledVector(along, 0.5)} quaternion={new THREE.Quaternion().setFromUnitVectors(UP, along.normalize())} material={m} castShadow receiveShadow>
       <cylinderGeometry args={[r1, r0, len, seg]} />
     </mesh>
   );
@@ -120,13 +120,13 @@ export function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0]
           const oz = k ? 1 : -1;
           if (style === "tapered")
             return (
-              <mesh key={key} position={[x, h / 2, z]} material={m} castShadow>
+              <mesh key={key} position={[x, h / 2, z]} material={m} castShadow receiveShadow>
                 <cylinderGeometry args={[size * 0.32, size * 0.5, h, 12]} />
               </mesh>
             );
           if (style === "metal")
             return (
-              <mesh key={key} position={[x, h / 2, z]} material={m} castShadow>
+              <mesh key={key} position={[x, h / 2, z]} material={m} castShadow receiveShadow>
                 <cylinderGeometry args={[0.8, 0.8, h, 10]} />
               </mesh>
             );
@@ -149,7 +149,7 @@ export function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0]
           }
           if (style === "turned")
             return (
-              <mesh key={key} position={[x, 0, z]} material={m} castShadow>
+              <mesh key={key} position={[x, 0, z]} material={m} castShadow receiveShadow>
                 <latheGeometry args={[TURNED.map(([r, y]) => new THREE.Vector2((r * size) / 1.7, y * h)), 18]} />
               </mesh>
             );

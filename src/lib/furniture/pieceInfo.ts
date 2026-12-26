@@ -4,6 +4,7 @@ import { CABINET_KINDS, cabinetKind } from "./cabinets";
 import { hangsOnWall, newLight, type FurniturePreset } from "./catalog";
 import { clockDef } from "./clocks";
 import { dressingDef } from "./dressing";
+import { tableDef } from "./dressingTable";
 import { GARAGE_KINDS, garageKind, isGarage } from "./garage";
 import { householdDef, pieceTraits } from "./household";
 import { kitchenDesign } from "./kitchenware";
@@ -31,6 +32,7 @@ export function pieceNote(p: FurniturePreset): string {
     ?? kitchenDesign(p)?.note
     ?? (c === "plant" && params.plantSpecies ? PLANT_SPECIES[params.plantSpecies].note
       : isBathroom(c) ? bathroomType(c, params).note
+      : c === "dressingTable" ? (params.tableDesign ? tableDef(p).note : "")
       : c === "cabinet" ? CABINET_KINDS[cabinetKind(p)].note
       : isGarage(p) ? GARAGE_KINDS[garageKind(p)].note
       : c === "shelf" || c === "bookcase" ? (isShelving(p) ? shelvingKinds(p).type.note : "")

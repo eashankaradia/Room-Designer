@@ -12,6 +12,7 @@ import { hasBack, isSeating, seatingLook } from "@/lib/furniture/seating";
 import { POST_CM, railLayout, type RailRun } from "@/lib/furniture/stairRail";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
+import { tableOutline } from "@/lib/furniture/dressingTable";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
 import { baysOf, garageAcross, garageKind, garageOnWall } from "@/lib/furniture/garage";
@@ -329,6 +330,11 @@ export function PlanPiece({ p, selected, severity, px, showLabel, within }: { p:
     case "shower":
       body = <BathroomSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
       break;
+    case "dressingTable": {
+      const outline = tableOutline(p);
+      body = outline ? <polygon points={outline.map((q) => q.join()).join(" ")} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" /> : <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      break;
+    }
     default:
       // cabinets, wardrobes, TV units, mirrors and anything else: a box with its front marked
       body = (
@@ -342,7 +348,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel, within }: { p:
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !pulled && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && !isSeating(p) && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !pulled && !(p.category === "dressingTable" && tableOutline(p)) && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && !isSeating(p) && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
