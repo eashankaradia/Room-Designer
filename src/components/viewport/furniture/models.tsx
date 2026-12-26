@@ -882,7 +882,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
         <mesh position={[0, h - 0.4, 0]} material={m.accent}>
           <cylinderGeometry args={[r, r, 0.8, 32]} />
         </mesh>
-        <mesh position={[0, h - 1, 0]} material={m.metal}>
+        <mesh position={[0, h / 2, 0]} material={m.metal}>
           <cylinderGeometry args={[r * 0.75, r * 0.6, h - 1.5, 24, 1, true]} />
         </mesh>
         <mesh position={[0, 0.6, 0]} material={m.bulb}>

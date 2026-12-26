@@ -10,6 +10,39 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { sillPieces, withSills } from "@/lib/windowAlcove";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
+import type { FurniturePlacement, Room } from "@/lib/types";
+
+/** A library piece where it starts off in a room: on the selected piece, on its wall, or on free floor. */
+export function startingPlace(preset: FurniturePreset, room: Room): FurniturePlacement {
+  let item = placementFromPreset(preset, room);
+  // TVs go straight onto the wall above the TV unit, or onto the unit, when there is one
+  if (item.category === "tv" && (item.params.tvMount === "wall" || nearestUnit(item, room))) {
+    item = { ...item, ...(item.params.tvMount === "wall" ? mountTvOnWall(item, room) : standTv(item, room)).patch };
+  }
+  // small things (a record player, a lamp, books) added while a cabinet, table or shelf is selected go straight on top of it
+  const sel = useUIStore.getState().selection;
+  // a TV panel goes behind the wall TV (the selected one first), or above the TV unit
+  if (isTvPanel(item)) item = placeNewPanel(item, room, sel?.kind === "furniture" ? sel.id : undefined);
+  const target = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
+  // ...or on its windowsill, with a window in an alcove selected
+  const sill = sel?.kind === "feature" ? sillPieces({ ...room, features: room.features.filter((f) => f.id === sel.id) })[0] : undefined;
+  // ...or inside, when it is a cupboard standing open
+  if (target?.params.doorsOpen && sitsOnThings(item) && fitsInside(item, target)) item = { ...item, ...placeOn(item, target, room, "inside") };
+  else if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
+  else if (sill && item.category !== "tv" && sitsOnThings(item)) item = { ...item, ...placeOn(item, sill, room) };
+  // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
+  else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, withSills(room), { climb: isTopPiece(item) }) };
+  // a picture light added while a picture or mirror on the wall is selected goes just above it
+  if (target && item.params.lamp === "picture" && isWallPiece(target)) {
+    const rot = (target.rotationDeg * Math.PI) / 180;
+    const out = (item.depthCm - target.depthCm) / 2;
+    const top = Math.min(target.elevationCm + target.heightCm + 1, room.ceilingHeightCm - item.heightCm);
+    item = { ...item, rotationDeg: target.rotationDeg, xCm: target.xCm - Math.sin(rot) * out, zCm: target.zCm + Math.cos(rot) * out, elevationCm: Math.max(0, top), widthCm: Math.round(Math.min(100, Math.max(16, target.widthCm * 0.55))) };
+  }
+  // staircases run floor to ceiling
+  if (item.category === "staircase") item = { ...item, heightCm: room.ceilingHeightCm };
+  return item;
+}
 
 /** Place a library piece in the active room and select it. */
 export function useAddFurniture() {
@@ -17,33 +50,7 @@ export function useAddFurniture() {
     const { rooms, activeRoomId, addFurniture, addArchitecturePiece } = useProjectStore.getState();
     const room = rooms.find((r) => r.id === activeRoomId);
     if (!room) return;
-    let item = placementFromPreset(preset, room);
-    // TVs go straight onto the wall above the TV unit, or onto the unit, when there is one
-    if (item.category === "tv" && (item.params.tvMount === "wall" || nearestUnit(item, room))) {
-      item = { ...item, ...(item.params.tvMount === "wall" ? mountTvOnWall(item, room) : standTv(item, room)).patch };
-    }
-    // small things (a record player, a lamp, books) added while a cabinet, table or shelf is selected go straight on top of it
-    const sel = useUIStore.getState().selection;
-    // a TV panel goes behind the wall TV (the selected one first), or above the TV unit
-    if (isTvPanel(item)) item = placeNewPanel(item, room, sel?.kind === "furniture" ? sel.id : undefined);
-    const target = sel?.kind === "furniture" ? room.furniture.find((o) => o.id === sel.id) : undefined;
-    // ...or on its windowsill, with a window in an alcove selected
-    const sill = sel?.kind === "feature" ? sillPieces({ ...room, features: room.features.filter((f) => f.id === sel.id) })[0] : undefined;
-    // ...or inside, when it is a cupboard standing open
-    if (target?.params.doorsOpen && sitsOnThings(item) && fitsInside(item, target)) item = { ...item, ...placeOn(item, target, room, "inside") };
-    else if (target && item.category !== "tv" && sitsOnThings(item) && isSurface(target)) item = { ...item, ...placeOn(item, target, room) };
-    else if (sill && item.category !== "tv" && sitsOnThings(item)) item = { ...item, ...placeOn(item, sill, room) };
-    // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
-    else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, withSills(room), { climb: isTopPiece(item) }) };
-    // a picture light added while a picture or mirror on the wall is selected goes just above it
-    if (target && item.params.lamp === "picture" && isWallPiece(target)) {
-      const rot = (target.rotationDeg * Math.PI) / 180;
-      const out = (item.depthCm - target.depthCm) / 2;
-      const top = Math.min(target.elevationCm + target.heightCm + 1, room.ceilingHeightCm - item.heightCm);
-      item = { ...item, rotationDeg: target.rotationDeg, xCm: target.xCm - Math.sin(rot) * out, zCm: target.zCm + Math.cos(rot) * out, elevationCm: Math.max(0, top), widthCm: Math.round(Math.min(100, Math.max(16, target.widthCm * 0.55))) };
-    }
-    // staircases run floor to ceiling
-    if (item.category === "staircase") item = { ...item, heightCm: room.ceilingHeightCm };
+    const item = startingPlace(preset, room);
     if (ARCHITECTURE_CATEGORIES.has(item.category)) addArchitecturePiece(room.id, item);
     else addFurniture(room.id, item);
     // a new light shines: if the room's lights are dimmed to nothing (or the overhead ones are off), they come up

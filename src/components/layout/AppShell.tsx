@@ -120,6 +120,8 @@ function useKeyboardShortcuts() {
       const el = document.activeElement as HTMLElement | null;
       const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.getAttribute("role") === "combobox");
       const mod = e.metaKey || e.ctrlKey;
+      // the page of pieces to add covers the room: keys there mustn't change it
+      if (useUIStore.getState().browse) return;
       const day = useLive.getState();
       if (day.on) {
         // only for looking at: play, pause, leave and change the view, and nothing else

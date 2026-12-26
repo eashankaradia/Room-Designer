@@ -83,6 +83,7 @@ import { seatView, viewAspect, wallView } from "@/lib/views";
 import { seatsIn } from "@/lib/furniture/people";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { SetupSteps, ShapeToolbar } from "../plan/ShapeToolbar";
+import { BrowseFurniture } from "../furniture/BrowseFurniture";
 import { KitchenDialog } from "../furniture/KitchenDialog";
 import { RoomForm } from "../room/RoomForm";
 import { useImageUrl } from "../reference/ReferencesPanel";
@@ -201,6 +202,7 @@ export function Workspace() {
           <FloorPlan2D room={room} />
         </SafeBoundary>
       )}
+      <BrowseFurniture room={room} allowed={!designLocked && !live && !onHome} />
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {/* the show/hide toggle stays in the bottom-right corner either way */}
       {live && viewMode !== "house" && (

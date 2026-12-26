@@ -292,6 +292,12 @@ export function newLight(params: ProceduralParams): LightSettings {
   return d ? { ...base, lumens: d.lumens, kelvin: d.kelvin ?? base.kelvin, ...(d.beamDeg ? { beamDeg: d.beamDeg } : {}) } : base;
 }
 
+/** Goes on a wall rather than standing on the floor or hanging from the ceiling. */
+export function hangsOnWall(preset: Pick<FurniturePreset, "id" | "category" | "params">): boolean {
+  const { lamp, mount, tvMount } = preset.params;
+  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
+}
+
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */
 export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "furniture">): FurniturePlacement {
   let elevation = preset.elevationCm ?? 0;
@@ -303,8 +309,7 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   // chimney hoods go up to the ceiling
   const height = kitchenDesign(preset)?.toCeiling ? hoodHeight(elevation, room.ceilingHeightCm) : preset.heightCm;
-  const meta = CATEGORY_META[preset.category];
-  const onWall = (meta.wallMounted && preset.params.mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || preset.params.tvMount === "wall" || preset.params.mount === "wall" || hangsOnFence(preset);
+  const onWall = hangsOnWall(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
   // wall-mounted pieces start against the north wall, facing into the room; ceiling lights start in the middle
   const spot = onWall

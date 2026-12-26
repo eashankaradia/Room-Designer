@@ -166,7 +166,7 @@ check(await search.evaluate((el) => el === document.activeElement), "the Add men
 await search.fill("coffee");
 await eashan.waitForTimeout(300);
 const items = await eashan.getByRole("menuitem").allTextContents();
-check(items.length > 0 && items.filter((t) => !/Import a product/.test(t)).every((t) => /coffee/i.test(t)), `searching "coffee" shows only coffee tables (${items.length} items)`);
+check(items.length > 0 && items.filter((t) => !/Import a product|on a full page/.test(t)).every((t) => /coffee/i.test(t)), `searching "coffee" shows only coffee tables (${items.length} items)`);
 await search.fill("rug");
 check(await eashan.getByRole("menuitem", { name: /rug/i }).count() > 0, "typing letters stays in the box (no jumping to items)");
 await eashan.screenshot({ path: `${out}/01-add-search.png` });

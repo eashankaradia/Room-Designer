@@ -90,6 +90,8 @@ Add `&tries=[{"params":{"legs":"hairpin"}},{"look":"boho"}]` (and `&only=sofa-3`
 A garden is a room with `kind: "garden"`. Outdoors the sun is one light with real shadows, placed by the date, the time and
 the way the garden faces (`src/lib/garden/outdoorLight.ts`).
 
+Every piece needs a picture (`public/previews`), or `tests/previews.test.ts` fails. With the app running, `node scripts/previews/make.mjs` draws the ones that are missing or whose size, colours or design changed. After changing how a model itself is drawn, name its pieces: `node scripts/previews/make.mjs sofa-3 armchair`.
+
 ## What Phase 1 does
 
 - **Rooms from real measurements.** Length, width, ceiling height, wall thickness and skirting height in
