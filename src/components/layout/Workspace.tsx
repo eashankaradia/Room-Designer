@@ -108,6 +108,7 @@ import type { FurniturePlacement, Room } from "@/lib/types";
 import { LiveBar, PlayButton } from "../live/LiveBar";
 import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
+import { SideVisionBox, WalkBar } from "../viewport/WalkBar";
 import { SafeBoundary } from "../ui/SafeBoundary";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
@@ -217,6 +218,7 @@ export function Workspace() {
         </div>
       )}
       {live && !onHome && <LiveBar />}
+      {viewMode === "walk" && !onHome && (live || !controlsHidden) && <WalkBar room={shown} />}
       {!live && viewMode !== "house" && !shaping && !openingsStep && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
           {!controlsHidden && <PlayButton compact />}
@@ -259,14 +261,15 @@ export function Workspace() {
               {!designLocked && <FurnitureTools />}
               <WindowTools room={room} />
               <CommentOnThis room={room} />
+              {viewMode === "walk" && <SideVisionBox />}
             </div>
           </div>
-          <BottomBar />
+          {viewMode !== "walk" && <BottomBar />}
           <PhotoReference />
           <CommentsPanel room={room} />
           {!designLocked && <StoragePanel room={room} />}
           {showLightMap && (
-            <div className="pointer-events-none absolute bottom-16 left-3 z-10">
+            <div className={cx("pointer-events-none absolute left-3 z-10", viewMode === "walk" ? "bottom-32" : "bottom-16")}>
               <LightMapLegend room={room} />
             </div>
           )}
@@ -1358,13 +1361,7 @@ function BottomBar() {
       {hintDismissed ? <span /> : (
       <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
         <span className="min-w-0 py-1">
-        {viewMode === "walk" ? (
-          <span>
-            <b className="font-semibold text-ink">Drag</b> to look ·{" "}
-            <b className="font-semibold text-ink">W A S D</b> or arrows to walk
-            · <b className="font-semibold text-ink">Shift</b> to hurry
-          </span>
-        ) : flatWall ? (
+        {flatWall ? (
           <span>
             <span className="hidden md:inline">Click a piece on the wall, then drag it along the wall · Alt-drag to skip snapping · Esc when done</span>
             <span className="md:hidden">Tap a piece on the wall, then drag it along the wall</span>

@@ -74,7 +74,8 @@ export class Floor {
   private readonly cx: number;
   private readonly cz: number;
 
-  constructor(room: FloorRoom) {
+  /** `keep`: how far from walls, furniture and low furniture to stay (cm). */
+  constructor(room: FloorRoom, keep: { wall: number; piece: number; low: number } = { wall: FROM_WALL, piece: FROM_PIECE, low: FROM_LOW_PIECE }) {
     const size = room.lengthCm * room.widthCm;
     this.cell = size > 1_200_000 ? 20 : size > 450_000 ? 10 : 5;
     this.nx = Math.max(1, Math.round(room.lengthCm / this.cell));
@@ -84,14 +85,14 @@ export class Floor {
     this.area = new Int32Array(this.nx * this.nz);
     const walls = outline(room);
     const blocks = [
-      ...room.furniture.filter(inTheWay).flatMap((f) => footprintParts(f).map((shape) => ({ shape, r: f.elevationCm + f.heightCm <= LOW ? FROM_LOW_PIECE : FROM_PIECE }))),
-      ...builtIn(room).map((shape) => ({ shape, r: FROM_PIECE })),
+      ...room.furniture.filter(inTheWay).flatMap((f) => footprintParts(f).map((shape) => ({ shape, r: f.elevationCm + f.heightCm <= LOW ? keep.low : keep.piece }))),
+      ...builtIn(room).map((shape) => ({ shape, r: keep.piece })),
     ];
     for (let i = 0; i < this.nx; i++)
       for (let k = 0; k < this.nz; k++) {
         const p = this.centre(i * this.nz + k);
         if (!pointInRoom(room, p)) continue;
-        if (walls.some((a, j) => distToSegment(p, a, walls[(j + 1) % walls.length]) < FROM_WALL)) continue;
+        if (walls.some((a, j) => distToSegment(p, a, walls[(j + 1) % walls.length]) < keep.wall)) continue;
         this.area[i * this.nz + k] = -1;
       }
     for (const { shape: b, r } of blocks) {

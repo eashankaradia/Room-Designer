@@ -115,7 +115,7 @@ function Doorway({ room, d, realistic, setup, here }: { room: Room; d: Doorway; 
       <mesh ref={ref} name="doorway" geometry={panes} position={[0, 0, -t + 0.05]} raycast={() => null}>
         <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
           <color attach="background" args={[outdoor.background]} />
-          <SmoothPortal>
+          <SmoothPortal pane={ref}>
           {live && <EaseLights inside />}
           <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]}>
             <circleGeometry args={[80, 64]} />

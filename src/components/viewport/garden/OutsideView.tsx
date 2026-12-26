@@ -115,12 +115,12 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   const was = React.useRef<{ geometry: unknown; shown: string }>({ geometry: null, shown: "" });
-  /** Which panes can be seen now. */
-  const inSight = (mesh: THREE.Mesh, camera: THREE.Camera) => {
+  /** Which panes can be seen now; `aside`: or could be, if you turned your head. */
+  const inSight = (mesh: THREE.Mesh, camera: THREE.Camera, aside = false) => {
     _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const eye = mesh.worldToLocal(_eye.copy(camera.position));
     const straightDown = useUIStore.getState().viewMode === "top";
-    return panes.map((p) => !straightDown && (eye.x - p.at.x) * p.into.x + (eye.y - p.at.y) * p.into.y + (eye.z - p.at.z) * p.into.z > 0 && _frustum.intersectsBox(_box.copy(p.box).applyMatrix4(mesh.matrixWorld)) && !wallHidden(camera, root, room, p.wall, false));
+    return panes.map((p) => !straightDown && (eye.x - p.at.x) * p.into.x + (eye.y - p.at.y) * p.into.y + (eye.z - p.at.z) * p.into.z > 0 && (aside || _frustum.intersectsBox(_box.copy(p.box).applyMatrix4(mesh.matrixWorld))) && !wallHidden(camera, root, room, p.wall, false));
   };
   const seenThrough = {
     of: room.id,
@@ -135,7 +135,9 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
     const mesh = ref.current;
     if (!mesh) return;
     lighten(mesh, gl);
-    const shown = inSight(mesh, camera);
+    showPanes(mesh, inSight(mesh, camera));
+  });
+  const showPanes = (mesh: THREE.Mesh, shown: boolean[]) => {
     mesh.visible = shown.includes(true);
     const now = shown.map(Number).join("");
     if (was.current.geometry === geometry && was.current.shown === now) return;
@@ -145,7 +147,13 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
     shown.forEach((s, i) => s && [0, 1, 2, 0, 2, 3].forEach((k) => index.setX(n++, i * 4 + k)));
     index.needsUpdate = true;
     geometry.setDrawRange(0, n);
+  };
+  // the next frame puts back the panes the view itself needs
+  const latest = React.useRef<(camera: THREE.Camera) => void>(() => {});
+  React.useEffect(() => {
+    latest.current = (camera) => ref.current && showPanes(ref.current, inSight(ref.current, camera, true));
   });
+  const widen = React.useCallback((camera: THREE.Camera) => latest.current(camera), []);
 
   // the nearest garden sets the scene; the others are drawn beside it
   const main = seen[0].gardens[0];
@@ -163,7 +171,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
     <mesh ref={ref} name="garden-view" geometry={geometry} raycast={() => null}>
       <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
         <color attach="background" args={[outdoor.background]} />
-        <SmoothPortal>
+        <SmoothPortal pane={ref} widen={widen}>
           {live && <EaseLights inside />}
           <group position={[place.x / CM_PER_UNIT, -down / CM_PER_UNIT, place.z / CM_PER_UNIT]} rotation={[0, (place.turnDeg * Math.PI) / 180, 0]}>
             <OutdoorLighting room={lit} sky={sky} roads={roads} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />

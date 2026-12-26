@@ -32,6 +32,7 @@ import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "../people/Person";
+import { myChair } from "@/lib/store/walkStore";
 import { CrowdContext, CrowdLife } from "../people/crowd";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
@@ -164,7 +165,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   useFrame(() => {
     const g = slid.current;
     if (!g) return;
-    const by = useUIStore.getState().preview?.id === p.id ? undefined : crowd?.current?.slides.get(p.id);
+    const by = useUIStore.getState().preview?.id === p.id ? undefined : (house ? undefined : myChair.get(p.id)) ?? crowd?.current?.slides.get(p.id);
     if (!by) return void (g.position.lengthSq() && g.position.set(0, 0, 0));
     const a = THREE.MathUtils.degToRad(p.rotationDeg);
     g.position.set(by.x * Math.cos(a) + by.z * Math.sin(a), 0, by.z * Math.cos(a) - by.x * Math.sin(a));
