@@ -147,7 +147,7 @@ function SpaceRow({ f, space, open, disabled, onToggle, onChange }: { f: Furnitu
           ) : (
             <p className="text-[11.5px] text-muted">That&apos;s as much as shows in one place. Take something out to swap it.</p>
           )}
-          {!space.drawn && things.length > 0 && <p className="text-[11.5px] text-muted">This part doesn&apos;t open in 3D, so what&apos;s in it shows as a label.</p>}
+          {!space.drawn && things.length > 0 && <p className="text-[11.5px] text-muted">This part doesn&apos;t open in 3D, so whatso what&apos;s in it shows as a label.apos;s in it is only listed here.</p>}
         </div>
       )}
     </li>
@@ -221,7 +221,7 @@ export function StorageSection({ room, item }: { room: Room; item: FurniturePlac
   );
 }
 
-/** The "What's inside" panel is up for the selected piece: the measurements make way for the labels. */
+/** The "What's inside" panel is up for the selected piece: the measurements make way, so you can see things go in. */
 export function useFillingStorage(room: Room): boolean {
   const id = useUIStore((s) => (s.storageOpen && s.selection?.kind === "furniture" ? s.selection.id : null));
   return React.useMemo(() => {

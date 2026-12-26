@@ -34,8 +34,8 @@ export interface Settings {
   shadows: boolean;
   showGrid: boolean;
   showDimensions: boolean;
-  /** Say on every cupboard, wardrobe and chest what is kept in it. Off: only on the selected one. */
-  showStorageLabels: boolean;
+  /** Say in the 3D view what is kept in every cupboard, wardrobe and chest. Off: nothing is written over the room. */
+  storageLabelsOn: boolean;
   quality: "balanced" | "high";
   snapping: boolean;
   /** Pieces stay wherever they are let go, in mid-air too. Off: moved pieces always rest on the floor, furniture or the stairs. */
@@ -255,7 +255,7 @@ export const useUIStore = create<UIState>()(
         shadows: true,
         showGrid: true,
         showDimensions: true,
-        showStorageLabels: false,
+        storageLabelsOn: false,
         quality: "balanced",
         snapping: true,
         floating: false,
