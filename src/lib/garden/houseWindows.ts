@@ -20,7 +20,7 @@ export function withHouseWindows(garden: Room, rooms: Room[]): Room {
       const side = otherSide(r, f, [garden]);
       if (!side || boundaryOf(garden, side.wall).style !== "house" || f.elevationCm + f.heightCm > garden.ceilingHeightCm - 2) continue;
       const taken = [...garden.features, ...seen].some((o) => o.wall === side.wall && o.offsetCm < side.offsetCm + f.widthCm && side.offsetCm < o.offsetCm + o.widthCm);
-      if (!taken) seen.push({ ...f, id: `${SEEN_WINDOW}${r.id}:${f.id}`, wall: side.wall, offsetCm: side.offsetCm, dressing: undefined, swing: f.swing === "inward" ? "outward" : "inward" });
+      if (!taken) seen.push({ ...f, id: `${SEEN_WINDOW}${r.id}:${f.id}`, wall: side.wall, offsetCm: side.offsetCm, dressing: undefined, alcoveCm: undefined, swing: f.swing === "inward" ? "outward" : "inward" });
     }
   }
   return seen.length ? { ...garden, features: [...garden.features, ...seen] } : garden;

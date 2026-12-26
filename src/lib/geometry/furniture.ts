@@ -1,4 +1,5 @@
 import type { ArchitecturalFeature, FurniturePlacement, Room, WallId } from "../types";
+import { sillUnder } from "../windowAlcove";
 import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./shape";
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
@@ -391,6 +392,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     // branches and parasols may reach over a fence and hang above a path
     if (isOverhead(p)) continue;
     const poly = polys.get(p.id)!;
+    // on a windowsill, in the wall is where it should be
+    const onSill = sillUnder(room, p);
     const meta = CATEGORY_META[p.category];
 
     // larger than the room in either direction, whichever way it is turned
@@ -400,11 +403,12 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     const roomShort = Math.min(room.lengthCm, room.widthCm);
     if (longest > roomLong || shortest > roomShort || (!garden && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
       issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${placeNoun(room)} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
-    } else if (outsideRoom(poly, room)) {
+    } else if (!onSill && outsideRoom(poly, room)) {
       issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the ${placeNoun(room)}.` : `${p.name} extends into a wall.` });
     }
 
     for (const f of room.features) {
+      if (f.id === onSill?.id) continue;
       // a shelf over a door, a radiator or a window is out of its way
       if (p.elevationCm > 0 && p.elevationCm >= f.elevationCm + f.heightCm) continue;
       const sill = f.elevationCm;

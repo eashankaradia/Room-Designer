@@ -17,6 +17,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
 import { standingOn } from "@/lib/furniture/placeOn";
+import { sillUnder, withSills } from "@/lib/windowAlcove";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
 import { hasInside, standingIn, takenRows } from "@/lib/geometry/shelves";
 import { isShelving } from "@/lib/furniture/shelving";
@@ -145,6 +146,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
     if (p.category === "car") return null;
     let base = p;
     for (let i = 0; i < 4; i++) {
+      const sill = sillUnder(room, base);
+      if (sill) return sill.wall;
       const under = standingOn(base, room);
       if (!under) break;
       base = under;
@@ -241,7 +244,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
       const hangs = isWallPiece(p) || !needsSupport(p) || (ui.settings.floating && p.elevationCm > 0);
       const f0 = flatDrag(live, fw, p, u, hit.y * CM_PER_UNIT + dy, { hangs, tolCm: Math.max(2, 10 * cmPerPixel(e.camera, hit, size.height)), free: e.altKey || !ui.settings.snapping });
       // without floating, a standing piece settles on what is under it where it is slid to
-      const f = hangs || ui.settings.floating ? f0 : { ...f0, elevationCm: restHeight({ ...p, xCm: f0.xCm, zCm: f0.zCm }, live.furniture.filter((o) => o.id !== p.id)) };
+      const f = hangs || ui.settings.floating ? f0 : { ...f0, elevationCm: restHeight({ ...p, xCm: f0.xCm, zCm: f0.zCm }, withSills(live).filter((o) => o.id !== p.id)) };
       d.moved = true;
       ui.setPreview({ id: p.id, xCm: f.xCm, zCm: f.zCm, elevationCm: f.elevationCm, rotationDeg: p.rotationDeg });
       return;
@@ -278,7 +281,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
       else {
         // the up arrow is hidden: it rests on whatever is under it here
         const live = useProjectStore.getState().rooms.find((r) => r.id === room.id) ?? room;
-        g.position.y = restHeight({ ...p, xCm: s.xCm, zCm: s.zCm }, live.furniture.filter((o) => o.id !== p.id), { climb: isTopPiece(p) });
+        g.position.y = restHeight({ ...p, xCm: s.xCm, zCm: s.zCm }, withSills(live).filter((o) => o.id !== p.id), { climb: isTopPiece(p) });
       }
       useUIStore.getState().setGuides(s.guides);
       useUIStore.getState().setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: g.position.y, rotationDeg: p.rotationDeg });

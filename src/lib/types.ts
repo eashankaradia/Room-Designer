@@ -329,6 +329,8 @@ export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
 /** What a glazed opening is: a window, glass doors, or a fixed glass wall. */
 export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWall";
 
+export type SillFinish = "painted" | "oak" | "stone";
+
 export interface WindowFeature extends FeatureBase {
   type: "window";
   /** Missing means a plain window. */
@@ -345,6 +347,10 @@ export interface WindowFeature extends FeatureBase {
   paneRows: number;
   /** How far the interior window board projects beyond the wall face. */
   sillDepthCm: number;
+  /** Pushed back into an alcove: from the wall's face to the front of the frame. Missing or 0: in the wall as usual. Plain windows only (see lib/windowAlcove.ts). */
+  alcoveCm?: number;
+  /** What the windowsill of an alcove is made of; painted when missing. */
+  sillFinish?: SillFinish;
   frameColor: string;
   dressing?: WindowDressing;
 }
