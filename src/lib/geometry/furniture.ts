@@ -352,15 +352,8 @@ export interface SpatialIssue {
   severity: SpatialSeverity;
   kind: "collision" | "outside" | "tooLarge" | "door" | "window" | "radiator" | "fixture" | "walkway";
   message: string;
-}
-
-/** A layout check stays dismissed while it's about the same pieces and the same kind of problem. */
-export const issueKey = (i: Pick<SpatialIssue, "kind" | "ids">) => `${i.kind}:${[...i.ids].sort().join(",")}`;
-
-/** The layout checks still showing: everything except the ones you've dismissed. */
-export function activeIssues(room: Room): SpatialIssue[] {
-  const off = new Set(room.dismissedChecks ?? []);
-  return analyseLayout(room).filter((i) => !off.has(issueKey(i)));
+  /** The door, window or radiator it's about, if any. */
+  featureId?: string;
 }
 
 /** Recommended clear width for walking between large pieces (cm). */
@@ -425,30 +418,30 @@ export function analyseLayout(room: Room): SpatialIssue[] {
         const leaf = f.leaves === 2 ? f.widthCm / 2 : f.widthCm;
         const zone = featureZone(room, f, 0, f.swing === "inward" ? leaf : WALKWAY_CM);
         if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
-          issues.push({ ids: [p.id], severity: "warning", kind: "door", message: `${p.name} is in the way of ${f.label}${f.swing === "inward" ? " as it swings open" : ""}.` });
+          issues.push({ ids: [p.id], severity: "warning", kind: "door", featureId: f.id, message: `${p.name} is in the way of ${f.label}${f.swing === "inward" ? " as it swings open" : ""}.` });
         }
       } else if (f.type === "window" && (f.style === "frenchDoors" || f.style === "slidingDoors")) {
         const inward = f.style === "frenchDoors" && f.swing === "inward";
         const leaf = f.style === "frenchDoors" ? f.widthCm / (f.leaves === 1 ? 1 : 2) : 0;
         const zone = featureZone(room, f, 0, inward ? leaf : WALKWAY_CM);
         if (!meta.underlay && p.category !== "curtains" && partsOverlap(poly, [zone])) {
-          issues.push({ ids: [p.id], severity: "warning", kind: "door", message: `${p.name} is in the way of ${f.label}${inward ? " as they swing open" : ""}.` });
+          issues.push({ ids: [p.id], severity: "warning", kind: "door", featureId: f.id, message: `${p.name} is in the way of ${f.label}${inward ? " as they swing open" : ""}.` });
         }
       } else if ((f.type === "window" && f.style !== "glassWall") || f.type === "bayWindow") {
         const zone = featureZone(room, f, 0, 35, 2);
         if (p.category !== "curtains" && !meta.underlay && top > sill + 1 && partsOverlap(poly, [zone])) {
-          issues.push({ ids: [p.id], severity: "warning", kind: "window", message: `${p.name} blocks part of ${f.label} (it is ${Math.round(top - sill)} cm above the sill).` });
+          issues.push({ ids: [p.id], severity: "warning", kind: "window", featureId: f.id, message: `${p.name} blocks part of ${f.label} (it is ${Math.round(top - sill)} cm above the sill).` });
         }
       } else if (f.type === "radiator") {
         const zone = f.cover ? featureZone(room, f, 0, f.cover.depthCm, -(f.cover.widthCm - f.widthCm) / 2) : featureZone(room, f, 0, f.depthCm + 4 + 10);
         if (!meta.underlay && p.category !== "curtains" && top > (f.cover ? f.cover.heightCm : f.elevationCm) && partsOverlap(poly, [zone])) {
-          issues.push({ ids: [p.id], severity: "warning", kind: "radiator", message: `${p.name} is up against ${f.label}, which blocks heat and can damage the piece.` });
+          issues.push({ ids: [p.id], severity: "warning", kind: "radiator", featureId: f.id, message: `${p.name} is up against ${f.label}, which blocks heat and can damage the piece.` });
         }
       } else if (f.type === "cupboard" || f.type === "chimneyBreast" || f.type === "structural") {
         const zone = featureZone(room, f, 0, f.depthCm);
         const range = [f.elevationCm, f.elevationCm + f.heightCm] as const;
         if (!meta.underlay && vOverlap(vRange(p), range) && partsOverlap(solid, [zone])) {
-          issues.push({ ids: [p.id], severity: "error", kind: "fixture", message: `${p.name} overlaps ${f.label}.` });
+          issues.push({ ids: [p.id], severity: "error", kind: "fixture", featureId: f.id, message: `${p.name} overlaps ${f.label}.` });
         }
       }
     }
