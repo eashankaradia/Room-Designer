@@ -36,13 +36,15 @@ export default function Page() {
   const [tries] = React.useState<Array<Partial<FurniturePlacement> & { look?: LookId }>>(() => JSON.parse((typeof window !== "undefined" && new URLSearchParams(location.search).get("tries")) || "[{}]"));
   const pieces = PRESETS.filter((p) => (lights ? isLight(p) && !p.id.startsWith("garden-") : cat === "bathroom" ? isBathroom(p.category) : p.category === cat) && p.id.includes(filter) && (!group || (p.params.appliance ? group.split(",").includes(p.params.appliance) : p.params.garden ? [GARDEN_BY_KIND[p.params.garden].group, GARDEN_BY_KIND[p.params.garden].heading as string].includes(group) : p.params.household ? HOUSEHOLD_BY_KIND[p.params.household].group === group : p.params.decor ? DECOR_BY_KIND[p.params.decor].group === group : false)));
   const list = pieces.flatMap((pre) => tries.map((change, i) => ({ ...pre, id: tries.length > 1 ? `${pre.id}-${i}` : pre.id, change })));
-  const cols = Math.ceil(Math.sqrt(list.length * 1.6));
+  // &front=1 stands them in one row and looks straight at them
+  const [facing] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("front") === "1");
+  const cols = facing ? list.length : Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
   // ?cat=shelf, bookcase or cabinet; &filled=1 puts books on the shelves
   const [filled] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("filled") === "1");
   const wide = Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm))) + 30;
-  const gap = tries.length > 1 || cat === "garageStorage" ? wide : cat === "diningChair" || cat === "barStool" ? 85 : cat === "car" ? 480 : cat === "appliance" ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + (p.heightCm < 45 && p.widthCm < 45 ? 12 : 45)), 40) : cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" || cat === "staircase" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
+  const gap = tries.length > 1 || ["garageStorage", "mediaWall"].includes(cat) ? wide : cat === "diningChair" || cat === "barStool" ? 85 : cat === "car" ? 480 : cat === "appliance" ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + (p.heightCm < 45 && p.widthCm < 45 ? 12 : 45)), 40) : cat === "household" ? 215 : cat === "dressingRoom" ? 175 : cat === "plant" ? 130 : lights ? 170 : cat === "bathroom" ? 200 : ["shelf", "bookcase", "cabinet"].includes(cat) ? 170 : cat === "wardrobe" ? 290 : cat === "bed" ? 260 : cat === "tvPanel" || cat === "staircase" ? 270 : outdoors ? Math.max(...list.map((p) => Math.max(p.widthCm, p.depthCm) + 40), 60) : 60;
   const k = gap / 130;
   // big things: come in as close as their row allows
   const near = outdoors ? 0.62 : 1;
@@ -51,7 +53,7 @@ export default function Page() {
   const rows = Math.ceil(list.length / cols);
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#eee" }}>
-      <Canvas shadows camera={{ position: [0, (3.2 + rows * 0.4) * k * near, (2 + rows * 1.6) * k * near], fov: 40, zoom }} onCreated={({ camera }) => camera.lookAt(0, outdoors ? 0.5 : cat === "garageStorage" ? 0.8 : 0.4 * k * k, -0.2 * k)}>
+      <Canvas shadows camera={{ position: facing ? [0, 1.5, 1.7 * cols * k + 1] : [0, (3.2 + rows * 0.4) * k * near, (2 + rows * 1.6) * k * near], fov: 40, zoom }} onCreated={({ camera }) => camera.lookAt(0, facing ? 0.9 : outdoors ? 0.5 : cat === "garageStorage" ? 0.8 : 0.4 * k * k, -0.2 * k)}>
         {outdoors ? (
           <OutdoorLighting room={PREVIEW_GARDEN} sky="sunny" spanM={(cols * gap) / 100} />
         ) : (

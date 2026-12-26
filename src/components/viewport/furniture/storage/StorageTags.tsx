@@ -4,7 +4,7 @@ import { useHouseRoom } from "../../houseContext";
 import * as React from "react";
 import { useThree } from "@react-three/fiber";
 import type { FurniturePlacement } from "@/lib/types";
-import { WHOLE, contentsOf, labelFor, storageSpaces, type StorageSpace } from "@/lib/furniture/storage";
+import { WHOLE, contentsOf, filledForThem, labelFor, storageSpaces, type StorageSpace } from "@/lib/furniture/storage";
 import { runToPiece } from "@/lib/furniture/wardrobe";
 import { useUIStore } from "@/lib/store/uiStore";
 import { SceneLabel } from "../../SceneLabel";
@@ -33,10 +33,10 @@ function tagsFor(p: FurniturePlacement, selected: boolean, at: string | null): T
   const whole = contentsOf(p, WHOLE).label?.trim() ?? "";
   const top: [number, number, number] = [0, p.heightCm + 6, 0];
   if (selected) {
-    const parts = spaces.filter((s) => s.key === at || labelFor(p, s.key)).map((s): TagAt => ({ key: s.key, text: labelFor(p, s.key) || s.name, at: frontOf(s), on: s.key === at }));
+    const parts = spaces.filter((s) => s.key === at || (labelFor(p, s.key) && !filledForThem(p, s.key))).map((s): TagAt => ({ key: s.key, text: labelFor(p, s.key) || s.name, at: frontOf(s), on: s.key === at }));
     return whole ? [{ key: WHOLE, text: whole, at: top, whole: true }, ...parts] : parts;
   }
-  const text = whole || [...new Set(spaces.map((s) => labelFor(p, s.key)).filter(Boolean))].join(", ");
+  const text = whole || [...new Set(spaces.filter((s) => !filledForThem(p, s.key)).map((s) => labelFor(p, s.key)).filter(Boolean))].join(", ");
   return text ? [{ key: WHOLE, text, at: [0, p.heightCm * 0.55, p.depthCm / 2], whole: true }] : [];
 }
 

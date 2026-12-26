@@ -75,12 +75,20 @@ const TRACK = 2.4;
 const DRAWER_H = 22;
 const DOOR_TARGET = 50;
 
+/** Doors you can see through: what is behind them shows, and a drawer can't have one. */
+export const seesThrough = (style: DoorStyle | undefined): boolean => style === "glass" || style === "barred" || style === "reeded";
+
 export const DOOR_STYLES: Array<{ value: DoorStyle; label: string }> = [
   { value: "flat", label: "Plain" },
   { value: "shaker", label: "Shaker" },
+  { value: "slimShaker", label: "Slim shaker" },
+  { value: "raised", label: "Raised panel" },
+  { value: "beaded", label: "Tongue and groove" },
   { value: "fluted", label: "Fluted" },
   { value: "louvred", label: "Louvred" },
   { value: "glass", label: "Glass" },
+  { value: "barred", label: "Glass with bars" },
+  { value: "reeded", label: "Reeded glass" },
   { value: "mirror", label: "Mirror" },
   { value: "rattan", label: "Rattan" },
 ];
@@ -92,6 +100,9 @@ export const HANDLES: Array<{ value: DoorHandle; label: string }> = [
   { value: "ring", label: "Ring pull" },
   { value: "cup", label: "Cup pull" },
   { value: "edge", label: "Edge pull" },
+  { value: "finger", label: "Cut-out" },
+  { value: "leather", label: "Leather loop" },
+  { value: "disc", label: "Round plate" },
   { value: "none", label: "None (push to open)" },
 ];
 
@@ -207,7 +218,7 @@ export function wardrobeLayout(p: Input): WardrobeLayout {
     doorY1,
     corniceH,
     handle: q.handle ?? (doorsKind === "sliding" ? "cup" : "bar"),
-    showInside: doors.some((dr) => dr.open || dr.style === "glass"),
+    showInside: doors.some((dr) => dr.open || seesThrough(dr.style)),
   };
 }
 

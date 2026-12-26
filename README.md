@@ -56,6 +56,8 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | --- | --- | --- |
 | An accessory or home tech | `src/lib/furniture/decor.ts` (`DECOR`, group `tech` for tech) | `src/components/viewport/furniture/DecorModel.tsx` |
 | Garage storage | `src/lib/furniture/garage.ts` (`garageLayout` says where every shelf, door and tool board is; `GARAGE` is what the Add menu offers) | `src/components/viewport/furniture/garage`; its controls are in `src/components/furniture/GarageFields.tsx` |
+| Shelf, bookcase, cabinet and media wall designs | `shelvingLayout`, `cabinetLayout` and `mediaWallLayout` in `src/lib/furniture` say where every board, door and drawer is; the choices are optional settings in `ProceduralParams` | `ShelvingModel.tsx`, `CabinetModel.tsx`, `MediaWallModel.tsx` and shared `StorageParts.tsx`; the controls are in `src/components/furniture/StorageDesign.tsx` |
+| "Fill it for me" | `THEMES` and `SUITS` in `src/lib/furniture/autofill.ts`: what goes in, and which rooms it is offered in | None: the things come from `stuff.ts` |
 | A material (fabric, wood, metal, stone) | `src/lib/materials/surfaces.ts` (`SURFACE_FINISHES`) | the same entry |
 | A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
 | A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |

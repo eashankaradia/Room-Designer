@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { DoorHandle, DoorStyle } from "@/lib/types";
 import type { HandleSpot, UnitCell } from "@/lib/furniture/units";
-import { DOOR_T } from "@/lib/furniture/wardrobe";
+import { DOOR_T, seesThrough } from "@/lib/furniture/wardrobe";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { Handle, Leaf, type Extras, type WardrobeMats } from "./WardrobeModel";
 
@@ -18,7 +18,7 @@ const extras = () =>
   });
 
 /** A drawer can't be see-through or a mirror: beside doors that are, it is plain. */
-export const frontStyle = (style: DoorStyle | undefined, c: Pick<UnitCell, "kind">): DoorStyle => (style === "mirror" || (style === "glass" && c.kind !== "door") ? "flat" : (style ?? "flat"));
+export const frontStyle = (style: DoorStyle | undefined, c: Pick<UnitCell, "kind">): DoorStyle => (style === "mirror" || (seesThrough(style) && c.kind !== "door") ? "flat" : (style ?? "flat"));
 
 /** One door or drawer face in any of the wardrobe's door styles, with its handle, its back at z = 0. */
 export function StyledFront({ c, gap, style, handle, at, m }: { c: UnitCell; gap: number; style: DoorStyle; handle: DoorHandle; at: HandleSpot; m: WardrobeMats }) {

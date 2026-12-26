@@ -526,6 +526,8 @@ export type PanelStyle = "slats" | "fluted" | "slabs" | "shaker" | "padded" | "p
 export interface StoredThing {
   kind: string;
   color?: string;
+  /** Put there by "Fill it for me", which may swap it for something else. */
+  auto?: boolean;
 }
 
 /** One shelf, rail or drawer: a label in your own words, and the things drawn in it. */
@@ -536,7 +538,7 @@ export interface SpaceContents {
 
 /** Shape options for the procedural generators. Every field is optional. */
 /** Parts of a piece that can have a colour and material of their own (see lib/furniture/parts.ts for which pieces have which). */
-export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin";
+export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin" | "inside" | "feature";
 export interface PartLook {
   color: string;
   finish?: SurfaceFinishId;
@@ -560,7 +562,7 @@ export interface ProceduralParams {
   corners?: "square" | "rounded";
   lowerShelf?: boolean;
   /** Storage: how the top sits on the body. */
-  topStyle?: "flush" | "overhang" | "thick";
+  topStyle?: "flush" | "overhang" | "thick" | "cornice";
   /** Beds: how many pillows, and cushions and a throw on top. */
   pillowCount?: number;
   bedCushions?: boolean;
@@ -670,8 +672,25 @@ export interface ProceduralParams {
   fire?: boolean;
   /** Media walls: open shelves either side, or closed panels. */
   sideShelves?: boolean;
+  /** Media walls: each side on its own (left out, `sideShelves` says): shelves, shelves over a cupboard, or a tall cupboard. How wide the sides are, and arched tops. */
+  mediaLeft?: MediaSide;
+  mediaRight?: MediaSide;
+  mediaSideCm?: number;
+  sideArch?: boolean;
+  /** Media walls: how high up the TV recess starts (cm). */
+  recessBottomCm?: number;
+  /** Media walls: drawers or cupboards along the bottom of the middle, and what the middle is faced with. */
+  lowUnit?: "none" | "drawers" | "doors";
+  mediaFace?: "plain" | "slats" | "boards" | "slabs";
+  /** Media walls: the fire's width, what burns in it, the colour of its flames, and a beam over it. */
+  fireWide?: boolean;
+  fireBed?: "ribbon" | "logs" | "crystals";
+  flame?: "amber" | "blue" | "violet";
+  mantel?: boolean;
   /** Media walls: LED strip lighting in the recesses. */
   led?: boolean;
+  /** The colour of those lights, or of the ones over the shelves of a shelf, bookcase or cabinet (which are off unless `led`). */
+  ledColor?: string;
   /** TV panels: the style, which way its strips run, wider strips, and light glowing round the edge. */
   panelStyle?: PanelStyle;
   panelAcross?: boolean;
@@ -785,6 +804,21 @@ export interface ProceduralParams {
   dressing?: DressingKind;
   /** Shelving: boards on a wall shelf, or spaces one above another in a bookcase. */
   shelves?: number;
+  /** Shelving: how the space is shared between the shelves; "own" takes `shelfGaps`, lowest first (cm, in proportion). */
+  shelfSpacing?: "even" | "tallBottom" | "tallTop" | "own";
+  shelfGaps?: number[];
+  /** Shelving: how thick the boards are, and what is behind the shelves (left out, what that kind has). Cabinets: the back you see inside. */
+  boardThickness?: "thin" | "standard" | "chunky";
+  backPanel?: "none" | "plain" | "boarded";
+  /** Bookcases and cube units: doors, drawers and baskets in some of the spaces, by the space's key (s0c1: bottom row, second along). */
+  cells?: Record<string, CellFront>;
+  /** Shelves on brackets: the brackets' shape. */
+  bracketStyle?: "strut" | "angle" | "gallows" | "curved";
+  /** Bookcases with a cupboard, and media walls with cupboards at the sides: the cupboard's height (cm). */
+  cupboardCm?: number;
+  /** Cabinets: drawers above the doors rather than below, and a second tier of doors above the first (or open shelves). */
+  drawersAt?: "bottom" | "top";
+  upperDoors?: DoorStyle | "open";
   /** Shelving: shown with books and ornaments on it. Dressing room pieces: with clothes and shoes (on unless false). */
   filled?: boolean;
   /** Beds: the headboard, and what the mattress sits on. */
@@ -986,9 +1020,14 @@ export type BookcaseKind = "classic" | "cubes" | "ladder" | "frame" | "cupboard"
 export type CabinetKind = "cupboard" | "display" | "arched" | "curved" | "niche" | "modular" | "shoe" | "drawers";
 
 /** Wardrobe and cabinet door looks. */
-export type DoorStyle = "flat" | "shaker" | "fluted" | "louvred" | "glass" | "mirror" | "rattan";
-/** Door and drawer handles: a short bar, a long bar, a knob, a ring pull, a cup pull, an edge pull along the top, or none (push to open). */
-export type DoorHandle = "bar" | "long" | "knob" | "ring" | "cup" | "edge" | "none";
+export type DoorStyle = "flat" | "shaker" | "slimShaker" | "raised" | "beaded" | "fluted" | "louvred" | "glass" | "barred" | "reeded" | "mirror" | "rattan";
+/** Door and drawer handles: a short bar, a long bar, a knob, a ring pull, a cup pull, an edge pull along the top, a cut-out for your fingers, a leather loop, a big round plate, or none (push to open). */
+export type DoorHandle = "bar" | "long" | "knob" | "ring" | "cup" | "edge" | "finger" | "leather" | "disc" | "none";
+
+/** What is on the front of one space of a bookcase or cube unit. */
+export type CellFront = "door" | "glass" | "drawer" | "drawers" | "basket";
+/** Media walls: what is at one side. */
+export type MediaSide = "plain" | "shelves" | "cupboard" | "doors";
 
 export type BasinKind = "pedestal" | "vanity" | "wallVanity" | "cloakroom";
 export type ToiletKind = "closeCoupled" | "backToWall" | "wallHung";

@@ -313,6 +313,96 @@ function drawPencils(k: DressKit, s: Slot, paint: Paint) {
   });
 }
 
+const LEAVES = ["#5f7f4f", "#4a6b45", "#7c9a5e", "#3f5e42"];
+
+function drawPlants(k: DressKit, s: Slot, paint: Paint) {
+  const zc = (s.z0 + s.z1) / 2;
+  const depth = s.z1 - s.z0;
+  const tall = Math.min(s.clear - 1, 30);
+  places(s, Math.min(20, depth), 14, 2).forEach(({ x, w }) => {
+    const reach = Math.min(w, depth) / 2 - 0.5;
+    const pot = Math.min(5.5, reach * 0.62);
+    const ph = Math.min(9, tall * 0.36);
+    k.turned("leather", paint(Math.floor(k.random() * 4)), [x, s.y, zc], [[0, 0], [pot * 0.74, 0], [pot, ph], [pot * 0.88, ph], [pot * 0.86, ph - 1], [0, ph - 1]], 22);
+    k.drum("cloth", "#3b2d22", [x, s.y + ph - 1.2, zc], pot * 0.86, 0.5, 18);
+    const y = s.y + ph - 0.8;
+    const up = tall - ph;
+    const leaf = (i: number) => LEAVES[(i + Math.floor(x)) & 3];
+    if (k.random() < 0.45) {
+      // stiff leaves, straight up
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4;
+        const out = 0.3 + (i % 3) * 0.3;
+        const h = up * k.between(0.6, 0.98);
+        const at = [x + Math.cos(a) * pot * 0.4, y, zc + Math.sin(a) * pot * 0.4] as [number, number, number];
+        const mid = [at[0] + Math.cos(a) * out, y + h * 0.5, at[2] + Math.sin(a) * out] as [number, number, number];
+        k.rod("cloth", leaf(i), at, mid, 0.7, 1.15, 6);
+        k.rod("cloth", leaf(i), mid, [mid[0] + Math.cos(a) * out * 2, y + h, mid[2] + Math.sin(a) * out * 2], 1.15, 0.1, 6);
+      }
+      return;
+    }
+    // a bushy one: leaves all round, on thin stems
+    const r = Math.min(reach, up * 0.62);
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4;
+      const t = (i + 0.5) / 26;
+      const out = r * 0.86 * Math.sin(Math.acos(1 - 1.5 * t) * 0.92);
+      const p = [x + Math.cos(a) * out, y + up * (0.92 - 0.72 * t), zc + Math.sin(a) * out] as [number, number, number];
+      if (i % 4 === 0) k.rod("cloth", "#6b7d4d", [x, y, zc], p, 0.22, 0.16, 5);
+      k.ball("cloth", leaf(i), p, [r * 0.3, r * 0.13, r * 0.24], 8);
+    }
+  });
+}
+
+function drawFrames(k: DressKit, s: Slot, paint: Paint) {
+  const PICTURES = [["#c9d6d8", "#7f9a86"], ["#e6d3bd", "#a9785a"], ["#d9dde3", "#56687a"], ["#efe6d6", "#c08f7a"]];
+  let x = (s.x0 + s.x1) / 2;
+  const n = s.x1 - s.x0 > 36 ? 2 : 1;
+  if (n === 2) x -= 9;
+  for (let i = 0; i < n; i++) {
+    const wide = k.random() < 0.35;
+    const [fw, fh] = wide ? [18, 14] : [14, 19];
+    const h = Math.min(fh * (i ? 0.8 : 1), s.clear - 1);
+    const w = Math.min((fw * h) / fh, s.x1 - s.x0);
+    const z = s.z1 - Math.min((s.z1 - s.z0) * 0.6, 9) + i * 2;
+    const c = paint(Math.floor(k.random() * 4));
+    const [sky, land] = PICTURES[Math.floor(k.random() * 4)];
+    k.box("leather", c, x - w / 2, x + w / 2, s.y, s.y + h, z - 1.2, z);
+    k.box("cloth", "#fbfaf6", x - w / 2 + 1, x + w / 2 - 1, s.y + 1, s.y + h - 1, z, z + 0.08);
+    k.box("cloth", sky, x - w / 2 + 2.6, x + w / 2 - 2.6, s.y + h * 0.45, s.y + h - 2.6, z + 0.08, z + 0.14);
+    k.box("cloth", land, x - w / 2 + 2.6, x + w / 2 - 2.6, s.y + 2.6, s.y + h * 0.45, z + 0.08, z + 0.14);
+    x += 18;
+  }
+}
+
+function drawOrnaments(k: DressKit, s: Slot, paint: Paint) {
+  const z = (s.z0 + s.z1) / 2;
+  const first = Math.floor(k.random() * 4);
+  places(s, 16, 12, 2).forEach(({ x, w }, n) => {
+    const u = Math.min(1, (s.clear - 1) / 24, w / 14, (s.z1 - s.z0) / 12);
+    const c = paint(first + n);
+    switch ((first + n) % 4) {
+      case 0: // a ring on a block
+        k.box("leather", DARK, x - 4 * u, x + 4 * u, s.y, s.y + 3 * u, z - 3 * u, z + 3 * u);
+        k.ring("leather", c, [x, s.y + 11.5 * u, z], 7 * u, 1.6 * u, { seg: 32, tubeSeg: 10 });
+        break;
+      case 1: // two books lying down with a ball on them
+        k.box("cloth", paint(first + 2), x - 8 * u, x + 8 * u, s.y, s.y + 3 * u, z - 5.5 * u, z + 5.5 * u);
+        k.box("cloth", paint(first + 4), x - 7 * u, x + 7.4 * u, s.y + 3 * u, s.y + 5.4 * u, z - 5 * u, z + 5 * u);
+        k.ball("shiny", GOLD, [x, s.y + 9 * u, z], 3.6 * u, 20);
+        break;
+      case 2: // a round pot with a narrow neck
+        k.turned("leather", c, [x, s.y, z], [[0, 0], [3 * u, 0], [6 * u, 5 * u], [6.2 * u, 8 * u], [3 * u, 13 * u], [1.8 * u, 15 * u], [2.4 * u, 17 * u], [0, 17 * u]], 26);
+        break;
+      default: // stones, one on another
+        [[6, 2.6], [4.6, 2.2], [3.2, 1.8], [2.1, 1.4]].reduce((y, [r, h], i) => {
+          k.ball("cloth", i % 2 ? "#8d8a84" : "#b7b2a8", [x + (i % 2 ? 0.5 : -0.3) * u, y + h * u, z], [r * u, h * u, r * 0.85 * u], 16);
+          return y + h * 1.85 * u;
+        }, s.y);
+    }
+  });
+}
+
 function drawJewellery(k: DressKit, s: Slot, paint: Paint) {
   places(s, 22, 2).forEach(({ x, w }, n) => {
     const d = Math.min(16, s.z1 - s.z0 - 2);
@@ -359,6 +449,12 @@ export function drawStuff(k: DressKit, stuff: Stuff, s: Slot, color?: string) {
       return drawTools(k, s, paint);
     case "pencils":
       return drawPencils(k, s, paint);
+    case "plant":
+      return drawPlants(k, s, paint);
+    case "frames":
+      return drawFrames(k, s, paint);
+    case "ornaments":
+      return drawOrnaments(k, s, paint);
     case "jewellery":
       return drawJewellery(k, s, paint);
     case "hang": {

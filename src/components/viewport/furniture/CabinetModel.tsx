@@ -5,12 +5,14 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
 import { CURVED_TOP, archRise, cabinetLayout, type CabinetDoor, type CabinetLayout } from "@/lib/furniture/cabinets";
-import { DOOR_T } from "@/lib/furniture/wardrobe";
-import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras, type WardrobeMats } from "./WardrobeModel";
+import { DOOR_T, seesThrough } from "@/lib/furniture/wardrobe";
+import { Legs } from "./primitives";
+import { BoardedBack, ShelfLights, TopSlab, WARM_LED, type StorageMats } from "./StorageParts";
+import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras } from "./WardrobeModel";
 import { ShelfFill, type FillKind } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
-import { STEEL_JOINT, hasThings } from "@/lib/furniture/storage";
+import { STEEL_JOINT, hasThings, storageSpaces } from "@/lib/furniture/storage";
 import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 
 /**
@@ -18,14 +20,19 @@ import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
  * legs. Glass doors (or doors shown open) show the shelves inside, with
  * crockery on them, or bottles in a drinks cabinet.
  */
-export function CabinetModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
+export function CabinetModel({ p, m }: { p: FurniturePlacement; m: StorageMats }) {
   const lay = cabinetLayout(p);
   const x = useExtras();
-  if (lay.grid) return <SteelFramed p={p} lay={lay} m={m} x={x} />;
-  return <Carcass p={p} lay={lay} m={m} x={x} />;
+  const lit = p.params.led ? storageSpaces(p).filter((s) => s.visible && s.kind === "shelf" && lay.kind !== "shoe") : [];
+  return (
+    <group>
+      {lay.grid ? <SteelFramed p={p} lay={lay} m={m} x={x} /> : <Carcass p={p} lay={lay} m={m} x={x} />}
+      {lit.length > 0 && <ShelfLights areas={lit.map((s) => ({ x0: s.x0, x1: s.x1, y0: s.y, y1: s.y + s.clear, z0: s.z0 + (p.params.backPanel === "boarded" ? 0.9 : 0.1), z1: s.z1 }))} color={p.params.ledColor ?? WARM_LED} />}
+    </group>
+  );
 }
 
-function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; m: WardrobeMats; x: Extras }) {
+function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; m: StorageMats; x: Extras }) {
   const w = p.widthCm;
   const h = p.heightCm;
   const zB = -p.depthCm / 2;
@@ -34,9 +41,14 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
   const t = 1.8;
   const arched = lay.kind === "arched";
   const glassSides = lay.kind === "display";
-  const straight = arched ? h - archRise(p) : h;
+  const straight = arched ? h - archRise(p) : lay.doorY1;
   const { curve } = lay;
-  const top = curve ? h - CURVED_TOP : h;
+  // the top of the part with doors, and the part with drawers under or over it
+  const doorTop = arched || curve ? h : lay.doorY1;
+  const top = curve ? h - CURVED_TOP : doorTop;
+  const [dy0, dy1] = lay.drawersY;
+  const fronts = m.part("fronts", m.main);
+  const inner = m.part("inside", m.main);
   const y0 = lay.doorY0;
   const side = (s: -1 | 1) => (s < 0 ? { x0: -w / 2 + curve, x1: -w / 2 + curve + t } : { x0: w / 2 - curve - t, x1: w / 2 - curve });
   const keys = lay.drawers.map((_, i) => `d${i}`);
@@ -46,17 +58,19 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
     <group>
       {curve > 0 && <CurvedEnds p={p} lay={lay} m={m.main} plinth={baseH > 0 && legs === "plinth"} />}
       {baseH > 0 && legs === "plinth" && !curve && <Box x0={-w / 2 + 1} x1={w / 2 - 1} y0={0} y1={baseH} z0={zB + 1} z1={zF - 2} m={m.main} />}
-      {baseH > 0 && legs !== "plinth" && <WardrobeLegs L={w - curve} zB={zB} zF={zF} h={baseH} style={legs} m={legs === "metal" ? m.metal : m.accent} />}
-      {/* the drawers at the bottom, or the whole of a cabinet with no doors */}
-      {y0 > baseH && !pulled.length && <Box x0={-w / 2 + curve} x1={w / 2 - curve} y0={baseH} y1={y0} z0={zB} z1={zF} m={m.main} />}
+      {baseH > 0 && ["tapered", "block", "metal"].includes(legs) && <WardrobeLegs L={w - curve} zB={zB} zF={zF} h={baseH} style={legs} m={m.part("legs", legs === "metal" ? m.metal : m.accent)} />}
+      {baseH > 0 && ["hairpin", "splayed", "turned", "sled"].includes(legs) && <Legs w={w - curve} d={p.depthCm} h={baseH} style={legs} m={m.part("legs", legs === "hairpin" || legs === "sled" ? m.metal : m.accent)} />}
+      {lay.topH > 0 && <TopSlab w={w} d={p.depthCm} y0={h - lay.topH} y1={h} style={p.params.topStyle} m={m.part("top", m.main)} />}
+      {/* the drawers under or over the doors, or the whole of a cabinet with no doors */}
+      {dy1 > dy0 && !pulled.length && <Box x0={-w / 2 + curve} x1={w / 2 - curve} y0={dy0} y1={dy1} z0={zB} z1={zF} m={m.main} />}
       {pulled.length > 0 && (
         <group>
-          <Box x0={-w / 2 + curve} x1={w / 2 - curve} y0={baseH} y1={y0} z0={zB} z1={zB + t} m={m.main} />
+          <Box x0={-w / 2 + curve} x1={w / 2 - curve} y0={dy0} y1={dy1} z0={zB} z1={zB + t} m={m.main} />
           {([-1, 1] as const).map((s) => (
-            <Box key={s} {...side(s)} y0={baseH} y1={y0} z0={zB + t} z1={zF} m={m.main} />
+            <Box key={s} {...side(s)} y0={dy0} y1={dy1} z0={zB + t} z1={zF} m={m.main} />
           ))}
-          <Box x0={-w / 2 + curve + t} x1={w / 2 - curve - t} y0={baseH} y1={baseH + 1} z0={zB + t} z1={zF} m={m.main} />
-          <Box x0={-w / 2 + curve + t} x1={w / 2 - curve - t} y0={y0 - 1} y1={y0} z0={zB + t} z1={zF} m={m.main} />
+          <Box x0={-w / 2 + curve + t} x1={w / 2 - curve - t} y0={dy0} y1={dy0 + 1} z0={zB + t} z1={zF} m={m.main} />
+          <Box x0={-w / 2 + curve + t} x1={w / 2 - curve - t} y0={dy1 - 1} y1={dy1} z0={zB + t} z1={zF} m={m.main} />
           {/* the drawers that are shut fill their part of it */}
           {lay.drawers.map((dr, i) => !pulled.includes(i) && <Box key={i} x0={Math.max(dr.x0, -w / 2 + curve + t)} x1={Math.min(dr.x1, w / 2 - curve - t)} y0={dr.y0} y1={dr.y1} z0={zB + t} z1={zF} m={m.main} />)}
         </group>
@@ -68,7 +82,7 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
         const things = out && <Contents p={p} only={(s) => s.key === keys[i]} />;
         const front = (
           <>
-            <Box x0={dr.x0 + 0.3} x1={dr.x1 - 0.3} y0={dr.y0 + 0.3} y1={dr.y1 - 0.3} z0={zF} z1={zF + DOOR_T} m={m.main} />
+            <Box x0={dr.x0 + 0.3} x1={dr.x1 - 0.3} y0={dr.y0 + 0.3} y1={dr.y1 - 0.3} z0={zF} z1={zF + DOOR_T} m={fronts} />
             <Handle kind={lay.handle} horizontal at={[(dr.x0 + dr.x1) / 2, lay.handle === "edge" ? dr.y1 - 8.3 : flap ? dr.y1 - 5 : dr.y0 + dh / 2, zF + DOOR_T]} len={Math.min(lay.handle === "long" ? 50 : 16, (dr.x1 - dr.x0) * 0.5)} m={m} x={x} />
           </>
         );
@@ -100,9 +114,9 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
           {([-1, 1] as const).map((s) =>
             glassSides ? (
               <group key={s}>
-                <Box {...side(s)} y0={y0} y1={h} z0={zB} z1={zB + 3} m={m.main} />
-                <Box {...side(s)} y0={y0} y1={h} z0={zF - 3} z1={zF} m={m.main} />
-                <Box x0={s < 0 ? -w / 2 + 0.6 : w / 2 - 1} x1={s < 0 ? -w / 2 + 1 : w / 2 - 0.6} y0={y0 + t} y1={h - t} z0={zB + 3} z1={zF - 3} m={x.glass} cast={false} />
+                <Box {...side(s)} y0={y0} y1={doorTop} z0={zB} z1={zB + 3} m={m.main} />
+                <Box {...side(s)} y0={y0} y1={doorTop} z0={zF - 3} z1={zF} m={m.main} />
+                <Box x0={s < 0 ? -w / 2 + 0.6 : w / 2 - 1} x1={s < 0 ? -w / 2 + 1 : w / 2 - 0.6} y0={y0 + t} y1={doorTop - t} z0={zB + 3} z1={zF - 3} m={x.glass} cast={false} />
               </group>
             ) : (
               <Box key={s} {...side(s)} y0={y0} y1={straight} z0={zB} z1={zF} m={m.main} />
@@ -113,23 +127,24 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
             <Arch w={w} h={h} rise={h - straight} t={t} z0={zB} z1={zF} m={m.main} />
           ) : (
             <>
-              {!curve && <Box x0={-w / 2 + t} x1={w / 2 - t} y0={h - t} y1={h} z0={zB} z1={zF} m={m.main} />}
-              <Box x0={-w / 2 + curve + t} x1={w / 2 - curve - t} y0={y0 + t} y1={top - (curve ? 0 : t)} z0={zB} z1={zB + t} m={m.main} />
+              {!curve && <Box x0={-w / 2 + t} x1={w / 2 - t} y0={doorTop - t} y1={doorTop} z0={zB} z1={zF} m={m.main} />}
+              <Box x0={-w / 2 + curve + t} x1={w / 2 - curve - t} y0={y0 + t} y1={top - (curve ? 0 : t)} z0={zB} z1={zB + t} m={inner} />
+              {p.params.backPanel === "boarded" && (lay.showInside || lay.bays.length > 0) && <BoardedBack area={{ x0: -w / 2 + curve + t, x1: w / 2 - curve - t, y0: y0 + t, y1: top - t }} z={zB + t} m={inner} />}
             </>
           )}
-          {arched && <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0 + t} y1={straight} z0={zB} z1={zB + t} m={m.main} />}
+          {arched && <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0 + t} y1={straight} z0={zB} z1={zB + t} m={inner} />}
           {lay.bays.map((b) => (
             <group key="bay">
               {/* the middle comes forward level with the doors */}
-              {[b.x0, b.x1 - t].map((bx) => <Box key={bx} x0={bx} x1={bx + t} y0={y0} y1={h} z0={zB} z1={zF + DOOR_T} m={m.main} />)}
-              {[y0, h - t].map((by) => <Box key={by} x0={b.x0 + t} x1={b.x1 - t} y0={by} y1={by + t} z0={zF} z1={zF + DOOR_T} m={m.main} />)}
-              <Inside p={p} lay={lay} x0={b.x0 + t} x1={b.x1 - t} top={h - t} zB={zB + t} m={m} kind="books" at="m" />
+              {[b.x0, b.x1 - t].map((bx) => <Box key={bx} x0={bx} x1={bx + t} y0={y0} y1={doorTop} z0={zB} z1={zF + DOOR_T} m={m.main} />)}
+              {[y0, doorTop - t].map((by) => <Box key={by} x0={b.x0 + t} x1={b.x1 - t} y0={by} y1={by + t} z0={zF} z1={zF + DOOR_T} m={m.main} />)}
+              <Inside p={p} lay={lay} x0={b.x0 + t} x1={b.x1 - t} top={doorTop - t} zB={zB + t} m={m} kind="books" at="m" />
             </group>
           ))}
-          {lay.showInside && (lay.bays.length ? [[-w / 2 + t, lay.bays[0].x0], [lay.bays[0].x1, w / 2 - t]] : [[-w / 2 + curve + 2, w / 2 - curve - 2]]).map(([a, b], i) => <Inside key={a} at={i ? "r" : "s"} p={p} lay={lay} x0={a} x1={b} top={arched ? straight : curve ? top : h - t} zB={zB + t} m={m} />)}
+          {lay.showInside && (lay.bays.length ? [[-w / 2 + t, lay.bays[0].x0], [lay.bays[0].x1, w / 2 - t]] : [[-w / 2 + curve + 2, w / 2 - curve - 2]]).map(([a, b], i) => <Inside key={a} at={i ? "r" : "s"} p={p} lay={lay} x0={a} x1={b} top={arched ? straight : curve ? top : doorTop - t} zB={zB + t} m={m} />)}
           <Contents p={p} only={(s) => !s.key.startsWith("d")} />
           {lay.doors.map((dr, i) => (
-            <Door key={i} dr={dr} lay={lay} p={p} m={m} x={x} />
+            <Door key={i} dr={dr} lay={lay} p={p} m={{ ...m, main: fronts }} x={x} />
           ))}
         </group>
       )}
@@ -137,13 +152,13 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
   );
 }
 
-function Inside({ p, lay, x0, x1, top, zB, m, kind, at }: { p: FurniturePlacement; lay: CabinetLayout; x0: number; x1: number; top: number; zB: number; m: WardrobeMats; kind?: FillKind; at: string }) {
+function Inside({ p, lay, x0, x1, top, zB, m, kind, at }: { p: FurniturePlacement; lay: CabinetLayout; x0: number; x1: number; top: number; zB: number; m: StorageMats; kind?: FillKind; at: string }) {
   const standing = React.useContext(Standing);
   const z1 = lay.zF - 1.5;
   return (
     <group>
       {lay.shelves.slice(1).map((y) => (
-        <Box key={y} x0={x0} x1={x1} y0={y - 1.4} y1={y} z0={zB} z1={z1} m={m.main} />
+        <Box key={y} x0={x0} x1={x1} y0={y - 1.4} y1={y} z0={zB} z1={z1} m={m.part("inside", m.main)} />
       ))}
       {p.params.filled !== false && !hasThings(p) && (
         <ShelfFill
@@ -212,7 +227,7 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
 }
 
 /** Panels held in a frame of steel tube, with a ball at every joint. */
-function SteelFramed({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; m: WardrobeMats; x: Extras }) {
+function SteelFramed({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; m: StorageMats; x: Extras }) {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const { baseH } = lay;
   const { cols, rows } = lay.grid!;
@@ -253,13 +268,13 @@ function SteelFramed({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayo
       {/* tops and shelves, sides and back */}
       {ys.map((y) => <Box key={`y${y}`} x0={xs[0]} x1={xs[cols]} y0={y - 0.4} y1={y + 0.5} z0={-zf} z1={zf} m={m.main} />)}
       {xs.map((bx) => <Box key={`x${bx}`} x0={bx - 0.4} x1={bx + 0.4} y0={ys[0]} y1={ys[rows]} z0={-zf} z1={zf} m={m.main} />)}
-      <Box x0={xs[0]} x1={xs[cols]} y0={ys[0]} y1={ys[rows]} z0={-zf - 0.4} z1={-zf + 0.4} m={m.main} />
+      <Box x0={xs[0]} x1={xs[cols]} y0={ys[0]} y1={ys[rows]} z0={-zf - 0.4} z1={-zf + 0.4} m={m.part("inside", m.main)} />
       {lay.drawers.map((c, i) => {
         const [a, b] = [xs[col(c)], xs[col(c) + 1]];
         const [y0, y1] = [ys[row(c)], ys[row(c) + 1]];
         return (
           <group key={i}>
-            <Box x0={a + r + 0.2} x1={b - r - 0.2} y0={y0 + r + 0.2} y1={y1 - r - 0.2} z0={zf - 0.7} z1={zf + 0.5} m={m.main} />
+            <Box x0={a + r + 0.2} x1={b - r - 0.2} y0={y0 + r + 0.2} y1={y1 - r - 0.2} z0={zf - 0.7} z1={zf + 0.5} m={m.part("fronts", m.main)} />
             <Handle kind={lay.handle} horizontal at={[(a + b) / 2, y1 - (lay.handle === "edge" ? 9.6 : 7), zf + 0.5]} len={Math.min(lay.handle === "long" ? 50 : 16, (b - a) * 0.5)} m={m} x={x} />
           </group>
         );
@@ -274,19 +289,19 @@ function SteelFramed({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayo
 
 const OPEN = (105 * Math.PI) / 180;
 
-function Door({ dr, lay, p, m, x }: { dr: CabinetDoor; lay: CabinetLayout; p: FurniturePlacement; m: WardrobeMats; x: Extras }) {
+function Door({ dr, lay, p, m, x }: { dr: CabinetDoor; lay: CabinetLayout; p: FurniturePlacement; m: StorageMats; x: Extras }) {
   const w = dr.x1 - dr.x0;
-  const h = lay.doorY1 - lay.doorY0;
+  const h = dr.y1 - dr.y0;
   const left = dr.hinge === "left";
   // reachable: near the bottom of a cabinet on the wall, about waist height on a tall one
-  const handleY = p.params.mount === "wall" ? Math.min(14, h * 0.4) : Math.max(h * 0.3, Math.min(h - 14, 105 - lay.doorY0));
+  const handleY = p.params.mount === "wall" || dr.upper ? Math.min(14, h * 0.4) : Math.max(h * 0.3, Math.min(h - 14, 105 - dr.y0));
   return (
-    <group position={[left ? dr.x0 : dr.x1, lay.doorY0, lay.zF]} rotation={[0, lay.open ? (left ? -OPEN : OPEN) : 0, 0]}>
+    <group position={[left ? dr.x0 : dr.x1, dr.y0, lay.zF]} rotation={[0, lay.open ? (left ? -OPEN : OPEN) : 0, 0]}>
       <group position={[left ? w / 2 : -w / 2, 0.2, 0]}>
         {lay.kind === "arched" ? (
           <ArchLeaf w={w - 0.4} h={h - 0.4} rise={archRise(p)} tallSide={left ? "right" : "left"} lay={lay} handleY={handleY} m={m} x={x} />
         ) : (
-          <Leaf w={w - 0.4} h={h - 0.4} style={lay.doorStyle} handle={lay.handle} handleSide={left ? "right" : "left"} handleY={handleY} m={m} x={x} />
+          <Leaf w={w - 0.4} h={h - 0.4} style={dr.style} handle={lay.handle} handleSide={left ? "right" : "left"} handleY={handleY} m={m} x={x} />
         )}
       </group>
     </group>
@@ -307,8 +322,8 @@ function halfArch(w: number, h: number, rise: number, inset: number) {
   return s;
 }
 
-function ArchLeaf({ w, h, rise, tallSide, lay, handleY, m, x }: { w: number; h: number; rise: number; tallSide: "left" | "right"; lay: CabinetLayout; handleY: number; m: WardrobeMats; x: Extras }) {
-  const glass = lay.doorStyle === "glass";
+function ArchLeaf({ w, h, rise, tallSide, lay, handleY, m, x }: { w: number; h: number; rise: number; tallSide: "left" | "right"; lay: CabinetLayout; handleY: number; m: StorageMats; x: Extras }) {
+  const glass = seesThrough(lay.doorStyle);
   const [frame, pane] = React.useMemo(() => {
     const f = Math.min(5, w * 0.14);
     const inner = halfArch(w, h, rise, f);

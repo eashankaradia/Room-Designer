@@ -16,13 +16,12 @@ import { HEADBOARD_OAK } from "@/lib/furniture/parts";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout, type LRect } from "@/lib/furniture/sofa";
 import { KITCHEN_DOOR_T, unitLayout, type UnitCell } from "@/lib/furniture/units";
+import { MediaWall } from "./MediaWallModel";
 import { UnitBody } from "./UnitBody";
 import { StyledFront, frontStyle } from "./StyledFront";
 import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
-import { SHELF_BOARD_CM, mediaWallLayout } from "@/lib/furniture/mediaWall";
-import { Contents } from "./storage/Contents";
 import { MirrorGlass } from "./MirrorGlass";
 import { drawFringe, drawRugPattern } from "./rugPatterns";
 import { PlantModel } from "./PlantModel";
@@ -1912,66 +1911,6 @@ function Appliance({ p, m }: { p: FurniturePlacement; m: Mats }) {
 }
 
 /* ------------------------------- Wall design -------------------------------- */
-
-/**
- * A built-out media wall: a false wall with a TV recess, an optional electric
- * fire below it, and open shelves or plain panels either side. Main colour is
- * the plaster, accent the shelves and fire surround.
- */
-function MediaWall({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const L = mediaWallLayout(p);
-  const d = p.depthCm;
-  const back = -d / 2;
-  const front = d / 2;
-  const holes = [L.tv, L.fire, ...L.shelves].filter(Boolean) as NonNullable<typeof L.tv>[];
-  const led = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#fff4dc", emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: p.params.led === false ? 0 : 1.6 }), [p.params.led]);
-  const flame = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#2a1408", emissive: new THREE.Color("#ff8a2a"), emissiveIntensity: 1.8, roughness: 0.8 }), []);
-  React.useEffect(() => () => { led.dispose(); flame.dispose(); }, [led, flame]);
-  // the front face as vertical strips around the openings, so each opening is a real recess
-  const xs = [...new Set([-p.widthCm / 2, p.widthCm / 2, ...holes.flatMap((h) => [h.x0, h.x1])])].sort((a, b) => a - b);
-  const front3D: React.ReactNode[] = [];
-  for (let i = 0; i < xs.length - 1; i++) {
-    const x0 = xs[i];
-    const x1 = xs[i + 1];
-    const mid = (x0 + x1) / 2;
-    const cuts = holes.filter((h) => h.x0 <= mid && h.x1 >= mid).sort((a, b) => a.y0 - b.y0);
-    let y = 0;
-    for (const c of cuts) {
-      front3D.push(<B key={`${i}-${c.y0}`} x0={x0} x1={x1} y0={y} y1={c.y0} z0={back + c.depth} z1={front} m={m.main} />);
-      y = c.y1;
-    }
-    front3D.push(<B key={`${i}-top`} x0={x0} x1={x1} y0={y} y1={p.heightCm} z0={back + (cuts.length ? Math.min(...cuts.map((c) => c.depth)) : 0)} z1={front} m={m.main} />);
-  }
-  return (
-    <group>
-      {/* the back of every recess */}
-      <B x0={-p.widthCm / 2} x1={p.widthCm / 2} y0={0} y1={p.heightCm} z0={back} z1={back + Math.min(...holes.map((h) => h.depth), d)} m={m.main} />
-      {front3D}
-      {L.shelves.map((s, i) => (
-        <group key={i}>
-          {s.boards.map((y) => (
-            <B key={y} x0={s.x0 + 0.5} x1={s.x1 - 0.5} y0={y - SHELF_BOARD_CM} y1={y} z0={back + s.depth} z1={front - 1} m={m.accent} />
-          ))}
-          {p.params.led !== false && <B x0={s.x0 + 1} x1={s.x1 - 1} y0={s.y1 - 0.8} y1={s.y1} z0={front - 3} z1={front - 2} m={led} />}
-        </group>
-      ))}
-      <Contents p={p} />
-      {L.tv && p.params.led !== false && (
-        <>
-          <B x0={L.tv.x0 + 0.5} x1={L.tv.x1 - 0.5} y0={L.tv.y1 - 0.8} y1={L.tv.y1} z0={back + L.tv.depth} z1={back + L.tv.depth + 1} m={led} />
-        </>
-      )}
-      {L.fire && (
-        <group>
-          {/* fire: black glass, a glowing fuel bed and a thin surround */}
-          <B x0={L.fire.x0} x1={L.fire.x1} y0={L.fire.y0} y1={L.fire.y1} z0={back + L.fire.depth - 0.5} z1={back + L.fire.depth} m={m.accent} />
-          <B x0={L.fire.x0 + 4} x1={L.fire.x1 - 4} y0={L.fire.y0 + 3} y1={L.fire.y0 + 11} z0={back + L.fire.depth} z1={back + L.fire.depth + 6} m={flame} />
-          <B x0={L.fire.x0 - 1.5} x1={L.fire.x1 + 1.5} y0={L.fire.y0 - 1.5} y1={L.fire.y1 + 1.5} z0={front - 0.1} z1={front + 0.3} m={m.accent} />
-        </group>
-      )}
-    </group>
-  );
-}
 
 /** A staircase from treads, risers, strings and its rail. */
 function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {

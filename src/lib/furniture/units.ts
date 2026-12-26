@@ -1,4 +1,5 @@
 import type { FurniturePlacement } from "../types";
+import { seesThrough } from "./wardrobe";
 
 /**
  * Boxes of doors and drawers: TV units, sideboards, bedside tables, chests of
@@ -155,7 +156,7 @@ export function drawerIsOpen(p: Pick<Input, "params">, key: string, drawers: str
 /** Can the inside of this part be seen? Its front is open, or it has none. */
 export function isHollow(p: Input, c: UnitCell, lay: UnitLayout = unitLayout(p)): boolean {
   if (c.kind === "open") return true;
-  if (c.kind === "door") return !!p.params.doorsOpen || p.params.doorStyle === "glass";
+  if (c.kind === "door") return !!p.params.doorsOpen || seesThrough(p.params.doorStyle);
   if (c.kind !== "drawer") return false;
   return drawerIsOpen(p, c.key, lay.cells.filter((o) => o.kind === "drawer").map((o) => o.key), lay.cells.some((o) => o.kind === "door"));
 }
