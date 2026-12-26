@@ -168,6 +168,7 @@ function ViewSection() {
 
 const SHORTCUTS: Array<[string, string]> = [
   ["1 to 6", "3D, overhead, straight down, walk, plan, house"],
+  ["Arrows or W A S D", "Walk and turn, in the walk view (Shift to hurry)"],
   ["F", "Fit the room back in view"],
   ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"],
   ["Esc", "Deselect"],

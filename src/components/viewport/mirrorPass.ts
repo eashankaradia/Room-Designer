@@ -253,8 +253,12 @@ const keyOf = (glass: THREE.Object3D, linear: boolean) => planeKey(glass) + (lin
 /** Draw what the glass sees. Mirrors in it show their snapshot, or a plain panel. */
 function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, at: NonNullable<typeof now>, around: Around) {
   drawer.matrixWorld.copy(glass.matrixWorld);
+  asInMirror(args[1] as unknown as THREE.Object3D, at, (paint) => withCutawayShown(() => around(args, at.linear, paint)), () => drawer.onBeforeRender(...args));
+}
+
+/** Draw with every mirror showing its snapshot, or a plain panel if it has none. `wrap` goes round the drawing itself. */
+function asInMirror(root: THREE.Object3D, at: NonNullable<typeof now>, wrap: (paint: () => void) => void, drawIt: () => void) {
   const swapped: Mirror[] = [];
-  const root = args[1] as unknown as THREE.Object3D;
   const paint = () => {
     for (const m of mirrors) {
       if (!m.glass.visible || rootOf(m.glass) !== root || at.scene.snapshots.has(keyOf(m.glass, at.linear))) continue;
@@ -262,13 +266,13 @@ function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, at: NonNullab
       m.panel.visible = true;
       swapped.push(m);
     }
-    drawer.onBeforeRender(...args);
+    drawIt();
   };
   const before = now;
   now = at;
   depth += 1;
   try {
-    withCutawayShown(() => around(args, at.linear, paint));
+    wrap(paint);
   } finally {
     depth -= 1;
     now = before;
@@ -335,6 +339,23 @@ function takeSnapshot(args: DrawArgs, at: NonNullable<typeof now>, around: Aroun
   s.stirred = canvas.stirred;
   scene.snapshots.set(key, s);
   return true;
+}
+
+/**
+ * Draw a scene once more from another camera (what is in the corner of your
+ * eye): its mirrors show their snapshots, as they do in one another, so it
+ * costs one drawing whatever hangs in the room. The current target must be
+ * like the screen, unless `linear`.
+ */
+export function drawAside(gl: THREE.WebGLRenderer, root: THREE.Scene, camera: THREE.Camera, linear: boolean) {
+  const at = { canvas: canvasOf(gl), scene: sceneOf(canvasOf(gl), root), linear };
+  asInMirror(root, at, (paint) => paint(), () => gl.render(root, camera));
+}
+
+/** Take a snapshot that drawAside found missing. False when there is none to take. */
+export function snapshotAside(gl: THREE.WebGLRenderer, root: THREE.Scene, camera: THREE.Camera): boolean {
+  const at = { canvas: canvasOf(gl), scene: sceneOf(canvasOf(gl), root), linear: false };
+  return takeSnapshot([gl, root, camera] as unknown as DrawArgs, at, (_args, _linear, drawIt) => drawIt());
 }
 
 /**

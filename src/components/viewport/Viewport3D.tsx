@@ -31,6 +31,8 @@ import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { Studio } from "./Studio";
 import { thoroughMirrors } from "./mirrorPass";
 import { EaseLights } from "./EaseLights";
+import { WalkControls } from "./WalkControls";
+import { SideVision } from "./sideVision";
 import { DrawOnChange, SmoothRender, SteadyCoast, useSettledShadows } from "./redraw";
 
 RectAreaLightUniformsLib.init();
@@ -144,10 +146,14 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
 
 /** Draws the room, and tells the loading badge once it has (building every shader first is the slow part). */
 function ViewRender() {
+  const get = useThree((s) => s.get);
+  const [side] = React.useState(() => new SideVision());
+  React.useEffect(() => () => side.dispose(), [side]);
   const onDrawn = React.useCallback(() => {
     const p = useViewProgress.getState();
     if (p.stage !== "ready") p.setStage("ready");
-  }, []);
+    if (useUIStore.getState().viewMode === "walk") side.draw(get());
+  }, [get, side]);
   React.useEffect(() => () => useViewProgress.getState().setStage("script"), []);
   return <SmoothRender onDrawn={onDrawn} />;
 }
@@ -510,118 +516,5 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameRequest, room.id, L, W, H, ortho, camera, controls, viewMode]);
-  return null;
-}
-
-/* ------------------------------ Walk controls ------------------------------ */
-
-/**
- * Eye-level walkthrough. Drag to look around, WASD / arrow keys to walk,
- * Shift to move faster. The viewer stays inside the room's interior.
- */
-function WalkControls({ room }: { room: Room }) {
-  const { camera, gl, invalidate } = useThree();
-  const eyeHeight = useUIStore((s) => s.settings.eyeHeightCm) / CM_PER_UNIT;
-  const speed = useUIStore((s) => s.settings.walkSpeedCmPerSec) / CM_PER_UNIT;
-  const frameRequest = useUIStore((s) => s.frameRequest);
-  const keys = React.useRef(new Set<string>());
-  const yaw = React.useRef(0);
-  const pitch = React.useRef(0);
-
-  const applied = React.useRef<{ request: number; view: SavedView } | null>(null);
-  React.useEffect(() => {
-    // like Framer: the same view again when only the camera was swapped for the walking one
-    const pending = useUIStore.getState().pendingView ?? (applied.current?.request === frameRequest ? applied.current.view : null);
-    if (pending && pending.mode === "walk") {
-      applied.current = { request: frameRequest, view: pending };
-      camera.position.set(...pending.position);
-      const dx = pending.target[0] - pending.position[0];
-      const dy = pending.target[1] - pending.position[1];
-      const dz = pending.target[2] - pending.position[2];
-      yaw.current = Math.atan2(dx, -dz);
-      pitch.current = -Math.atan2(dy, Math.hypot(dx, dz));
-      useUIStore.getState().clearPendingView();
-      return;
-    }
-    camera.position.set(0, eyeHeight, Math.min(room.widthCm / CM_PER_UNIT / 2 - 0.4, 1));
-    yaw.current = 0;
-    pitch.current = -0.05;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camera, room.id, frameRequest]);
-
-  React.useEffect(() => {
-    const el = gl.domElement;
-    let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
-    const down = (e: PointerEvent) => {
-      dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      el.setPointerCapture(e.pointerId);
-    };
-    const move = (e: PointerEvent) => {
-      if (!dragging) return;
-      yaw.current += (e.clientX - lastX) * 0.004;
-      pitch.current = THREE.MathUtils.clamp(pitch.current + (e.clientY - lastY) * 0.004, -1.35, 1.35);
-      lastX = e.clientX;
-      lastY = e.clientY;
-      invalidate();
-    };
-    const up = (e: PointerEvent) => {
-      dragging = false;
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    };
-    const isTyping = () => {
-      const a = document.activeElement;
-      return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || (a as HTMLElement | null)?.isContentEditable;
-    };
-    const kd = (e: KeyboardEvent) => {
-      if (isTyping()) return;
-      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(e.code)) {
-        keys.current.add(e.code);
-        invalidate();
-        if (e.code.startsWith("Arrow")) e.preventDefault();
-      }
-    };
-    const ku = (e: KeyboardEvent) => keys.current.delete(e.code);
-    const blur = () => keys.current.clear();
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    window.addEventListener("keydown", kd);
-    window.addEventListener("keyup", ku);
-    window.addEventListener("blur", blur);
-    el.style.cursor = "grab";
-    return () => {
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      window.removeEventListener("keydown", kd);
-      window.removeEventListener("keyup", ku);
-      window.removeEventListener("blur", blur);
-      el.style.cursor = "";
-    };
-  }, [gl, invalidate]);
-
-  useFrame((_, delta) => {
-    const k = keys.current;
-    if (k.size) invalidate();
-    const f = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
-    const s = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
-    const v = speed * (k.has("ShiftLeft") || k.has("ShiftRight") ? 2 : 1) * Math.min(delta, 0.1);
-    // camera looks down -Z at yaw 0; yaw rotates clockwise as you drag right
-    const fx = Math.sin(yaw.current);
-    const fz = -Math.cos(yaw.current);
-    camera.position.x += (fx * f + -fz * s) * v;
-    camera.position.z += (fz * f + fx * s) * v;
-    const margin = 0.2;
-    const hx = room.lengthCm / CM_PER_UNIT / 2 - margin;
-    const hz = room.widthCm / CM_PER_UNIT / 2 - margin;
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -hx, hx);
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, -hz, hz);
-    camera.position.y = eyeHeight;
-    camera.rotation.set(-pitch.current, -yaw.current, 0, "YXZ");
-  });
   return null;
 }
