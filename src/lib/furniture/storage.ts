@@ -1,6 +1,7 @@
 import type { DecorKind, FurniturePlacement, SpaceContents, StoredThing } from "../types";
 import { cabinetLayout, archRise } from "./cabinets";
 import { dressingDef, dressingShelving, hasDressingShelves } from "./dressing";
+import { garageLayout, isGarage } from "./garage";
 import { householdDef } from "./household";
 import { bookcaseKind, isShelving, rowNames, shelvingLayout, type ShelfSpace } from "./shelving";
 import { STUFF_BY_KIND, type StuffPlace } from "./stuff";
@@ -196,6 +197,21 @@ function shelvingSpaces(p: Piece): StorageSpace[] {
   return out;
 }
 
+/** Garage storage: open shelves and worktops, cupboards, lockers and drawers, and boxes that can only be labelled. */
+function garageSpaces(p: Piece): StorageSpace[] {
+  const lay = garageLayout(p);
+  const keys = lay.fronts.filter((f) => f.kind === "drawer").map((f) => f.key);
+  const doors = lay.fronts.some((f) => f.kind === "door");
+  const seen = !!p.params.doorsOpen || p.params.doorStyle === "glass";
+  return lay.spaces.map(({ behind, shut, clear, ...s }) => ({
+    ...s,
+    // a bike rack's or a chest's top has no shelf above it
+    clear: Math.min(clear, s.kind === "rail" ? 180 : clear === Infinity ? 40 : 60),
+    drawn: !shut,
+    visible: shut ? false : s.kind === "drawer" ? drawerIsOpen(p, s.key, keys, doors) : !behind || seen,
+  }));
+}
+
 /** Storage that stays shut in 3D: its parts can be labelled and listed. */
 function closedSpaces(p: Piece): StorageSpace[] {
   const w = p.widthCm;
@@ -274,12 +290,13 @@ const KEEPS_THINGS: DecorKind[] = ["basket", "hatBoxes", "shoeBoxes", "jewellery
 export function storageSpaces(p: Piece): StorageSpace[] {
   // a shop's own 3D file has no doors we can open: one place to say what is in it
   if (p.modelKind === "manufacturer") {
-    const holds = p.category === "wardrobe" || p.category === "cabinet" || isUnit(p) || isShelving(p) || closedSpaces(p).length > 0;
+    const holds = p.category === "wardrobe" || p.category === "cabinet" || isUnit(p) || isShelving(p) || isGarage(p) || closedSpaces(p).length > 0;
     return holds ? [{ key: "inside", name: "Inside", kind: "shelf", x0: -p.widthCm / 2, x1: p.widthCm / 2, z0: -p.depthCm / 2, z1: p.depthCm / 2, y: 0, clear: p.heightCm, drawn: false, visible: false }] : [];
   }
   if (p.category === "wardrobe") return wardrobeSpaces(p);
   if (p.category === "cabinet") return cabinetSpaces(p);
   if (isUnit(p)) return unitSpaces(p);
+  if (isGarage(p)) return garageSpaces(p);
   if (isShelving(p)) return shelvingSpaces(p);
   return closedSpaces(p);
 }
@@ -289,6 +306,7 @@ export function canOpen(p: Piece): boolean {
   if (p.modelKind === "manufacturer") return false;
   if (p.category === "wardrobe") return p.params.wardrobeDoors !== "open";
   if (p.category === "cabinet") return p.params.cabinet !== "modular";
+  if (isGarage(p)) return garageLayout(p).fronts.length > 0;
   return isUnit(p) && unitLayout(p).cells.some((c) => c.kind === "door" || c.kind === "drawer");
 }
 
@@ -344,5 +362,6 @@ export const strays = (p: Piece): string[] => {
 /** What the button that opens it says it opens. */
 export const opens = (p: Piece): "doors" | "drawers" | "flaps" => {
   if (p.category === "cabinet") return p.params.cabinet === "shoe" ? "flaps" : cabinetLayout(p).doors.length ? "doors" : "drawers";
+  if (isGarage(p)) return garageLayout(p).fronts.some((f) => f.kind === "door") ? "doors" : "drawers";
   return isUnit(p) && !unitLayout(p).cells.some((c) => c.kind === "door") ? "drawers" : "doors";
 };

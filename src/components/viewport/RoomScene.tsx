@@ -32,7 +32,7 @@ import { useShownRooms } from "@/lib/live/liveStore";
 import { storeyAbove } from "@/lib/garden/outside";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
-import { streetOf } from "@/lib/garden/street";
+import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
 import { hideButKeepShadow } from "./cutaway";
 
 /**
@@ -67,13 +67,15 @@ function GardenScene({ room }: { room: Room }) {
     const from = beside && rooms.find((r) => r.id === beside);
     return !from || streetOf(from, rooms, 0)?.leader !== streetOf(room, rooms, 0)?.leader;
   }, [room, rooms, beside]);
+  // standing outside or looking out of a window, the road runs off into the distance
+  const standing = house?.lit ? !!house.houseDrawn || viewMode === "walk" : !house && viewMode === "walk";
   return (
     <RoomRootContext.Provider value={rootRef}>
     <SceneRoomContext.Provider value={room}>
     <SelectContext.Provider value={select}>
     <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <GardenGround room={room} onSelect={() => select({ kind: "room" })} />
-      {street && <StreetModel room={room} rooms={rooms} whole={whole} onSelect={(wall) => select({ kind: "wall", wall })} />}
+      {street && <StreetModel room={room} rooms={rooms} whole={whole} beyond={standing ? STREET_BEYOND_CM : MODEL_BEYOND_CM} onSelect={(wall) => select({ kind: "wall", wall })} />}
       {wallsOf(room).map((w) =>
         isFenceSide(room, w.id) ? (
           <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
@@ -225,10 +227,12 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
 /** Is a wall hidden right now (by hand, or cut away because the camera is outside it)? */
 export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean | "beside") {
   const ui = useUIStore.getState();
-  if (house === true) return false;
+  // a picture of a design always looks in over the nearest walls, whatever the room view is set to
+  const still = !!camera.userData.still;
+  if (house === true && !still) return false;
   // walls hidden by hand are this room's, not the garden's next to it
   if (!house && ui.hiddenWalls.includes(side)) return true;
-  const auto = ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house");
+  const auto = still || (ui.cutaway && (ui.viewMode === "orbit" || ui.viewMode === "dollhouse" || ui.viewMode === "house"));
   if (!auto) return false;
   const w = wallsOf(room).find((x) => x.id === side);
   if (!w) return false;
@@ -262,13 +266,20 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const thick = useWallThickness(room);
   const houseRoom = useHouseRoom();
   const H = room.ceilingHeightCm + (houseRoom?.riseCm ?? 0);
-  const key = JSON.stringify([outline(room), thick.key, H]);
+  // a part-height finish stops at the same line in the corner as on its wall
+  const splitOf = (id: WallId) => mats.walls[id].split;
+  const key = JSON.stringify([outline(room), thick.key, H, wallsOf(room).map((w) => splitOf(w.id))]);
   const posts = React.useMemo(() => {
-    return cornerPostQuads(room, thick.of).map(({ quad, walls }) => {
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: H, bevelEnabled: false });
-      g.rotateX(-Math.PI / 2);
-      paintInnerFaces(g, quad[0]);
-      return { g, walls };
+    return cornerPostQuads(room, thick.of).flatMap(({ quad, walls }) => {
+      const split = splitOf(walls[1]);
+      const lengths = split === null ? [{ y0: 0, y1: H, above: false }] : [{ y0: 0, y1: split, above: false }, { y0: split, y1: H, above: true }];
+      return lengths.map(({ y0, y1, above }) => {
+        const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: y1 - y0, bevelEnabled: false });
+        g.rotateX(-Math.PI / 2);
+        g.translate(0, y0, 0);
+        paintInnerFaces(g, quad[0]);
+        return { g, walls, above };
+      });
     });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => posts.forEach((p) => p.g.dispose()), [posts]);
@@ -286,7 +297,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <group>
       {posts.map((p, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, (p.above && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -375,8 +386,9 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {wm.rail &&
           railRuns.map(([a, b], i) => (
             <group key={`rail${i}`}>
-              <Box x0={a} x1={b} y0={wm.split! - 4} y1={wm.split! + 0.5} z0={0} z1={1.6} material={wm.rail!} castShadow={false} />
-              <Box x0={a} x1={b} y0={wm.split! - 1.2} y1={wm.split! + 1.2} z0={0} z1={2.6} material={wm.rail!} />
+              {wm.railBars.map((bar, k) => (
+                <Box key={k} x0={a} x1={b} y0={wm.split! - bar.below} y1={wm.split! + bar.above} z0={0} z1={bar.out} material={wm.rail!} castShadow={bar.out > 2} />
+              ))}
             </group>
           ))}
         {room.skirtingHeightCm > 0 &&

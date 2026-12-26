@@ -190,7 +190,7 @@ export function GardenSideInspector({ room, wall, warn }: { room: Room; wall: Wa
       )}
       {!fence && (
         <Section title="Outside of the house">
-          <WallFinishEditor finish={room.wallFinishes[wall] ?? room.wallFinish} ceilingCm={room.ceilingHeightCm} onChange={(f) => store.setWallFinish(room.id, wall, f)} />
+          <WallFinishEditor outside finish={room.wallFinishes[wall] ?? room.wallFinish} ceilingCm={room.ceilingHeightCm} onChange={(f) => store.setWallFinish(room.id, wall, f)} />
         </Section>
       )}
       <Section title="Length and shape">

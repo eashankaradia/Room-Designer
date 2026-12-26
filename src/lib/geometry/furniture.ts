@@ -549,3 +549,10 @@ function outsideRoom(parts: Polygon[], room: Room): boolean {
       pts.some((c) => pointInPolygon(poly, c, -0.5) && !poly.some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 0.5)),
   );
 }
+
+/** Where a piece must stand for its footprint to be inside the room's outer walls; one bigger than the room stays centred on it. */
+export function insideRoom(p: FurniturePlacement, room: Pick<Room, "lengthCm" | "widthCm">): Pick<FurniturePlacement, "xCm" | "zCm"> {
+  const b = bounds(footprint(p));
+  const fit = (at: number, lo: number, hi: number, size: number) => (hi - lo > size ? at + size / 2 - (lo + hi) / 2 : at + Math.max(0, -lo) - Math.max(0, hi - size));
+  return { xCm: fit(p.xCm, b.minX, b.maxX, room.lengthCm), zCm: fit(p.zCm, b.minZ, b.maxZ, room.widthCm) };
+}

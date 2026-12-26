@@ -110,7 +110,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       {live && <EaseLights />}
       {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
       <Cameras room={room} />
-      {garden ? <OutdoorLighting room={room} sky={settings.sky} /> : <Lighting room={room} realistic={settings.realisticLighting} />}
+      {garden ? <OutdoorLighting room={room} sky={settings.sky} open={walking} /> : <Lighting room={room} realistic={settings.realisticLighting} />}
       {/* standing in a room, the windows look out on a real sky; from above, a plain backdrop keeps the plan clear */}
       {!garden && walking && <ViewOutside room={room} sky={settings.sky} />}
       <LightingContext.Provider value={lighting}>

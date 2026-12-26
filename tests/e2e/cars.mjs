@@ -33,7 +33,8 @@ await page.getByRole("radio", { name: "Colour #9c1b22" }).click();
 check(golf.color === "#9c1b22", "it can be painted another colour");
 
 await openPanel(page, "rooms");
-await page.getByRole("button", { name: "Garden", exact: true }).click();
+await page.getByRole("button", { name: "Add outside" }).click();
+await page.getByRole("menuitem", { name: /^Garden/ }).click();
 await page.getByTestId("garden-form").waitFor();
 await page.getByRole("button", { name: "Create garden" }).click();
 await page.getByTestId("garden-inspector").waitFor();

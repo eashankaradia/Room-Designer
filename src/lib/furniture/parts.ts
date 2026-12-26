@@ -1,3 +1,4 @@
+import { garageLayout, garageTop, TOOL_BOARD, type GarageMat } from "./garage";
 import type { FurniturePlacement, PartId, PartLook, ProceduralParams } from "../types";
 import { isSeating, seatingLook } from "./seating";
 
@@ -15,7 +16,7 @@ export interface PartDef {
   follows: "main" | "accent" | string;
 }
 
-type Input = Pick<FurniturePlacement, "category" | "params">;
+type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">;
 
 const HANDLES: PartDef = { id: "handles", label: "Handles", follows: "accent" };
 const LEGS: PartDef = { id: "legs", label: "Legs", follows: "accent" };
@@ -71,6 +72,16 @@ export function partsOf(f: Input): PartDef[] {
       return p.wardrobeDoors === "open" ? [] : [{ ...HANDLES, label: "Handles and rails" }];
     case "cabinet":
       return p.handle === "none" ? [] : [{ ...HANDLES, label: p.cabinet === "modular" ? "Frame and handles" : "Handles" }];
+    case "garageStorage": {
+      const lay = garageLayout(f);
+      const has = (mat: GarageMat) => lay.blocks.some((b) => b.mat === mat);
+      return [
+        ...(lay.fronts.length ? [{ id: "fronts", label: "Doors and drawers", follows: "main" } as PartDef] : []),
+        ...(lay.fronts.length && p.handle !== "none" ? [HANDLES] : []),
+        ...(has("top") ? [{ id: "top", label: lay.worktop ? "Worktop" : lay.kind === "racking" ? "Shelves" : "Frame", follows: garageTop(f) } as PartDef] : []),
+        ...(has("board") ? [{ id: "back", label: "Tool board", follows: TOOL_BOARD } as PartDef] : []),
+      ];
+    }
     case "bench":
       return legsOf(p, "block").map((x) => ({ ...x, follows: "main" }));
     case "diningChair":

@@ -13,6 +13,7 @@ import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
 import { carPresets } from "./cars";
 import { householdPresets } from "./household";
+import { garagePresets } from "./garage";
 import { gardenPresets, hangsOnFence } from "../garden/items";
 import { boundaryPresets } from "../garden/boundaries";
 import { footprint, footprintParts, polygonsOverlap, bounds } from "../geometry/furniture";
@@ -48,6 +49,7 @@ export const CATEGORY_META: Record<FurnitureCategory, CategoryMeta> = {
   chestOfDrawers: { label: "Chest of drawers", plural: "Chests of drawers", needsCirculation: true },
   dressingRoom: { label: "Dressing room piece", plural: "Dressing room" },
   household: { label: "Household piece", plural: "For every room" },
+  garageStorage: { label: "Garage storage", plural: "Garage storage" },
   shelf: { label: "Shelf", plural: "Wall shelves", wallMounted: true },
   bookcase: { label: "Bookcase", plural: "Bookcases", needsCirculation: true },
   cabinet: { label: "Cabinet", plural: "Cabinets", needsCirculation: true },
@@ -169,6 +171,7 @@ export const PRESETS: FurniturePreset[] = [
   ...cabinetPresets(),
   ...dressingPresets(),
   ...householdPresets(),
+  ...garagePresets(),
   ...carPresets(),
   { id: "blanket-box", name: "Blanket box for the end of the bed", category: "bench", widthCm: 110, depthCm: 42, heightCm: 46, color: "#cdbfa9", accentColor: WALNUT, params: { legs: "block", upholstered: true } },
   { id: "dressing-stool", name: "Dressing table stool", category: "footstool", widthCm: 45, depthCm: 35, heightCm: 46, color: "#d8c3b8", accentColor: "#b8934f", params: { legs: "metal", upholstered: true } },

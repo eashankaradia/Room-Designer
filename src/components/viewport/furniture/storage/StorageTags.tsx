@@ -1,5 +1,6 @@
 "use client";
 
+import { useHouseRoom } from "../../houseContext";
 import * as React from "react";
 import { useThree } from "@react-three/fiber";
 import type { FurniturePlacement } from "@/lib/types";
@@ -44,7 +45,8 @@ export function StorageTags({ p, selected }: { p: FurniturePlacement; selected: 
   const all = useUIStore((s) => s.settings.showStorageLabels);
   const at = useUIStore((s) => (selected ? s.storageSpace : null));
   const viewMode = useUIStore((s) => s.viewMode);
-  const show = (selected || (all && !!p.params.contents)) && viewMode !== "plan";
+  const still = !!useHouseRoom()?.still;
+  const show = !still && (selected || (all && !!p.params.contents)) && viewMode !== "plan";
   const tags = show ? tagsFor(p, selected, at) : [];
   // the view rests when nothing changes: draw once more so a new tag goes straight to its place
   const invalidate = useThree((s) => s.invalidate);

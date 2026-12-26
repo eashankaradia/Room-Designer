@@ -7,14 +7,30 @@ import { wallIds } from "@/lib/geometry/shape";
 import { plasterTexture } from "@/lib/materials/floors";
 import { DEFAULT_UPPER_COLOR, SHEENS, panelSplit, patternKey, patternOf, resolveWallFinish, tileSize } from "@/lib/materials/walls";
 
-/** Lower and (for part-height panelling) upper materials of one wall. */
+/** One bar along the top of a part-height finish: cm below and above the line, and how far it stands out. */
+export interface RailBar {
+  below: number;
+  above: number;
+  out: number;
+}
+
+/** A moulded dado rail for panelling, and a slim edging strip for tiles and brick. */
+const DADO_RAIL: RailBar[] = [
+  { below: 4, above: 0.5, out: 1.6 },
+  { below: 1.2, above: 1.2, out: 2.6 },
+];
+const EDGING: RailBar[] = [{ below: 0.4, above: 0.8, out: 1.1 }];
+
+/** Lower and (for part-height finishes) upper materials of one wall. */
 export interface WallMaterials {
   lower: THREE.MeshStandardMaterial;
   upper: THREE.MeshStandardMaterial | null;
   /** Height where the lower finish stops, or null for one finish floor to ceiling. */
   split: number | null;
-  /** Cap rail on top of part-height panelling. */
+  /** What finishes the top edge of a part-height finish; null for plaster, which just stops. */
   rail: THREE.MeshStandardMaterial | null;
+  /** The bars that edge is made of. */
+  railBars: RailBar[];
 }
 
 export interface RoomMaterials {
@@ -100,13 +116,16 @@ function finishMaterial(f: WallFinish, bandHeightCm: number): THREE.MeshStandard
 /** Materials for one wall finish on a wall of the given ceiling height. */
 export function wallMaterials(f: WallFinish, ceilingCm: number): WallMaterials {
   const split = panelSplit(f, ceilingCm);
-  if (split === null) return { lower: finishMaterial(f, ceilingCm), upper: null, split: null, rail: null };
+  if (split === null) return { lower: finishMaterial(f, ceilingCm), upper: null, split: null, rail: null, railBars: [] };
+  const panelled = f.kind === "panelling";
+  const edged = panelled || f.decorative === "metroTile" || f.decorative === "brick";
   const upper: WallFinish = { kind: "paint", color: f.upperColor ?? DEFAULT_UPPER_COLOR, sheen: "matt" };
   return {
     lower: finishMaterial(f, split),
     upper: finishMaterial(upper, ceilingCm - split),
     split,
-    rail: new THREE.MeshStandardMaterial({ color: f.color, roughness: SHEENS[f.sheen ?? "eggshell"].roughness }),
+    rail: edged ? new THREE.MeshStandardMaterial({ color: f.color, roughness: panelled ? SHEENS[f.sheen ?? "eggshell"].roughness : patternOf(f)!.roughness }) : null,
+    railBars: panelled ? DADO_RAIL : EDGING,
   };
 }
 

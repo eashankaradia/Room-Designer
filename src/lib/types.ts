@@ -107,7 +107,9 @@ export interface WallFinish {
   panelling?: PanellingStyle;
   /** Panelling height from the floor. 0 means full height. Painted wall above. */
   panelHeightCm?: number;
-  /** Paint colour above the panelling (defaults to the room's paint). */
+  /** How far up tiles, brick or plaster go from the floor. 0 or unset means full height. Painted wall above. */
+  decorativeHeightCm?: number;
+  /** Paint colour above part-height panelling, tiles, brick or plaster. */
   upperColor?: string;
   decorative?: DecorativeFinish;
 }
@@ -456,6 +458,7 @@ export type FurnitureCategory =
   | "cabinet"
   | "dressingRoom"
   | "household"
+  | "garageStorage"
   | "kitchenBase"
   | "kitchenWall"
   | "kitchenTall"
@@ -718,6 +721,21 @@ export interface ProceduralParams {
   decor?: DecorKind;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
+  /** Garage storage: which kind (see lib/furniture/garage.ts). Its bays, lockers or bikes across are `sections`, its shelves or drawers high `shelves`. */
+  garage?: GarageStorageKind;
+  /** Garage wall units: what each section is, left to right. */
+  bays?: GarageBay[];
+  /** Garage racking: what the shelves are made of. */
+  deck?: "board" | "wire" | "steel";
+  /** Tool walls, and the board above a workbench: the kind of board, and which tools hang on it. */
+  toolBoard?: ToolBoardStyle;
+  toolSet?: ToolSet;
+  /** Workbenches: what is under the top, a board behind it, and a vice on it. */
+  benchUnder?: "open" | "shelf" | "drawers" | "cupboards" | "mixed";
+  benchBack?: "none" | "board";
+  vice?: boolean;
+  /** Workbenches and tool chests: on wheels. */
+  castors?: boolean;
   /** Cars: which one (see lib/furniture/cars.ts). */
   car?: CarKind;
   /** Wall clocks: the design (left out, the plain round one) and what marks the hours. */
@@ -1051,6 +1069,26 @@ export type DecorKind =
   | "deskTidy"
   | "globe"
   | "sewingMachine"
+  // garage
+  | "toolBox"
+  | "cordlessDrill"
+  | "paintTins"
+  | "petrolCan"
+  | "extensionReel"
+  | "benchVice"
+  | "benchGrinder"
+  | "sprayCans"
+  | "motorOil"
+  | "carBattery"
+  | "washBucket"
+  | "bikeHelmet"
+  | "football"
+  | "storageBox"
+  | "screwOrganiser"
+  | "workRadio"
+  | "trafficCone"
+  | "skateboard"
+  | "wateringCan"
   // pets, games and Christmas
   | "fishTank"
   | "petBowls"
@@ -1122,6 +1160,37 @@ export type HouseholdKind =
   | "keyHooks"
   | "wallClock"
   | "noticeboard"
+  // garage
+  | "bicycle"
+  | "kidsBike"
+  | "scooter"
+  | "extensionLadder"
+  | "lawnmower"
+  | "wheelbarrow"
+  | "pressureWasher"
+  | "shopVac"
+  | "airCompressor"
+  | "tableSaw"
+  | "pillarDrill"
+  | "trestles"
+  | "generator"
+  | "sackTruck"
+  | "tyreStack"
+  | "trolleyJack"
+  | "carRamps"
+  | "chestFreezer"
+  | "recyclingBoxes"
+  | "campingGear"
+  | "golfBag"
+  | "surfboard"
+  | "skis"
+  | "roofBox"
+  | "punchBag"
+  | "tableTennis"
+  | "hoseReel"
+  | "fireExtinguisher"
+  | "boiler"
+  | "fuseBox"
   // Christmas
   | "christmasTree"
   | "wreath"
@@ -1143,6 +1212,12 @@ export type HouseholdKind =
 /** Wall clock designs, and what shows the hours: see lib/furniture/clocks.ts. */
 export type ClockStyle = "classic" | "station" | "porthole" | "skeleton" | "sunburst" | "ballSpoke" | "disc" | "hoop" | "square" | "pendulum" | "stickOn" | "digital";
 export type ClockFace = "marks" | "numbers" | "roman" | "dots" | "plain";
+
+/** Garage storage: see lib/furniture/garage.ts. */
+export type GarageStorageKind = "racking" | "wallSystem" | "workbench" | "toolWall" | "toolChest" | "lockers" | "totes" | "overhead" | "bikeHooks" | "bikeStand" | "binWall" | "wallRack";
+export type GarageBay = "tall" | "broom" | "cupboards" | "drawers" | "desk" | "shelves" | "tools" | "boxes";
+export type ToolBoardStyle = "peg" | "slat" | "rail" | "mesh" | "plain";
+export type ToolSet = "hand" | "power" | "garden" | "sports" | "mixed";
 
 /** Things that furnish a dressing room: see lib/furniture/dressing.ts. */
 export type DressingKind =
@@ -1359,6 +1434,12 @@ export interface RoomDesign extends DesignContent {
   mockups?: Mockup[];
   /** Account that made it, when signed in (households show whose design is whose). */
   createdBy?: string;
+  /**
+   * Accounts of the people in the household whose design it is, when someone
+   * has said so. Until then it belongs to whoever made it; an empty list is
+   * nobody's.
+   */
+  owners?: string[];
   /**
    * Account that locked it. Only that person can change or delete a locked
    * design; everyone else in the household can look and make their own copy.
