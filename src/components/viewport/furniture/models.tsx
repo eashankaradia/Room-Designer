@@ -32,6 +32,8 @@ import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
+import { LaptopModel, MonitorModel } from "./ComputerModel";
+import { Powered, useGlowBoost, usePieceOn, useShutIn } from "./Powered";
 import { BathroomModel } from "./BathroomModel";
 import { StairRail } from "./StairRail";
 import { TvPanelModel } from "./TvPanelModel";
@@ -1113,7 +1115,7 @@ function tvPictureTexture() {
 }
 
 /** A screen that shows programmes while the day plays. One material, on or off: switching it builds nothing. */
-function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, live: boolean, realistic: boolean) {
+function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, shut: boolean, live: boolean, realistic: boolean) {
   const screen = React.useMemo(
     () => (live ? new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.25 }) : null),
     [live],
@@ -1123,7 +1125,7 @@ function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: b
     if (!screen) return;
     const glow = on ? showProgramme() : 0;
     screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
-    if (light.current) light.current.intensity = on ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
+    if (light.current) light.current.intensity = on && !shut ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
   });
   return screen;
 }
@@ -1178,7 +1180,8 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const live = useUIStore((s) => s.live);
   const light = React.useRef<THREE.RectAreaLight>(null);
-  const playing = useLiveScreen(light, on, live, realistic);
+  const shut = useShutIn(p);
+  const playing = useLiveScreen(light, on, shut, live, realistic);
   const arm = tvOnArm(p);
   const pose = tvPose(p);
   const panelT = Math.min(TV_PANEL_CM, d);
@@ -1203,7 +1206,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on && !house?.away ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
+      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on && !shut && !house?.away ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
       </group>
       {arm ? (
         <TvArms p={p} m={m} />
@@ -1294,7 +1297,22 @@ function Print({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo: THREE.T
  * The generated model for a placement. `photo`, when given, is the product
  * photo: laid across a rug's top, or shown on the face of a print.
  */
-export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement; ceilingCm: number; photo?: THREE.Texture | null }) {
+interface ModelProps {
+  p: FurniturePlacement;
+  ceilingCm: number;
+  photo?: THREE.Texture | null;
+}
+
+/** A piece of furniture, with its screen or light on or off if it has one. */
+export function FurnitureModel(props: ModelProps) {
+  return (
+    <Powered p={props.p}>
+      <PieceShape {...props} />
+    </Powered>
+  );
+}
+
+function PieceShape({ p, ceilingCm, photo }: ModelProps) {
   const m = useMats(p, p.category === "rug" || p.category === "doormat" ? photo : null);
   if (photo && p.category === "decoration") return <Print p={p} m={m} photo={photo} />;
   switch (p.category) {
@@ -1375,9 +1393,9 @@ export function FurnitureModel({ p, ceilingCm, photo }: { p: FurniturePlacement;
     case "cushion":
       return <Cushion p={p} m={m} />;
     case "monitor":
-      return <Screen p={p} m={m} />;
+      return <MonitorModel p={p} m={m} />;
     case "laptop":
-      return <Laptop p={p} m={m} />;
+      return <LaptopModel p={p} m={m} />;
     case "appliance":
       return kitchenDesign(p) ? <KitchenModel p={p} m={m} /> : <Appliance p={p} m={m} />;
     case "bathroomSink":
@@ -1650,47 +1668,6 @@ function Cushion({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-function Screen({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
-  const d = p.depthCm;
-  const h = p.heightCm;
-  const panelH = Math.min(h - 8, w * 0.6);
-  const glass = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.15, metalness: 0.4 }), []);
-  React.useEffect(() => () => glass.dispose(), [glass]);
-  return (
-    <group>
-      <B x0={-w * 0.18} x1={w * 0.18} y0={0} y1={1.2} z0={-d / 2} z1={d / 2 - 2} m={m.accent} r={0.5} />
-      <B x0={-2.5} x1={2.5} y0={1.2} y1={h - panelH / 2} z0={-3} z1={-1} m={m.accent} />
-      <B x0={-w / 2} x1={w / 2} y0={h - panelH} y1={h} z0={-1} z1={1.5} m={m.main} r={0.4} />
-      <mesh position={[0, h - panelH / 2, 1.55]} material={glass}>
-        <planeGeometry args={[w - 1.6, panelH - 1.6]} />
-      </mesh>
-    </group>
-  );
-}
-
-function Laptop({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
-  const d = p.depthCm;
-  const base = 1.6;
-  const lidLen = Math.min(d, w * 0.7);
-  const open = (110 * Math.PI) / 180;
-  const glass = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#0b0c0e", roughness: 0.2, metalness: 0.3 }), []);
-  React.useEffect(() => () => glass.dispose(), [glass]);
-  return (
-    <group>
-      <B x0={-w / 2} x1={w / 2} y0={0} y1={base} z0={-d / 2} z1={d / 2} m={m.main} r={0.4} />
-      <B x0={-w / 2 + 2} x1={w / 2 - 2} y0={base} y1={base + 0.1} z0={-d / 2 + 2} z1={d / 2 - 8} m={m.accent} />
-      <group position={[0, base, -d / 2]} rotation={[open - Math.PI / 2, 0, 0]}>
-        <B x0={-w / 2} x1={w / 2} y0={0} y1={lidLen} z0={-0.8} z1={0} m={m.main} r={0.3} />
-        <mesh position={[0, lidLen / 2, 0.05]} material={glass}>
-          <planeGeometry args={[w - 2, lidLen - 2]} />
-        </mesh>
-      </group>
-    </group>
-  );
-}
-
 /* --------------------------------- Appliances -------------------------------- */
 
 /* ------------------------------ Fitted kitchen ----------------------------- */
@@ -1767,6 +1744,22 @@ function KitchenUnit({ p, m }: { p: FurniturePlacement; m: Mats }) {
       <UnitBody p={p} lay={lay} m={m} front={front} />
     </group>
   );
+}
+
+/** The two lamps under a plain cooker hood. */
+function HoodLamps({ w, z }: { w: number; z: number }) {
+  const on = usePieceOn();
+  const boost = useGlowBoost();
+  const lamp = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#d9d6cf", roughness: 0.3, emissive: "#ffdfae", emissiveIntensity: 0 }), []);
+  React.useEffect(() => () => lamp.dispose(), [lamp]);
+  React.useLayoutEffect(() => {
+    lamp.emissiveIntensity = on ? boost : 0;
+  }, [lamp, on, boost]);
+  return [-1, 1].map((s) => (
+    <mesh key={s} position={[s * w * 0.25, -0.25, z]} material={lamp}>
+      <cylinderGeometry args={[2, 2, 0.3, 20]} />
+    </mesh>
+  ));
 }
 
 function Appliance({ p, m }: { p: FurniturePlacement; m: Mats }) {
@@ -1893,6 +1886,7 @@ function Appliance({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <group>
           <B x0={-w / 2} x1={w / 2} y0={0} y1={canopy} z0={-d / 2} z1={d / 2} m={m.main} r={0.6} />
           <B x0={-w / 2 + 3} x1={w / 2 - 3} y0={-0.2} y1={0.2} z0={-d / 2 + 3} z1={d / 2 - 3} m={m.accent} />
+          <HoodLamps w={w} z={d / 2 - 7} />
           <B x0={-cw / 2} x1={cw / 2} y0={canopy} y1={h} z0={-d / 2} z1={-d / 2 + Math.min(26, d * 0.55)} m={m.main} />
         </group>
       );

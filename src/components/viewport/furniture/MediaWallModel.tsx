@@ -8,6 +8,7 @@ import { Contents } from "./storage/Contents";
 import { Bar, B } from "./primitives";
 import { StyledFront, frontStyle } from "./StyledFront";
 import { Battens, ShelfLights, type StorageMats } from "./StorageParts";
+import { useGlowBoost, usePieceOn } from "./Powered";
 
 const FLAMES = { amber: ["#ff8a2a", "#ffc46b"], blue: ["#3f8cff", "#a9d4ff"], violet: ["#a45bff", "#e3c2ff"] };
 
@@ -23,7 +24,8 @@ export function MediaWall({ p, m }: { p: FurniturePlacement; m: StorageMats }) {
   const w = p.widthCm;
   const back = -d / 2;
   const front = d / 2;
-  const lit = q.led !== false;
+  const on = usePieceOn();
+  const lit = q.led !== false && on;
   const holes = [L.tv, L.fire, ...L.shelves].filter((h) => h !== null) as Opening[];
   const led = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#fff4dc", emissive: new THREE.Color(q.ledColor ?? "#ffd9a0"), emissiveIntensity: lit ? 1.6 : 0 }), [lit, q.ledColor]);
   React.useEffect(() => () => led.dispose(), [led]);
@@ -102,15 +104,18 @@ const FLAME = new THREE.LatheGeometry([[0, 0], [0.7, 0.05], [0.98, 0.18], [0.95,
 /** What burns: a glowing ribbon, or flames over logs or crystals. */
 function FireBed({ o, z, front, bed, flame }: { o: Opening; z: number; front: number; bed: "ribbon" | "logs" | "crystals"; flame: keyof typeof FLAMES }) {
   const [glow, tip] = FLAMES[flame];
+  const on = usePieceOn();
+  const bright = useGlowBoost();
+  const boost = on ? (bright > 1 ? 3 : 1) : 0;
   const mats = React.useMemo(
     () => ({
-      bed: new THREE.MeshStandardMaterial({ color: "#2a1408", emissive: new THREE.Color(glow), emissiveIntensity: 1.8, roughness: 0.8 }),
+      bed: new THREE.MeshStandardMaterial({ color: "#2a1408", emissive: new THREE.Color(glow), emissiveIntensity: 1.8 * boost, roughness: 0.8 }),
       flame: new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
       tip: new THREE.MeshBasicMaterial({ color: tip, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }),
       log: new THREE.MeshStandardMaterial({ color: "#4a3527", roughness: 0.95 }),
-      stone: new THREE.MeshStandardMaterial({ color: "#e6eef2", emissive: new THREE.Color(glow), emissiveIntensity: 0.25, roughness: 0.1 }),
+      stone: new THREE.MeshStandardMaterial({ color: "#e6eef2", emissive: new THREE.Color(glow), emissiveIntensity: 0.25 * boost, roughness: 0.1 }),
     }),
-    [glow, tip],
+    [glow, tip, boost],
   );
   React.useEffect(() => () => Object.values(mats).forEach((x) => x.dispose()), [mats]);
   const strip = <B x0={o.x0 + 4} x1={o.x1 - 4} y0={o.y0 + 3} y1={o.y0 + (bed === "ribbon" ? 11 : 5)} z0={z} z1={z + 6} m={mats.bed} />;
@@ -124,7 +129,7 @@ function FireBed({ o, z, front, bed, flame }: { o: Opening; z: number; front: nu
   return (
     <group>
       {strip}
-      {Array.from({ length: n }, (_, i) => {
+      {on && Array.from({ length: n }, (_, i) => {
         const x = o.x0 + 6 + ((i + 0.5) * span) / n;
         const h = high * 0.62 * vary(i);
         return (

@@ -52,6 +52,17 @@ export function fitsOnShelf(p: FurniturePlacement, o: FurniturePlacement): boole
   return !!s && p.heightCm <= s.clear + 0.5;
 }
 
+/** Shut away behind a cupboard's doors, where nothing it gives out reaches the room. */
+export const shutIn = (p: FurniturePlacement, furniture: FurniturePlacement[]): boolean =>
+  p.elevationCm > 0 &&
+  furniture.some((o) => {
+    if (o.id === p.id || isShelving(o) || !hasInside(o)) return false;
+    const s = shelfUnder(p, o);
+    if (!s || s.clear === Infinity) return false;
+    const key = insideShelves(o).find((i) => i.row === s.row)?.key;
+    return storageSpaces(o).some((i) => i.key === key && !i.visible);
+  });
+
 /** Rows of `o` that something in the room stands on, as "0,3". */
 export const takenRows = (o: FurniturePlacement, others: FurniturePlacement[]): string =>
   [...new Set(others.flatMap((f) => (f.id !== o.id && f.elevationCm > o.elevationCm ? shelfUnder(f, o)?.row ?? [] : [])))].sort((a, b) => a - b).join(",");

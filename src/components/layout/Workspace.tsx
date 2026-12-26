@@ -10,6 +10,7 @@ import { Fence, Check,
   ImagePlus,
   MoreHorizontal,
   Copy,
+  LampDesk,
   Lightbulb,
   Lock,
   ArrowDownUp,
@@ -101,6 +102,8 @@ import {
 import type { GizmoMode } from "@/lib/store/uiStore";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
+import { newLight } from "@/lib/furniture/catalog";
+import { isOn, powerOf, switched } from "@/lib/furniture/switches";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { LiveBar, PlayButton } from "../live/LiveBar";
 import { useLive } from "@/lib/live/liveStore";
@@ -1145,8 +1148,42 @@ function PieceMoreMenu({ locked, snapping, onLock, onTurn, onDuplicate, onSnap }
   );
 }
 
-/** Switches that only make sense for some pieces: lights and TVs. */
+/** Switches that only make sense for some pieces: anything with a screen or a light, doors, recliners. */
 function QuickToggles({ item }: { item: FurniturePlacement }) {
+  return (
+    <>
+      <PowerButton item={item} />
+      <PieceToggles item={item} />
+    </>
+  );
+}
+
+/** On or off, for anything with a screen or a light in it that isn't a TV or a light fitting; and a light bar for a monitor without one. */
+function PowerButton({ item }: { item: FurniturePlacement }) {
+  const room = useActiveRoom()!;
+  const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const power = item.category === "tv" ? null : powerOf(item);
+  if (!power) return null;
+  const on = isOn(item);
+  const addBar = () => {
+    updateFurniture(room.id, item.id, { params: { ...item.params, lightBar: true }, light: item.light ?? newLight({ lightBar: true }) });
+    useProjectStore.getState().switchLights(room.id, item.id, true);
+  };
+  return (
+    <>
+      <IconButton label={`Turn the ${power.noun} ${on ? "off" : "on"}`} active={on} onClick={() => updateFurniture(room.id, item.id, { params: switched(item, !on) })} data-testid="power">
+        <Power className={cx("h-4 w-4", on && "text-accent")} />
+      </IconButton>
+      {item.category === "monitor" && !item.params.lightBar && item.modelKind !== "manufacturer" && !isViewOnly() && (
+        <button type="button" disabled={!!item.locked} onClick={addBar} title="Add a light bar on top of the monitor" data-testid="add-light-bar" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-40">
+          <LampDesk className="h-4 w-4" /> Light bar
+        </button>
+      )}
+    </>
+  );
+}
+
+function PieceToggles({ item }: { item: FurniturePlacement }) {
   const room = useActiveRoom()!;
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
   const storageOpen = useUIStore((s) => s.storageOpen);

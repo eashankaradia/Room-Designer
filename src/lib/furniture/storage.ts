@@ -72,8 +72,8 @@ function wardrobeSpaces(p: Piece): StorageSpace[] {
       const base = { run: frame, x0: b.x0 + (i === 0 ? t : t / 2), x1: b.x1 - (i === run.bays.length - 1 ? t : t / 2), z0: zB + t, z1: zF - 1, drawn: true, visible: seen };
       if (base.x1 - base.x0 < 8) return;
       const y0 = lay.doorY0 + t;
-      const inside = bayInside(y0, lay.doorY1 - t, b.fill);
       const key = `r${r}b${i}`;
+      const inside = bayInside(y0, lay.doorY1 - t, b.fill, p.params.noShelves?.includes(key));
       const shelves = inside.shelves.map((s, j): StorageSpace => ({ ...base, key: s.name === "shelf" ? `${key}s${j}` : key + s.name, name: join(where, s.name === "floor" ? "Under the rail" : s.name === "top" ? "Top shelf" : upwards(j, inside.shelves.length, "shelf")), kind: "shelf", y: s.y, clear: s.clear })).reverse();
       out.push(...shelves.filter((s) => s.y > y0));
       if (inside.rail !== null) out.push({ ...base, key: `${key}rail`, name: join(where, "Rail"), kind: "rail", y: y0 + 6, clear: inside.rail - y0 - 6 });

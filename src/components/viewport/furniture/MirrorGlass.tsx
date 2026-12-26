@@ -6,6 +6,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { createPortal, useFrame } from "@react-three/fiber";
 import { useUIStore } from "@/lib/store/uiStore";
 import type { FurniturePlacement } from "@/lib/types";
+import { powerOf, switched } from "@/lib/furniture/switches";
 import { CANDELA_TO_SCENE, defaultRoomLighting, isLight, kelvinToHex, lightOf } from "@/lib/lighting";
 import { emittersOf } from "@/lib/lightMap";
 import { imagesEach, mirrorCount, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
@@ -267,8 +268,8 @@ function RealisticMirrorGlow({ w, h, shape }: { w: number; h: number; shape: Mir
 /** How many lights a mirror could show with everything switched on (a spotlight track is three, a light bar several). */
 function lightCount(pieces: FurniturePlacement[]) {
   const furniture = pieces
-    .filter((f) => isLight(f) || f.category === "tv")
-    .map((f) => (f.category === "tv" ? { ...f, params: { ...f.params, tvOn: true } } : { ...f, light: { ...lightOf(f), on: true, lumens: 1 } }));
+    .filter((f) => isLight(f) || powerOf(f))
+    .map((f) => ({ ...f, ...(powerOf(f) ? { params: switched(f, true) } : {}), ...(isLight(f) ? { light: { ...lightOf(f), on: true, lumens: 1 } } : {}) }));
   return emittersOf({ furniture }, { ...defaultRoomLighting(), fixtures: 1, overhead: true }).length;
 }
 const DARK: MirrorImage = { kind: "lamp", pos: [0, 0, 0], candela: 0, angle: 0.5, kelvin: 2900 };

@@ -137,10 +137,10 @@ export function roomGlow(room: Room, lighting: RoomLighting, setup: DaylightSetu
   let lm = 0;
   let k = 0;
   for (const p of room.furniture) {
-    const e = emitters.filter((x) => x.id === p.id).reduce((n, x) => n + x.lumens, 0);
-    if (e > 0) {
-      lm += e;
-      k += e * (isLight(p) ? lightOf(p).kelvin : 6500);
+    for (const e of emitters) {
+      if (e.id !== p.id) continue;
+      lm += e.lumens;
+      k += e.lumens * (e.kelvin ?? (isLight(p) ? lightOf(p).kelvin : 6500));
     }
   }
   const lampK = lm > 0 ? k / lm : 2700;

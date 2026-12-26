@@ -7,6 +7,7 @@ import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
 import { SmallModel } from "./household/HouseholdModel";
+import { useGlowBoost, usePieceOn } from "./Powered";
 
 /**
  * Home items (category "decoration", params.decor): record player, records,
@@ -48,11 +49,27 @@ function useExtras() {
       screen: new THREE.MeshStandardMaterial({ color: "#5f8ba6", emissive: "#35607c", emissiveIntensity: 0.35, roughness: 0.15 }),
       white: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.25, roughness: 0.4 }),
       sun: new THREE.MeshStandardMaterial({ color: "#f6cf5f", emissive: "#e0a92f", emissiveIntensity: 0.3, roughness: 0.4 }),
+      beam: new THREE.MeshBasicMaterial({ color: "#eaf2ff" }),
+      flame: new THREE.MeshBasicMaterial({ color: "#ffbe63" }),
       lens: new THREE.MeshPhysicalMaterial({ color: "#1a2233", roughness: 0.04, metalness: 0.2, clearcoat: 1 }),
       spines: SPINES.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 })),
     }),
     [],
   );
+  const on = usePieceOn();
+  const boost = useGlowBoost();
+  React.useLayoutEffect(() => {
+    const show = (m: THREE.MeshStandardMaterial, lit: string, dark: string, glow: number) => {
+      m.color.set(on ? lit : dark);
+      m.emissiveIntensity = on ? glow * boost : 0;
+    };
+    show(mats.blue, "#7fb4e8", "#2b3036", 0.5);
+    show(mats.screen, "#5f8ba6", "#0b0e11", 0.35);
+    show(mats.white, "#ffffff", "#0b0e11", 0.25);
+    show(mats.sun, "#f6cf5f", "#0b0e11", 0.3);
+    mats.beam.color.set("#eaf2ff").multiplyScalar(boost);
+    mats.flame.color.set("#ffbe63").multiplyScalar(boost);
+  }, [mats, on, boost]);
   React.useEffect(() => () => {
     Object.values(mats).flat().forEach((m) => (m as THREE.Material).dispose());
   }, [mats]);
@@ -351,10 +368,14 @@ function Flowers({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorM
   );
 }
 
+/** A candle's flame, 3 cm high. */
+const CANDLE_FLAME = new THREE.LatheGeometry([[0, 0], [0.42, 0.35], [0.52, 0.8], [0.4, 1.4], [0.18, 2.2], [0, 3]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
+
 function Candles({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
   const tray = Math.min(1, h * 0.06);
   const r = Math.min(d / 2 - 0.5, (w - 2) / 6);
   const heights = [0.72, 1, 0.55];
+  const lit = usePieceOn();
   return (
     <group>
       <Bx x0={-w / 2} x1={w / 2} y0={0} y1={tray} z0={-d / 2} z1={d / 2} m={m.accent} r={0.4} />
@@ -365,6 +386,7 @@ function Candles({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorM
           <group key={i}>
             <Cyl x={cx} y0={tray} h={ch} r={r} m={m.main} />
             <Cyl x={cx} y0={tray + ch} h={1.2} r={0.12} m={x.wick} seg={6} />
+            {lit && <mesh position={[cx, tray + ch + 0.6, 0]} geometry={CANDLE_FLAME} material={x.flame} />}
           </group>
         );
       })}
@@ -562,6 +584,7 @@ function SmartDisplay({ w, d, h, m, x }: Shape) {
 }
 
 function ProjectorBox({ w, d, h, m, x }: Shape) {
+  const on = usePieceOn();
   const r = h * 0.3;
   const cx = w * 0.22;
   return (
@@ -569,7 +592,7 @@ function ProjectorBox({ w, d, h, m, x }: Shape) {
       {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Cyl key={`${sx}${sz}`} x={sx * (w / 2 - 3)} z={sz * (d / 2 - 3)} y0={0} h={1} r={1.1} m={x.dark} seg={14} />))}
       <Bx x0={-w / 2} x1={w / 2} y0={0.9} y1={h} z0={-d / 2} z1={d / 2 - 1} m={m.main} r={1.8} />
       <FrontDisc x={cx} y={h / 2 + 0.4} z={d / 2 - 1.2} r={r + 0.9} depth={1.2} m={m.accent} />
-      <FrontDisc x={cx} y={h / 2 + 0.4} z={d / 2 - 0.1} r={r} depth={0.1} m={x.lens} />
+      <FrontDisc x={cx} y={h / 2 + 0.4} z={d / 2 - 0.1} r={r} depth={0.1} m={on ? x.beam : x.lens} />
       {Array.from({ length: 7 }, (_, i) => (
         <Bx key={i} x0={-w / 2 + 3} x1={-w * 0.02} y0={h * 0.25 + i * h * 0.08} y1={h * 0.25 + i * h * 0.08 + 0.35} z0={d / 2 - 1.02} z1={d / 2 - 0.9} m={x.dark} />
       ))}

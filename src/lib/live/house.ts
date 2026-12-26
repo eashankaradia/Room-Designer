@@ -5,6 +5,7 @@ import { LAMP_META, isLight, lampOf, lightOf } from "../lighting";
 import { PRESETS, placementFromPreset } from "../furniture/catalog";
 import { ASLEEP, IN_BED, TV_DOINGS, membersOf, planHour, type Doing, type Member, type Plan } from "./cast";
 import { VIBE_ORDER, isDark, isNight, vibeAt, type Moment } from "./day";
+import { isOn, switched } from "../furniture/switches";
 
 /**
  * The rooms of a home as they are at a moment of the day: the sun where it is,
@@ -85,6 +86,21 @@ const sameLight = (a: LightSettings | undefined, b: LightSettings) => !!a && a.o
 /** The eye opens up as the light goes, so that short winter days and evenings by lamplight still look like something. */
 const exposureAt = (m: Moment) => 1 + 0.7 * (1 - Math.min(1, seasonalSun(m.season, m.hour).daylight) ** 2);
 
+const HEARTH = new Set(["woodStove", "fireSurround"]);
+/** Should something with a screen or a light be on now? Null leaves it as it was set. */
+function switchedTo(f: FurniturePlacement, m: Moment, doings: Doing[]): boolean | null {
+  const awake = doings.some((d) => !ASLEEP.has(d));
+  const evening = isDark(m) && !isNight(m.hour) && m.hour >= 12;
+  if (f.category === "monitor" || f.category === "laptop") return doings.some((d) => d === "work");
+  if (f.params.appliance === "extractor") return doings.includes("cook");
+  if (f.params.decor === "candles") return evening && awake && ["cosy", "bedtime"].includes(vibeAt(m));
+  if (f.params.decor === "vanityMirror") return doings.includes("mirror");
+  if (f.params.decor === "projector") return false;
+  if (HEARTH.has(f.params.household ?? "")) return evening && awake;
+  if (f.params.household === "christmasTree") return evening;
+  return null;
+}
+
 /** One room at this moment. `people` are the ones who are ever in it: where each is now is in the plan. */
 export function roomAt(room: Room, m: Moment, plan: Plan, people: FurniturePlacement[]): Room {
   const doings = [...plan.values()].filter((t) => t.roomId === room.id).map((t) => t.doing);
@@ -103,6 +119,10 @@ export function roomAt(room: Room, m: Moment, plan: Plan, people: FurniturePlace
       const light = { ...own, on: on.has(f.id), kelvin: Math.min(own.kelvin, lamps.kelvin) };
       furniture.push(sameLight(f.light, light) ? f : { ...f, light });
     } else furniture.push(f);
+    // screens and small lights go with what people are doing, and fires and candles with the evening
+    const last = furniture[furniture.length - 1];
+    const to = switchedTo(last, m, doings);
+    if (to !== null && isOn(last) !== to) furniture[furniture.length - 1] = { ...last, params: switched(last, to) };
   }
   const features = room.features.map((f): ArchitecturalFeature =>
     (f.type === "window" || f.type === "bayWindow") && f.dressing && f.dressing.kind !== "none" ? { ...f, dressing: drawn(f.dressing, shut ? 100 : 0) } : f,

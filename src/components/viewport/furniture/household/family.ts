@@ -21,9 +21,9 @@ function screen(k: DressKit, half: number, y0: number, y1: number, z: number, le
   const s = dressKit(1);
   const h = (y1 - y0) / Math.cos(lean);
   s.pad("main", C, -half, half, 0, h, -1.6, 1.6, 1.2);
-  s.box("shiny", "#33566b", -half + 1.6, half - 1.6, 1.6, h - 1.6, 1.6, 1.8);
+  s.box("display", "#33566b", -half + 1.6, half - 1.6, 1.6, h - 1.6, 1.6, 1.8);
   const step = (2 * half - 8) / 7;
-  for (let i = 0; i < 7; i++) s.box("cloth", "#b9d3dc", -half + 4 + i * step, -half + 4 + (i + 0.6) * step, h * 0.2, h * (0.34 + ((i * 5) % 4) * 0.12), 1.8, 1.95);
+  for (let i = 0; i < 7; i++) s.box("display", "#b9d3dc", -half + 4 + i * step, -half + 4 + (i + 0.6) * step, h * 0.2, h * (0.34 + ((i * 5) % 4) * 0.12), 1.8, 1.95);
   k.absorb(s, new THREE.Matrix4().makeTranslation(0, y0, z).multiply(new THREE.Matrix4().makeRotationX(-lean)));
 }
 

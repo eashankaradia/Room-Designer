@@ -14,7 +14,7 @@ import { Kit, type V3 } from "../../garden/kit";
  * piece's own materials, so they follow its colours and finishes; the rest
  * are shared, and take the colour each part is given.
  */
-export type DressMat = "main" | "accent" | "metal" | "fabric" | "white" | "cloth" | "leather" | "shiny" | "glass" | "mirror" | "glow" | "ember";
+export type DressMat = "main" | "accent" | "metal" | "fabric" | "white" | "cloth" | "leather" | "shiny" | "glass" | "mirror" | "glow" | "ember" | "display";
 export type DressKit = Kit<DressMat>;
 export const dressKit = (seed: number): DressKit => new Kit<DressMat>(seed);
 

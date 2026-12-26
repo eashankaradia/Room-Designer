@@ -12,6 +12,7 @@ import { frontStyle } from "./StyledFront";
 import { ShelfFill } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { thingsIn } from "@/lib/furniture/storage";
+import { usePieceOn } from "./Powered";
 
 /**
  * Wall shelves and bookcases, drawn from shelvingLayout, so the boards you see
@@ -33,14 +34,15 @@ export function ShelvingModel({ p, m }: { p: FurniturePlacement; m: StorageMats 
   const legs = q.legs ?? (kind === "cubes" ? "none" : "plinth");
   const boxed = lay.panels.some((b) => b.y1 > h * 0.5) && kind !== "ledge";
   // under every shelf; a shelf with nothing below it lights the wall
-  const lit: Lit[] = !q.led
+  const on = usePieceOn();
+  const lit: Lit[] = !q.led || !on
     ? []
     : boxed
       ? lay.spaces.filter((s) => s.clear !== Infinity && (!s.front || s.front === "glass")).map((s) => ({ x0: s.x0, x1: s.x1, y0: s.y, y1: s.y + s.clear, z0: s.z0 + (backOf(p) === "boarded" ? 0.9 : 0), z1: s.z1 - (s.front ? 3 : 0) }))
       : lay.boards.map((b, i) => ({ x0: b.x0 * (kind === "corner" ? 0.7 : 1), x1: b.x1 * (kind === "corner" ? 0.7 : 1), y0: i ? lay.boards[i - 1].y1 : b.y0 - 45, y1: b.y0, z0: -d / 2, z1: b.z1 })).filter((a) => a.y0 > -46 && a.y0 + p.elevationCm > 0);
   return (
     <group>
-      {q.led && <ShelfLights areas={lit} color={q.ledColor ?? WARM_LED} />}
+      {lit.length > 0 && <ShelfLights areas={lit} color={q.ledColor ?? WARM_LED} />}
       {!!lay.topH && <TopSlab w={w} d={d} y0={h - lay.topH} y1={h} style={q.topStyle} m={m.part("top", m.main)} />}
       {!!lay.baseH && legs !== "plinth" && <Legs w={w} d={d} h={lay.baseH} style={legs} m={m.part("legs", legs === "metal" || legs === "hairpin" ? m.metal : m.accent)} />}
       {backOf(p) === "boarded" && lay.panels.filter((b) => b.back).map((b) => <BoardedBack key="boards" area={b} z={b.z1} m={back} />)}

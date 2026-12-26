@@ -113,7 +113,7 @@ export function cabinetLayout(p: Pick<FurniturePlacement, "params" | "widthCm" |
   const columns = half ? [...row(-w / 2, -half, each), ...row(half, w / 2, each)] : row(-face / 2, face / 2, n);
   // behind an arch, the shelves stop where the curve starts
   const inside = (kind === "arched" ? h - archRise(p) : top) - doorY0;
-  const spaces = Math.max(1, Math.min(8, Math.round(q.shelves ?? inside / 36)));
+  const spaces = q.noShelves?.length ? 1 : Math.max(1, Math.min(8, Math.round(q.shelves ?? inside / 36)));
   const open = !!q.doorsOpen;
   const shelves = Array.from({ length: spaces + (kind === "arched" ? 1 : 0) }, (_, i) => doorY0 + 1.8 + (i * (inside - 1.8)) / spaces);
   // two tiers of doors meet at the shelf nearest two fifths of the way up

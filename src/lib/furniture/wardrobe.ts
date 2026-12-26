@@ -237,8 +237,9 @@ export interface BayInside {
   rail: number | null;
 }
 
-/** What is inside a bay between its floor (y0) and ceiling (y1): shelves, or a rail with a shelf over it. */
-export function bayInside(y0: number, y1: number, fill: "hang" | "shelves"): BayInside {
+/** What is inside a bay between its floor (y0) and ceiling (y1): shelves, or a rail with a shelf over it. `bare`: neither, to make room for a TV. */
+export function bayInside(y0: number, y1: number, fill: "hang" | "shelves", bare = false): BayInside {
+  if (bare) return { rail: null, shelves: [{ y: y0, clear: y1 - y0 - WARDROBE_T / 2, name: "shelf" }] };
   if (fill === "shelves") {
     const n = Math.max(2, Math.min(6, Math.floor((y1 - y0) / 38)));
     const gap = (y1 - y0) / n;

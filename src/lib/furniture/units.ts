@@ -165,7 +165,8 @@ export function isHollow(p: Input, c: UnitCell, lay: UnitLayout = unitLayout(p))
 export const drawerPull = (depth: number, row: number, stack: number) => depth * (stack > 1 ? 0.72 - (0.47 * row) / (stack - 1) : 0.55);
 
 /** How many shelf spaces a door hides, or an open space has. */
-export function shelvesIn(p: Pick<Input, "category">, c: UnitCell): number {
+export function shelvesIn(p: Pick<Input, "category" | "params">, c: UnitCell): number {
+  if (p.params.noShelves?.includes(c.key)) return 1;
   const h = c.y1 - c.y0;
   if (c.kind === "open") return isKitchenUnit(p) ? 3 : 2;
   if (c.kind !== "door") return 1;

@@ -624,7 +624,7 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "bollard" | "lantern" | "festoon" | "firePit";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit";
   /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
   lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
@@ -633,6 +633,11 @@ export interface ProceduralParams {
   screenInches?: number;
   tvMount?: "wall" | "stand";
   tvOn?: boolean;
+  /** Anything else with a screen or a light in it: whether it is switched on (left out, as that kind of thing usually is). See lib/furniture/switches.ts. */
+  on?: boolean;
+  /** Computer monitors: an ultrawide screen (21:9), and a light bar along the top (its bulb is the piece's `light`). */
+  screenWide?: boolean;
+  lightBar?: boolean;
   /** TVs on the wall: on a bracket that pulls out, whether it is out now, and how far out (wall to the back of the screen) and round it then goes. See lib/furniture/tvArm.ts. */
   tvArm?: boolean;
   tvPulled?: boolean;
@@ -788,6 +793,8 @@ export interface ProceduralParams {
   mirrorDoors?: number[];
   /** Wardrobes, cabinets, chests, sideboards and kitchen units: show the doors and drawers open, with what is inside. */
   doorsOpen?: boolean;
+  /** Cupboards and wardrobes: parts whose shelves are out to make room for a TV (see lib/furniture/tvPlaces.ts). */
+  noShelves?: string[];
   /** Storage: what is kept in each part of it, by the part's key (see lib/furniture/storage.ts). */
   contents?: Record<string, SpaceContents>;
   /** Wardrobes: drawers below the doors (0 to 3). */

@@ -506,6 +506,7 @@ const RECIPES: Record<KitchenDesign, Recipe> = {
     const b = -d / 2;
     k.pad("main", C, -w * 0.32, w * 0.32, 0, 6, b, d / 2 - 8, 0.8);
     k.box("accent", C, -w * 0.29, w * 0.29, -0.2, 0.2, b + 4, d / 2 - 12);
+    for (const s of [-1, 1]) k.drum("glow", C, [s * w * 0.24, -0.2, d / 2 - 10], 1.6, 0.3, 18);
     // the glass bows up in the middle
     const n = 20;
     const y = (t: number) => 4 + 5 * Math.cos((t - 0.5) * Math.PI);

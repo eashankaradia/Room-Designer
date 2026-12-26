@@ -1,11 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, DoorClosed, DoorOpen, Plus, Search, X } from "lucide-react";
+import { ChevronDown, DoorClosed, DoorOpen, Plus, Search, Tv, X } from "lucide-react";
 import { Button, FieldLabel, IconButton, Section, Switch, TextInput, cx } from "@/components/ui";
 import { USE_NAMES, fillChoices, filledWith, hasAutoThings, isTop, spacesToFill, withoutAuto, type FillTheme } from "@/lib/furniture/autofill";
 import { WHOLE, canOpen, contentsOf, hasThings, labelFor, opens, storageSpaces, strays, thingsIn, withContents, type StorageSpace } from "@/lib/furniture/storage";
 import { hiddenOnTop, piecesOnTop, putOnTop, thingsForTop } from "@/lib/furniture/onTop";
+import { FURNITURE_PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
+import { putInside } from "@/lib/furniture/placeOn";
+import { tvInside } from "@/lib/furniture/tvPlaces";
+import { hasInside, onAShelf } from "@/lib/geometry/shelves";
 import { STUFF_BY_KIND, stuffFor } from "@/lib/furniture/stuff";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -246,6 +250,34 @@ function FillForMe({ room, item: f }: { room: Room; item: FurniturePlacement }) 
   );
 }
 
+/** A TV in this cupboard: the one in the room, or a new one that fits. Nothing when there is a TV in it, or none would go in. */
+function TvInHere({ room, item: f }: { room: Room; item: FurniturePlacement }) {
+  const inside = room.furniture.some((o) => o.category === "tv" && onAShelf(o, f) && hasInside(f));
+  if (inside) return null;
+  const mine = room.furniture.find((o) => o.category === "tv" && !o.locked);
+  const fresh = () => ({ ...placementFromPreset(FURNITURE_PRESETS.find((p) => p.id === "tv-55-stand")!, room) });
+  const tv = mine ?? fresh();
+  const fit = tvInside(tv, f, room.furniture);
+  if (!fit) return null;
+  const inches = fit.tv.params.screenInches;
+  const put = () => {
+    const { patch, cupboard } = putInside(tv, f, room);
+    const also = cupboard && { id: f.id, patch: cupboard };
+    const store = useProjectStore.getState();
+    if (mine) store.updateFurniture(room.id, mine.id, patch, also);
+    else store.addFurniture(room.id, { ...tv, ...patch, name: `${inches}" TV` }, also);
+  };
+  const notes = [mine && fit.smaller && `It becomes a ${inches}" one, the biggest that fits.`, fit.cupboard !== f && "The shelves in its way come out, and go back when it does."].filter(Boolean);
+  return (
+    <div data-testid="tv-in-here">
+      <Button size="sm" onClick={put}>
+        <Tv className="h-3.5 w-3.5" /> {mine ? "Put the TV in here" : `Add a ${inches}" TV in here`}
+      </Button>
+      {notes.length > 0 && <p className="mt-1 text-[11.5px] text-muted">{notes.join(" ")}</p>}
+    </div>
+  );
+}
+
 /** What is kept in a storage piece: a label for the whole of it, then each rail, shelf and drawer. */
 export function StorageEditor({ room, item: f }: { room: Room; item: FurniturePlacement }) {
   // a piece locked in place can still be filled; a design someone else locked can't be changed
@@ -271,6 +303,7 @@ export function StorageEditor({ room, item: f }: { room: Room; item: FurniturePl
           {open ? <DoorClosed className="h-3.5 w-3.5" /> : <DoorOpen className="h-3.5 w-3.5" />} {open ? `Close the ${opening}` : `Open the ${opening}`}
         </Button>
       )}
+      {!disabled && <TvInHere room={room} item={f} />}
       <div>
         <FieldLabel htmlFor={`label-${f.id}`}>Label for all of it</FieldLabel>
         <LabelInput id={`label-${f.id}`} value={contentsOf(f, WHOLE).label ?? ""} placeholder="e.g. Guest bedding" disabled={disabled} onCommit={(label) => change(undefined, WHOLE, { label })} />

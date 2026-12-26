@@ -2,6 +2,7 @@ import type { FurniturePlacement, LightStyle, PictureLightFinish, ProceduralPara
 import type { FurniturePreset } from "./catalog";
 import type { LampKind } from "../lighting";
 import { dressingMirror, hasMirrorLights } from "./dressingTable";
+import { lightBarLayout } from "./screens";
 
 /**
  * Light fittings beyond the plain ones, and pictures with their own light.
@@ -177,6 +178,12 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
     const l = pictureLightLayout(p);
     // down and back at the picture, just below its middle
     return [{ kind: "bar", at: [0, l.y - 1.4, l.z], dir: unit(0, h * 0.4 - l.y, -d / 2 - l.z), share: 1, widthCm: l.tube }];
+  }
+  if (p.category === "monitor") {
+    if (!p.params.lightBar) return null;
+    const l = lightBarLayout(p);
+    // down onto the desk and a little towards you, none of it back at the screen
+    return [{ kind: "bar", at: [0, l.y - l.r - 0.2, l.z], dir: unit(0, -1, 0.35), share: 1, widthCm: l.w }];
   }
   if (p.category === "dressingTable") {
     if (!hasMirrorLights(p)) return null;
