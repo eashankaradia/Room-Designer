@@ -43,6 +43,9 @@ import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor
 import { DOOR_STYLES, seesThrough, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
+import { TV_SIZES } from "@/lib/furniture/tvPlaces";
+import { MONITOR_SIZES, monitorSize } from "@/lib/furniture/screens";
+import { isOn, powerOf } from "@/lib/furniture/switches";
 import { MIN_OUT_CM, maxOut, maxTurn, pulledSetting, tvOnArm } from "@/lib/furniture/tvArm";
 import { alongWall, elevationForCentre, mountTvAs, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, seatToFace, turnToFace, tvMountKind, tvWall, wallLengthOf, type TvMountKind } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
@@ -864,7 +867,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
             const n = Number(v);
             setParams({ screenInches: n }, tvSize(n, mount));
           })}
-          options={[32, 40, 43, 48, 50, 55, 65, 75, 77, 83, 85, 98].map((n) => ({ value: String(n), label: `${n}" (${Math.round(tvSize(n, mount).widthCm)} cm wide)` }))}
+          options={TV_SIZES.map((n) => ({ value: String(n), label: `${n}" (${Math.round(tvSize(n, mount).widthCm)} cm wide)` }))}
         />
       </Row>,
       <Row key="tvmount" label="Mount">
@@ -874,6 +877,29 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       <p key="tvnote" className="text-[11px] text-muted">Size is worked out from the diagonal (16:9). Type the exact width and height above if you have the spec.</p>,
     );
   }
+  if (f.category === "monitor") {
+    const size = (v: { inches: number; wide?: boolean }) => `${v.inches}${v.wide ? "w" : ""}`;
+    const sizes = MONITOR_SIZES.map((v) => ({ value: size(v), label: `${v.inches}"${v.wide ? " ultrawide" : ""} (${Math.round(monitorSize(v.inches, v.wide).widthCm)} cm wide)` }));
+    rows.push(
+      <Row key="monitorsize" label="Screen">
+        <Select<string>
+          ariaLabel="Screen size"
+          value={size({ inches: p.screenInches ?? 27, wide: p.screenWide })}
+          onChange={guard((v: string) => {
+            const to = MONITOR_SIZES.find((x) => size(x) === v)!;
+            setParams({ screenInches: to.inches, screenWide: !!to.wide }, monitorSize(to.inches, to.wide));
+          })}
+          options={sizes}
+        />
+      </Row>,
+      <Switch key="lightBar" label="Light bar" description="Sits on top and lights the desk" checked={!!p.lightBar} disabled={locked} onChange={(lightBar) => {
+        setParams({ lightBar }, lightBar && !f.light ? { light: newLight({ lightBar }) } : {});
+        if (lightBar) onNewLight?.();
+      }} />,
+    );
+  }
+  const power = f.category === "tv" ? null : powerOf(f);
+  if (power) rows.push(<Switch key="power" label={`${power.noun[0].toUpperCase()}${power.noun.slice(1)} on`} checked={isOn(f)} disabled={locked} onChange={(on) => setParams({ on })} />);
   if (f.category === "mirror") {
     rows.push(
       <Row key="mount" label="Mount">

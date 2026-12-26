@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { hangsOnWall, placementFromPreset, type FurniturePreset } from "@/lib/furniture/catalog";
+import { switched } from "@/lib/furniture/switches";
 import { defaultRoomLighting, isLight, lampOf } from "@/lib/lighting";
 import { HouseRoomContext } from "../viewport/houseContext";
 import { FurnitureModel } from "../viewport/furniture/models";
@@ -17,6 +18,8 @@ const DIM_COLOR = "#857c71";
 /** On its own, so its mirrors are plain shiny glass: there is no room for them to show. */
 const ALONE = { onOpen: () => {} };
 /** Lamps are shown switched on. */
+/** Shown switched on in their pictures. */
+const SCREENS = new Set(["tv", "monitor", "laptop"]);
 const LIGHTS_ON = { room: { ...defaultRoomLighting(), fixtures: 1, overhead: true }, shadowIds: new Set<string>() };
 /** What shiny things and mirror glass reflect: a pale room with soft lamps in it. Kept as it is, so it is only drawn once. */
 const SURROUNDINGS = (
@@ -65,7 +68,7 @@ export function PieceStage({ preset, onFramed }: { preset: FurniturePreset; onFr
   const item = React.useMemo(() => {
     const p = placementFromPreset(preset, EMPTY_ROOM);
     // a hood drawn up to the ceiling keeps the height it has there; everything else starts from the ground
-    return { ...p, id: preset.id, elevationCm: 0, params: p.category === "tv" ? { ...p.params, tvOn: true } : p.params };
+    return { ...p, id: preset.id, elevationCm: 0, params: SCREENS.has(p.category) ? switched(p, true) : p.params };
   }, [preset]);
 
   // measured as drawn, and again when a person or a car that is fetched arrives

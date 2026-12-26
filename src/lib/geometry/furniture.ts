@@ -16,6 +16,7 @@ import { foldsAtWalls, solidPart } from "./plantWalls";
 import { sofaLayout } from "../furniture/sofa";
 import { mediaWallBehind } from "../furniture/mediaWallTv";
 import { TV_PANEL_CM, onScreen, tvPose } from "../furniture/tvArm";
+import { standingOn } from "../furniture/placeOn";
 
 /**
  * 2D (plan) geometry for furniture. Everything is in centimetres, in room plan
@@ -473,6 +474,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
         if (isAccessory(a) || isAccessory(b)) continue;
         // a TV in the recess of a media wall is where it should be
         if ([[a, b], [b, a]].some(([t, w]) => w.category === "mediaWall" && mediaWallBehind(t, items)?.wall.id === w.id)) continue;
+        // and so is one standing on a chair, a sofa or a bed, in front of its back
+        if ([[a, b], [b, a]].some(([t, o]) => t.category === "tv" && standingOn(t, { furniture: [o] }))) continue;
         if (fitsOnShelf(a, b) || fitsOnShelf(b, a)) continue;
         issues.push({ ids: [a.id, b.id], severity: "error", kind: "collision", message: `${a.name} and ${b.name} overlap.` });
         continue;

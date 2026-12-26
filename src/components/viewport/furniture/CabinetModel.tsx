@@ -14,6 +14,7 @@ import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
 import { STEEL_JOINT, hasThings, storageSpaces } from "@/lib/furniture/storage";
 import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
+import { usePieceOn } from "./Powered";
 
 /**
  * Cabinets, drawn from cabinetLayout with the wardrobe's doors, handles and
@@ -23,7 +24,8 @@ import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 export function CabinetModel({ p, m }: { p: FurniturePlacement; m: StorageMats }) {
   const lay = cabinetLayout(p);
   const x = useExtras();
-  const lit = p.params.led ? storageSpaces(p).filter((s) => s.visible && s.kind === "shelf" && lay.kind !== "shoe") : [];
+  const on = usePieceOn();
+  const lit = p.params.led && on ? storageSpaces(p).filter((s) => s.visible && s.kind === "shelf" && lay.kind !== "shoe") : [];
   return (
     <group>
       {lay.grid ? <SteelFramed p={p} lay={lay} m={m} x={x} /> : <Carcass p={p} lay={lay} m={m} x={x} />}

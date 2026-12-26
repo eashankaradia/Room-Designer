@@ -3,6 +3,8 @@ import type { FurniturePlacement, Room, RoomLighting } from "./types";
 import { pointInRoom, surfaceM2, type ShapeRoom } from "./geometry/shape";
 import { TV_NITS, effectiveLevel, isLight, lightOf, pointCandela, spotCandela } from "./lighting";
 import { styledSources } from "./furniture/lights";
+import { glowOf, isOn } from "./furniture/switches";
+import { shutIn } from "./geometry/shelves";
 
 /**
  * How much light the room's fittings put on a surface, in lux, worked out from
@@ -30,6 +32,8 @@ export interface Emitter {
   /** Spot: half beam angle in radians. Spot and lambert (a light bar aimed any way): the axis it shines along, as a unit vector (x, y, z) in plan axes, y up. */
   half?: number;
   axis?: [number, number, number];
+  /** Colour temperature, for what isn't a light fitting. */
+  kelvin?: number;
   /** lambertFront (a TV screen): the way it faces in plan, a unit vector (x, z). */
   front?: [number, number];
 }
@@ -68,7 +72,9 @@ export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting
   const out: Emitter[] = [];
   for (const p of room.furniture) {
     if (only && p.id !== only) continue;
-    if (p.category === "tv" && p.params.tvOn) {
+    // shut in a cupboard, nothing gets out
+    const on = isOn(p) && !shutIn(p, room.furniture);
+    if (p.category === "tv" && on) {
       // the lit screen: a flat panel of light facing the room
       const stand = (p.params.tvMount ?? "stand") === "stand";
       const y0 = stand ? Math.min(7, p.heightCm * 0.15) : 0;
@@ -86,6 +92,18 @@ export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting
       }
       out.push({ id: p.id, kind: "lambertFront", x: p.xCm, z: p.zCm, y: p.elevationCm + (y0 + p.heightCm) / 2, candela, lumens: Math.PI * candela, front: [-Math.sin(rot), Math.cos(rot)] });
       continue;
+    }
+    const glow = on ? glowOf(p) : null;
+    if (glow) {
+      const rot = (p.rotationDeg * Math.PI) / 180;
+      const [c, s] = [Math.cos(rot), Math.sin(rot)];
+      const [ax, ay, az] = glow.at;
+      const [dx, dy, dz] = glow.dir;
+      const axis: [number, number, number] = [dx * c - dz * s, dy, dx * s + dz * c];
+      const at = { id: p.id, x: p.xCm + ax * c - az * s, z: p.zCm + ax * s + az * c, y: p.elevationCm + ay, lumens: glow.lumens, kelvin: glow.kelvin };
+      if (glow.kind === "point") out.push({ ...at, kind: "point", candela: pointCandela(glow.lumens) });
+      else if (glow.kind === "panel") out.push({ ...at, kind: "lambert", candela: glow.lumens / Math.PI, axis });
+      else out.push({ ...at, kind: "spot", candela: spotCandela(glow.lumens, glow.beamDeg ?? 40), half: ((glow.beamDeg ?? 40) * Math.PI) / 360, axis });
     }
     if (!isLight(p)) continue;
     const level = effectiveLevel(p, lighting);

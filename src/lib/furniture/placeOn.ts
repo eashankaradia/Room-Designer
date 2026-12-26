@@ -2,10 +2,12 @@ import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
 import { againstWall, footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
 import { sofaLayout } from "./sofa";
 import { isShelving, rowNames } from "./shelving";
-import { insideShelves } from "./storage";
+import { canOpen, insideShelves } from "./storage";
 import { fitsShelf as fitsSpace, hasInside, shelfUnder, standSpaces } from "../geometry/shelves";
 import { tvInMediaWall } from "./mediaWallTv";
 import { mountTvOnWall } from "./tvMount";
+import { onItsStand, takesTv, tvInside } from "./tvPlaces";
+import { isTvPanel, tvOnPanel } from "./tvPanel";
 import { nearestWallTo, offWall } from "../geometry/wallPlace";
 
 /**
@@ -18,7 +20,7 @@ import { nearestWallTo, offWall } from "../geometry/wallPlace";
 /** Pieces that usually sit on something else. */
 export function sitsOnThings(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
   if (isAccessory(p)) return true;
-  if (p.category === "tv") return p.params.tvMount !== "wall";
+  if (p.category === "tv") return true;
   if (p.category === "plant") return p.heightCm <= 100 && !p.params.hanging;
   if (p.category === "lighting") return p.params.lamp === "table";
   if (p.category === "bin") return p.heightCm <= 35;
@@ -40,8 +42,9 @@ function canGoOnShelves(p: FurniturePlacement): boolean {
   return !(p.category === "appliance" && p.params.appliance === "extractor");
 }
 
-/** The piece as it is when it stands on something: a picture or mirror comes off the wall and leans at the back. */
+/** The piece as it is when it stands on something: a picture or mirror comes off the wall and leans at the back, and a TV gets its stand. */
 function standing(p: FurniturePlacement): FurniturePlacement {
+  if (p.category === "tv") return onItsStand(p);
   if (!canLean(p) || p.params.mount === "leaning") return p;
   return { ...p, params: { ...p.params, mount: "leaning" }, ...(p.category === "mirror" ? { depthCm: Math.max(p.depthCm, Math.round(p.heightCm * 0.14)) } : {}) };
 }
@@ -52,17 +55,19 @@ const fitsAShelf = (p: FurniturePlacement, t: FurniturePlacement) => standSpaces
 export function goesOn(item: FurniturePlacement, t: FurniturePlacement, furniture: FurniturePlacement[]): boolean {
   // a TV hangs in the alcove (or on the front), whatever its size, unless another is there
   if (item.category === "tv" && t.category === "mediaWall") return item.id !== t.id && (tvInMediaWall(t, furniture)?.id ?? item.id) === item.id;
-  if (item.id === t.id || !isSurface(t)) return false;
-  if (item.category === "tv" && item.params.tvMount === "wall") return false;
+  // or on a TV panel with no TV on it yet
+  if (item.category === "tv" && isTvPanel(t)) return (tvOnPanel(t, furniture)?.id ?? item.id) === item.id;
+  if (item.id === t.id || !isSurface(t, item)) return false;
   if (isShelving(t) && canGoOnShelves(item) && fitsAShelf(standing(item), t)) return true;
   // small things go on anything with a top, but a media wall has none
   return sitsOnThings(item) && t.category !== "mediaWall";
 }
 
-const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
+const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "wallArt", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
 
-/** Can things be put on this piece? */
-export function isSurface(o: FurniturePlacement): boolean {
+/** Can things be put on this piece (or this one, which matters for a TV: it goes on more than most)? */
+export function isSurface(o: FurniturePlacement, item?: Pick<FurniturePlacement, "category">): boolean {
+  if (item?.category === "tv" && takesTv(o)) return true;
   if (NOT_SURFACES.has(o.category)) return false;
   if (isShelving(o)) return true;
   if (o.category === "mediaWall") return false;
@@ -72,8 +77,9 @@ export function isSurface(o: FurniturePlacement): boolean {
   return true;
 }
 
-/** Can this go on one of the shelves behind the doors of `t` (a cupboard or wardrobe)? */
-export const fitsInside = (item: FurniturePlacement, t: FurniturePlacement): boolean => item.id !== t.id && canGoOnShelves(item) && !canLean(item) && insideShelves(t).some((s) => fitsShelf(item, s));
+/** Can this go on one of the shelves behind the doors of `t` (a cupboard or wardrobe)? A TV can when any size of it would (see tvInside). */
+export const fitsInside = (item: FurniturePlacement, t: FurniturePlacement, furniture: FurniturePlacement[] = []): boolean =>
+  item.category === "tv" ? !!tvInside(item, t, furniture) : item.id !== t.id && canGoOnShelves(item) && !canLean(item) && insideShelves(t).some((s) => fitsShelf(item, s));
 const fitsShelf = (item: FurniturePlacement, s: { x0: number; x1: number; z0: number; z1: number; clear: number }) => item.heightCm <= s.clear + 0.5 && item.widthCm <= s.x1 - s.x0 + 0.5 && item.depthCm <= s.z1 - s.z0 + 2;
 
 /** Where on a piece something goes: a shelf counted from the bottom, or any free one behind its doors. */
@@ -188,8 +194,11 @@ function toWorld(t: FurniturePlacement, s: Spot) {
 
 /** The patch that puts `item` on `target`: a free spot on its top (or on shelf `row`, or a free one inside), turned to match. */
 export function placeOn(item: FurniturePlacement, target: FurniturePlacement, room: Pick<Room, "furniture">, row?: Where): Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg" | "elevationCm"> {
-  const spots = spotsOn(item, target, row);
   const tParts = footprintParts(target);
+  const all = spotsOn(item, target, row);
+  // the middle of an L-shaped piece is over nothing
+  const over = tParts.length > 1 ? all.filter((s) => partsOverlap([footprint({ ...toWorld(target, s), widthCm: 2, depthCm: 2 })], tParts)) : all;
+  const spots = over.length ? over : all;
   const there = room.furniture.filter((o) => o.id !== item.id && o.id !== target.id && o.elevationCm > target.elevationCm + 1 && partsOverlap(footprintParts(o), tParts));
   for (const s of spots) {
     const w = toWorld(target, s);
@@ -207,8 +216,19 @@ export function placeOn(item: FurniturePlacement, target: FurniturePlacement, ro
 /** The whole change that puts `item` on `target`: as placeOn, with a TV hung in a media wall's alcove and a picture or mirror taken off the wall to lean on a shelf. */
 export function putOn(item: FurniturePlacement, target: FurniturePlacement, room: Room, row?: Where): Partial<FurniturePlacement> {
   if (item.category === "tv" && target.category === "mediaWall" && row === undefined) return mountTvOnWall(item, room, { media: target.id }).patch;
+  if (item.category === "tv" && isTvPanel(target)) return mountTvOnWall(item, room, { panel: target.id }).patch;
   const it = standing(item);
-  return { ...placeOn(it, target, room, row), ...(it === item ? {} : { params: it.params, depthCm: it.depthCm }) };
+  return { ...placeOn(it, target, room, row), ...(it === item ? {} : { params: it.params, widthCm: it.widthCm, depthCm: it.depthCm, heightCm: it.heightCm }) };
+}
+
+/** What goes with putting `item` behind the doors of `target`: its own change, and the cupboard's, whose doors open and whose shelves come out for a TV that needs the room. */
+export function putInside(item: FurniturePlacement, target: FurniturePlacement, room: Room): { patch: Partial<FurniturePlacement>; cupboard: Partial<FurniturePlacement> | null } {
+  const fit = item.category === "tv" ? tvInside(item, target, room.furniture) : null;
+  const it = fit?.tv ?? item;
+  const into = fit?.cupboard ?? target;
+  const size = it === item ? {} : { params: it.params, widthCm: it.widthCm, depthCm: it.depthCm, heightCm: it.heightCm };
+  const open = canOpen(into) && !into.params.doorsOpen;
+  return { patch: { ...placeOn(it, into, room, "inside"), ...size }, cupboard: open || into !== target ? { params: { ...into.params, ...(open ? { doorsOpen: true } : {}) } } : null };
 }
 
 /** A picture or mirror standing on something, hung back up on the nearest wall. Null for anything else. */
@@ -224,7 +244,7 @@ export function hangUp(item: FurniturePlacement, room: Room): Partial<FurnitureP
 export function thingsFor(target: FurniturePlacement, room: Room): FurniturePlacement[] {
   const far = (o: FurniturePlacement) => Math.hypot(o.xCm - target.xCm, o.zCm - target.zCm) - (o.category === "tv" ? 1e5 : 0);
   return room.furniture
-    .filter((o) => !o.locked && goesOn(o, target, room.furniture) && standingOn(o, room)?.id !== target.id && !(o.category === "tv" && tvInMediaWall(target, room.furniture)?.id === o.id))
+    .filter((o) => !o.locked && goesOn(o, target, room.furniture) && standingOn(o, room)?.id !== target.id && !(o.category === "tv" && (tvInMediaWall(target, room.furniture) ?? (isTvPanel(target) ? tvOnPanel(target, room.furniture) : null))?.id === o.id))
     .sort((a, b) => far(a) - far(b));
 }
 
@@ -237,7 +257,7 @@ export function surfacesFor(item: FurniturePlacement, room: Pick<Room, "furnitur
 
 /** Cupboards and wardrobes this one could go inside, nearest first. */
 export function cupboardsFor(item: FurniturePlacement, room: Pick<Room, "furniture">): FurniturePlacement[] {
-  return room.furniture.filter((o) => fitsInside(item, o)).sort((a, b) => Math.hypot(a.xCm - item.xCm, a.zCm - item.zCm) - Math.hypot(b.xCm - item.xCm, b.zCm - item.zCm));
+  return room.furniture.filter((o) => fitsInside(item, o, room.furniture)).sort((a, b) => Math.hypot(a.xCm - item.xCm, a.zCm - item.zCm) - Math.hypot(b.xCm - item.xCm, b.zCm - item.zCm));
 }
 
 /** The piece this one is standing on now, if any. */
@@ -246,7 +266,7 @@ export function standingOn(item: FurniturePlacement, room: Pick<Room, "furniture
   const mine = footprintParts(item);
   let best: FurniturePlacement | null = null;
   for (const o of room.furniture) {
-    if (o.id === item.id || !(isSurface(o) || hasInside(o)) || !partsOverlap(mine, footprintParts(o))) continue;
+    if (o.id === item.id || !(isSurface(o, item) || hasInside(o)) || !partsOverlap(mine, footprintParts(o))) continue;
     if (isShelving(o) || (hasInside(o) && shelfUnder(item, o))) {
       if (shelfUnder(item, o) && (!best || o.elevationCm > best.elevationCm)) best = o;
       continue;
