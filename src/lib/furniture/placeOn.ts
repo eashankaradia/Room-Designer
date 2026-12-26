@@ -65,9 +65,9 @@ export function goesOn(item: FurniturePlacement, t: FurniturePlacement, furnitur
 
 const NOT_SURFACES = new Set<FurnitureCategory>(["rug", "doormat", "lighting", "curtains", "person", "wallArt", "mirror", "mirrorCabinet", "kitchenWall", "tv", "monitor", "laptop", "cushion", "decoration", "plant", "tvPanel", "staircase", "officeChair", "diningChair", "barStool", "shower", "gardenArea", "gardenWall", "car"]);
 
-/** Can things be put on this piece (or this one, which matters for a TV: it goes on more than most)? */
+/** Can things be put on this piece (or this one: put there on purpose, things also go on a fridge or a floating unit, and a TV on a chair)? */
 export function isSurface(o: FurniturePlacement, item?: Pick<FurniturePlacement, "category">): boolean {
-  if (item?.category === "tv" && takesTv(o)) return true;
+  if (item && takesTv(o) && (item.category === "tv" || !["diningChair", "barStool", "officeChair"].includes(o.category))) return true;
   if (NOT_SURFACES.has(o.category)) return false;
   if (isShelving(o)) return true;
   if (o.category === "mediaWall") return false;

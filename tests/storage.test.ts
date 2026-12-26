@@ -4,7 +4,7 @@ import { cupboardsFor, fitsInside, placeOn, shelfChoices, standingOn } from "../
 import { WHOLE, canOpen, hasThings, insideShelves, isOnTop, labelFor, storageSpaces, strays, withContents } from "../src/lib/furniture/storage";
 import { STUFF, STUFF_BY_KIND, stuffFor } from "../src/lib/furniture/stuff";
 import { fillChoices, filledWith } from "../src/lib/furniture/autofill";
-import { hiddenOnTop, piecesOnTop, putOnTop, thingsForTop } from "../src/lib/furniture/onTop";
+import { hiddenOnTop, piecesOn, standOn, techFor, thingsFor } from "../src/lib/furniture/onTop";
 import { standingAnywhere } from "../src/lib/geometry/shelves";
 import { drawStuff, stuffKit } from "../src/components/viewport/furniture/storage/buildStuff";
 import type { FurniturePlacement, Room } from "../src/lib/types";
@@ -149,11 +149,11 @@ describe("on top", () => {
     for (const f of [pick((p) => p.category === "chestOfDrawers"), wardrobe(), pick((p) => p.id === "bookcase-lit")]) {
       const s = storageSpaces(f).find((x) => /on top$/i.test(x.name));
       if (!s) continue;
-      const room = { furniture: [f, vase] } as unknown as Room;
-      expect(thingsForTop(f, s, room).map((o) => o.id), f.name).toEqual(["vase"]);
-      const put = { ...vase, ...putOnTop(vase, f, s, room) };
+      const room = { furniture: [f, vase], ceilingHeightCm: 260 } as unknown as Room;
+      expect(thingsFor(f, s, room).map((o) => o.id), f.name).toEqual(["vase"]);
+      const put = { ...vase, ...standOn(vase, f, s, room) };
       expect(put.elevationCm).toBeCloseTo(f.heightCm, 0);
-      expect(piecesOnTop(f, s, { furniture: [f, put] }).map((o) => o.id)).toEqual(["vase"]);
+      expect(piecesOn(f, s, { furniture: [f, put] }).map((o) => o.id)).toEqual(["vase"]);
       expect(Object.keys(JSON.parse(standingAnywhere(f, [put])))).toEqual([s.key]);
     }
   });
@@ -173,5 +173,45 @@ describe("on top", () => {
     expect(full.doorsOpen).toBe(true);
     const tv = pick((p) => p.category === "tvUnit");
     expect(Object.keys(filledWith(tv, [], theme, 2).contents ?? {}).some(isOnTop)).toBe(false);
+  });
+});
+
+describe("tech on shelves and storage", () => {
+  const room = (...furniture: FurniturePlacement[]) => ({ furniture, lengthCm: 500, widthCm: 400, ceilingHeightCm: 260 }) as unknown as Room;
+  const offered = (f: FurniturePlacement, key: string) => techFor(f, storageSpaces(f).find((s) => s.key === key)!, room(f)).flatMap((g) => g.items);
+  const topOf = (f: FurniturePlacement) => storageSpaces(f).find((s) => /on top$/i.test(s.name))!;
+
+  it("offers every kind of tech on top, and it stays there", () => {
+    const ids = ["cabinet-tall", "fridge-freezer", "cabinet-wall-long", ...["sideboard", "chestOfDrawers", "tvUnit"].map((c) => PRESETS.find((p) => p.category === c)!.id), ...PRESETS.filter((p) => p.category === "bookcase" && p.heightCm < 160).map((p) => p.id)];
+    expect(ids.length).toBeGreaterThan(6);
+    for (const id of ids) {
+      const preset = PRESETS.find((p) => p.id === id)!;
+      const f = piece(preset, { id: "store", elevationCm: id.includes("wall") ? 60 : 0 });
+      const s = topOf(f);
+      if (!s) continue;
+      const items = offered(f, s.key);
+      for (const want of ["laptop", "decor-speaker", "decor-gamesConsole", "decor-smartSpeaker", "decor-router"]) expect(items.map((n) => n.id), `${id}: ${want}`).toContain(want);
+      for (const n of items) expect(standingOn(n.item, { furniture: [f, n.item] })?.id, `${id}: ${n.label}`).toBe("store");
+    }
+  });
+
+  it("offers a TV of a size that fits, and on a shelf only what fits under the next one", () => {
+    const f = pick((p) => p.category === "sideboard");
+    const tv = offered(f, topOf(f).key).find((n) => n.id === "tv")!;
+    expect(tv.item.widthCm).toBeLessThanOrEqual(f.widthCm + 10);
+    const b = pick((p) => p.category === "bookcase");
+    for (const s of storageSpaces(b).filter((x) => x.drawn && !/on top$/i.test(x.name))) for (const n of offered(b, s.key)) expect(n.item.heightCm, `${s.name}: ${n.label}`).toBeLessThanOrEqual(s.clear + 0.5);
+  });
+
+  it("goes beside what stands there, on either side of a corner wardrobe too, whichever way it is turned", () => {
+    for (const rotationDeg of [0, 90, 215]) {
+      const w = { ...pick((p) => p.category === "wardrobe" && !!p.params?.corner), rotationDeg };
+      for (const s of storageSpaces(w).filter((x) => isOnTop(x.key))) {
+        const first = offered(w, s.key).find((n) => n.id === "decor-speaker")!.item;
+        const two = techFor(w, s, room(w, first)).flatMap((g) => g.items).find((n) => n.id === "decor-smartSpeaker")!.item;
+        expect(piecesOn(w, s, room(w, first, two))).toHaveLength(2);
+        expect(Math.hypot(first.xCm - two.xCm, first.zCm - two.zCm)).toBeGreaterThan(13);
+      }
+    }
   });
 });

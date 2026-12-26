@@ -5,7 +5,7 @@ import { ChevronDown, DoorClosed, DoorOpen, Plus, Search, Tv, X } from "lucide-r
 import { Button, FieldLabel, IconButton, Section, Switch, TextInput, cx } from "@/components/ui";
 import { USE_NAMES, fillChoices, filledWith, hasAutoThings, isTop, spacesToFill, withoutAuto, type FillTheme } from "@/lib/furniture/autofill";
 import { WHOLE, canOpen, contentsOf, hasThings, labelFor, opens, storageSpaces, strays, thingsIn, withContents, type StorageSpace } from "@/lib/furniture/storage";
-import { hiddenOnTop, piecesOnTop, putOnTop, thingsForTop } from "@/lib/furniture/onTop";
+import { hiddenOnTop, piecesOn, standOn, takesPieces, techFor, thingsFor, type NewPiece } from "@/lib/furniture/onTop";
 import { FURNITURE_PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { putInside } from "@/lib/furniture/placeOn";
 import { tvInside } from "@/lib/furniture/tvPlaces";
@@ -38,11 +38,28 @@ function LabelInput({ id, value, placeholder, disabled, onCommit }: { id: string
 }
 
 /** Choose something to put in: a search box over the things that suit the place. */
-function Picker({ space, mine, onPick, onPickMine, onClose }: { space: StorageSpace; mine: FurniturePlacement[]; onPick: (kind: string) => void; onPickMine: (o: FurniturePlacement) => void; onClose: () => void }) {
+function Picker({ room, f, space, onPick, onPickMine, onPickNew, onClose }: { room: Room; f: FurniturePlacement; space: StorageSpace; onPickNew: (n: NewPiece) => void; onPick: (kind: string) => void; onPickMine: (o: FurniturePlacement) => void; onClose: () => void }) {
   const [search, setSearch] = React.useState("");
   const groups = stuffFor(space.kind, search);
-  const own = mine.filter((o) => o.name.toLowerCase().includes(search.trim().toLowerCase()));
   const chip = "min-h-[34px] rounded-full border border-line px-3 text-[12.5px] text-ink hover:border-line-strong hover:bg-panel";
+  const q = search.trim().toLowerCase();
+  const mine = React.useMemo(() => (takesPieces(space) ? thingsFor(f, space, room) : []), [f, space, room]);
+  const fresh = React.useMemo(() => techFor(f, space, room), [f, space, room]);
+  const own = mine.filter((o) => o.name.toLowerCase().includes(q));
+  const tech = fresh.map((g) => ({ ...g, items: g.items.filter((n) => !q || g.group.toLowerCase().includes(q) || n.label.toLowerCase().includes(q)) })).filter((g) => g.items.length > 0);
+  const techGroup = (group: string) =>
+    tech.filter((g) => g.group === group).map((g) => (
+      <div key={g.group} role="group" aria-label={g.group} className="mb-2">
+        <p className="label-caps mb-1">{g.group}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {g.items.map((n) => (
+            <button key={n.id} type="button" onClick={() => onPickNew(n)} className={chip}>
+              {n.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    ));
   return (
     <div className="rounded-lg border border-line bg-surface" data-testid="stuff-picker">
       <div className="flex items-center gap-1 border-b border-line pl-2.5 pr-1">
@@ -71,6 +88,7 @@ function Picker({ space, mine, onPick, onPickMine, onClose }: { space: StorageSp
             </div>
           </div>
         )}
+        {techGroup("Tech")}
         {groups.map((g) => (
           <div key={g.group} role="group" aria-label={g.group} className="mb-2 last:mb-0">
             <p className="label-caps mb-1">{g.group}</p>
@@ -83,7 +101,8 @@ function Picker({ space, mine, onPick, onPickMine, onClose }: { space: StorageSp
             </div>
           </div>
         ))}
-        {!groups.length && !own.length && <p className="px-1 py-2 text-[12px] text-muted">Nothing by that name. You can still type it as the label.</p>}
+        {techGroup("Kitchen gadgets")}
+        {!groups.length && !own.length && !tech.length && <p className="px-1 py-2 text-[12px] text-muted">Nothing by that name. You can still type it as the label.</p>}
       </div>
     </div>
   );
@@ -129,8 +148,10 @@ function SpaceRow({ room, f, space, open, disabled, onToggle, onChange }: { room
   const things = thingsIn(f, space.key);
   const said = labelFor(f, space.key);
   const top = isTop(space);
-  // their own pieces standing up there: a lamp, the TV
-  const standing = top ? piecesOnTop(f, space, room) : [];
+  // whole pieces standing there: a lamp, the TV
+  const standing = takesPieces(space) ? piecesOn(f, space, room) : [];
+  /** The doors open to show what went behind them. */
+  const opened = canOpen(f) && !space.visible ? { id: f.id, patch: { params: { ...f.params, doorsOpen: true } } } : null;
   const hidden = top && open && things.length > 0 ? hiddenOnTop(f, space, room) : null;
   const names = [said, ...standing.map((o) => o.name)].filter(Boolean).join(", ");
   const id = `label-${f.id}-${space.key}`;
@@ -170,10 +191,16 @@ function SpaceRow({ room, f, space, open, disabled, onToggle, onChange }: { room
           )}
           {disabled ? null : picking ? (
             <Picker
+              room={room}
+              f={f}
               space={space}
-              mine={top ? thingsForTop(f, space, room) : []}
+              onPickNew={(n) => {
+                useProjectStore.getState().addFurniture(room.id, n.item, opened);
+                setPicking(false);
+              }}
               onPickMine={(o) => {
-                useProjectStore.getState().updateFurniture(room.id, o.id, putOnTop(o, f, space, room));
+                const put = standOn(o, f, space, room);
+                if (put) useProjectStore.getState().updateFurniture(room.id, o.id, put, opened);
                 setPicking(false);
               }}
               onClose={() => setPicking(false)}

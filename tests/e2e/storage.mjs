@@ -34,6 +34,7 @@ await page.evaluate(() => {
   r.furniture = [
     { ...base, id: "ward", name: "Wardrobe", category: "wardrobe", color: "#e3ddd2", accentColor: "#b8934f", params: { wardrobeDoors: "hinged", sections: 4, legs: "plinth", doorStyle: "shaker", handle: "long", drawers: 1 }, xCm: 110, zCm: 30, widthCm: 200, depthCm: 60, heightCm: 220 },
     { ...base, id: "chest", name: "Chest", category: "chestOfDrawers", color: "#b58d62", accentColor: "#2d2a27", params: { fronts: "drawers", legs: "plinth" }, xCm: 280, zCm: 25, widthCm: 100, depthCm: 48, heightCm: 90 },
+    { ...base, id: "books", name: "Bookcase", category: "bookcase", color: "#d9cdb8", accentColor: "#2d2a27", params: { shelves: 4, filled: false }, xCm: 400, zCm: 17, widthCm: 90, depthCm: 34, heightCm: 150 },
     { ...base, id: "vase", name: "Vase", category: "decoration", color: "#b4563f", accentColor: "#8b6a43", params: { decor: "vase", shape: "round" }, xCm: 250, zCm: 180, widthCm: 16, depthCm: 16, heightCm: 24 },
   ];
   localStorage.setItem("room-designer:v1", JSON.stringify(raw));
@@ -144,6 +145,29 @@ await openMoreTools(page);
 await page.getByRole("button", { name: "Hide the storage labels" }).click();
 await settle();
 check((await page.getByTestId("storage-tag").count()) === 0, "and they go again when switched off");
+
+// any tech: a TV on top of a bookcase, a speaker on one of its shelves
+const addTech = async (key, name) => {
+  if ((await row(key).getByRole("button").first().getAttribute("aria-expanded")) !== "true") await row(key).getByRole("button").first().click();
+  await row(key).getByTestId("put-in").click();
+  await row(key).getByRole("group", { name: "Tech", exact: true }).getByRole("button", { name }).first().click();
+  await settle();
+};
+const all = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture);
+await pick("books");
+if (!(await panel.count())) await page.getByTestId("whats-inside").click();
+await panel.waitFor();
+const spots = await panel.getByTestId("storage-space").evaluateAll((els) => els.map((e) => [e.dataset.space, e.innerText]));
+const upper = spots.find(([, t]) => /on top/i.test(t))[0];
+const middle = spots.find(([, t]) => /shelf 2/i.test(t))[0];
+await addTech(upper, /" TV$/);
+await addTech(middle, "Bookshelf speaker");
+await addTech(middle, "Games console and controller");
+const tech = (await all()).filter((f) => f.category === "tv" || /speaker|console/i.test(f.name));
+check(tech.length === 3 && tech.find((f) => f.category === "tv").elevationCm > 140 && tech.filter((f) => f.category !== "tv").every((f) => f.elevationCm > 20 && f.elevationCm < 120), `a TV goes on top of the bookcase, a speaker and a console on its shelf (${tech.map((f) => `${f.name} at ${f.elevationCm}`).join(", ")})`);
+check(/speaker.*console/i.test(await row(middle).getByRole("button").first().innerText()), "and the shelf lists them");
+await page.waitForTimeout(3000);
+await page.screenshot({ path: `${shots}/storage-tech.png` });
 
 await page.reload();
 await page.locator("canvas").waitFor();
