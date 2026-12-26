@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, Box, Check, ExternalLink, Home, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Box, Check, ChevronDown, ExternalLink, Home, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Dialog, IconButton, Select, Switch, TextInput, cx } from "@/components/ui";
 import { inStarter } from "@/lib/designs";
 import { placementFromProduct } from "@/lib/products/library";
@@ -279,6 +279,7 @@ function OwnedPicker({ products, room }: { products: Product[]; room: Room | nul
         <Home className="h-4 w-4 shrink-0 text-ink-soft" />
         <span className="min-w-0 flex-1 text-[13.5px] font-medium text-ink">What I own</span>
         <span className="text-[12px] text-muted">{count} of {products.length} ticked</span>
+        <ChevronDown className={cx("h-4 w-4 shrink-0 text-muted transition-transform", !open && "-rotate-90")} />
       </button>
       {open && (
         <div className="border-t border-line px-3 pb-3 pt-2">
