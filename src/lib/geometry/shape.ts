@@ -175,16 +175,22 @@ function lineIntersect(p: Pt, d: Pt, q: Pt, e: Pt): Pt | null {
   return { x: p.x + d.x * t, z: p.z + d.z * t };
 }
 
+/** One thickness for every wall, or a wall-by-wall lookup. */
+export type WallThickness = number | ((id: WallId) => number);
+const thicknessOf = (t: WallThickness, id: WallId) => (typeof t === "number" ? t : t(id));
+
 /**
  * The outside corner of the walls at each interior corner, for walls `t` thick:
- * where the outer faces of the two walls meet (mitred).
+ * where the outer faces of the two walls meet (mitred). `t` can differ by wall.
  */
-export function outerCorners(room: ShapeRoom, t: number): Pt[] {
+export function outerCorners(room: ShapeRoom, t: WallThickness): Pt[] {
   const walls = wallsOf(room);
   return walls.map((w, i) => {
     const prev = walls[(i - 1 + walls.length) % walls.length];
-    const p = { x: prev.a.x - prev.normal.x * t, z: prev.a.z - prev.normal.z * t };
-    const q = { x: w.a.x - w.normal.x * t, z: w.a.z - w.normal.z * t };
+    const tp = thicknessOf(t, prev.id);
+    const tw = thicknessOf(t, w.id);
+    const p = { x: prev.a.x - prev.normal.x * tp, z: prev.a.z - prev.normal.z * tp };
+    const q = { x: w.a.x - w.normal.x * tw, z: w.a.z - w.normal.z * tw };
     return lineIntersect(p, prev.dir, q, w.dir) ?? q;
   });
 }
@@ -330,7 +336,7 @@ export function newWallId(): WallId {
 }
 
 /** Posts filling the outside of each convex corner, where two square-ended walls leave a gap. */
-export function cornerPostQuads(room: ShapeRoom, t: number): Array<{ quad: Pt[]; walls: [WallId, WallId] }> {
+export function cornerPostQuads(room: ShapeRoom, t: WallThickness): Array<{ quad: Pt[]; walls: [WallId, WallId] }> {
   const walls = wallsOf(room);
   const pts = outline(room);
   const outer = outerCorners(room, t);
@@ -338,7 +344,9 @@ export function cornerPostQuads(room: ShapeRoom, t: number): Array<{ quad: Pt[];
     if (isReflex(pts, i)) return [];
     const prev = walls[(i - 1 + walls.length) % walls.length];
     const p = w.a;
-    const quad = [p, { x: p.x - prev.normal.x * t, z: p.z - prev.normal.z * t }, outer[i], { x: p.x - w.normal.x * t, z: p.z - w.normal.z * t }];
+    const tp = thicknessOf(t, prev.id);
+    const tw = thicknessOf(t, w.id);
+    const quad = [p, { x: p.x - prev.normal.x * tp, z: p.z - prev.normal.z * tp }, outer[i], { x: p.x - w.normal.x * tw, z: p.z - w.normal.z * tw }];
     return [{ quad, walls: [prev.id, w.id] as [WallId, WallId] }];
   });
 }

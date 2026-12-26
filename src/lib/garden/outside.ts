@@ -1,5 +1,6 @@
 import type { BayWindowFeature, DoorFeature, Room, WallFinish, WallId, WindowFeature } from "../types";
-import { houseRect, roomToHouse, storeyHeights } from "../house";
+import { alignFloors } from "../alignFloors";
+import { houseRect, roomToHouse, SLAB_CM, storeyHeights } from "../house";
 import { openingRect, type Rect } from "../geometry/room";
 import { outerCorners, outline, pointInPolygon, type Pt } from "../geometry/shape";
 import { resolveWallFinish } from "../materials/walls";
@@ -115,6 +116,8 @@ export const outsideRect = (f: Exclude<OutsideOpening, BayWindowFeature>): Rect 
 export interface OutsideWall {
   room: Room;
   wall: HouseWall;
+  /** How thick it is drawn: thicker than the room's own where that lines the floors up. */
+  thick: number;
   /** Ends of the outer face, out to the corners. */
   x0: number;
   x1: number;
@@ -155,21 +158,25 @@ function against(w: HouseWall, o: HouseWall, apart: number): [number, number] | 
 
 /** The outside of the house, storey by storey, as seen from these gardens. Walls a garden draws as its own house wall are left out, unless `whole`. */
 export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false): OutsideRoom[] {
-  const home = rooms.filter((r) => r.projectId === gardens[0]?.projectId && !isGarden(r) && r.house.level >= 0);
+  const saved = rooms.filter((r) => r.projectId === gardens[0]?.projectId && !isGarden(r) && r.house.level >= 0);
+  // the same house as in the picture of all its rooms, its floors lined up
+  const aligned = alignFloors(saved);
+  const home = saved.map((r) => ({ ...r, house: aligned.get(r.id)!.house }));
   const heights = storeyHeights(home);
   const wallsOfRoom = new Map([...home, ...gardens].map((r) => [r.id, houseWalls(r)] as const));
   return home.map((room) => {
     const level = room.house.level;
     const floor = heights.get(level) ?? 0;
     const storey = home.filter((r) => r.house.level === level);
-    const top = Math.max(240, ...storey.map((r) => r.ceilingHeightCm));
+    const top = Math.max(...storey.map((r) => r.ceilingHeightCm));
     const under = home.some((r) => r.house.level === level + 1 && rectsMeet(houseRect(r), houseRect(room), -5));
     const over = home.filter((r) => r.house.level > level && rectsMeet(houseRect(r), houseRect(room), -5)).map((r) => r.id);
     const t = room.wallThicknessCm;
-    const corners = housePts(room, outerCorners(room, t));
+    const thicker = aligned.get(room.id)!.walls;
+    const corners = housePts(room, outerCorners(room, (id) => thicker[id] ?? t));
     const mine = wallsOfRoom.get(room.id)!;
     // the wall of the storey above starts where this one's roof would
-    const y0 = level > 0 ? -30 : -4;
+    const y0 = level > 0 ? -SLAB_CM : -4;
     const walls = mine.map((wall, i): OutsideWall => {
       const gaps: Rect[] = [];
       for (const o of storey) {
@@ -192,7 +199,7 @@ export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false):
         const r = openingRect(f)!;
         return !gaps.some((g) => mid > g.x0 && mid < g.x1 && r.y0 < g.y1);
       });
-      return { room, wall, x0: dot(sub(corners[i], wall.a), wall.dir), x1: dot(sub(corners[(i + 1) % corners.length], wall.a), wall.dir), y0, y1: top, gaps, features };
+      return { room, wall, thick: thicker[wall.id] ?? t, x0: dot(sub(corners[i], wall.a), wall.dir), x1: dot(sub(corners[(i + 1) % corners.length], wall.a), wall.dir), y0, y1: top, gaps, features };
     });
     return { room, floor, top, edge: corners, over, under, walls };
   });

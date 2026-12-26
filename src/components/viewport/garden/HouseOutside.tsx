@@ -95,8 +95,8 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
       if (nearer.has(room.room.id)) return false;
       if (wall) {
         const { a, normal } = wall.wall;
-        if ((eye.x - a.x) * normal.x + (eye.z - a.z) * normal.z > -wall.room.wallThicknessCm) return false;
-        if (at?.length && !at.some((q) => (q.x - a.x) * normal.x + (q.z - a.z) * normal.z < -wall.room.wallThicknessCm - 1)) return false;
+        if ((eye.x - a.x) * normal.x + (eye.z - a.z) * normal.z > -wall.thick) return false;
+        if (at?.length && !at.some((q) => (q.x - a.x) * normal.x + (q.z - a.z) * normal.z < -wall.thick - 1)) return false;
       } else if (room.floor >= indoorsAt && eye.y > room.floor + room.top) return false;
       // a room goes with whatever stands on it
       return ![room.room.id, ...room.over].some((id) => blocks.get(id));
