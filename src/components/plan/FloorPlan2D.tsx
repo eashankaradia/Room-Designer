@@ -23,6 +23,7 @@ import { wallColor } from "../viewport/materials";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { activeIssues, sitsOnAPiece } from "@/lib/geometry/furniture";
+import { foldPlanes } from "@/lib/geometry/plantWalls";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece, PlanTurnRing } from "./PlanFurniture";
@@ -58,6 +59,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const showFurniture = useUIStore((s) => s.showFurniture);
   const issues = React.useMemo(() => activeIssues(room), [room]);
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
+  const planId = React.useId();
   const svgRef = React.useRef<SVGSVGElement>(null);
   const select = useUIStore((s) => s.select);
   const selection = useUIStore((s) => s.selection);
@@ -542,8 +544,12 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       })}
 
       {/* furniture, drawn over the walls so pieces pushed into a wall stay visible */}
+      <clipPath id={`${planId}-room`}>
+        <polygon points={outline(room).map((q) => `${q.x},${q.z}`).join(" ")} />
+      </clipPath>
       {pieces.map((f) => (
-        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} />
+        // a plant's leaves fold back from the walls, so they stop at them here too
+        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} within={foldPlanes(room, f).length ? `url(#${planId}-room)` : undefined} />
       ))}
       {selectedPiece && showFurniture && <PlanMeasurements room={room} item={selectedPiece} px={px} />}
       {selectedPiece && showFurniture && planTool === "select" && !selectedPiece.locked && swivels(selectedPiece) && !activeLockedForMe(docRoom) && <PlanTurnRing p={selectedPiece} px={px} />}

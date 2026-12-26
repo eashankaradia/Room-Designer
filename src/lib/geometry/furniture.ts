@@ -12,6 +12,7 @@ import { isSeating, seatTop as seatingTop } from "../furniture/seating";
 import { pieceTraits } from "../furniture/household";
 import { dressingTop } from "../furniture/dressingTable";
 import { fitsOnShelf } from "./shelves";
+import { foldsAtWalls, solidPart } from "./plantWalls";
 import { sofaLayout } from "../furniture/sofa";
 import { TV_PANEL_CM, onScreen, tvPose } from "../furniture/tvArm";
 
@@ -188,6 +189,9 @@ export function snapPosition(
   const b = bounds(footprint(p));
   const halfW = (b.maxX - b.minX) / 2;
   const halfD = (b.maxZ - b.minZ) / 2;
+  // a plant goes to a wall either way: its leaves just touching, or its pot against it with the leaves folded back
+  const pot = foldsAtWalls(p) ? bounds(footprint(solidPart(p))) : null;
+  const wallHalves = (axis: "x" | "z") => (axis === "x" ? [halfW, ...(pot ? [(pot.maxX - pot.minX) / 2] : [])] : [halfD, ...(pot ? [(pot.maxZ - pot.minZ) / 2] : [])]);
   let x = p.xCm;
   let z = p.zCm;
   const guides: SnapResult["guides"] = [];
@@ -207,11 +211,11 @@ export function snapPosition(
     if (Math.abs(w.dir.z) < 1e-6) {
       const lo = Math.min(w.a.x, w.b.x);
       const hi = Math.max(w.a.x, w.b.x);
-      if (b.maxX > lo + 1 && b.minX < hi - 1) zCands.push({ target: w.a.z, offset: w.normal.z > 0 ? halfD : -halfD, tol: wallThreshold, guide });
+      if (b.maxX > lo + 1 && b.minX < hi - 1) for (const half of wallHalves("z")) zCands.push({ target: w.a.z, offset: w.normal.z > 0 ? half : -half, tol: wallThreshold, guide });
     } else if (Math.abs(w.dir.x) < 1e-6) {
       const lo = Math.min(w.a.z, w.b.z);
       const hi = Math.max(w.a.z, w.b.z);
-      if (b.maxZ > lo + 1 && b.minZ < hi - 1) xCands.push({ target: w.a.x, offset: w.normal.x > 0 ? halfW : -halfW, tol: wallThreshold, guide });
+      if (b.maxZ > lo + 1 && b.minZ < hi - 1) for (const half of wallHalves("x")) xCands.push({ target: w.a.x, offset: w.normal.x > 0 ? half : -half, tol: wallThreshold, guide });
     }
   }
   for (const o of others) {
@@ -392,6 +396,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     // branches and parasols may reach over a fence and hang above a path
     if (isOverhead(p)) continue;
     const poly = polys.get(p.id)!;
+    // leaves fold back from walls: only the pot has to fit
+    const solid = foldsAtWalls(p) ? footprintParts(solidPart(p)) : poly;
     // on a windowsill, in the wall is where it should be
     const onSill = sillUnder(room, p);
     const meta = CATEGORY_META[p.category];
@@ -403,7 +409,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     const roomShort = Math.min(room.lengthCm, room.widthCm);
     if (longest > roomLong || shortest > roomShort || (!garden && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
       issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${placeNoun(room)} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
-    } else if (!onSill && outsideRoom(poly, room)) {
+    } else if (!onSill && outsideRoom(solid, room)) {
       issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the ${placeNoun(room)}.` : `${p.name} extends into a wall.` });
     }
 
@@ -441,7 +447,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       } else if (f.type === "cupboard" || f.type === "chimneyBreast" || f.type === "structural") {
         const zone = featureZone(room, f, 0, f.depthCm);
         const range = [f.elevationCm, f.elevationCm + f.heightCm] as const;
-        if (!meta.underlay && vOverlap(vRange(p), range) && partsOverlap(poly, [zone])) {
+        if (!meta.underlay && vOverlap(vRange(p), range) && partsOverlap(solid, [zone])) {
           issues.push({ ids: [p.id], severity: "error", kind: "fixture", message: `${p.name} overlaps ${f.label}.` });
         }
       }

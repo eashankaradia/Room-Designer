@@ -19,6 +19,8 @@ export interface BuiltPart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   shadow: boolean;
+  /** Leaves and flowers, which give way to a wall. */
+  leaves?: boolean;
 }
 
 export interface PartOpts {
@@ -193,13 +195,13 @@ export class Kit<M extends string = MatName> {
 
   /** Leaves, grass or flowers. */
   leaves(look: LeafLook, color: string, cards: Card[], o: { upright?: boolean; hueVary?: number; loose?: number } = {}) {
-    if (cards.length) this.foliage.push({ geometry: cardsGeometry(cards, color, Math.floor(this.rand() * 1e6), o), material: leafMaterial(look), shadow: true });
+    if (cards.length) this.foliage.push({ geometry: cardsGeometry(cards, color, Math.floor(this.rand() * 1e6), o), material: leafMaterial(look), shadow: true, leaves: true });
     return this;
   }
 
   /** Long leaves along curves: fronds, blades, straps. */
   strips(look: LeafLook, color: string, strips: Strip[], o: { hueVary?: number } = {}) {
-    if (strips.length) this.foliage.push({ geometry: stripsGeometry(strips, color, Math.floor(this.rand() * 1e6), o.hueVary), material: leafMaterial(look), shadow: true });
+    if (strips.length) this.foliage.push({ geometry: stripsGeometry(strips, color, Math.floor(this.rand() * 1e6), o.hueVary), material: leafMaterial(look), shadow: true, leaves: true });
     return this;
   }
 

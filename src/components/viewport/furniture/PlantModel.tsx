@@ -3,15 +3,19 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { FurniturePlacement } from "@/lib/types";
+import { foldPlant } from "@/lib/furniture/plantFold";
+import { useFoldPlanes } from "./foldWalls";
 import { buildPlant, cactusGeometry, isGlossy, leafGeometry, leafSpecOf, potGeometry, seedOf, sphereGeometry, stemGeometry, type PlantGeom, type PlantMat, type PlantPart } from "@/lib/furniture/plantModel";
 
 /**
  * A plant from the plant library: its pot (the accent material) plus instanced
- * leaves, stems and the rest, fitted to the placement's exact dimensions.
+ * leaves, stems and the rest, fitted to the placement's exact dimensions, with
+ * the leaves folded back from any wall it stands against.
  */
 export function PlantModel({ p, pot, soil }: { p: FurniturePlacement; pot: THREE.Material; soil: THREE.Material }) {
   const species = p.params.plantSpecies!;
-  const model = React.useMemo(
+  const planes = useFoldPlanes();
+  const free = React.useMemo(
     () =>
       buildPlant({
         species,
@@ -26,6 +30,7 @@ export function PlantModel({ p, pot, soil }: { p: FurniturePlacement; pot: THREE
       }),
     [species, p.params.plantSize, p.widthCm, p.depthCm, p.heightCm, p.params.potStyle, p.params.potCm, p.params.hanging, p.id],
   );
+  const model = React.useMemo(() => foldPlant(free, species, p.heightCm, planes), [free, species, p.heightCm, planes]);
 
   const geoms = React.useMemo(() => {
     const g: Record<PlantGeom, THREE.BufferGeometry> = {
