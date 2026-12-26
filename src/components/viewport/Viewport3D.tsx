@@ -31,6 +31,7 @@ import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { Studio } from "./Studio";
 import { thoroughMirrors } from "./mirrorPass";
 import { EaseLights } from "./EaseLights";
+import { Screens } from "./Screens";
 import { WalkControls } from "./WalkControls";
 import { SideVision } from "./sideVision";
 import { DrawOnChange, SmoothRender, SteadyCoast, useSettledShadows } from "./redraw";
@@ -109,7 +110,8 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       <Handles />
       <DrawOnChange paused={paused} />
       <SteadyCoast />
-      {live && <EaseLights />}
+      <EaseLights />
+      <Screens />
       {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
       <Cameras room={room} />
       {garden ? <OutdoorLighting room={room} sky={settings.sky} open={walking} /> : <Lighting room={room} realistic={settings.realisticLighting} />}

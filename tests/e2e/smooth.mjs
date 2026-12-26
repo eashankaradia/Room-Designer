@@ -67,7 +67,8 @@ await page.evaluate(() => {
     // tall lamps by opposite walls: one or the other is cut away with its wall as the room turns
     lamp("North lamp", "floor", 100, 22, 0, 150, true),
     lamp("South lamp", "floor", 400, 298, 0, 150, true),
-    { ...b, id: "tv", name: "TV", category: "tv", xCm: 250, zCm: 295, elevationCm: 50, widthCm: 145, depthCm: 20, heightCm: 85, rotationDeg: 180, params: { tvOn: true } },
+    // off: a TV that is on keeps moving (see room-controls.mjs)
+    { ...b, id: "tv", name: "TV", category: "tv", xCm: 250, zCm: 295, elevationCm: 50, widthCm: 145, depthCm: 20, heightCm: 85, rotationDeg: 180, params: { tvOn: false } },
     // a plant kind this version doesn't know: it can't be drawn
     { ...b, id: "odd", name: "Odd plant", category: "plant", xCm: 460, zCm: 160, elevationCm: 0, widthCm: 50, depthCm: 50, heightCm: 90, color: "#3d6b3a", params: { plantSpecies: "notAPlant" } },
   ];

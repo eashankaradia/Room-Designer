@@ -88,7 +88,7 @@ export function openingsOntoGardens(room: Room, rooms: Room[], closing: string[]
   const out: { opening: OutsideOpening; gardens: Room[] }[] = [];
   for (const f of room.features) {
     if (f.type !== "window" && f.type !== "bayWindow" && f.type !== "door") continue;
-    if (f.type === "door" && !((seeThrough(f) || (f.sharedId && closing.includes(f.sharedId))) && (f.toGarden || f.leadsOutside))) continue;
+    if (f.type === "door" && !((seeThrough(f) || closing.includes(f.sharedId ?? f.id)) && (f.toGarden || f.leadsOutside))) continue;
     const w = walls.find((x) => x.id === f.wall);
     if (!w) continue;
     const away = { x: -w.normal.x, z: -w.normal.z };
