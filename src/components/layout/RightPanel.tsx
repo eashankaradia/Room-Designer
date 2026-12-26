@@ -27,7 +27,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { FEATURE_META, GLAZING_META, defaultRadiatorCover } from "@/lib/defaults";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { wallLength } from "@/lib/geometry/room";
-import { validateFeatures, type FeatureWarning } from "@/lib/geometry/validation";
+import type { FeatureWarning } from "@/lib/geometry/validation";
 import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature } from "@/lib/types";
 import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
 import { viewAspect, wallView } from "@/lib/views";
@@ -48,12 +48,13 @@ import { isOutside } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "../house/FloorPicker";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
-import { analyseLayout, issueKey, type SpatialIssue } from "@/lib/geometry/furniture";
+import { activeIssues, activeWarnings, roomNotices, withRestored, type Notice } from "@/lib/geometry/notices";
+import { DismissAll, NoticeList } from "./Notices";
 
 export function RightPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const room = useActiveRoom();
   const selection = useUIStore((s) => s.selection);
-  const warnings = React.useMemo(() => (room ? validateFeatures(room) : []), [room]);
+  const warnings = React.useMemo(() => (room ? activeWarnings(room) : []), [room]);
 
   const garden = isGarden(room);
   let content: React.ReactNode = null;
@@ -258,11 +259,9 @@ export function DeleteRoom({ room }: { room: Room }) {
 /** Suggestions you've dismissed, folded away at the bottom of the room's details, each one restorable. */
 export function DismissedChecks({ room }: { room: Room }) {
   const [open, setOpen] = React.useState(false);
-  const all = React.useMemo(() => analyseLayout(room), [room]);
-  const dismissed = all.filter((i) => room.dismissedChecks?.includes(issueKey(i)));
+  const { dismissed } = React.useMemo(() => roomNotices(room), [room]);
   if (!dismissed.length) return null;
-  const restore = (i: SpatialIssue | null) =>
-    useProjectStore.getState().updateRoom(room.id, { dismissedChecks: i ? (room.dismissedChecks ?? []).filter((k) => k !== issueKey(i)) : [] });
+  const restore = (n: Notice | null) => useProjectStore.getState().updateRoom(room.id, { dismissedChecks: n ? withRestored(room, n) : [] });
   return (
     <Section>
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-[12px] font-medium text-ink-soft hover:text-ink">
@@ -271,7 +270,7 @@ export function DismissedChecks({ room }: { room: Room }) {
       {open && (
         <ul className="mt-2 space-y-1">
           {dismissed.map((i) => (
-            <li key={issueKey(i)} className="flex items-start gap-2 rounded-lg bg-panel/60 px-3 py-2 text-[12px] text-ink-soft">
+            <li key={i.key} className="flex items-start gap-2 rounded-lg bg-panel/60 px-3 py-2 text-[12px] text-ink-soft">
               <span className="min-w-0 flex-1">{i.message}</span>
               <button onClick={() => restore(i)} className="shrink-0 text-[11.5px] text-accent hover:underline">
                 Show again
@@ -293,10 +292,9 @@ export function DismissedChecks({ room }: { room: Room }) {
 
 export function FurnitureSummary({ room }: { room: Room }) {
   const select = useUIStore((s) => s.select);
-  const all = React.useMemo(() => analyseLayout(room), [room]);
-  const issues = all.filter((i) => !room.dismissedChecks?.includes(issueKey(i)));
-  const dismiss = (i: SpatialIssue) => useProjectStore.getState().updateRoom(room.id, { dismissedChecks: [...(room.dismissedChecks ?? []), issueKey(i)] });
-  const sev = new Map<string, SpatialIssue["severity"]>();
+  const { showing } = React.useMemo(() => roomNotices(room), [room]);
+  const issues = React.useMemo(() => activeIssues(room), [room]);
+  const sev = new Map<string, Notice["severity"]>();
   const rank = { error: 3, warning: 2, info: 1 } as const;
   for (const i of issues) for (const id of i.ids) if (!sev.has(id) || rank[sev.get(id)!] < rank[i.severity]) sev.set(id, i.severity);
   const allLocked = room.furniture.length > 0 && room.furniture.every((f) => f.locked);
@@ -345,27 +343,17 @@ export function FurnitureSummary({ room }: { room: Room }) {
           </ul>
         )}
       </Section>
-      {issues.length > 0 && (
-        <Section title="Layout checks" action={<Badge>{issues.length}</Badge>}>
-          <ul className="space-y-1.5">
-            {issues.map((i, n) => (
-              <li
-                key={n}
-                className={cx(
-                  "flex items-start rounded-lg text-[12px]",
-                  i.severity === "error" ? "bg-danger/8 text-danger" : i.severity === "warning" ? "bg-warn/10 text-[#8a6223]" : "bg-[#eef4f6] text-[#3f6878]",
-                )}
-              >
-                <button onClick={() => select({ kind: "furniture", id: i.ids[0] })} className="flex min-w-0 flex-1 gap-2 py-2 pl-3 text-left">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{i.message}</span>
-                </button>
-                <button onClick={() => dismiss(i)} aria-label="Dismiss this suggestion" title="Dismiss" className="shrink-0 rounded-md p-2 opacity-70 hover:opacity-100">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
+      {showing.length > 0 && (
+        <Section
+          title="Things to look at"
+          action={
+            <span className="flex items-center gap-1.5">
+              <DismissAll room={room} notices={showing} />
+              <Badge>{showing.length}</Badge>
+            </span>
+          }
+        >
+          <NoticeList room={room} notices={showing} />
           <p className="mt-2 text-[11px] text-muted">Suggestions only. You can keep any layout; nothing is moved automatically. Dismissed ones are kept at the bottom of this panel.</p>
         </Section>
       )}

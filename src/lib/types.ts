@@ -1535,7 +1535,7 @@ export interface Room {
   activeDesignId: string;
   /** Which way the room faces: the compass bearing one wall looks out towards (0 = north, 90 = east). */
   compass?: RoomCompass;
-  /** Layout suggestions you've dismissed (by issueKey); listed at the bottom of the room's details. */
+  /** Layout suggestions you've dismissed (by notice key, lib/geometry/notices.ts); listed at the bottom of the room's details. */
   dismissedChecks?: string[];
   house: HousePlacement;
   createdAt: string;
