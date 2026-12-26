@@ -31,7 +31,11 @@ export type Look =
   | { as: "jewellery" }
   | { as: "cushions" }
   | { as: "tools" }
-  | { as: "pencils" };
+  | { as: "pencils" }
+  /** Things to look at: only one or two in a stretch of shelf, with space around them. */
+  | { as: "plant" }
+  | { as: "frames" }
+  | { as: "ornaments" };
 
 export interface Stuff {
   kind: string;
@@ -135,6 +139,11 @@ export const STUFF: Stuff[] = [
     ["gadgets", "Chargers and gadgets", SD, { as: "round", r: 5, h: 2.4, high: 1 }, ["#26282d", "#f1efea", "#8d9094"]],
     ["candles", "Candles", SD, { as: "round", r: 3.8, h: 8.5, high: 1 }, ["#f1e6d2", "#d8b9b6", "#aebba8"]],
     ["vases", "Vases", S, { as: "round", r: 6, h: 24, neck: 3, high: 1 }, ["#b49a7d", "#e9e3d8", "#3a3836", "#8f9a83"]],
+  ]),
+  ...list("To look at", [
+    ["plants", "Small plants", S, { as: "plant" }, ["#e9e3d8", "#b5653a", "#3a3836", "#8f9a83"]],
+    ["photoFrames", "Photos in frames", S, { as: "frames" }, ["#2b2725", "#b58d62", "#f1efea", "#c9a24a"]],
+    ["ornaments", "Ornaments", S, { as: "ornaments" }, ["#e9e3d8", "#b49a7d", "#3a3836", "#a5603a", "#8f9a83"]],
   ]),
   ...list("Garage and shed", [
     ["paint", "Paint tins", SD, { as: "round", r: 8, h: 17, cap: "#c3c6c8", high: 2 }, ["#e9e6df", "#3f6f8c", "#b8432f", "#5f7a52", "#d9a02b"]],

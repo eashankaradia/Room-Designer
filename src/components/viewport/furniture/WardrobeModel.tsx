@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { DoorHandle, DoorStyle, FurniturePlacement } from "@/lib/types";
-import { DOOR_T, bayInside, drawerColumns, openRail, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
+import { DOOR_T, bayInside, drawerColumns, openRail, seesThrough, wardrobeLayout, type WardrobeDoor, type WardrobeLayout, type WardrobeRun } from "@/lib/furniture/wardrobe";
 import { hasThings } from "@/lib/furniture/storage";
 import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 import { Contents, Standing } from "./storage/Contents";
@@ -290,6 +290,7 @@ function Door({ dr, id, onSwing, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; id
 /** A door leaf, centred on x = 0, from y = 0 up, its back at z = 0 and its face at z = DOOR_T. */
 export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false, m, x }: { w: number; h: number; style: DoorStyle; handle: DoorHandle; handleSide: "left" | "right"; handleY?: number; sliding?: boolean; m: WardrobeMats; x: Extras }) {
   const T = DOOR_T;
+  const slim = style === "slimShaker";
   const hx = handleSide === "right" ? w / 2 - (sliding ? 3 : 4.5) : -w / 2 + (sliding ? 3 : 4.5);
   const hy = handleY ?? h / 2;
   const frame = (f: number, mat: THREE.Material = m.main) => (
@@ -301,13 +302,46 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
     </>
   );
   let face: React.ReactNode;
-  if (style === "shaker") {
-    const f = Math.min(8, w * 0.14, h * 0.2);
+  if (style === "shaker" || slim) {
+    const f = slim ? Math.min(2.6, w * 0.08, h * 0.12) : Math.min(8, w * 0.14, h * 0.2);
     face = (
       <>
         {frame(f)}
         <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={0} z1={T - 0.7} m={m.main} />
-        {h > 150 && <Box x0={-w / 2 + f} x1={w / 2 - f} y0={h * 0.62 - f / 2} y1={h * 0.62 + f / 2} z0={0} z1={T} m={m.main} />}
+        {h > 150 && !slim && <Box x0={-w / 2 + f} x1={w / 2 - f} y0={h * 0.62 - f / 2} y1={h * 0.62 + f / 2} z0={0} z1={T} m={m.main} />}
+      </>
+    );
+  } else if (style === "raised") {
+    // a frame, a groove, and a panel standing proud in the middle
+    const f = Math.min(6.5, w * 0.14, h * 0.18);
+    const split = h > 150 ? [[f, h * 0.6 - f / 2], [h * 0.6 + f / 2, h - f]] : [[f, h - f]];
+    face = (
+      <>
+        {frame(f)}
+        {split.length > 1 && <Box x0={-w / 2 + f} x1={w / 2 - f} y0={split[0][1]} y1={split[1][0]} z0={0} z1={T} m={m.main} />}
+        {split.map(([a, b]) => {
+          const g = Math.min(3.4, (w - 2 * f) * 0.14, (b - a) * 0.18);
+          return (
+            <React.Fragment key={a}>
+              <Box x0={-w / 2 + f} x1={w / 2 - f} y0={a} y1={b} z0={0} z1={T - 1.1} m={m.main} />
+              <Box x0={-w / 2 + f + g * 0.5} x1={w / 2 - f - g * 0.5} y0={a + g * 0.5} y1={b - g * 0.5} z0={0} z1={T - 0.7} m={m.main} />
+              <Box x0={-w / 2 + f + g} x1={w / 2 - f - g} y0={a + g} y1={b - g} z0={0} z1={T - 0.2} m={m.main} />
+            </React.Fragment>
+          );
+        })}
+      </>
+    );
+  } else if (style === "beaded") {
+    const f = Math.min(6, w * 0.13, h * 0.18);
+    const n = Math.max(2, Math.round((w - 2 * f) / 7));
+    const step = (w - 2 * f) / n;
+    face = (
+      <>
+        {frame(f)}
+        <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={0} z1={T - 1.2} m={m.main} />
+        {Array.from({ length: n }, (_, i) => (
+          <Box key={i} x0={-w / 2 + f + i * step + 0.25} x1={-w / 2 + f + (i + 1) * step - 0.25} y0={f} y1={h - f} z0={0} z1={T - 0.6} m={m.main} />
+        ))}
       </>
     );
   } else if (style === "fluted") {
@@ -338,12 +372,27 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
         ))}
       </>
     );
-  } else if (style === "glass") {
-    const f = Math.min(6, w * 0.12);
+  } else if (seesThrough(style)) {
+    const f = style === "glass" ? Math.min(6, w * 0.12) : Math.min(4.5, w * 0.11, h * 0.16);
+    const across = Math.max(2, Math.round((w - 2 * f) / 18));
+    const up = Math.max(2, Math.round((h - 2 * f) / 26));
+    const ribs = Math.max(4, Math.round((w - 2 * f) / 1.8));
     face = (
       <>
         {frame(f)}
         <Box x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={h - f} z0={T / 2 - 0.2} z1={T / 2 + 0.2} m={x.glass} cast={false} />
+        {style === "barred" && (
+          <>
+            {Array.from({ length: across - 1 }, (_, i) => -w / 2 + f + ((i + 1) * (w - 2 * f)) / across).map((bx) => <Box key={`x${bx}`} x0={bx - 0.7} x1={bx + 0.7} y0={f} y1={h - f} z0={T / 2 - 0.4} z1={T - 0.2} m={m.main} />)}
+            {Array.from({ length: up - 1 }, (_, i) => f + ((i + 1) * (h - 2 * f)) / up).map((by) => <Box key={`y${by}`} x0={-w / 2 + f} x1={w / 2 - f} y0={by - 0.7} y1={by + 0.7} z0={T / 2 - 0.4} z1={T - 0.25} m={m.main} />)}
+          </>
+        )}
+        {style === "reeded" &&
+          Array.from({ length: ribs }, (_, i) => (
+            <mesh key={i} position={[-w / 2 + f + ((i + 0.5) * (w - 2 * f)) / ribs, h / 2, T / 2 + 0.2]} scale={[1, 1, 0.45]} material={x.glass}>
+              <cylinderGeometry args={[(w - 2 * f) / ribs / 2, (w - 2 * f) / ribs / 2, h - 2 * f, 8, 1, true]} />
+            </mesh>
+          ))}
       </>
     );
   } else if (style === "rattan") {
@@ -380,6 +429,8 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
   );
 }
 
+let leather: THREE.MeshStandardMaterial | null = null;
+
 /** A handle on a face at z = `at[2]`, vertical unless `horizontal`. */
 export function Handle({ kind, at, len, horizontal = false, m, x }: { kind: DoorHandle; at: [number, number, number]; len: number; horizontal?: boolean; m: WardrobeMats; x: Extras }) {
   const [hx, hy, z] = at;
@@ -390,6 +441,40 @@ export function Handle({ kind, at, len, horizontal = false, m, x }: { kind: Door
         <cylinderGeometry args={[1.5, 1.0, 2.6, 16]} />
       </mesh>
     );
+  if (kind === "disc")
+    return (
+      <mesh position={[hx, hy, z + 0.9]} rotation={[Math.PI / 2, 0, 0]} material={m.metal} castShadow>
+        <cylinderGeometry args={[3.4, 3.1, 1.8, 28]} />
+      </mesh>
+    );
+  if (kind === "leather") {
+    // a strap folded over on itself, held by a stud
+    const [a, b] = horizontal ? [4.2, 1.3] : [1.3, 4.2];
+    leather ??= new THREE.MeshStandardMaterial({ color: "#8b5a35", roughness: 0.75 });
+    return (
+      <group>
+        <Box x0={hx - a} x1={hx + a} y0={hy - b} y1={hy + b} z0={z} z1={z + 1.5} m={leather} />
+        <mesh position={[hx - (horizontal ? 2.9 : 0), hy + (horizontal ? 0 : 2.9), z + 1.6]} rotation={[Math.PI / 2, 0, 0]} material={m.metal}>
+          <cylinderGeometry args={[0.6, 0.6, 0.4, 14]} />
+        </mesh>
+      </group>
+    );
+  }
+  if (kind === "finger") {
+    // a slot cut through the front, rounded at both ends
+    const l = 5;
+    const r = 1.5;
+    return (
+      <group>
+        <Box x0={hx - (horizontal ? l : r)} x1={hx + (horizontal ? l : r)} y0={hy - (horizontal ? r : l)} y1={hy + (horizontal ? r : l)} z0={z} z1={z + 0.06} m={x.shadow} cast={false} />
+        {[-l, l].map((e) => (
+          <mesh key={e} position={[hx + (horizontal ? e : 0), hy + (horizontal ? 0 : e), z + 0.06]} material={x.shadow}>
+            <circleGeometry args={[r, 18]} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
   if (kind === "ring")
     return (
       <group position={[hx, hy, z]}>

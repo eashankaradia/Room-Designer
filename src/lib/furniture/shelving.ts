@@ -1,4 +1,4 @@
-import type { BookcaseKind, FurnitureCategory, FurniturePlacement, ProceduralParams, ShelfKind } from "../types";
+import type { BookcaseKind, CellFront, FurnitureCategory, FurniturePlacement, ProceduralParams, ShelfKind } from "../types";
 import type { LRect } from "./sofa";
 import { dressingShelving, hasDressingShelves } from "./dressing";
 import { hasHollows, mediaWallShelving } from "./mediaWall";
@@ -16,6 +16,8 @@ import { garageShelving, hasGarageShelves, isGarage } from "./garage";
 export interface Board extends LRect {
   y0: number;
   y1: number;
+  /** The back, which can have a colour of its own. */
+  back?: boolean;
 }
 
 /** Somewhere things can stand: one shelf, or one cube of a cube unit. */
@@ -26,6 +28,8 @@ export interface ShelfSpace extends LRect {
   y: number;
   /** Room above it, to the next shelf (Infinity on top). */
   clear: number;
+  /** Doors, drawers or a basket fill it: nothing of the person's own stands there. */
+  front?: CellFront;
 }
 
 export interface ShelvingLayout {
@@ -37,6 +41,9 @@ export interface ShelvingLayout {
   rows: number;
   /** Height of the cupboard at the bottom, for a bookcase with one. */
   cupboardH: number;
+  /** Height of the legs or plinth, and of the top laid over it, for a bookcase. */
+  baseH?: number;
+  topH?: number;
 }
 
 type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">;
@@ -94,6 +101,72 @@ export function shelfCount(p: Input): number {
   return Math.max(range[0], Math.min(range[1], Math.round(p.params.shelves ?? usual)));
 }
 
+/** Columns side by side: cubes, or the uprights in a wide bookcase. */
+export function columnsOf(p: Pick<Input, "category" | "params" | "widthCm">): number {
+  if (p.category === "bookcase" && bookcaseKind(p) === "cubes") return cubeColumns(p);
+  if (p.category === "shelf") return p.params.shelf === "cube" ? 1 : Math.max(1, Math.min(6, Math.round(p.params.sections ?? 1)));
+  return Math.max(1, Math.min(6, Math.round(p.params.sections ?? p.widthCm / 100)));
+}
+
+/** Kinds with sides, so each space can have a door, a drawer or a basket. */
+export const hasCells = (p: Pick<Input, "category" | "params" | "heightCm">): boolean =>
+  p.category === "bookcase" ? ["classic", "cubes", "cupboard"].includes(bookcaseKind(p)) : p.category === "shelf" && ["cube", "tiered"].includes(shelfKind(p));
+
+/** The key of a space: its row from the bottom, then how far along. The same as in storage.ts. */
+export const spaceKey = (spaces: ShelfSpace[], s: ShelfSpace) => `s${s.row}c${spaces.filter((o) => o.row === s.row).indexOf(s)}`;
+
+/** Doors or drawers anywhere on it? */
+export const hasShelfFronts = (p: Input): boolean =>
+  (p.category === "bookcase" && bookcaseKind(p) === "cupboard") || (hasCells(p) && shelvingLayout(p).spaces.some((s) => s.front && s.front !== "basket"));
+
+/** Where each of n gaps between shelves (with the board under it) starts, from 0 at the bottom to 1 at the top. */
+function gapEdges(p: Pick<Input, "params">, n: number, board: number): number[] {
+  const { shelfSpacing: how = "even", shelfGaps: own } = p.params;
+  const weight = (i: number) => {
+    if (how === "own" && own?.length === n) return Math.max(5, own[i]) + board;
+    const up = n > 1 ? i / (n - 1) : 0;
+    return how === "tallBottom" ? 1.6 - up : how === "tallTop" ? 0.6 + up : 1;
+  };
+  const w = Array.from({ length: n }, (_, i) => weight(i));
+  const sum = w.reduce((a, b) => a + b, 0);
+  let at = 0;
+  return [0, ...w.map((x, i) => (i === n - 1 ? 1 : (at += x) / sum))];
+}
+
+/** The gaps between the shelves now, lowest first (cm). */
+export function gapsNow(p: Input): number[] {
+  const { spaces } = shelvingLayout(p);
+  return [...new Set(spaces.filter((s) => s.clear !== Infinity).map((s) => s.row))].sort((a, b) => a - b).map((r) => Math.round(spaces.find((s) => s.row === r)!.clear * 10) / 10);
+}
+
+/** One gap made `cm` high: the others share what is left, as they did before. */
+export function withGap(gaps: number[], i: number, cm: number): number[] {
+  const LEAST = 8;
+  const total = gaps.reduce((a, b) => a + b, 0);
+  const to = Math.max(LEAST, Math.min(total - LEAST * (gaps.length - 1), cm));
+  // room over what every other gap keeps at least
+  const spare = total - to - LEAST * (gaps.length - 1);
+  const had = gaps.reduce((a, g, j) => (j === i ? a : a + Math.max(0.01, g - LEAST)), 0);
+  return gaps.map((g, j) => Math.round((j === i ? to : LEAST + (Math.max(0.01, g - LEAST) / had) * spare) * 10) / 10);
+}
+
+const THICKNESS = { thin: 0.6, standard: 1, chunky: 1.9 };
+/** Height of the top laid over a bookcase or cabinet. */
+export const topHeight = (p: Pick<Input, "params" | "heightCm">): number => Math.min({ flush: 0, overhang: 2.4, thick: 5, cornice: 7 }[p.params.topStyle ?? "flush"], p.heightCm * 0.1);
+
+/** What is behind the shelves, chosen or not. */
+export function backOf(p: Pick<Input, "category" | "params" | "heightCm">): "none" | "plain" | "boarded" {
+  const usual = p.category === "bookcase" ? bookcaseKind(p) !== "cubes" : shelfKind(p) === "cube";
+  return p.params.backPanel ?? (usual ? "plain" : "none");
+}
+
+/** Height a bookcase stands off the floor. */
+function baseHeight(p: Input): number {
+  const usual = bookcaseKind(p) === "cubes" ? "none" : "plinth";
+  const legs = p.params.legs ?? usual;
+  return legs === "none" ? 0 : legs === "plinth" ? Math.min(6, p.heightCm * 0.06) : Math.min(16, p.heightCm * 0.14);
+}
+
 export function cubeColumns(p: Pick<Input, "params" | "widthCm">): number {
   return Math.max(1, Math.min(8, Math.round(p.params.sections ?? p.widthCm / 37)));
 }
@@ -114,6 +187,10 @@ export function shelvingLayout(p: Input): ShelvingLayout {
   const panels: Board[] = [];
   const spaces: ShelfSpace[] = [];
   let cupboardH = 0;
+  const thick = THICKNESS[p.params.boardThickness ?? "standard"];
+  const cells = hasCells(p) ? p.params.cells : undefined;
+  let baseH: number | undefined;
+  let topH = 0;
 
   /** Every board is somewhere to stand things, with room up to the board above. */
   const standOn = (area: (b: Board) => LRect = (b) => b) => {
@@ -124,22 +201,26 @@ export function shelvingLayout(p: Input): ShelvingLayout {
     });
   };
   /** A carcass from y0 to the top: two sides, `rows` spaces and `cols` columns. */
-  const carcass = (y0: number, rows: number, cols: number, t: number, back: boolean) => {
-    panels.push({ ...full, x1: -w / 2 + t, y0, y1: h }, { ...full, x0: w / 2 - t, y0, y1: h });
-    if (back) panels.push({ ...full, x0: -w / 2 + t, x1: w / 2 - t, z1: -d / 2 + 0.8, y0, y1: h });
-    const step = (h - y0 - t) / rows;
+  const carcass = (y0: number, rows: number, cols: number, board: number) => {
+    const back = backOf(p) !== "none";
+    const top = h - topH;
+    // never so thick that there is no room left between the boards
+    const t = Math.min(board * thick, (top - y0) / (rows * 3), w / (cols * 4));
+    panels.push({ ...full, x1: -w / 2 + t, y0, y1: top }, { ...full, x0: w / 2 - t, y0, y1: top });
+    if (back) panels.push({ ...full, x0: -w / 2 + t, x1: w / 2 - t, z1: -d / 2 + 0.8, y0, y1: top, back: true });
+    const edges = gapEdges(p, rows, t).map((e) => y0 + e * (top - y0 - t));
     const inner = { ...full, x0: -w / 2 + t, x1: w / 2 - t, z0: back ? -d / 2 + 0.8 : -d / 2 };
-    for (let i = 0; i <= rows; i++) boards.push({ ...inner, y0: y0 + i * step, y1: y0 + i * step + t });
+    for (let i = 0; i <= rows; i++) boards.push({ ...inner, y0: edges[i], y1: edges[i] + t });
     const cw = (w - t) / cols;
-    for (let c = 1; c < cols; c++) panels.push({ ...inner, x0: -w / 2 + c * cw, x1: -w / 2 + c * cw + t, y0: y0 + t, y1: h - t });
+    for (let c = 1; c < cols; c++) panels.push({ ...inner, x0: -w / 2 + c * cw, x1: -w / 2 + c * cw + t, y0: y0 + t, y1: top - t });
     for (let i = 0; i < rows; i++)
-      for (let c = 0; c < cols; c++) spaces.push({ ...inner, x0: -w / 2 + c * cw + t, x1: -w / 2 + (c + 1) * cw, row: i, y: y0 + i * step + t, clear: step - t });
+      for (let c = 0; c < cols; c++) spaces.push({ ...inner, x0: -w / 2 + c * cw + t, x1: -w / 2 + (c + 1) * cw, row: i, y: edges[i] + t, clear: edges[i + 1] - edges[i] - t, ...(cells?.[`s${i}c${c}`] ? { front: cells[`s${i}c${c}`] } : {}) });
     spaces.push({ ...full, row: rows, y: h, clear: Infinity });
   };
 
   if (p.category === "shelf") {
     const kind = shelfKind(p);
-    const t = Math.min(2.4, h * 0.3);
+    const t = Math.min(2.4 * thick, h * 0.3);
     if (kind === "floating") {
       boards.push({ ...full, y0: 0, y1: h });
       standOn();
@@ -152,16 +233,16 @@ export function shelvingLayout(p: Input): ShelvingLayout {
       if (kind === "hooks") panels.push({ ...full, z1: -d / 2 + 1.8, x0: -w / 2 + 2, x1: w / 2 - 2, y0: Math.max(0, h - t - 13), y1: h - t });
       standOn();
     } else if (kind === "cube") {
-      carcass(0, 1, 1, Math.min(1.8, w * 0.08, h * 0.08), true);
+      carcass(0, 1, 1, Math.min(1.8, w * 0.08, h * 0.08));
     } else if (kind === "tiered") {
-      carcass(0, n, 1, 1.8, false);
+      carcass(0, n, columnsOf(p), 1.8);
     } else {
       // boards up a wall: on rails and pipes the metal carries on above the top board
       const over = kind === "corner" ? 0 : Math.min(12, h * 0.1);
       const under = kind === "corner" ? 0 : Math.min(6, h * 0.05);
-      const step = n > 1 ? (h - over - under - t) / (n - 1) : 0;
+      const edges = gapEdges(p, Math.max(1, n - 1), t);
       for (let i = 0; i < n; i++) {
-        const y0 = n > 1 ? under + i * step : h - over - t;
+        const y0 = n > 1 ? under + edges[i] * (h - over - under - t) : h - over - t;
         boards.push({ ...full, z0: kind === "rails" ? -d / 2 + 1.5 : -d / 2, y0, y1: y0 + t });
       }
       // a rounded corner board: what fits in the quarter circle, in the corner
@@ -170,19 +251,23 @@ export function shelvingLayout(p: Input): ShelvingLayout {
   } else {
     const kind = bookcaseKind(p);
     if (kind === "classic" || kind === "cupboard") {
-      const plinth = Math.min(6, h * 0.06);
-      panels.push({ ...full, x0: -w / 2 + 1, x1: w / 2 - 1, z0: -d / 2 + 1, z1: d / 2 - 2, y0: 0, y1: plinth });
-      if (kind === "cupboard") cupboardH = Math.min(85, h * 0.4);
-      carcass(kind === "cupboard" ? cupboardH - 2 : plinth, n, Math.max(1, Math.round(w / 100)), 2, true);
+      baseH = baseHeight(p);
+      topH = topHeight(p);
+      if ((p.params.legs ?? "plinth") === "plinth") panels.push({ ...full, x0: -w / 2 + 1, x1: w / 2 - 1, z0: -d / 2 + 1, z1: d / 2 - 2, y0: 0, y1: baseH });
+      if (kind === "cupboard") cupboardH = Math.max(baseH + 20, Math.min(h - 40, p.params.cupboardCm ?? Math.min(85, h * 0.4)));
+      carcass(kind === "cupboard" ? cupboardH - 2 : baseH, n, columnsOf(p), 2);
     } else if (kind === "cubes") {
-      carcass(0, n, cubeColumns(p), Math.min(3.5, w * 0.05), false);
+      baseH = baseHeight(p);
+      topH = topHeight(p);
+      if (p.params.legs === "plinth") panels.push({ ...full, x0: -w / 2 + 1, x1: w / 2 - 1, z0: -d / 2 + 1, z1: d / 2 - 2, y0: 0, y1: baseH });
+      carcass(baseH, n, cubeColumns(p), Math.min(3.5, w * 0.05));
     } else {
-      const t = 2.4;
+      const t = 2.4 * thick;
       const y0 = Math.min(10, h * 0.08);
       const top = kind === "ladder" ? h - Math.min(18, h * 0.12) : h;
-      const step = (top - y0 - t) / (n - 1);
+      const edges = gapEdges(p, n - 1, t);
       for (let i = 0; i < n; i++) {
-        const by = y0 + i * step;
+        const by = y0 + edges[i] * (top - y0 - t);
         const depth = kind === "ladder" ? ladderDepth(d, h, by + t) : d;
         const side = kind === "ladder" ? 2.4 : 0;
         boards.push({ x0: -w / 2 + side, x1: w / 2 - side, z0: -d / 2, z1: -d / 2 + depth, y0: by, y1: by + t });
@@ -190,8 +275,11 @@ export function shelvingLayout(p: Input): ShelvingLayout {
       standOn();
     }
   }
-  return { boards, panels, spaces, rows: Math.max(...spaces.map((s) => s.row)) + 1, cupboardH };
+  return { boards, panels, spaces, rows: Math.max(...spaces.map((s) => s.row)) + 1, cupboardH, baseH, topH };
 }
+
+/** The spaces the person's own things can stand in: the ones without a door, drawer or basket. */
+export const openSpaces = (p: Input): ShelfSpace[] => shelvingLayout(p).spaces.filter((s) => !s.front);
 
 /** How far a ladder shelf reaches out at height y: the full depth at the floor, a third of it at the top. */
 export function ladderDepth(d: number, h: number, y: number) {
@@ -252,6 +340,8 @@ const SHELVING: StoragePreset[] = [
   bookcase("cubes", "Cube storage, 2 × 4", [77, 39, 147], WHITE, WHITE, { bookcase: "cubes", sections: 2, shelves: 4 }),
   bookcase("cubes-low", "Low cube storage, 4 × 2", [147, 39, 77], OAK, OAK, { bookcase: "cubes", sections: 4, shelves: 2 }),
   bookcase("cubes-large", "Large cube storage, 4 × 4", [147, 39, 147], WHITE, WHITE, { bookcase: "cubes", sections: 4, shelves: 4 }),
+  { ...bookcase("cubes-doors", "Cube storage with doors and baskets", [147, 39, 87], OAK, BLACK, { bookcase: "cubes", sections: 4, shelves: 2, legs: "hairpin", handle: "finger", cells: { s0c0: "basket", s0c1: "door", s0c2: "door", s0c3: "basket", s1c1: "drawers" }, parts: { fronts: { color: SAGE } } }), finish: { main: "oak" } },
+  { ...bookcase("lit", "Lit bookcase with a cornice", [120, 34, 220], "#33443d", BRASS, { bookcase: "cupboard", shelves: 4, sections: 2, doorStyle: "raised", handle: "disc", topStyle: "cornice", backPanel: "boarded", shelfSpacing: "tallBottom", led: true }) },
   bookcase("ladder", "Ladder shelf", [60, 42, 180], OAK, BLACK, { bookcase: "ladder", shelves: 5 }),
   bookcase("frame", "Metal frame shelving", [100, 35, 180], WALNUT, BLACK, { bookcase: "frame", shelves: 5 }),
   bookcase("frame-brass", "Brass frame shelving", [80, 33, 170], WHITE, BRASS, { bookcase: "frame", shelves: 5 }),

@@ -1,6 +1,6 @@
 import type { CabinetKind, DoorHandle, DoorStyle, FurniturePlacement, ProceduralParams } from "../types";
-import type { StoragePreset } from "./shelving";
-import { DOOR_T, pairHinges } from "./wardrobe";
+import { topHeight, type StoragePreset } from "./shelving";
+import { DOOR_T, pairHinges, seesThrough } from "./wardrobe";
 
 /**
  * Cabinets: cupboards, glass display cabinets, an arched one, slim shoe
@@ -14,6 +14,11 @@ export interface CabinetDoor {
   x0: number;
   x1: number;
   hinge: "left" | "right";
+  y0: number;
+  y1: number;
+  style: DoorStyle;
+  /** In the upper tier of a cabinet with two: its handle is near the bottom. */
+  upper?: boolean;
 }
 
 export interface CabinetLayout {
@@ -23,9 +28,15 @@ export interface CabinetLayout {
   zF: number;
   /** Drawer (or tip-out flap) faces. */
   drawers: Array<{ x0: number; x1: number; y0: number; y1: number }>;
+  /** The drawers' part of the front, from the bottom up. Empty (the same twice) with no drawers. */
+  drawersY: [number, number];
   doors: CabinetDoor[];
+  /** Doors side by side. */
+  across: number;
   doorY0: number;
   doorY1: number;
+  /** Height of the top laid over it. */
+  topH: number;
   /** Tops of the shelves behind the doors, the floor of the cupboard first. */
   shelves: number[];
   doorStyle: DoorStyle;
@@ -63,6 +74,7 @@ export function cabinetLayout(p: Pick<FurniturePlacement, "params" | "widthCm" |
   const wall = q.mount === "wall";
   const legs = q.legs ?? "plinth";
   const baseH = wall || legs === "none" ? 0 : legs === "plinth" ? Math.min(6, h * 0.06) : Math.min(kind === "drawers" ? 6 : 15, h * 0.14);
+  const topH = kind === "arched" || kind === "curved" || kind === "modular" ? 0 : topHeight(p);
   const zF = p.depthCm / 2 - DOOR_T;
   const curve = kind === "curved" ? Math.min(p.depthCm - 4, w * 0.2) : 0;
   /** Width the doors and drawers share. */
@@ -74,46 +86,60 @@ export function cabinetLayout(p: Pick<FurniturePlacement, "params" | "widthCm" |
       return { x0: -face / 2 + (c * face) / cols, x1: -face / 2 + ((c + 1) * face) / cols, y0: y0 + (r * (y1 - y0)) / rows, y1: y0 + ((r + 1) * (y1 - y0)) / rows };
     });
   const style: DoorStyle = q.doorStyle ?? (kind === "display" || kind === "arched" ? "glass" : "flat");
-  const base = { kind, baseH, zF, doorStyle: style, handle: q.handle ?? ("knob" as const), curve, bays: [], grid: null };
+  const base = { kind, baseH, zF, doorStyle: style, handle: q.handle ?? ("knob" as const), curve, bays: [], grid: null, topH, across: 0 };
   if (kind === "modular") {
     const rows = Math.max(1, Math.min(5, Math.round(q.drawers ?? h / 38)));
     const cols = Math.max(1, Math.min(5, Math.round(q.sections ?? Math.max(1, w / 60))));
     const cells = grid(cols, rows, baseH, h);
     const fronts = rows > 1 ? (rows - 1) * cols : cols;
-    return { ...base, drawers: cells.slice(0, fronts), bays: cells.slice(fronts), grid: { cols, rows }, doors: [], doorY0: h, doorY1: h, shelves: [], open: false, showInside: false };
+    return { ...base, drawersY: [baseH, h], drawers: cells.slice(0, fronts), bays: cells.slice(fronts), grid: { cols, rows }, doors: [], doorY0: h, doorY1: h, shelves: [], open: false, showInside: false };
   }
   if (!hasCabinetDoors(p)) {
     const rows = Math.max(1, Math.min(6, Math.round(q.drawers ?? (h - baseH) / (kind === "shoe" ? 38 : 30))));
     const cols = Math.max(1, Math.min(4, Math.round(q.sections ?? Math.max(1, w / 80))));
-    return { ...base, drawers: grid(cols, rows, baseH, h), doors: [], doorY0: h, doorY1: h, shelves: [], open: false, showInside: false };
+    return { ...base, drawersY: [baseH, h - topH], drawers: grid(cols, rows, baseH, h - topH), doors: [], doorY0: h - topH, doorY1: h - topH, shelves: [], open: false, showInside: false };
   }
   const rows = Math.max(0, Math.min(3, Math.round(q.drawers ?? 0)));
   const drawerH = Math.min(20, (h - baseH) * 0.2);
-  const doorY0 = baseH + rows * drawerH;
+  const over = rows > 0 && q.drawersAt === "top" && canHaveDrawersOnTop(kind);
+  const doorY0 = over ? baseH : baseH + rows * drawerH;
   // two leaves meet under the top of an arch
   const n = kind === "arched" ? 2 : Math.max(1, Math.min(8, Math.round(q.sections ?? Math.max(1, face / 45))));
-  const top = kind === "curved" ? h - CURVED_TOP : h;
-  const row = (from: number, to: number, count: number): CabinetDoor[] => pairHinges(count).map((hinge, i) => ({ x0: from + (i * (to - from)) / count, x1: from + ((i + 1) * (to - from)) / count, hinge }));
+  const top = kind === "curved" ? h - CURVED_TOP : h - topH - (over ? rows * drawerH : 0);
+  const row = (from: number, to: number, count: number) => pairHinges(count).map((hinge, i) => ({ x0: from + (i * (to - from)) / count, x1: from + ((i + 1) * (to - from)) / count, hinge }));
   // an open middle: the same doors on each side of it
   const half = kind === "niche" ? Math.max(12, w * 0.17) : 0;
   const each = Math.max(1, Math.round(n / 2));
-  const doors = half ? [...row(-w / 2, -half, each), ...row(half, w / 2, each)] : row(-face / 2, face / 2, n);
+  const columns = half ? [...row(-w / 2, -half, each), ...row(half, w / 2, each)] : row(-face / 2, face / 2, n);
   // behind an arch, the shelves stop where the curve starts
   const inside = (kind === "arched" ? h - archRise(p) : top) - doorY0;
-  const spaces = Math.max(1, Math.round(inside / 36));
+  const spaces = Math.max(1, Math.min(8, Math.round(q.shelves ?? inside / 36)));
   const open = !!q.doorsOpen;
+  const shelves = Array.from({ length: spaces + (kind === "arched" ? 1 : 0) }, (_, i) => doorY0 + 1.8 + (i * (inside - 1.8)) / spaces);
+  // two tiers of doors meet at the shelf nearest two fifths of the way up
+  const upper = canHaveTiers(kind) && top - doorY0 > 70 ? q.upperDoors : undefined;
+  const meet = doorY0 + (top - doorY0) * 0.42;
+  const split = upper ? (shelves.length > 1 ? shelves.slice(1).reduce((a, b) => (Math.abs(b - meet) < Math.abs(a - meet) ? b : a)) - 0.7 : meet) : top;
+  const doors: CabinetDoor[] = columns.map((c) => ({ ...c, y0: doorY0, y1: split, style }));
+  if (upper && upper !== "open") doors.push(...columns.map((c) => ({ ...c, y0: split, y1: top, style: upper, upper: true })));
   return {
     ...base,
-    drawers: rows ? grid(Math.max(1, Math.round(face / 70)), rows, baseH, doorY0) : [],
-    bays: half ? [{ x0: -half, x1: half, y0: doorY0, y1: h }] : [],
+    drawers: rows ? grid(Math.max(1, Math.round(face / 70)), rows, ...(over ? ([top, h - topH] as const) : ([baseH, doorY0] as const))) : [],
+    drawersY: over ? [top, h - topH] : [baseH, doorY0],
+    across: columns.length,
+    bays: half ? [{ x0: -half, x1: half, y0: doorY0, y1: top }] : [],
     doors,
     doorY0,
     doorY1: top,
-    shelves: Array.from({ length: spaces + (kind === "arched" ? 1 : 0) }, (_, i) => doorY0 + 1.8 + (i * (inside - 1.8)) / spaces),
+    shelves,
     open,
-    showInside: open || style === "glass",
+    showInside: open || !!upper || seesThrough(style),
   };
 }
+
+/** Kinds whose drawers can go above the doors, and whose doors can be in two tiers. */
+export const canHaveDrawersOnTop = (kind: CabinetKind) => kind === "cupboard" || kind === "display" || kind === "niche";
+export const canHaveTiers = (kind: CabinetKind) => kind === "cupboard" || kind === "display";
 
 /** Thickness of the top that runs over the doors and round the ends of a curved cabinet. */
 export const CURVED_TOP = 2.4;
@@ -136,6 +162,7 @@ const CABINETS: StoragePreset[] = [
   cabinet("display-drawers", "Display cabinet with drawers", [100, 42, 190], WHITE, BRASS, { cabinet: "display", sections: 2, drawers: 2, legs: "plinth", handle: "knob" }),
   cabinet("arched", "Arched glass cabinet", [90, 40, 200], "#b9a58a", BLACK, { cabinet: "arched", legs: "plinth", handle: "bar" }),
   cabinet("tall", "Tall cupboard", [80, 40, 180], "#8e938f", BRASS, { cabinet: "cupboard", sections: 2, legs: "plinth", doorStyle: "shaker", handle: "knob" }),
+  cabinet("dresser", "Dresser with glass doors above", [110, 42, 200], "#a7b0a0", BRASS, { cabinet: "cupboard", sections: 2, drawers: 1, legs: "plinth", doorStyle: "beaded", upperDoors: "barred", topStyle: "cornice", handle: "cup", led: true, parts: { inside: { color: "#efece6" } } }),
   cabinet("slim", "Slim cupboard", [40, 35, 180], WHITE, BLACK, { cabinet: "cupboard", sections: 1, legs: "plinth", handle: "bar" }),
   cabinet("highboard", "Highboard", [110, 42, 125], WALNUT, BLACK, { cabinet: "cupboard", sections: 2, drawers: 1, legs: "tapered", handle: "bar" }),
   cabinet("drinks", "Fluted drinks cabinet", [80, 45, 150], "#33443d", BRASS, { cabinet: "cupboard", sections: 2, legs: "metal", doorStyle: "fluted", handle: "long" }),

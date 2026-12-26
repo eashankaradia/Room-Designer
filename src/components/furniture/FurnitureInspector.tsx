@@ -23,6 +23,7 @@ import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
 import { PutOnSelect } from "./PutOn";
+import { StorageDesignSection } from "./StorageDesign";
 import { StorageSection } from "./StorageSection";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
 import { ArtPicker } from "./ArtPicker";
@@ -39,7 +40,7 @@ import { carDef } from "@/lib/furniture/cars";
 import { householdDef } from "@/lib/furniture/household";
 import { CLOCKS, CLOCK_FACES, clockDef, clockFace, clockPatch } from "@/lib/furniture/clocks";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
-import { DOOR_STYLES, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
+import { DOOR_STYLES, seesThrough, HANDLES, WARDROBE_TYPES, wardrobeLayout, wardrobeTypeKey } from "@/lib/furniture/wardrobe";
 import { nearestSeat } from "@/lib/furniture/people";
 import { onStarter } from "@/lib/designs";
 import { MIN_OUT_CM, maxOut, maxTurn, pulledSetting, tvOnArm } from "@/lib/furniture/tvArm";
@@ -197,6 +198,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
       )}
 
+      <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
       {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
 
@@ -690,12 +692,6 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       <Row key="fire" label="Electric fire">
         <Segmented ariaLabel="Electric fire" value={p.fire ? "yes" : "no"} onChange={guard((v) => setParams({ fire: v === "yes" }))} options={[{ value: "yes", label: "Fire" }, { value: "no", label: "None" }]} />
       </Row>,
-      <Row key="sides" label="Either side">
-        <Segmented ariaLabel="Either side" value={p.sideShelves ? "shelves" : "plain"} onChange={guard((v) => setParams({ sideShelves: v === "shelves" }))} options={[{ value: "shelves", label: "Shelves" }, { value: "plain", label: "Plain" }]} />
-      </Row>,
-      <Row key="led" label="LED strips">
-        <Segmented ariaLabel="LED strips" value={p.led === false ? "off" : "on"} onChange={guard((v) => setParams({ led: v === "on" }))} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
-      </Row>,
       <p key="mw-hint" className="text-[11px] text-muted">Main colour is the plaster, accent colour the shelves and fire surround. Drag a wall TV over the recess, or use Put in on the toolbar, and the recess is cut to fit it. Other things can stand in the recess and on the shelves.</p>,
     );
   }
@@ -955,7 +951,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   rows.push(...designRows(f, setParams, locked));
   const legs = legRow(f, setParams, locked);
   if (legs) rows.push(legs);
-  if ((f.category === "diningChair" && !isSeating(f)) || (f.category === "wardrobe" && p.wardrobeDoors !== "open") || (f.category === "cabinet" && p.mount !== "wall")) {
+  if ((f.category === "diningChair" && !isSeating(f)) || (f.category === "wardrobe" && p.wardrobeDoors !== "open")) {
     rows.push(
       <Row key="legs" label="Base">
         <Segmented ariaLabel="Base" value={p.legs ?? "block"} onChange={guard((legs) => setParams({ legs }))} options={[{ value: "tapered", label: "Tapered" }, { value: "block", label: "Block" }, { value: "metal", label: "Metal" }, { value: "plinth", label: "Plinth" }]} />
@@ -1403,7 +1399,7 @@ function shelvingRows(f: ShapeInput, setParams: SetParams, locked: boolean): Rea
         value={kind}
         onChange={guard((k: string) => {
           const to = shelvingPresetFor(f.category, k);
-          if (to) setParams({ shelves: undefined, sections: undefined, corner: undefined, doorStyle: undefined, handle: undefined, ...to.params }, kindPatch(f, to));
+          if (to) setParams({ shelves: undefined, sections: undefined, corner: undefined, doorStyle: undefined, handle: undefined, cells: undefined, shelfSpacing: undefined, shelfGaps: undefined, cupboardCm: undefined, legs: undefined, topStyle: undefined, backPanel: undefined, bracketStyle: undefined, ...to.params }, kindPatch(f, to));
         })}
         options={all.map(([value, t]) => ({ value, label: t.label }))}
       />
@@ -1430,7 +1426,7 @@ function shelvingRows(f: ShapeInput, setParams: SetParams, locked: boolean): Rea
   if (kind === "cupboard")
     rows.push(
       <Row key="sdoor" label="Door style">
-        <Select ariaLabel="Door style" value={p.doorStyle ?? "flat"} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={DOOR_STYLES.filter((d) => d.value !== "glass" && d.value !== "mirror")} />
+        <Select ariaLabel="Door style" value={p.doorStyle ?? "flat"} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={DOOR_STYLES.filter((d) => !seesThrough(d.value) && d.value !== "mirror")} />
       </Row>,
       <Row key="shandle" label="Handles">
         <Select ariaLabel="Handles" value={p.handle ?? "knob"} onChange={guard((handle) => setParams({ handle }))} options={HANDLES} />
@@ -1511,7 +1507,7 @@ function cabinetRows(f: ShapeInput, setParams: SetParams, locked: boolean): Reac
         value={kind}
         onChange={guard((k: CabinetKind) => {
           const to = cabinetPresetFor(k, wall);
-          if (to) setParams({ sections: undefined, drawers: undefined, doorStyle: undefined, doorsOpen: false, ...to.params }, kindPatch(f, to));
+          if (to) setParams({ sections: undefined, drawers: undefined, doorStyle: undefined, doorsOpen: false, shelves: undefined, upperDoors: undefined, drawersAt: undefined, topStyle: undefined, backPanel: undefined, ...to.params }, kindPatch(f, to));
         })}
         options={kinds.map((value) => ({ value, label: CABINET_KINDS[value].label }))}
       />
@@ -1520,7 +1516,7 @@ function cabinetRows(f: ShapeInput, setParams: SetParams, locked: boolean): Reac
   if (doors && kind !== "arched")
     rows.push(
       <Row key="cdoors" label="Doors">
-        <Segmented<string> ariaLabel="Doors" value={String(lay.doors.length)} onChange={guard((v: string) => setParams({ sections: Number(v) }))} options={kind === "niche" ? upTo(1, 3).map((o) => ({ value: String(Number(o.value) * 2), label: String(Number(o.value) * 2) })) : upTo(1, 5)} />
+        <Segmented<string> ariaLabel="Doors" value={String(lay.across)} onChange={guard((v: string) => setParams({ sections: Number(v) }))} options={kind === "niche" ? upTo(1, 3).map((o) => ({ value: String(Number(o.value) * 2), label: String(Number(o.value) * 2) })) : upTo(1, 5)} />
       </Row>,
     );
   if (doors) {
@@ -1539,7 +1535,7 @@ function cabinetRows(f: ShapeInput, setParams: SetParams, locked: boolean): Reac
       </Row>,
     );
   rows.push(
-    <Row key="cdrawers" label={lay.grid ? "Rows high" : kind === "shoe" ? "Fronts high" : doors ? "Drawers below" : "Drawers high"}>
+    <Row key="cdrawers" label={lay.grid ? "Rows high" : kind === "shoe" ? "Fronts high" : doors ? "Drawers" : "Drawers high"}>
       <Segmented<string>
         ariaLabel="Drawers"
         value={String(doors ? Math.max(0, Math.min(3, Math.round(p.drawers ?? 0))) : lay.grid ? lay.grid.rows : new Set(lay.drawers.map((d) => d.y0)).size)}

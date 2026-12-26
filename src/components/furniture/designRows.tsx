@@ -3,7 +3,7 @@
 import * as React from "react";
 import { NumberField, Segmented, Select, Switch } from "@/components/ui";
 import type { FurniturePlacement, LegStyle, ProceduralParams, RugPattern } from "@/lib/types";
-import { DOOR_STYLES, HANDLES } from "@/lib/furniture/wardrobe";
+import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
 import { Row } from "../layout/RightPanel";
 
 /**
@@ -14,7 +14,7 @@ type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depth
 type SetParams = (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void;
 type Options<T> = Array<{ value: T; label: string }>;
 
-const LEGS: Options<LegStyle> = [
+export const LEGS: Options<LegStyle> = [
   { value: "tapered", label: "Tapered" },
   { value: "splayed", label: "Splayed" },
   { value: "block", label: "Square" },
@@ -133,7 +133,7 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
     case "bedsideTable":
     case "chestOfDrawers":
       if (p.fronts !== "open") {
-        pick("doorStyle", "Front style", p.doorStyle ?? "flat", FRONT_STYLES.filter((o) => o.value !== "glass" || p.fronts !== "drawers"));
+        pick("doorStyle", "Front style", p.doorStyle ?? "flat", FRONT_STYLES.filter((o) => !seesThrough(o.value) || p.fronts !== "drawers"));
         pick("handle", "Handles", p.handle ?? "bar", HANDLES);
       }
       pick("topStyle", "Top", p.topStyle ?? "flush", [{ value: "flush", label: "Flush" }, { value: "overhang", label: "Overhanging" }, { value: "thick", label: "Thick" }]);

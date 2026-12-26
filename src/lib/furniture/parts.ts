@@ -1,5 +1,8 @@
 import { garageLayout, garageTop, TOOL_BOARD, type GarageMat } from "./garage";
 import type { FurniturePlacement, PartId, PartLook, ProceduralParams } from "../types";
+import { cabinetLayout } from "./cabinets";
+import { mediaWallLayout } from "./mediaWall";
+import { hasShelfFronts, shelvingLayout } from "./shelving";
 import { isSeating, seatingLook } from "./seating";
 
 /**
@@ -50,8 +53,29 @@ export function partsOf(f: Input): PartDef[] {
     case "kitchenWall":
     case "kitchenTall":
       return p.fronts === "open" ? [] : [{ id: "fronts", label: "Doors and drawers", follows: "main" }, ...(p.handle === "none" ? [] : [HANDLES])];
-    case "bookcase":
-      return p.bookcase === "cupboard" && p.handle !== "none" ? [HANDLES] : [];
+    case "shelf":
+    case "bookcase": {
+      const fronts = hasShelfFronts(f);
+      const lay = shelvingLayout(f);
+      const legs = p.legs ?? (p.bookcase === "cubes" ? "none" : "plinth");
+      return [
+        ...(fronts ? [{ id: "fronts", label: "Doors and drawers", follows: "main" } as PartDef] : []),
+        ...(lay.panels.some((b) => b.back) ? [{ id: "back", label: "Back", follows: "main" } as PartDef] : []),
+        ...(lay.topH ? [{ id: "top", label: "Top", follows: "main" } as PartDef] : []),
+        ...(fronts && p.handle !== "none" ? [HANDLES] : []),
+        ...(lay.baseH && legs !== "plinth" ? [LEGS] : []),
+      ];
+    }
+    case "mediaWall": {
+      const lay = mediaWallLayout(f);
+      return [
+        ...((p.mediaFace ?? "plain") === "plain" ? [] : [{ id: "feature", label: "Middle", follows: "accent" } as PartDef]),
+        ...(lay.tv || lay.shelves.length ? [{ id: "inside", label: "Inside the recesses", follows: "main" } as PartDef] : []),
+        ...(lay.shelves.length ? [{ id: "shelf", label: "Shelves", follows: "accent" } as PartDef] : []),
+        ...(lay.fronts.length ? [{ id: "fronts", label: "Doors and drawers", follows: "main" } as PartDef] : []),
+        ...(lay.fronts.length && p.handle !== "none" ? [HANDLES] : []),
+      ];
+    }
     case "coffeeTable":
       return p.lowerShelf === false || (p.shape ?? "rect") !== "rect" || (p.tableBase ?? "legs") !== "legs" ? [] : [{ id: "shelf", label: "Shelf underneath", follows: "main" }];
     case "sideTable":
@@ -70,8 +94,16 @@ export function partsOf(f: Input): PartDef[] {
       return f.category === "dressingTable" || (p.pedestal ?? "none") !== "none" ? [{ id: "fronts", label: "Drawers", follows: "main" }, HANDLES] : [];
     case "wardrobe":
       return p.wardrobeDoors === "open" ? [] : [{ ...HANDLES, label: "Handles and rails" }];
-    case "cabinet":
-      return p.handle === "none" ? [] : [{ ...HANDLES, label: p.cabinet === "modular" ? "Frame and handles" : "Handles" }];
+    case "cabinet": {
+      const lay = cabinetLayout(f);
+      return [
+        { id: "fronts", label: "Doors and drawers", follows: "main" },
+        ...(lay.showInside || lay.bays.length ? [{ id: "inside", label: "Inside", follows: "main" } as PartDef] : []),
+        ...(lay.topH ? [{ id: "top", label: "Top", follows: "main" } as PartDef] : []),
+        ...(p.handle === "none" ? [] : [{ ...HANDLES, label: p.cabinet === "modular" ? "Frame and handles" : "Handles" }]),
+        ...(lay.grid || !lay.baseH ? [] : legsOf(p, "plinth")),
+      ];
+    }
     case "garageStorage": {
       const lay = garageLayout(f);
       const has = (mat: GarageMat) => lay.blocks.some((b) => b.mat === mat);

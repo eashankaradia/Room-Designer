@@ -4,7 +4,7 @@ import * as React from "react";
 import { ArrowLeft, ArrowRight, Minus, Plus, Trash2 } from "lucide-react";
 import { Select, Switch } from "@/components/ui";
 import { GARAGE_BAYS, GARAGE_KINDS, MAX_BAYS, TOOL_BOARDS, TOOL_SETS, baysOf, garageAcross, garageHigh, garageKind, garageLayout, garageOnWall, garagePresetFor, garagePresets, toolBoardOf } from "@/lib/furniture/garage";
-import { DOOR_STYLES, HANDLES } from "@/lib/furniture/wardrobe";
+import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
 import type { FurniturePlacement, GarageBay, GarageStorageKind, ProceduralParams, ToolBoardStyle, ToolSet } from "@/lib/types";
 import { Row } from "../layout/RightPanel";
 
@@ -184,7 +184,7 @@ export function garageRows(f: Shape, setParams: SetParams, locked: boolean): Rea
     const doors = lay.fronts.some((d) => d.kind === "door");
     rows.push(
       <Row key="gstyle" label={doors ? "Door style" : "Drawer style"}>
-        <Select ariaLabel="Door style" value={p.doorStyle ?? "flat"} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={DOOR_STYLES.filter((d) => d.value !== "mirror" && (doors || d.value !== "glass"))} />
+        <Select ariaLabel="Door style" value={p.doorStyle ?? "flat"} onChange={guard((doorStyle) => setParams({ doorStyle }))} options={DOOR_STYLES.filter((d) => d.value !== "mirror" && (doors || !seesThrough(d.value)))} />
       </Row>,
       <Row key="ghandle" label="Handles">
         <Select ariaLabel="Handles" value={p.handle ?? "bar"} onChange={guard((handle) => setParams({ handle }))} options={HANDLES} />

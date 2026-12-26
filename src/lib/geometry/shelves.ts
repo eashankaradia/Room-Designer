@@ -1,5 +1,5 @@
 import type { FurniturePlacement } from "../types";
-import { isShelving, shelvingLayout, type ShelfSpace } from "../furniture/shelving";
+import { isShelving, openSpaces, type ShelfSpace } from "../furniture/shelving";
 import { insideShelves, storageSpaces } from "../furniture/storage";
 import { footprint, footprintParts, holdsThings, localRectToPlan, partsOverlap } from "./furniture";
 
@@ -12,7 +12,7 @@ export const hasInside = (o: FurniturePlacement): boolean => insideShelves(o).le
 
 /** Everywhere things can stand on a piece with shelves: for a cupboard or wardrobe, the shelves inside and then its top. */
 export function standSpaces(o: FurniturePlacement): ShelfSpace[] {
-  if (isShelving(o)) return shelvingLayout(o).spaces;
+  if (isShelving(o)) return openSpaces(o);
   const inside = insideShelves(o);
   if (!inside.length || !canStandOnTop(o)) return inside;
   return [...inside, { x0: -o.widthCm / 2, x1: o.widthCm / 2, z0: -o.depthCm / 2, z1: o.depthCm / 2, row: inside.length, y: o.heightCm, clear: Infinity }];

@@ -1,3 +1,4 @@
+import { seesThrough } from "./wardrobe";
 import type { DoorHandle, DoorStyle, FurnitureCategory, FurniturePlacement, LegStyle, PartLook, ProceduralParams, SurfaceFinishId } from "../types";
 
 /**
@@ -112,7 +113,7 @@ export function applyLook(f: Input, l: Look): Pick<FurniturePlacement, "color" |
   }
   if (HANDLED.has(f.category) && p.handle !== "none") {
     params.handle = l.handle;
-    if (!["glass", "mirror"].includes(p.doorStyle ?? "") && !p.mirrorDoors?.length) params.doorStyle = l.door;
+    if (p.doorStyle !== "mirror" && !seesThrough(p.doorStyle) && !p.mirrorDoors?.length) params.doorStyle = l.door;
   }
   return done(params, main, accent);
 }
@@ -144,6 +145,7 @@ const OWN_KEYS = [
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
   "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey",
   "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm",
+  "cells", "shelfSpacing", "shelfGaps", "cupboardCm", "drawersAt", "upperDoors", "mediaLeft", "mediaRight", "mediaSideCm", "sideShelves", "recessInches", "recessBottomCm", "lowUnit", "fire",
   "garage", "bays", "toolSet", "benchUnder", "benchBack", "vice", "castors", "filled",
 ] as const satisfies ReadonlyArray<keyof ProceduralParams>;
 

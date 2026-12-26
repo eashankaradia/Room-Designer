@@ -1,4 +1,4 @@
-import { mediaWallShelving } from "./mediaWall";
+import { mediaWallLayout, mediaWallShelving } from "./mediaWall";
 import type { DecorKind, FurniturePlacement, SpaceContents, StoredThing } from "../types";
 import { cabinetLayout, archRise } from "./cabinets";
 import { dressingDef, dressingShelving, hasDressingShelves } from "./dressing";
@@ -7,7 +7,7 @@ import { householdDef } from "./household";
 import { bookcaseKind, isShelving, rowNames, shelvingLayout, type ShelfSpace } from "./shelving";
 import { STUFF_BY_KIND, type StuffPlace } from "./stuff";
 import { BOARD, drawerIsOpen, isHollow, isKitchenUnit, isUnit, shelvesIn, unitLayout } from "./units";
-import { WARDROBE_T, bayInside, drawerColumns, openRail, runToPiece, wardrobeLayout } from "./wardrobe";
+import { WARDROBE_T, seesThrough, bayInside, drawerColumns, openRail, runToPiece, wardrobeLayout } from "./wardrobe";
 
 /**
  * What is kept in storage furniture. Every shelf, rail and drawer of a piece is
@@ -66,7 +66,7 @@ function wardrobeSpaces(p: Piece): StorageSpace[] {
     const arm = lay.runs.length > 1 ? ["Back", "Side"][r] : "";
     const zB = -run.depth / 2;
     const zF = zB + run.carcassDepth;
-    const seen = run.doors.some((d) => d.open || d.style === "glass");
+    const seen = run.doors.some((d) => d.open || seesThrough(d.style));
     run.bays.forEach((b, i) => {
       const where = join(arm, across(i, run.bays.length));
       const base = { run: frame, x0: b.x0 + (i === 0 ? t : t / 2), x1: b.x1 - (i === run.bays.length - 1 ? t : t / 2), z0: zB + t, z1: zF - 1, drawn: true, visible: seen };
@@ -116,7 +116,7 @@ function cabinetSpaces(p: Piece): StorageSpace[] {
       }
     return out;
   }
-  const top = lay.kind === "arched" ? p.heightCm - archRise(p) : lay.curve ? lay.doorY1 : p.heightCm - 1.8;
+  const top = lay.kind === "arched" ? p.heightCm - archRise(p) : lay.curve ? lay.doorY1 : lay.doorY1 - 1.8;
   const n = lay.shelves.length;
   // an open middle has shelves of its own, on show whether or not the doors are open
   const [bay] = lay.bays;
@@ -180,11 +180,20 @@ function unitSpaces(p: Piece): StorageSpace[] {
 /** The side shelves of a media wall. The alcove isn't storage: it is for the TV, or things of your own. */
 function mediaWallSpaces(p: Piece): StorageSpace[] {
   const { spaces, names, keys } = mediaWallShelving(p);
-  return spaces
+  const open = spaces
     .filter((s) => keys.get(s) !== "alcove")
     .sort((a, b) => b.row - a.row || a.x0 - b.x0)
-    .map((s) => ({ key: keys.get(s)!, name: join(s.x0 < 0 ? "Left" : "Right", names[s.row]), kind: "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1, y: s.y, clear: s.clear, drawn: true, visible: true }));
+    .map((s) => ({ key: keys.get(s)!, name: join(s.x0 < 0 ? "Left" : "Right", names[s.row]), kind: "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1, y: s.y, clear: s.clear, drawn: true, visible: true }) satisfies StorageSpace);
+  // its cupboards and drawers stay shut in 3D
+  const { fronts } = mediaWallLayout(p);
+  const inPart = (part: string) => fronts.filter((f) => f.key.startsWith(part));
+  const shut = [["left", "Left"], ["right", "Right"], ["low", ""]].flatMap(([part, name]) =>
+    inPart(part).map((f, i, all): StorageSpace => ({ key: f.key, name: join(name || "Along the bottom", all.length > 1 ? across(i, all.length) : "", f.kind === "drawer" ? "drawer" : "cupboard"), kind: f.kind === "drawer" ? "drawer" : "shelf", x0: f.x0, x1: f.x1, z0: -p.depthCm / 2, z1: p.depthCm / 2, y: f.y0, clear: f.y1 - f.y0, drawn: false, visible: false })),
+  );
+  return [...open, ...shut];
 }
+
+const FRONT_NAMES = { door: "cupboard", glass: "glass cupboard", drawer: "drawer", drawers: "drawers", basket: "basket" };
 
 function shelvingSpaces(p: Piece): StorageSpace[] {
   const lay = shelvingLayout(p);
@@ -194,7 +203,9 @@ function shelvingSpaces(p: Piece): StorageSpace[] {
   for (const s of [...lay.spaces].sort((a, b) => b.row - a.row || a.x0 - b.x0)) {
     const row = inRow(s.row);
     const col = row.indexOf(s);
-    out.push({ key: `s${s.row}c${col}`, name: join(row.length > 1 ? across(col, row.length) : "", names[s.row]), kind: "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1, y: s.y, clear: Math.min(s.clear, 45), drawn: true, visible: true });
+    // doors, drawers and baskets stay shut in 3D; glass shows what is behind it
+    const shut = !!s.front && s.front !== "glass";
+    out.push({ key: `s${s.row}c${col}`, name: join(row.length > 1 ? across(col, row.length) : "", names[s.row], s.front ? FRONT_NAMES[s.front] : ""), kind: s.front === "drawer" || s.front === "drawers" ? "drawer" : "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1 - (s.front ? 3 : 0), y: s.y, clear: Math.min(s.clear, 45), drawn: !shut, visible: !shut });
   }
   const rest = { x0: -p.widthCm / 2 + 2, x1: p.widthCm / 2 - 2, z0: -p.depthCm / 2, z1: p.depthCm / 2, drawn: false, visible: false };
   if (hasDressingShelves(p)) {
@@ -203,7 +214,7 @@ function shelvingSpaces(p: Piece): StorageSpace[] {
     const drawers = d.drawers.map((r, i): StorageSpace => ({ ...rest, key: `d${i}`, name: upwards(i, d.drawers.length, "drawer"), kind: "drawer", y: r.y0, clear: r.y1 - r.y0 })).reverse();
     return [...rails, ...out, ...drawers];
   }
-  if (p.category === "bookcase" && bookcaseKind(p) === "cupboard") out.push({ ...rest, key: "cupboard", name: "Cupboard at the bottom", kind: "shelf", y: 4, clear: lay.cupboardH - 6 });
+  if (p.category === "bookcase" && bookcaseKind(p) === "cupboard") out.push({ ...rest, key: "cupboard", name: "Cupboard at the bottom", kind: "shelf", y: 4, clear: lay.cupboardH - 6 - (lay.baseH ?? 0) });
   return out;
 }
 
@@ -212,7 +223,7 @@ function garageSpaces(p: Piece): StorageSpace[] {
   const lay = garageLayout(p);
   const keys = lay.fronts.filter((f) => f.kind === "drawer").map((f) => f.key);
   const doors = lay.fronts.some((f) => f.kind === "door");
-  const seen = !!p.params.doorsOpen || p.params.doorStyle === "glass";
+  const seen = !!p.params.doorsOpen || seesThrough(p.params.doorStyle);
   return lay.spaces.map(({ behind, shut, clear, ...s }) => ({
     ...s,
     // a bike rack's or a chest's top has no shelf above it
@@ -340,6 +351,9 @@ export const contentsOf = (p: Pick<Piece, "params">, key: string): SpaceContents
 
 export const thingsIn = (p: Pick<Piece, "params">, key: string): StoredThing[] => (contentsOf(p, key).things ?? []).filter((t) => STUFF_BY_KIND[t.kind]);
 
+/** Only holds what "Fill it for me" put there, and nobody has labelled it: nothing worth a tag. */
+export const filledForThem = (p: Pick<Piece, "params">, key: string): boolean => !contentsOf(p, key).label?.trim() && thingsIn(p, key).length > 0 && thingsIn(p, key).every((t) => t.auto);
+
 /** Has the person said what goes in any part of it? Then the ready-made clothes and crockery make way. */
 export const hasThings = (p: Pick<Piece, "params">): boolean => Object.values(p.params.contents ?? {}).some((c) => !!c.things?.length);
 
@@ -367,7 +381,7 @@ export function withContents(p: Pick<Piece, "params">, key: string, patch: Parti
 /** Labels and things in parts the piece no longer has (its drawers were taken away), so they aren't lost without a word. */
 export const strays = (p: Piece): string[] => {
   const keys = new Set([WHOLE, ...storageSpaces(p).map((s) => s.key)]);
-  return Object.keys(p.params.contents ?? {}).filter((k) => !keys.has(k) && labelFor(p, k));
+  return Object.keys(p.params.contents ?? {}).filter((k) => !keys.has(k) && labelFor(p, k) && !filledForThem(p, k));
 };
 
 /** What the button that opens it says it opens. */

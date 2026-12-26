@@ -5,7 +5,7 @@ import { stairLayout } from "../furniture/stairs";
 import { footprint, footprintParts, partsOverlap, type Polygon } from "./furniture";
 import { isWallPiece } from "./drag";
 import { groundUnder } from "../garden/ground";
-import { isShelving, shelvingLayout } from "../furniture/shelving";
+import { isShelving, openSpaces } from "../furniture/shelving";
 import { hasInside, onAShelf, shelfUnder, shelvesAt, standSpaces } from "./shelves";
 import { localRectToPlan } from "./furniture";
 
@@ -86,7 +86,7 @@ export function supportsUnder(p: FurniturePlacement, others: FurniturePlacement[
     if (isShelving(o)) {
       const under = new Set(shelvesAt(o, p));
       const tops = new Set([...under].map((s) => r1(s.top)));
-      for (const s of shelvingLayout(o).spaces) {
+      for (const s of openSpaces(o)) {
         const top = r1(o.elevationCm + s.y);
         if (!tops.has(top) && partsOverlap(mine, [localRectToPlan(o, s)])) tops.add(top);
       }

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChevronDown, DoorClosed, DoorOpen, Plus, Search, X } from "lucide-react";
 import { Button, FieldLabel, IconButton, Section, Switch, TextInput, cx } from "@/components/ui";
+import { USE_NAMES, fillChoices, filledWith, hasAutoThings, spacesToFill, withoutAuto, type FillTheme } from "@/lib/furniture/autofill";
 import { WHOLE, canOpen, contentsOf, hasThings, labelFor, opens, storageSpaces, strays, thingsIn, withContents, type StorageSpace } from "@/lib/furniture/storage";
 import { STUFF_BY_KIND, stuffFor } from "@/lib/furniture/stuff";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -92,11 +93,11 @@ function Thing({ thing, disabled, onChange, onRemove }: { thing: StoredThing; di
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line p-2" role="group" aria-label="Colour">
           <button type="button" aria-label="Mixed colours" aria-pressed={!thing.color} onClick={() => onChange({ kind: thing.kind })} className={cx(dot, !thing.color && "ring-2 ring-ink ring-offset-1 ring-offset-surface")} style={{ background: mixed }} />
           {s.colors.map((c) => (
-            <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={thing.color === c} onClick={() => onChange({ ...thing, color: c })} className={cx(dot, thing.color === c && "ring-2 ring-ink ring-offset-1 ring-offset-surface")} style={{ background: c }} />
+            <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={thing.color === c} onClick={() => onChange({ kind: thing.kind, color: c })} className={cx(dot, thing.color === c && "ring-2 ring-ink ring-offset-1 ring-offset-surface")} style={{ background: c }} />
           ))}
           <label className="relative flex h-[30px] cursor-pointer items-center rounded-full border border-line px-2.5 text-[12px] text-ink-soft">
             Any colour
-            <input type="color" aria-label="Any colour" value={thing.color ?? s.colors[0]} onChange={(e) => onChange({ ...thing, color: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
+            <input type="color" aria-label="Any colour" value={thing.color ?? s.colors[0]} onChange={(e) => onChange({ kind: thing.kind, color: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
           </label>
         </div>
       )}
@@ -154,6 +155,59 @@ function SpaceRow({ f, space, open, disabled, onToggle, onChange }: { f: Furnitu
   );
 }
 
+/** Fills the whole piece in one tap, with things that suit the room it is in. */
+function FillForMe({ room, item: f }: { room: Room; item: FurniturePlacement }) {
+  const update = useProjectStore((s) => s.updateFurniture);
+  const [more, setMore] = React.useState(false);
+  const [last, setLast] = React.useState<{ id: string; label: string } | null>(null);
+  const { use, best, more: others } = fillChoices(room, f);
+  const free = spacesToFill(f, room.furniture).length;
+  const total = storageSpaces(f).length;
+  const filled = hasAutoThings(f);
+  const chip = (t: FillTheme, main: boolean) => (
+    <button
+      key={t.id}
+      type="button"
+      data-fill={t.id}
+      disabled={!free}
+      onClick={() => {
+        setLast(t);
+        update(room.id, f.id, { params: filledWith(f, room.furniture, t, Math.floor(Math.random() * 1e9)) });
+      }}
+      className={cx("min-h-[38px] rounded-full border px-3.5 text-[12.5px] disabled:opacity-50", main ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink hover:border-line-strong")}
+    >
+      {t.label}
+    </button>
+  );
+  return (
+    <div className="space-y-2 rounded-lg bg-panel p-3" data-testid="fill-for-me">
+      <div>
+        <p className="text-[13px] font-medium text-ink">Fill it for me</p>
+        <p className="text-[11.5px] text-muted">
+          {!free ? "Every part has your own things or labels in it already." : filled && last ? `Tap ${last.label} again for another arrangement.` : use ? `Things that suit your ${USE_NAMES[use]}.` : "Pick what to put in it."}
+          {free > 0 && free < total && " What you put in yourself stays."}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {best.map((t, i) => chip(t, i === 0))}
+        {more && others.map((t) => chip(t, false))}
+      </div>
+      <div className="flex flex-wrap gap-x-4">
+        {others.length > 0 && (
+          <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="min-h-[34px] text-[12.5px] text-ink underline underline-offset-2">
+            {more ? "Fewer ideas" : "More ideas"}
+          </button>
+        )}
+        {filled && (
+          <button type="button" onClick={() => update(room.id, f.id, { params: withoutAuto(f) })} className="min-h-[34px] text-[12.5px] text-ink underline underline-offset-2">
+            Empty it again
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** What is kept in a storage piece: a label for the whole of it, then each rail, shelf and drawer. */
 export function StorageEditor({ room, item: f }: { room: Room; item: FurniturePlacement }) {
   // a piece locked in place can still be filled; a design someone else locked can't be changed
@@ -173,6 +227,7 @@ export function StorageEditor({ room, item: f }: { room: Room; item: FurniturePl
   };
   return (
     <div className="space-y-3" data-testid="storage-editor">
+      {!disabled && f.modelKind !== "manufacturer" && spaces.length > 0 && <FillForMe key={f.id} room={room} item={f} />}
       {canOpen(f) && (
         <Button size="sm" onClick={() => update(room.id, f.id, { params: { ...f.params, doorsOpen: !open } })}>
           {open ? <DoorClosed className="h-3.5 w-3.5" /> : <DoorOpen className="h-3.5 w-3.5" />} {open ? `Close the ${opening}` : `Open the ${opening}`}
