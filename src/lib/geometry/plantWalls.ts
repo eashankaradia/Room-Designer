@@ -2,6 +2,7 @@ import type { FurniturePlacement, Room } from "../types";
 import { boundaryOf, isFenceSide, sideHeight } from "../garden/boundaries";
 import { gardenItemOf } from "../garden/items";
 import { potSpan } from "../furniture/plants";
+import { sillUnder } from "../windowAlcove";
 import { footprint } from "./furniture";
 import { offWall } from "./wallPlace";
 import { wallsOf, type Pt, type Wall } from "./shape";
@@ -46,6 +47,21 @@ type WallRoom = Pick<Room, "lengthCm" | "widthCm" | "ceilingHeightCm" | "feature
 
 const along = (w: Wall, q: Pt) => (q.x - w.a.x) * w.dir.x + (q.z - w.a.z) * w.dir.z;
 
+/** The recess in a wall a plant stands in, if any: its ends along the wall and how deep it is (0 for a bay, whose walls vary). */
+function recessAt(room: WallRoom, p: FurniturePlacement, w: Wall, u: number, d: number): { u0: number; u1: number; depthCm: number } | null {
+  const sill = sillUnder(room, p);
+  const pot = solidPart(p);
+  for (const f of room.features) {
+    if (f.wall !== w.id || u <= f.offsetCm || u >= f.offsetCm + f.widthCm) continue;
+    const span = { u0: f.offsetCm, u1: f.offsetCm + f.widthCm };
+    if (f.id === sill?.id) return { ...span, depthCm: sill.alcoveCm ?? 0 };
+    if (d >= Math.min(pot.widthCm, pot.depthCm) / 2 - 1 || p.elevationCm < f.elevationCm - 1 || p.elevationCm >= f.elevationCm + f.heightCm) continue;
+    if (f.type === "alcove" && d > -f.depthCm) return { ...span, depthCm: f.depthCm };
+    if (f.type === "bayWindow") return { ...span, depthCm: 0 };
+  }
+  return null;
+}
+
 /** The faces (walls, chimney breasts, boxing) a plant's leaves would go through where it stands, in its own frame. */
 export function foldPlanes(room: WallRoom, p: FurniturePlacement): FoldPlane[] {
   if (!foldsAtWalls(p)) return [];
@@ -57,7 +73,8 @@ export function foldPlanes(room: WallRoom, p: FurniturePlacement): FoldPlane[] {
 
   walls.forEach((w, i) => {
     const d = offWall(w, c);
-    if (d <= 0 || Math.min(...pts.map((q) => offWall(w, q))) >= FOLD_REACH_CM) return;
+    // past the face of the wall it is only somewhere real in a recess
+    if ((d <= 0 && !recessAt(room, p, w, along(w, c), d)) || Math.min(...pts.map((q) => offWall(w, q))) >= FOLD_REACH_CM) return;
     // a low fence, or nothing at all: the plant leans over it
     if (isFenceSide(room, w.id) && (boundaryOf(room, w.id).style === "open" || sideHeight(room, w.id) < top * 0.75)) return;
     const us = pts.map((q) => along(w, q));
@@ -69,6 +86,12 @@ export function foldPlanes(room: WallRoom, p: FurniturePlacement): FoldPlane[] {
       const dn = offWall(next, c);
       const un = along(next, c);
       if (dn > 0 && ((un >= 0 && un <= next.length) || dn > d || (dn === d && next.index < i))) return;
+    }
+    const into = recessAt(room, p, w, u, d);
+    if (into) {
+      // on a windowsill or in a niche: its back and sides are what the leaves meet
+      if (into.depthCm) found.push({ n: w.normal, d: d + into.depthCm }, { n: w.dir, d: u - into.u0 }, { n: { x: -w.dir.x, z: -w.dir.z }, d: into.u1 - u });
+      return;
     }
     found.push({ n: w.normal, d });
   });

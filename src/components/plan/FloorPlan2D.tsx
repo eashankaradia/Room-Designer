@@ -1,5 +1,6 @@
 "use client";
 
+import { alcoveOf, BOX_CM, FRAME_CM, wallBackAt } from "@/lib/windowAlcove";
 import { PLAN_BEYOND_CM } from "@/lib/garden/street";
 import { StreetPlan } from "./StreetPlan";
 import { LightMapPlan } from "../lighting/LightMap";
@@ -162,7 +163,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       t,
       ...room.features
         .filter((f) => f.wall === side)
-        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : 0)),
+        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : alcoveOf(f) ? wallBackAt(f, t) : 0)),
     );
 
   /* Typing a wall's length on the plan, with the walls following as you type. */
@@ -622,6 +623,8 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   );
 }
 
+const SILL_SWATCH = { painted: "#ffffff", oak: "#c9a578", stone: "#cfcac0" };
+
 function quad(frame: WallFrame, u0: number, u1: number, n0: number, n1: number) {
   return [wallToPlan(frame, u0, n0), wallToPlan(frame, u1, n0), wallToPlan(frame, u1, n1), wallToPlan(frame, u0, n1)]
     .map((p) => `${p.x},${p.z}`)
@@ -712,6 +715,19 @@ function FeaturePlan({ f, room, selected, px }: { f: ArchitecturalFeature; room:
             {Array.from({ length: n }, (_, i) => (
               <polygon key={i} points={quad(frame, o + i * pw - (i ? 3 : 0), o + (i + 1) * pw + (i < n - 1 ? 3 : 0), i % 2 ? -t * 0.62 : -t * 0.38, i % 2 ? -t * 0.8 : -t * 0.56)} fill="#dde8ec" stroke="#5d8ea1" strokeWidth={sw} />
             ))}
+          </g>
+        );
+      }
+      if (alcoveOf(f)) {
+        const a = alcoveOf(f);
+        const back = wallBackAt(f, t);
+        return (
+          <g className="cursor-pointer" data-testid="plan-alcove">
+            {back > t && <polygon points={quad(frame, o - BOX_CM, o + w + BOX_CM, -t, -back)} fill="#5b524a" stroke={stroke} strokeWidth={sw} />}
+            <polygon points={quad(frame, o, o + w, 0, -back)} fill="#fbf9f5" stroke={stroke} strokeWidth={sw} />
+            <polygon points={quad(frame, o, o + w, -a, -a - FRAME_CM)} fill="#dde8ec" stroke={stroke} strokeWidth={sw} />
+            <polygon points={quad(frame, o, o + w, 0, -a)} fill={SILL_SWATCH[f.sillFinish ?? "painted"]} stroke={stroke} strokeWidth={sw * 0.7} />
+            {f.sillDepthCm > 0 && <polygon points={quad(frame, o - 4, o + w + 4, 0, f.sillDepthCm)} fill={SILL_SWATCH[f.sillFinish ?? "painted"]} stroke={stroke} strokeWidth={sw * 0.7} />}
           </g>
         );
       }

@@ -8,6 +8,7 @@ import { wallFrame, type Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
 import { apertures, daylightSetup, uncoveredRect, windowLuminance, type Aperture } from "@/lib/realisticLight";
+import { BOX_CM, wallBackAt } from "@/lib/windowAlcove";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { SHADOW_ONLY_LAYER } from "./cutaway";
@@ -50,7 +51,7 @@ function SkyPanel({ room, a, luminance }: { room: Room; a: Aperture; luminance: 
   return (
     <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
       {/* rect area lights face -Z; turned round to face into the room (+Z here). Sizes are in metres. */}
-      <rectAreaLight position={[(x0 + x1) / 2, (y0 + y1) / 2, 0.5]} rotation={[0, Math.PI, 0]} width={(x1 - x0) / 100} height={(y1 - y0) / 100} intensity={intensity} color={kelvinToHex(5600)} />
+      <rectAreaLight position={[(x0 + x1) / 2, (y0 + y1) / 2, 0.5 - (a.setBackCm ?? 0)]} rotation={[0, Math.PI, 0]} width={(x1 - x0) / 100} height={(y1 - y0) / 100} intensity={intensity} color={kelvinToHex(5600)} />
     </group>
   );
 }
@@ -63,9 +64,17 @@ function ShadowShell({ room, aps }: { room: Room; aps: Aperture[] }) {
       wallsOf(room).map((w) => {
         const f = wallFrame(room, w.id);
         const holes = aps.filter((a) => a.wall === w.id).map(uncoveredRect).filter((r): r is Rect => r !== null);
-        return { id: w.id, f, solids: decomposeWall(0, f.length, H, holes) };
+        // round an alcove that is boxed out behind the wall
+        const boxes = room.features.flatMap((x) => {
+          const back = x.wall === w.id ? wallBackAt(x, t) : t;
+          if (back <= t) return [];
+          const r = { x0: x.offsetCm, x1: x.offsetCm + x.widthCm, y0: x.elevationCm, y1: x.elevationCm + x.heightCm };
+          const outer = { x0: r.x0 - BOX_CM, x1: r.x1 + BOX_CM };
+          return [{ x0: outer.x0, x1: r.x0, y0: r.y0, y1: r.y1 }, { x0: r.x1, x1: outer.x1, y0: r.y0, y1: r.y1 }, { ...outer, y0: r.y1, y1: r.y1 + BOX_CM }, { ...outer, y0: r.y0 - BOX_CM, y1: r.y0 }].map((b) => ({ ...b, back }));
+        });
+        return { id: w.id, f, solids: decomposeWall(0, f.length, H, holes), boxes };
       }),
-    [room, aps, H],
+    [room, aps, H, t],
   );
   const key = JSON.stringify([outline(room), t, H]);
   const { ceiling, posts } = React.useMemo(() => {
@@ -87,8 +96,13 @@ function ShadowShell({ room, aps }: { room: Room; aps: Aperture[] }) {
       {posts.map((g, i) => (
         <mesh key={i} ref={onShadowLayer} geometry={g} material={shellMaterial} castShadow />
       ))}
-      {walls.map(({ id, f, solids }) => (
+      {walls.map(({ id, f, solids, boxes }) => (
         <group key={id} position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
+          {boxes.map((b, i) => (
+            <mesh key={`b${i}`} ref={onShadowLayer} position={[(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, -(t + b.back) / 2]} material={shellMaterial} castShadow>
+              <boxGeometry args={[b.x1 - b.x0, b.y1 - b.y0, b.back - t]} />
+            </mesh>
+          ))}
           {solids.map((r, i) => (
             <mesh key={i} ref={onShadowLayer} position={[(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, -t / 2]} material={shellMaterial} castShadow>
               <boxGeometry args={[r.x1 - r.x0, r.y1 - r.y0, t]} />

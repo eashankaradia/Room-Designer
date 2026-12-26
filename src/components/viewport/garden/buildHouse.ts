@@ -9,6 +9,7 @@ import type { Pt } from "@/lib/geometry/shape";
 import { openingRect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { DOOR_GLASS } from "@/lib/realisticLight";
+import { alcoveOf, BOX_CM, wallBackAt } from "@/lib/windowAlcove";
 import { matFor, type MatName } from "./gardenMaterials";
 import { Kit } from "./kit";
 
@@ -142,6 +143,23 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number) {
   }
 }
 
+/** A window in an alcove: boxed out from the house when the alcove is deeper than the wall, or further forward in a thick wall. */
+function setBack(k: Kit, f: WindowFeature, t: number, look: [MatName, string]) {
+  const back = wallBackAt(f, t);
+  // the frame sits 5 cm in from the face it is given
+  const face = -alcoveOf(f) - 12;
+  const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
+  const [y0, y1] = [f.elevationCm, f.elevationCm + f.heightCm];
+  k.box("felt", DARK, x0, x1, y0, y1, face + 13, face + 14);
+  // the sides: out to the box's face, or lining the opening as far as the frame
+  const from = -back;
+  const to = Math.max(-t + SKIN, face + 14);
+  const w = BOX_CM;
+  for (const [a, b, c, d] of [[x0 - w, x0, y0 - w, y1 + w], [x1, x1 + w, y0 - w, y1 + w], [x0, x1, y1, y1 + w], [x0, x1, y0 - w, y0]] as const) k.box(look[0], look[1], a, b, c, d, back > t ? from : from + 0.2, to, { vary: 0 });
+  glazed(k, f.frameColor, x0, x1, y0, y1, face, f.paneColumns, f.paneRows);
+  if (y0 > 3) k.box("render", STONE, x0 - 4, x1 + 4, y0 - 5, y0 + 0.2, -back - 5, face + 6);
+}
+
 function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string]) {
   const out = Math.max(10, t * 0.75);
   const d = Math.max(1, f.projectionCm);
@@ -173,6 +191,7 @@ function wallKit(w: OutsideWall, look: [MatName, string]): Kit | null {
   for (const r of solids) k.box(look[0], look[1], r.x0, r.x1, r.y0 + w.y0, r.y1 + w.y0, face, face + SKIN, { vary: 0 });
   for (const f of w.features) {
     if (f.type === "bayWindow") bay(k, f, t, look);
+    else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look);
     else opening(k, f, face);
   }
   return k;

@@ -105,6 +105,14 @@ describe("which walls a plant folds against", () => {
     expect(foldPlanes(r, place("plant-monstera-medium", { xCm: 180, zCm: 50 }))).toEqual([{ nx: -1, nz: 0, d: 20 }]);
   });
 
+  it("on a deep windowsill, stays on it and folds against the glass and the sides", () => {
+    const r = room([], { features: [{ id: "w", type: "window", wall: "north", offsetCm: 200, widthCm: 100, elevationCm: 90, heightCm: 110, alcoveCm: 30, sillDepthCm: 3, label: "Window" }] as unknown as Room["features"] });
+    const p = place("plant-peaceLily-small", { xCm: 220, zCm: -14, elevationCm: 91.5 });
+    expect(foldPlanes(r, p).map((f) => f.d)).toEqual([16, 20, 80]);
+    // the same plant on the floor below folds against the wall
+    expect(foldPlanes(r, { ...p, zCm: 8, elevationCm: 0 })).toEqual([{ nx: 0, nz: 1, d: 8 }]);
+  });
+
   it("a plant leans over a fence much lower than it is", () => {
     const p = place("plant-fiddleLeafFig-tall", { zCm: 20 });
     const g = (style: string, heightCm: number) => room([], { kind: "garden", boundary: { style, heightCm, color: "#888888" } } as unknown as Partial<Room>);
