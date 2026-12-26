@@ -309,6 +309,40 @@ const KEEPS_THINGS: DecorKind[] = ["basket", "hatBoxes", "shoeBoxes", "jewellery
 
 /** Every part of a piece that something can be kept in, top left first. Empty for things that aren't storage. */
 export function storageSpaces(p: Piece): StorageSpace[] {
+  const inside = partsInside(p);
+  return inside.length ? [...onTopSpaces(p), ...inside] : inside;
+}
+
+/** The start of the key of a piece's own top. (Shelving has its top among its shelves.) */
+const ON_TOP = "ontop";
+export const isOnTop = (key: string) => key.startsWith(ON_TOP);
+
+/** Closed storage with a flat top at its full height. */
+const FLAT_TOPS: string[] = ["filingCabinet", "toyStorage", "islandShaker", "islandWaterfall", "islandFarmhouse", "islandCurved"];
+
+/** The top of a piece that is closed below it. A kitchen base unit has a worktop over it, and that is a piece of its own. */
+function onTopSpaces(p: Piece): StorageSpace[] {
+  const top = (key: string, name: string, x0 = -p.widthCm / 2, x1 = p.widthCm / 2, depth = p.depthCm, run?: StorageSpace["run"]): StorageSpace => ({ key, name, kind: "shelf", x0: x0 + 1, x1: x1 - 1, z0: -depth / 2 + 1, z1: depth / 2 - 2, y: p.heightCm, clear: 45, run, drawn: true, visible: true });
+  const whole = [top(ON_TOP, "On top")];
+  if (p.category === "wardrobe") {
+    if (p.params.wardrobeDoors === "open") return [];
+    if (p.modelKind === "manufacturer") return whole;
+    const { runs } = wardrobeLayout(p);
+    return runs.map((r, i) => top(i ? `${ON_TOP}${i}` : ON_TOP, join(runs.length > 1 ? ["Back", "Side"][i] : "", "On top"), Math.min(...r.bays.map((b) => b.x0)), Math.max(...r.bays.map((b) => b.x1)), r.depth, { cx: r.cx, cz: r.cz, yaw: r.yaw }));
+  }
+  if (p.category === "cabinet") {
+    if (p.params.cabinet === "arched") return [];
+    const { curve } = cabinetLayout(p);
+    return [top(ON_TOP, "On top", -p.widthCm / 2 + curve * 0.5, p.widthCm / 2 - curve * 0.5)];
+  }
+  if (isUnit(p)) return p.category === "kitchenBase" ? [] : whole;
+  if (p.category === "appliance") return p.params.appliance === "fridgeFreezer" || p.params.appliance === "wineCooler" ? whole : [];
+  if (p.category === "dressingRoom") return dressingDef(p)?.kind === "island" ? whole : [];
+  if (p.category === "household") return FLAT_TOPS.includes(householdDef(p)?.kind ?? "") ? whole : [];
+  return [];
+}
+
+function partsInside(p: Piece): StorageSpace[] {
   // a shop's own 3D file has no doors we can open: one place to say what is in it
   if (p.modelKind === "manufacturer") {
     const holds = p.category === "wardrobe" || p.category === "cabinet" || isUnit(p) || isShelving(p) || isGarage(p) || closedSpaces(p).length > 0;
@@ -336,7 +370,7 @@ export function canOpen(p: Piece): boolean {
 export function insideShelves(p: Piece): Array<ShelfSpace & { key: string; name: string }> {
   if (isShelving(p) || p.modelKind === "manufacturer" || !(p.category === "wardrobe" || p.category === "cabinet" || isUnit(p)) || (p.category === "cabinet" && p.params.cabinet === "shoe")) return [];
   return storageSpaces(p)
-    .filter((s) => s.kind === "shelf")
+    .filter((s) => s.kind === "shelf" && !isOnTop(s.key))
     .sort((a, b) => a.y - b.y || a.x0 - b.x0)
     .map((s, row) => {
       const a = s.run ? runToPiece(s.run, s.x0, s.z0) : { x: s.x0, z: s.z0 };
@@ -354,8 +388,8 @@ export const thingsIn = (p: Pick<Piece, "params">, key: string): StoredThing[] =
 /** Only holds what "Fill it for me" put there, and nobody has labelled it: nothing worth a tag. */
 export const filledForThem = (p: Pick<Piece, "params">, key: string): boolean => !contentsOf(p, key).label?.trim() && thingsIn(p, key).length > 0 && thingsIn(p, key).every((t) => t.auto);
 
-/** Has the person said what goes in any part of it? Then the ready-made clothes and crockery make way. */
-export const hasThings = (p: Pick<Piece, "params">): boolean => Object.values(p.params.contents ?? {}).some((c) => !!c.things?.length);
+/** Has the person said what goes in any part of it? Then the ready-made clothes and crockery make way. What is on top doesn't count. */
+export const hasThings = (p: Pick<Piece, "params">): boolean => Object.entries(p.params.contents ?? {}).some(([key, c]) => !isOnTop(key) && !!c.things?.length);
 
 /** What a part holds, in words: its label, or else the things in it. */
 export function labelFor(p: Pick<Piece, "params">, key: string): string {

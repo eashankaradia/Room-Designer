@@ -60,7 +60,7 @@ import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
 import { canOpen, opens, storageSpaces } from "@/lib/furniture/storage";
-import { StoragePanel } from "../furniture/StorageSection";
+import { StoragePanel, hasTop } from "../furniture/StorageSection";
 import { freePanel } from "@/lib/furniture/tvPanel";
 import { freeMediaWall } from "@/lib/furniture/mediaWallTv";
 import { tvOnArm } from "@/lib/furniture/tvArm";
@@ -1243,11 +1243,11 @@ function PieceToggles({ item }: { item: FurniturePlacement }) {
           type="button"
           onClick={() => setStorageOpen(!storageOpen)}
           aria-pressed={storageOpen}
-          title="Choose what's kept in it, and label it"
+          title={hasTop(item) ? "Choose what's kept in it and on top of it" : "Choose what's kept in it, and label it"}
           className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium", storageOpen ? "bg-accent-soft text-ink" : "text-ink-soft hover:bg-panel hover:text-ink")}
           data-testid="whats-inside"
         >
-          <PackageOpen className="h-4 w-4" /> Inside
+          <PackageOpen className="h-4 w-4" /> {hasTop(item) ? "In & on" : "Inside"}
         </button>
       </>
     );
