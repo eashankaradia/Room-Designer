@@ -22,7 +22,7 @@ import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import { outdoorColours } from "../viewport/Viewport3D";
-import type { HousePlacement, Room } from "@/lib/types";
+import type { FurniturePlacement, HousePlacement, Room } from "@/lib/types";
 import { PlayButton } from "../live/LiveBar";
 import { HouseClock, HouseLamps, houseLights } from "../live/HouseLife";
 import { useShownRooms } from "@/lib/live/liveStore";
@@ -454,9 +454,9 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
 
 /**
  * A room's floor plan drawn to fit whatever box it's put in, so every room
- * shows at the same size whatever its real size.
+ * shows at the same size whatever its real size. `marked`: a piece to pick out, whether or not it is in the room yet.
  */
-export function RoomPlanFit({ room, className }: { room: Room; className?: string }) {
+export function RoomPlanFit({ room, className, marked }: { room: Room; className?: string; marked?: FurniturePlacement }) {
   const corners = outerCorners(room, room.wallThicknessCm);
   const xs = corners.map((p) => p.x);
   const zs = corners.map((p) => p.z);
@@ -468,6 +468,7 @@ export function RoomPlanFit({ room, className }: { room: Room; className?: strin
   return (
     <svg viewBox={`${x0 - pad} ${z0 - pad} ${w + 2 * pad} ${h + 2 * pad}`} preserveAspectRatio="xMidYMid meet" className={className} role="img" aria-label={`Floor plan of ${room.name}`} data-testid="room-plan-fit">
       <RoomPlanShapes room={room} />
+      {marked && footprintParts(marked).map((poly, i) => <polygon key={i} points={poly.map((p) => `${p.x},${p.z}`).join(" ")} fill="#9c7653" fillOpacity={0.8} stroke="#6d4b2d" strokeWidth={Math.max(w, h) * 0.008} data-testid="marked-piece" />)}
     </svg>
   );
 }

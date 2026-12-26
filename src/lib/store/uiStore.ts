@@ -56,6 +56,13 @@ export type SetupStep = "walls" | "openings";
 
 export type GizmoMode = "move" | "rotate" | "resize";
 
+/** The full page of pieces to add: a section's pieces, a search, and the piece looked at closely. All empty: every section. */
+export interface Browsing {
+  section: string | null;
+  query: string;
+  piece: string | null;
+}
+
 interface UIState {
   viewMode: ViewMode;
   projection: Projection;
@@ -89,6 +96,8 @@ interface UIState {
   kitchenDialog: boolean;
   /** Corners placed so far while drawing a room outline (plan cm). */
   drawPoints: Array<{ xCm: number; zCm: number }>;
+  /** The full page of pieces to add, over the room; null when closed. */
+  browse: Browsing | null;
   /** Setting up a new room's structure (walls, then doors and windows) before furnishing it. */
   setup: { roomId: string; step: SetupStep } | null;
   /** The corner picked while reshaping, by index round the outline. */
@@ -141,6 +150,7 @@ interface UIState {
   setViewMode: (m: ViewMode) => void;
   setPlanTool: (t: PlanTool) => void;
   setKitchenDialog: (open: boolean) => void;
+  setBrowse: (b: Partial<Browsing> | null) => void;
   setDrawPoints: (p: Array<{ xCm: number; zCm: number }>) => void;
   /** Move the new-room setup to a step, or finish it (null: on to furniture). */
   setSetup: (roomId: string, step: SetupStep | null, draw?: boolean) => void;
@@ -213,6 +223,7 @@ export const useUIStore = create<UIState>()(
       gizmo: "move",
       planTool: "select",
       kitchenDialog: false,
+      browse: null,
       drawPoints: [],
       shapeCorner: null,
       setup: null,
@@ -261,6 +272,7 @@ export const useUIStore = create<UIState>()(
         set((s) => ({ viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
+      setBrowse: (b) => set((s) => ({ browse: b && { section: null, query: "", piece: null, ...s.browse, ...b } })),
       setSetup: (roomId, step, draw) =>
         set((s) =>
           step === null

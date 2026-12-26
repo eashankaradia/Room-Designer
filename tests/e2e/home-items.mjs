@@ -59,7 +59,7 @@ f = await furniture();
 let books = f.find((o) => o.params.decor === "booksRow");
 check(books && books.elevationCm === 0, "books added with the record player selected stay on the floor (a record player has no top)");
 await page.getByRole("button", { name: "Put it on another piece" }).click();
-await page.getByRole("menuitem", { name: /Sideboard/ }).click();
+await page.getByRole("menuitem", { name: /Sideboard/ }).first().click();
 await page.waitForTimeout(300);
 f = await furniture();
 books = f.find((o) => o.params.decor === "booksRow");

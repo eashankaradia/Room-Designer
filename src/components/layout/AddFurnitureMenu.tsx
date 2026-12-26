@@ -2,16 +2,18 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, Link2, Package, Plus, Search, X } from "lucide-react";
+import { ChevronDown, LayoutGrid, Link2, Package, Plus, Search, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { addMenuSections, isGarageRoom, foldsGroups, searchAddMenu, searchWords, sectionItems, type AddSection } from "@/lib/furniture/addMenu";
 import type { FurniturePreset } from "@/lib/furniture/catalog";
+import { sizeLine } from "@/lib/furniture/pieceInfo";
 import { isGarden } from "@/lib/garden/boundaries";
 import { productMatches } from "@/lib/products/library";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import type { Product } from "@/lib/types";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
+import { PiecePicture } from "../furniture/PiecePicture";
 import { useAddFurniture } from "../furniture/useAddFurniture";
 import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
@@ -30,7 +32,7 @@ const PRODUCTS = "products";
 /** Height of the search bar that stays at the top of the menu (h-[56px] below). */
 const SEARCH_PX = 56;
 
-/** The Add button and its menu: search, or open one of the folded sections. */
+/** The Add button and its menu: search, or open one of the folded sections. The same pieces have a page of their own (BrowseFurniture). */
 export function AddFurnitureMenu() {
   const [open, setOpen] = React.useState(false);
   return (
@@ -84,6 +86,15 @@ function AddMenuBody() {
     setOpened(null);
   };
 
+  // carries on from what the menu was showing
+  const browseRow = (
+    <DropdownMenu.Item onSelect={() => useUIStore.getState().setBrowse({ query: query.trim(), section: searching ? null : current || null })} data-testid="open-browse" className={cx(ROW, "bg-accent-soft/60")}>
+      <span className={cx(TILE_BASE, "h-7 w-7 bg-ink text-canvas")}>
+        <LayoutGrid className="h-4 w-4" />
+      </span>
+      <span className="text-[13px] font-medium text-ink">{searching ? "See these on a full page" : "See everything on a full page"}</span>
+    </DropdownMenu.Item>
+  );
   const importRow = (
     <DropdownMenu.Item onSelect={() => useUIStore.getState().setProductDialog({ mode: "new" })} className={ROW}>
       <span className={cx(TILE_BASE, "h-7 w-7 bg-accent-soft text-accent")}>
@@ -157,10 +168,12 @@ function AddMenuBody() {
             </DropdownMenu.Group>
           ))}
           {nothing && <p className="px-2 py-2 text-[12.5px] text-muted">Nothing matches “{query.trim()}”.</p>}
+          {!nothing && browseRow}
           {importRow}
         </>
       ) : (
         <>
+          {browseRow}
           {importRow}
           {kitchenRow}
           {mine.length > 0 && room && (
@@ -192,7 +205,7 @@ function SectionFold({ section, open, onToggle, onAdd }: { section: AddSection; 
   const hint = titles.length > 1 ? titles.join(", ") : items.map((p) => p.name).join(", ");
   const folds = foldsGroups(section);
   return (
-    <Fold id={section.id} title={section.title} hint={hint} count={items.length} icon={<FurnitureIcon category={items[0].category} params={items[0].params} className="h-4 w-4" />} open={open} onToggle={onToggle}>
+    <Fold id={section.id} title={section.title} hint={hint} count={items.length} icon={<PiecePicture piece={items[0]} className="h-full w-full" />} open={open} onToggle={onToggle}>
       {section.note && <p className="px-2 pb-1 pt-1 text-[11.5px] text-muted">{section.note}</p>}
       {section.groups.map((g) =>
         folds ? (
@@ -234,7 +247,7 @@ function Fold({ id, title, hint, count, icon, open, onToggle, children }: { id: 
         className={cx(ROW_BASE, "min-h-[48px]", open && "sticky z-10 bg-surface")}
         style={open ? { top: SEARCH_PX } : undefined}
       >
-        <span className={TILE}>{icon}</span>
+        <span className={cx(TILE_BASE, "h-9 w-9 overflow-hidden bg-panel text-ink-soft")}>{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-ink">{title}</span>
           {!open && (
@@ -280,11 +293,11 @@ const Heading = ({ children }: { children: React.ReactNode }) => <DropdownMenu.L
 function PieceRow({ piece: p, onAdd }: { piece: FurniturePreset; onAdd: (p: FurniturePreset) => void }) {
   return (
     <DropdownMenu.Item onSelect={() => onAdd(p)} className={ROW}>
-      <span className={cx(TILE_BASE, "h-6 w-6 bg-panel text-ink-soft")}>
-        <FurnitureIcon category={p.category} params={p.params} className="h-3.5 w-3.5" />
+      <PiecePicture piece={p} className="h-[52px] w-[52px] rounded-md" />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-[12.5px] leading-snug text-ink">{p.name}</span>
+        <span className="block text-[11px] tabular-nums text-muted">{sizeLine(p)}</span>
       </span>
-      <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{p.name}</span>
-      <span className="text-[11px] tabular-nums text-muted">{p.category === "plant" ? `${p.heightCm} cm tall` : `${p.widthCm}×${p.depthCm}`}</span>
     </DropdownMenu.Item>
   );
 }
