@@ -255,13 +255,20 @@ function paintInnerFaces(g: THREE.BufferGeometry, corner: { x: number; z: number
 function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const t = room.wallThicknessCm;
   const H = room.ceilingHeightCm;
-  const key = JSON.stringify([outline(room), t, H]);
+  // a part-height finish stops at the same line in the corner as on its wall
+  const splitOf = (id: WallId) => mats.walls[id].split;
+  const key = JSON.stringify([outline(room), t, H, wallsOf(room).map((w) => splitOf(w.id))]);
   const posts = React.useMemo(() => {
-    return cornerPostQuads(room, t).map(({ quad, walls }) => {
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: H, bevelEnabled: false });
-      g.rotateX(-Math.PI / 2);
-      paintInnerFaces(g, quad[0]);
-      return { g, walls };
+    return cornerPostQuads(room, t).flatMap(({ quad, walls }) => {
+      const split = splitOf(walls[1]);
+      const lengths = split === null ? [{ y0: 0, y1: H, above: false }] : [{ y0: 0, y1: split, above: false }, { y0: split, y1: H, above: true }];
+      return lengths.map(({ y0, y1, above }) => {
+        const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: y1 - y0, bevelEnabled: false });
+        g.rotateX(-Math.PI / 2);
+        g.translate(0, y0, 0);
+        paintInnerFaces(g, quad[0]);
+        return { g, walls, above };
+      });
     });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => posts.forEach((p) => p.g.dispose()), [posts]);
@@ -279,7 +286,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <group>
       {posts.map((p, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, (p.above && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -363,8 +370,9 @@ function Wall({ room, side, mats }: { room: Room; side: WallId; mats: RoomMateri
         {wm.rail &&
           railRuns.map(([a, b], i) => (
             <group key={`rail${i}`}>
-              <Box x0={a} x1={b} y0={wm.split! - 4} y1={wm.split! + 0.5} z0={0} z1={1.6} material={wm.rail!} castShadow={false} />
-              <Box x0={a} x1={b} y0={wm.split! - 1.2} y1={wm.split! + 1.2} z0={0} z1={2.6} material={wm.rail!} />
+              {wm.railBars.map((bar, k) => (
+                <Box key={k} x0={a} x1={b} y0={wm.split! - bar.below} y1={wm.split! + bar.above} z0={0} z1={bar.out} material={wm.rail!} castShadow={bar.out > 2} />
+              ))}
             </group>
           ))}
         {room.skirtingHeightCm > 0 &&
