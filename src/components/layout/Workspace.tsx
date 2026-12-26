@@ -496,11 +496,11 @@ function MoreTools() {
         />
         {room.furniture.some((f) => f.params.contents) && (
           <ToolButton
-            label={ui.settings.showStorageLabels ? "Hide the storage labels" : "Show what's in every cupboard"}
+            label={ui.settings.storageLabelsOn ? "Hide the storage labels" : "Show what's in every cupboard"}
             text="Storage labels"
             icon={Tag}
-            active={ui.settings.showStorageLabels}
-            onClick={() => ui.updateSettings({ showStorageLabels: !ui.settings.showStorageLabels })}
+            active={ui.settings.storageLabelsOn}
+            onClick={() => ui.updateSettings({ storageLabelsOn: !ui.settings.storageLabelsOn })}
           />
         )}
         {room.furniture.some((f) => f.category === "person") && (

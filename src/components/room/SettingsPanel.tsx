@@ -78,7 +78,7 @@ export function SettingsPanel() {
         <Switch label="Shadows" checked={settings.shadows} onChange={(v) => update({ shadows: v })} />
         <Switch label="Measurement grid" description="10 cm cells, 1 m sections" checked={settings.showGrid} onChange={(v) => update({ showGrid: v })} />
         <Switch label="Measurements" checked={settings.showDimensions} onChange={(v) => update({ showDimensions: v })} />
-        <Switch label="Storage labels" description="Show what's inside on every cupboard, wardrobe and chest you've labelled, not only the selected one." checked={settings.showStorageLabels} onChange={(v) => update({ showStorageLabels: v })} />
+        <Switch label="Storage labels" description="Say in the 3D view what's inside each cupboard, wardrobe and chest. Off, you see it when you tap Inside." checked={settings.storageLabelsOn} onChange={(v) => update({ storageLabelsOn: v })} />
         <div className="mt-3 flex items-center justify-between">
           <span className="text-[13px]">Render quality</span>
           <Segmented

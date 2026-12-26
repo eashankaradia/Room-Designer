@@ -1,5 +1,5 @@
 // Putting things in storage and labelling it: clothes go on a wardrobe's rail from the "Inside"
-// button, its doors open to show them, a shelf gets a label that shows in 3D, a chest's drawer
+// button, its doors open to show them, a shelf gets a label, a chest's drawer
 // pulls out, one of the person's own pieces goes inside, labels show on every piece on request,
 // everything is still there after a reload, and the panel fits a phone.
 // Usage: node tests/e2e/storage.mjs [baseUrl]
@@ -75,9 +75,8 @@ await row(shelf).getByLabel("Label", { exact: true }).fill("Ski kit");
 await row(shelf).getByLabel("Label", { exact: true }).press("Enter");
 await settle();
 check((await piece("ward")).params.contents[shelf].label === "Ski kit", "a shelf takes a label");
-check((await page.getByTestId("storage-tag").filter({ hasText: "Ski kit" }).count()) === 1, "and the label shows in 3D");
-const spot = await page.getByTestId("storage-tag").filter({ hasText: "Ski kit" }).boundingBox();
-check(spot.x > 300 && spot.y > 100, `on the wardrobe, not in a corner of the screen (${Math.round(spot.x)}, ${Math.round(spot.y)})`);
+check((await page.getByTestId("storage-tag").count()) === 0, "nothing is written over the room");
+check(/Ski kit/.test(await row(shelf).getByRole("button").first().innerText()), "and the label shows in the panel");
 await putIn(drawer, "Socks");
 // a colour for one thing, and taking one out
 await row(drawer).getByRole("button", { name: /^Colour of the/ }).click();
@@ -119,8 +118,15 @@ await page.keyboard.press("Escape");
 await settle();
 const tags = await page.getByTestId("storage-tag").allTextContents();
 check(tags.length === 2 && tags.some((t) => /Ski kit/.test(t)) && tags.some((t) => /socks/i.test(t)), `with storage labels on, each piece says what it holds (${tags.join(" | ")})`);
+const spot = await page.getByTestId("storage-tag").filter({ hasText: "Ski kit" }).boundingBox();
+check(spot.x > 300 && spot.y > 100, `on the wardrobe, not in a corner of the screen (${Math.round(spot.x)}, ${Math.round(spot.y)})`);
 await page.waitForTimeout(3000);
 await page.screenshot({ path: `${shots}/storage-labels.png` });
+
+await openMoreTools(page);
+await page.getByRole("button", { name: "Hide the storage labels" }).click();
+await settle();
+check((await page.getByTestId("storage-tag").count()) === 0, "and they go again when switched off");
 
 await page.reload();
 await page.locator("canvas").waitFor();

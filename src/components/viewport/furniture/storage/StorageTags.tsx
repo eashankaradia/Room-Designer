@@ -40,13 +40,13 @@ function tagsFor(p: FurniturePlacement, selected: boolean, at: string | null): T
   return text ? [{ key: WHOLE, text, at: [0, p.heightCm * 0.55, p.depthCm / 2], whole: true }] : [];
 }
 
-/** Tags in the 3D view saying what is kept where. */
+/** Tags in the 3D view saying what is kept where. Only when asked for: the room is left clear otherwise. */
 export function StorageTags({ p, selected }: { p: FurniturePlacement; selected: boolean }) {
-  const all = useUIStore((s) => s.settings.showStorageLabels);
+  const on = useUIStore((s) => s.settings.storageLabelsOn);
   const at = useUIStore((s) => (selected ? s.storageSpace : null));
   const viewMode = useUIStore((s) => s.viewMode);
   const still = !!useHouseRoom()?.still;
-  const show = !still && (selected || (all && !!p.params.contents)) && viewMode !== "plan";
+  const show = !still && on && (selected || !!p.params.contents) && viewMode !== "plan";
   const tags = show ? tagsFor(p, selected, at) : [];
   // the view rests when nothing changes: draw once more so a new tag goes straight to its place
   const invalidate = useThree((s) => s.invalidate);
