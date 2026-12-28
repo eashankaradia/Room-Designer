@@ -3,8 +3,9 @@
 import * as React from "react";
 import { ChevronDown, DoorClosed, DoorOpen, Plus, Search, Tv, X } from "lucide-react";
 import { Button, FieldLabel, IconButton, Section, Switch, TextInput, cx } from "@/components/ui";
-import { USE_NAMES, fillChoices, filledWith, hasAutoThings, spacesToFill, withoutAuto, type FillTheme } from "@/lib/furniture/autofill";
+import { USE_NAMES, fillChoices, filledWith, hasAutoThings, isTop, spacesToFill, withoutAuto, type FillTheme } from "@/lib/furniture/autofill";
 import { WHOLE, canOpen, contentsOf, hasThings, labelFor, opens, storageSpaces, strays, thingsIn, withContents, type StorageSpace } from "@/lib/furniture/storage";
+import { hiddenOnTop, piecesOn, standOn, takesPieces, techFor, thingsFor, type NewPiece } from "@/lib/furniture/onTop";
 import { FURNITURE_PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { putInside } from "@/lib/furniture/placeOn";
 import { tvInside } from "@/lib/furniture/tvPlaces";
@@ -37,9 +38,28 @@ function LabelInput({ id, value, placeholder, disabled, onCommit }: { id: string
 }
 
 /** Choose something to put in: a search box over the things that suit the place. */
-function Picker({ space, onPick, onClose }: { space: StorageSpace; onPick: (kind: string) => void; onClose: () => void }) {
+function Picker({ room, f, space, onPick, onPickMine, onPickNew, onClose }: { room: Room; f: FurniturePlacement; space: StorageSpace; onPickNew: (n: NewPiece) => void; onPick: (kind: string) => void; onPickMine: (o: FurniturePlacement) => void; onClose: () => void }) {
   const [search, setSearch] = React.useState("");
   const groups = stuffFor(space.kind, search);
+  const chip = "min-h-[34px] rounded-full border border-line px-3 text-[12.5px] text-ink hover:border-line-strong hover:bg-panel";
+  const q = search.trim().toLowerCase();
+  const mine = React.useMemo(() => (takesPieces(space) ? thingsFor(f, space, room) : []), [f, space, room]);
+  const fresh = React.useMemo(() => techFor(f, space, room), [f, space, room]);
+  const own = mine.filter((o) => o.name.toLowerCase().includes(q));
+  const tech = fresh.map((g) => ({ ...g, items: g.items.filter((n) => !q || g.group.toLowerCase().includes(q) || n.label.toLowerCase().includes(q)) })).filter((g) => g.items.length > 0);
+  const techGroup = (group: string) =>
+    tech.filter((g) => g.group === group).map((g) => (
+      <div key={g.group} role="group" aria-label={g.group} className="mb-2">
+        <p className="label-caps mb-1">{g.group}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {g.items.map((n) => (
+            <button key={n.id} type="button" onClick={() => onPickNew(n)} className={chip}>
+              {n.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    ));
   return (
     <div className="rounded-lg border border-line bg-surface" data-testid="stuff-picker">
       <div className="flex items-center gap-1 border-b border-line pl-2.5 pr-1">
@@ -56,19 +76,33 @@ function Picker({ space, onPick, onClose }: { space: StorageSpace; onPick: (kind
         </IconButton>
       </div>
       <div className="max-h-[240px] overflow-y-auto p-2">
+        {own.length > 0 && (
+          <div role="group" aria-label="Already in this room" className="mb-2">
+            <p className="label-caps mb-1">Already in this room</p>
+            <div className="flex flex-wrap gap-1.5">
+              {own.map((o) => (
+                <button key={o.id} type="button" onClick={() => onPickMine(o)} className={chip}>
+                  {o.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {techGroup("Tech")}
         {groups.map((g) => (
           <div key={g.group} role="group" aria-label={g.group} className="mb-2 last:mb-0">
             <p className="label-caps mb-1">{g.group}</p>
             <div className="flex flex-wrap gap-1.5">
               {g.items.map((s) => (
-                <button key={s.kind} type="button" onClick={() => onPick(s.kind)} className="min-h-[34px] rounded-full border border-line px-3 text-[12.5px] text-ink hover:border-line-strong hover:bg-panel">
+                <button key={s.kind} type="button" onClick={() => onPick(s.kind)} className={chip}>
                   {s.label}
                 </button>
               ))}
             </div>
           </div>
         ))}
-        {!groups.length && <p className="px-1 py-2 text-[12px] text-muted">Nothing by that name. You can still type it as the label.</p>}
+        {techGroup("Kitchen gadgets")}
+        {!groups.length && !own.length && !tech.length && <p className="px-1 py-2 text-[12px] text-muted">Nothing by that name. You can still type it as the label.</p>}
       </div>
     </div>
   );
@@ -109,17 +143,24 @@ function Thing({ thing, disabled, onChange, onRemove }: { thing: StoredThing; di
   );
 }
 
-function SpaceRow({ f, space, open, disabled, onToggle, onChange }: { f: FurniturePlacement; space: StorageSpace; open: boolean; disabled: boolean; onToggle: () => void; onChange: (patch: Partial<SpaceContents>) => void }) {
+function SpaceRow({ room, f, space, open, disabled, onToggle, onChange }: { room: Room; f: FurniturePlacement; space: StorageSpace; open: boolean; disabled: boolean; onToggle: () => void; onChange: (patch: Partial<SpaceContents>) => void }) {
   const [picking, setPicking] = React.useState(false);
   const things = thingsIn(f, space.key);
   const said = labelFor(f, space.key);
+  const top = isTop(space);
+  // whole pieces standing there: a lamp, the TV
+  const standing = takesPieces(space) ? piecesOn(f, space, room) : [];
+  /** The doors open to show what went behind them. */
+  const opened = canOpen(f) && !space.visible ? { id: f.id, patch: { params: { ...f.params, doorsOpen: true } } } : null;
+  const hidden = top && open && things.length > 0 ? hiddenOnTop(f, space, room) : null;
+  const names = [said, ...standing.map((o) => o.name)].filter(Boolean).join(", ");
   const id = `label-${f.id}-${space.key}`;
   return (
     <li data-testid="storage-space" data-space={space.key}>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-[44px] w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-panel/60">
         <span className="min-w-0 flex-1">
           <span className="block text-[12.5px] font-medium text-ink">{space.name}</span>
-          <span className={cx("block truncate text-[12px]", said ? "text-ink-soft" : "text-muted")}>{said || "Empty"}</span>
+          <span className={cx("block truncate text-[12px]", names ? "text-ink-soft" : "text-muted")}>{names || (top ? "Nothing yet" : "Empty")}</span>
         </span>
         <ChevronDown className={cx("h-4 w-4 shrink-0 text-muted transition-transform", open && "rotate-180")} />
       </button>
@@ -136,9 +177,32 @@ function SpaceRow({ f, space, open, disabled, onToggle, onChange }: { f: Furnitu
               ))}
             </ul>
           )}
+          {standing.length > 0 && (
+            <ul className="space-y-1.5">
+              {standing.map((o) => (
+                <li key={o.id}>
+                  <button type="button" onClick={() => useUIStore.getState().select({ kind: "furniture", id: o.id })} className="flex min-h-[38px] w-full items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-left text-[12.5px] text-ink hover:border-line-strong">
+                    <span className="min-w-0 flex-1 truncate">{o.name}</span>
+                    <span className="text-[11.5px] text-muted">Select</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {disabled ? null : picking ? (
             <Picker
+              room={room}
+              f={f}
               space={space}
+              onPickNew={(n) => {
+                useProjectStore.getState().addFurniture(room.id, n.item, opened);
+                setPicking(false);
+              }}
+              onPickMine={(o) => {
+                const put = standOn(o, f, space, room);
+                if (put) useProjectStore.getState().updateFurniture(room.id, o.id, put, opened);
+                setPicking(false);
+              }}
               onClose={() => setPicking(false)}
               onPick={(kind) => {
                 onChange({ things: [...things, { kind }] });
@@ -147,12 +211,13 @@ function SpaceRow({ f, space, open, disabled, onToggle, onChange }: { f: Furnitu
             />
           ) : things.length < MOST ? (
             <Button size="sm" onClick={() => setPicking(true)} data-testid="put-in">
-              <Plus className="h-3.5 w-3.5" /> {things.length ? "Put something else in" : "Put something in"}
+              <Plus className="h-3.5 w-3.5" /> {top ? (names ? "Put something else on" : "Put something on top") : things.length ? "Put something else in" : "Put something in"}
             </Button>
           ) : (
             <p className="text-[11.5px] text-muted">That&apos;s as much as shows in one place. Take something out to swap it.</p>
           )}
-          {!space.drawn && things.length > 0 && <p className="text-[11.5px] text-muted">This part doesn&apos;t open in 3D, so whatso what&apos;s in it shows as a label.apos;s in it is only listed here.</p>}
+          {hidden && <p className="text-[11.5px] text-muted">{hidden === "ceiling" ? "It's too close to the ceiling for things to show on top, so they are only listed here." : "What stands there takes up the whole top, so the rest is only listed here."}</p>}
+          {!space.drawn && things.length > 0 && <p className="text-[11.5px] text-muted">This part doesn&apos;t open in 3D, so what&apos;s in it is only listed here.</p>}
         </div>
       )}
     </li>
@@ -272,7 +337,7 @@ export function StorageEditor({ room, item: f }: { room: Room; item: FurniturePl
       </div>
       <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
         {spaces.map((s) => (
-          <SpaceRow key={s.key} f={f} space={s} open={at === s.key} disabled={disabled} onToggle={() => setAt(at === s.key ? null : s.key)} onChange={(patch) => change(s, s.key, patch)} />
+          <SpaceRow key={s.key} room={room} f={f} space={s} open={at === s.key} disabled={disabled} onToggle={() => setAt(at === s.key ? null : s.key)} onChange={(patch) => change(s, s.key, patch)} />
         ))}
       </ul>
       {left.length > 0 && (
@@ -299,11 +364,15 @@ export function StorageEditor({ room, item: f }: { room: Room; item: FurniturePl
   );
 }
 
+/** Storage with a top to put things on says so. */
+export const hasTop = (f: FurniturePlacement) => storageSpaces(f).some(isTop);
+const insideTitle = (f: FurniturePlacement) => (hasTop(f) ? "What's in it and on top" : "What's inside");
+
 /** Inspector section, for anything that things are kept in. */
 export function StorageSection({ room, item }: { room: Room; item: FurniturePlacement }) {
   if (!storageSpaces(item).length) return null;
   return (
-    <Section title="What's inside">
+    <Section title={insideTitle(item)}>
       <StorageEditor room={room} item={item} />
     </Section>
   );
@@ -327,12 +396,12 @@ export function StoragePanel({ room }: { room: Room }) {
   if (!open || !item) return null;
   return (
     <section
-      aria-label="What's inside"
+      aria-label={insideTitle(item)}
       data-testid="storage-panel"
       className="pointer-events-auto absolute inset-x-3 bottom-3 z-30 flex max-h-[48%] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-float sm:inset-x-auto sm:bottom-16 sm:right-3 sm:max-h-[65%] sm:w-80"
     >
       <header className="flex items-center justify-between border-b border-line py-1.5 pl-3 pr-1.5">
-        <h2 className="min-w-0 truncate text-[13px] font-semibold text-ink">Inside: {item.name}</h2>
+        <h2 className="min-w-0 truncate text-[13px] font-semibold text-ink">{hasTop(item) ? "In and on" : "Inside"}: {item.name}</h2>
         <IconButton size="sm" label="Close what's inside" onClick={() => setOpen(false)}>
           <X className="h-3.5 w-3.5" />
         </IconButton>

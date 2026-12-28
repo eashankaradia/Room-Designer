@@ -3,7 +3,8 @@
 import * as React from "react";
 import type * as THREE from "three";
 import type { FurniturePlacement } from "@/lib/types";
-import { storageSpaces, thingsIn, type StorageSpace } from "@/lib/furniture/storage";
+import { isOnTop, storageSpaces, thingsIn, type StorageSpace } from "@/lib/furniture/storage";
+import { LEAST_ROOM_CM, freeRun } from "@/lib/furniture/onTop";
 import { STUFF_BY_KIND } from "@/lib/furniture/stuff";
 import { sharedMats } from "../dressing/DressingModel";
 import { drawStuff, stuffKit, type Slot } from "./buildStuff";
@@ -13,20 +14,10 @@ export const Standing = React.createContext("");
 
 const GAP = 2.5;
 
-/** The widest stretch of a shelf that nothing stands on. */
-function freeRun(s: StorageSpace, taken: Array<[number, number]>): [number, number] {
-  let best: [number, number] = [0, 0];
-  let from = s.x0;
-  for (const [a, b] of [...taken].sort((p, q) => p[0] - q[0]).concat([[s.x1, s.x1]])) {
-    if (a - from > best[1] - best[0]) best = [from, a];
-    from = Math.max(from, b);
-  }
-  return best;
-}
-
 /** The slots a space's things go in: side by side, in the order they were put there. */
 function slots(s: StorageSpace, n: number, taken: Array<[number, number]>): Slot[] {
   const [x0, x1] = taken.length ? freeRun(s, taken) : [s.x0, s.x1];
+  if (x1 - x0 < LEAST_ROOM_CM) return [];
   const pad = s.kind === "drawer" ? 0.6 : 1.5;
   const step = (x1 - x0 - 2 * pad + GAP) / n;
   return Array.from({ length: n }, (_, i) => ({ x0: x0 + pad + i * step, x1: x0 + pad + (i + 1) * step - GAP, z0: s.z0, z1: s.z1, y: s.y, clear: s.clear }));
@@ -35,11 +26,12 @@ function slots(s: StorageSpace, n: number, taken: Array<[number, number]>): Slot
 /**
  * The things put in a piece's storage. `only` picks the spaces to draw (one
  * drawer, one arm of a corner wardrobe); left out, all of them. Nothing that
- * is behind a shut door is built unless `shut` asks for it.
+ * is behind a shut door is built unless `shut` asks for it. What is on top of
+ * the piece is drawn on its own, with `ceilingCm`, whatever model is under it.
  */
-export function Contents({ p, only, shut = false }: { p: FurniturePlacement; only?: (s: StorageSpace) => boolean; shut?: boolean }) {
+export function Contents({ p, only, shut = false, ceilingCm }: { p: FurniturePlacement; only?: (s: StorageSpace) => boolean; shut?: boolean; ceilingCm?: number }) {
   const standing = React.useContext(Standing);
-  const spaces = p.params.contents ? storageSpaces(p).filter((s) => s.drawn && (shut || s.visible) && (!only || only(s)) && thingsIn(p, s.key).length > 0) : [];
+  const spaces = p.params.contents ? storageSpaces(p).map((s) => (isOnTop(s.key) && ceilingCm ? { ...s, clear: Math.min(s.clear, ceilingCm - p.elevationCm - s.y - 1) } : s)).filter((s) => isOnTop(s.key) === !!ceilingCm && s.clear >= (ceilingCm ? LEAST_ROOM_CM : 0) && s.drawn && (shut || s.visible) && (!only || only(s)) && thingsIn(p, s.key).length > 0) : [];
   // rebuilt only when what is drawn changes, not every time the piece is moved
   const id = JSON.stringify([spaces, spaces.map((s) => thingsIn(p, s.key)), spaces.length ? standing : ""]);
   const parts = React.useMemo(() => {
