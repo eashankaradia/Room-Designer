@@ -1392,7 +1392,7 @@ function BottomBar() {
   const viewMode = useUIStore((s) => s.viewMode);
   const flatWall = useUIStore((s) => !!s.wallFlat);
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-28">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-36">
       {hintDismissed ? <span /> : (
       <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
         <span className="min-w-0 py-1">

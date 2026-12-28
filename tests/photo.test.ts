@@ -7,6 +7,7 @@ import { plankLayout } from "@/lib/materials/floors";
 import { SURFACE_FINISHES } from "@/lib/materials/surfaces";
 import { pointInRoom } from "@/lib/geometry/shape";
 import { cushionGeometry } from "@/components/viewport/furniture/cushion";
+import { pleatGeometry } from "@/components/viewport/features/WindowDressing";
 import textures from "@/lib/materials/textures.json";
 import { DEFAULT_ROOM_INPUT, createRoom } from "@/lib/defaults";
 import type { Room } from "@/lib/types";
@@ -88,6 +89,15 @@ describe("surfaces", () => {
     for (const p of plankLayout(400, 11, 20)) rows.set(p.y, (rows.get(p.y) ?? 0) + p.length);
     expect(rows.size).toBe(20);
     for (const total of rows.values()) expect(total).toBeCloseTo(400, 0);
+  });
+});
+
+describe("curtains", () => {
+  it("fold at any width", () => {
+    for (let w = 6; w < 260; w += 3.7) {
+      const at = Array.from(pleatGeometry(w, 230, Math.max(2, Math.round(w / 9)), 7).getAttribute("position").array);
+      expect(at.every(Number.isFinite), `${w} cm`).toBe(true);
+    }
   });
 });
 

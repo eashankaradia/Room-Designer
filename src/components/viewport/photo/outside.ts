@@ -11,7 +11,10 @@ const H = 1024;
  * room without burning out. Really it is some ten times brighter; photographers
  * bring it down with a second exposure.
  */
-const HELD_BACK = 0.2;
+const HELD_BACK = 0.34;
+/** The sky of a clear evening after sunset, against which a lamplit room is taken, and of the dead of night. */
+const DUSK = 0.06;
+const NIGHT = 0.008;
 
 /** Smooth noise that repeats after `period`. */
 function noise(seed: number) {
@@ -26,19 +29,19 @@ function noise(seed: number) {
   };
 }
 
-/** Sky, thin cloud, a far line of trees and a lawn, all round. The picture is linear light in the scene's units. */
-export function outsideTexture(setup: DaylightSetup, dark: boolean): THREE.DataTexture {
+/** Sky, thin cloud, a far line of trees and a lawn, all round, in linear light in the scene's units. After dark, `dusk` runs from 0 at night to 1 soon after sunset. */
+export function outsideTexture(setup: DaylightSetup, dark: boolean, dusk = 0): THREE.DataTexture {
   const data = new Float32Array(W * H * 4);
   const n = noise(5);
   const fbm = (x: number, y: number, p: number) => n(x, y, p) * 0.5 + n(x * 2, y * 2 + 11, p * 2) * 0.27 + n(x * 4, y * 4 + 23, p * 4) * 0.15 + n(x * 8, y * 8 + 5, p * 8) * 0.08;
-  const L = dark ? 0.02 : (setup.skyLux * CANDELA_TO_SCENE * HELD_BACK) / Math.PI;
+  const L = dark ? NIGHT + (DUSK - NIGHT) * dusk : (setup.skyLux * CANDELA_TO_SCENE * HELD_BACK) / Math.PI;
   const low = kelvinToRgb(5200);
   const warm = dark ? 0 : Math.max(0, 1 - setup.sunElevationDeg / 25);
   const sunny = setup.sunLux > 0 ? 1 : 0.55;
   // how high the trees reach at each bearing, in turns of the sky
   const trees = Array.from({ length: W }, (_, i) => {
     const t = i / W;
-    return 0.012 + 0.05 * fbm(t * 9, 3, 9) + 0.022 * n(t * 60, 8, 60);
+    return 0.004 + 0.026 * fbm(t * 9, 3, 9) + 0.009 * n(t * 60, 8, 60);
   });
   for (let j = 0; j < H; j++) {
     // the first row is straight down
@@ -59,9 +62,9 @@ export function outsideTexture(setup: DaylightSetup, dark: boolean): THREE.DataT
       b += (1.35 * (1 - 0.15 * warm) - b) * cloud * 0.8;
       if (tree > 0) {
         const leaf = 0.55 + 0.9 * fbm(t * 90, v * 170 + 60, 90);
-        r += (0.2 * leaf * sunny - r) * tree;
-        g += (0.23 * leaf * sunny - g) * tree;
-        b += (0.14 * leaf * sunny - b) * tree;
+        r += ((0.1 + 0.2 * leaf) * sunny - r) * tree;
+        g += ((0.11 + 0.21 * leaf) * sunny - g) * tree;
+        b += ((0.11 + 0.13 * leaf) * sunny - b) * tree;
       }
       if (v < 0) {
         const lawn = Math.min(1, -v / 0.012);
@@ -71,9 +74,9 @@ export function outsideTexture(setup: DaylightSetup, dark: boolean): THREE.DataT
         b += (0.17 * near * sunny - b) * lawn;
       }
       const k = (j * W + i) * 4;
-      data[k] = r * L;
-      data[k + 1] = g * L;
-      data[k + 2] = b * L * (dark ? 1.8 : 1);
+      data[k] = r * L * (dark ? 0.42 : 1);
+      data[k + 1] = g * L * (dark ? 0.62 : 1);
+      data[k + 2] = b * L * (dark ? 1.25 : 1);
       data[k + 3] = 1;
     }
   }

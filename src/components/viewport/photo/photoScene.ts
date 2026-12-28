@@ -213,7 +213,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
   scene.updateMatrixWorld(true);
   lightLamps(scene, lamps, shades, keep);
   addDaylight(scene, room, setup, keep);
-  const view = keep(outsideTexture(setup, dark));
+  const view = keep(outsideTexture(setup, dark, Math.min(1, room.lighting.daylight / 0.06)));
   scene.background = view;
   scene.updateMatrixWorld(true);
   return { scene, dispose: () => made.forEach((x) => x.dispose()) };

@@ -104,14 +104,15 @@ function Shutters({ d, x0, x1, top, sill }: { d: WindowDressing; x0: number; x1:
  * A gathered curtain panel: a strip of fabric folded into soft pleats. The pleats
  * are held evenly at the rail and fall more loosely lower down, no two the same.
  */
-function pleatGeometry(width: number, height: number, folds: number, depth: number) {
+export function pleatGeometry(width: number, height: number, folds: number, depth: number) {
   const g = new THREE.PlaneGeometry(width, height, Math.max(16, Math.round(folds * 12)), 14);
   const pos = g.attributes.position;
   const rand = mulberry32(Math.round(folds * 131 + height));
-  const own = Array.from({ length: folds + 2 }, () => ({ deep: 0.7 + rand() * 0.5, lean: rand() - 0.5, soft: rand() }));
+  const own = Array.from({ length: Math.ceil(folds) + 2 }, () => ({ deep: 0.7 + rand() * 0.5, lean: rand() - 0.5, soft: rand() }));
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
-    const across = x / width + 0.5;
+    // rounding can put the outermost points a hair outside
+    const across = Math.min(1, Math.max(0, x / width + 0.5));
     const down = 0.5 - pos.getY(i) / height;
     const loose = Math.sqrt(down);
     const n = across * folds;
