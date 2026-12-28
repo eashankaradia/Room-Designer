@@ -106,6 +106,7 @@ import { isLight, lightOf } from "@/lib/lighting";
 import { newLight } from "@/lib/furniture/catalog";
 import { isOn, powerOf, switched } from "@/lib/furniture/switches";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { PhotoButton, PhotoLayer } from "../photo/PhotoButton";
 import { LiveBar, PlayButton } from "../live/LiveBar";
 import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
@@ -218,11 +219,17 @@ export function Workspace() {
           </div>
         </div>
       )}
+      {!away && !isGarden(room) && <PhotoLayer room={room} />}
       {live && !onHome && <LiveBar />}
       {viewMode === "walk" && !onHome && (live || !controlsHidden) && <WalkBar room={shown} />}
       {!live && viewMode !== "house" && !shaping && !openingsStep && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
           {!controlsHidden && <PlayButton compact />}
+          {!away && !isGarden(room) && (
+            <Floating>
+              <PhotoButton />
+            </Floating>
+          )}
           <Floating>
             <IconButton label={controlsHidden ? "Show buttons" : "Hide buttons (just the room)"} onClick={() => setControlsHidden(!controlsHidden)}>
               {controlsHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
@@ -1385,7 +1392,7 @@ function BottomBar() {
   const viewMode = useUIStore((s) => s.viewMode);
   const flatWall = useUIStore((s) => !!s.wallFlat);
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-28">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-36">
       {hintDismissed ? <span /> : (
       <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
         <span className="min-w-0 py-1">

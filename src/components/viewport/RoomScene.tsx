@@ -17,6 +17,7 @@ import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
 import { cornerPostQuads, outerCorners, outline, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
 import { decomposeWall, floorRuns, runsAtHeight, splitRects } from "@/lib/geometry/walls";
+import { useFloorPicture } from "./surfaceMaterials";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
@@ -185,9 +186,10 @@ function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
     t.needsUpdate = true;
     return t;
   }, [room.floorMaterial, def.tileCm, def.rotation]);
+  useFloorPicture(room.floorMaterial, texture);
   const material = React.useMemo(
-    () => new THREE.MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: def.group === "Carpet" ? 1.2 : 0.6, roughness: def.roughness, metalness: 0 }),
-    [texture, def.roughness, def.group],
+    () => new THREE.MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: def.group === "Carpet" ? 1.2 : 0.6, roughness: def.roughness, metalness: 0, userData: { floor: def.id } }),
+    [texture, def.roughness, def.group, def.id],
   );
   React.useEffect(() => () => material.dispose(), [material]);
   return <mesh name="floor" geometry={geometry} material={material} receiveShadow onClick={clickHandler(onSelect)} />;
@@ -207,7 +209,7 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
     const camY = cameraInRoom(camera, root, room).y;
     ref.current.visible = (showCeiling || viewMode === "walk") && camY < room.ceilingHeightCm && viewMode !== "top";
   });
-  return <mesh ref={ref} geometry={geometry} position={[0, room.ceilingHeightCm, 0]} material={mats.ceiling} castShadow />;
+  return <mesh ref={ref} name="ceiling" geometry={geometry} position={[0, room.ceilingHeightCm, 0]} material={mats.ceiling} castShadow />;
 }
 
 /** The concrete slab under the floor and walls. */

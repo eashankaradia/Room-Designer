@@ -10,6 +10,8 @@ import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const BAR_M = 0.02;
+/** Marks a fitting's own light, among the lights that only stand in for bounced light (see photo/photoScene). */
+const BULB = { bulb: true };
 const FORWARD = new THREE.Vector3(0, 0, -1);
 
 /**
@@ -44,6 +46,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
       <>
         <object3D ref={targetRef} position={[at[0] + 100 * dir[0], at[1] + 100 * dir[1], at[2] + 100 * dir[2]]} />
         <spotLight
+          userData={BULB}
           ref={spotRef}
           position={at}
           color={color}
@@ -63,6 +66,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
     const wM = Math.max(0.05, (source.widthCm ?? 100) / 100);
     return (
       <rectAreaLight
+        userData={BULB}
         position={at}
         quaternion={new THREE.Quaternion().setFromUnitVectors(FORWARD, new THREE.Vector3(...dir))}
         width={wM}
@@ -74,6 +78,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   }
   return (
     <pointLight
+      userData={BULB}
       position={at}
       color={color}
       intensity={level * pointCandela(lumens) * CANDELA_TO_SCENE}

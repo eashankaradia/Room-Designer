@@ -1,7 +1,11 @@
 "use client";
 
+import * as React from "react";
 import * as THREE from "three";
-import type { SurfaceFinishId } from "@/lib/types";
+import { invalidate } from "@react-three/fiber";
+import type { FloorMaterialId, SurfaceFinishId } from "@/lib/types";
+import { floorTexture } from "@/lib/materials/floors";
+import pictures from "@/lib/materials/textures.json";
 import { surfaceFinish, type SurfaceFinishDef } from "@/lib/materials/surfaces";
 
 /**
@@ -21,6 +25,7 @@ export function surfaceTexture(def: SurfaceFinishDef): THREE.CanvasTexture | nul
   canvas.width = canvas.height = size;
   def.draw(canvas.getContext("2d")!, size);
   const tex = new THREE.CanvasTexture(canvas);
+  if (PICTURES[def.id]?.colour) void showPicture(def.id, canvas, tex);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -28,9 +33,50 @@ export function surfaceTexture(def: SurfaceFinishDef): THREE.CanvasTexture | nul
   return tex;
 }
 
+const PICTURES = pictures as Record<string, { tileCm: number; gain?: number; colour?: boolean }>;
+/** A finish's average on screen, as light: near white, so that a piece keeps the colour picked for it. */
+const NEAR_WHITE = 0.76;
+
+/** Replaces the drawn detail by a small picture of the real surface once that has loaded. */
+async function showPicture(id: string, canvas: HTMLCanvasElement, tex: THREE.Texture) {
+  const img = new Image();
+  img.src = `/materials/${id}-small.webp`;
+  try {
+    await img.decode();
+  } catch {
+    return; // the drawn one will do
+  }
+  const { tintPixels } = await import("./photo/photoTextures");
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const { gain } = PICTURES[id];
+  if (gain) tintPixels(ctx, canvas.width, new THREE.Color(gain * NEAR_WHITE, gain * NEAR_WHITE, gain * NEAR_WHITE));
+  tex.needsUpdate = true;
+  invalidate();
+}
+
+const painted = new Map<FloorMaterialId, Promise<boolean>>();
+/** Lays the real floor over the drawn one once its picture has loaded, and tells `texture` (a copy of the shared one). */
+export function useFloorPicture(id: FloorMaterialId, texture: THREE.Texture) {
+  React.useEffect(() => {
+    let over = false;
+    let p = painted.get(id);
+    if (!p) painted.set(id, (p = import("./photo/photoTextures").then((m) => m.paintFloor(id, floorTexture(id).image as HTMLCanvasElement)).catch(() => false)));
+    void p.then((done) => {
+      if (over || !done) return;
+      texture.needsUpdate = true;
+      invalidate();
+    });
+    return () => {
+      over = true;
+    };
+  }, [id, texture]);
+}
+
 /** Swap UV texturing for object-space triplanar texturing of `map`. */
 export function makeTriplanar(material: THREE.MeshStandardMaterial, tileCm: number) {
   const scale = { value: 1 / tileCm };
+  material.userData.tileCm = tileCm;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTriScale = scale;
     shader.vertexShader = shader.vertexShader
@@ -61,11 +107,11 @@ export function surfaceMaterial(
   fallback: { roughness: number; metalness?: number },
 ): THREE.MeshStandardMaterial {
   const def = surfaceFinish(id);
-  if (def.id === "plain") return new THREE.MeshStandardMaterial({ color, roughness: fallback.roughness, metalness: fallback.metalness ?? 0 });
+  if (def.id === "plain") return new THREE.MeshStandardMaterial({ color, roughness: fallback.roughness, metalness: fallback.metalness ?? 0, userData: { finish: "plain" } });
   const map = surfaceTexture(def);
   const physical = def.sheen || def.clearcoat;
   const seeThrough = def.opacity === undefined ? {} : { transparent: true, opacity: def.opacity, depthWrite: false };
-  const params = { color, roughness: def.roughness, metalness: def.metalness, map, ...seeThrough };
+  const params = { color, roughness: def.roughness, metalness: def.metalness, map, userData: { finish: def.id }, ...seeThrough };
   const mat = physical
     ? new THREE.MeshPhysicalMaterial({
         ...params,
@@ -76,5 +122,5 @@ export function surfaceMaterial(
         clearcoatRoughness: 0.25,
       })
     : new THREE.MeshStandardMaterial(params);
-  return map ? makeTriplanar(mat, def.tileCm) : mat;
+  return map ? makeTriplanar(mat, PICTURES[def.id]?.colour ? PICTURES[def.id].tileCm : def.tileCm) : mat;
 }

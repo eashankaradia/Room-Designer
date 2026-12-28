@@ -100,7 +100,7 @@ function paintTexture() {
 function finishMaterial(f: WallFinish, bandHeightCm: number): THREE.MeshStandardMaterial {
   const def = patternOf(f);
   if (!def) {
-    return new THREE.MeshStandardMaterial({ color: f.color, map: paintTexture(), roughness: SHEENS[f.sheen ?? "matt"].roughness, metalness: 0 });
+    return new THREE.MeshStandardMaterial({ color: f.color, map: paintTexture(), roughness: SHEENS[f.sheen ?? "matt"].roughness, metalness: 0, userData: { finish: "paint" } });
   }
   const map = wallPatternTexture(f, bandHeightCm);
   const sheen = f.kind === "panelling" ? SHEENS[f.sheen ?? "eggshell"].roughness : def.roughness;
@@ -149,8 +149,8 @@ export function useRoomMaterials(room: Room): RoomMaterials {
       section: new THREE.MeshStandardMaterial({ color: "#5a534c", roughness: 1 }),
       // outside, a house is brick (true size: wall faces carry their size in cm)
       exterior: finishMaterial({ kind: "decorative", color: "#a4553c", decorative: "brick" }, 240),
-      skirting: new THREE.MeshStandardMaterial({ color: room.skirtingColor, roughness: 0.45 }),
-      ceiling: new THREE.MeshStandardMaterial({ color: room.ceilingColor, roughness: 0.95, side: THREE.FrontSide }),
+      skirting: new THREE.MeshStandardMaterial({ color: room.skirtingColor, roughness: 0.45, userData: { finish: "brushmarks" } }),
+      ceiling: new THREE.MeshStandardMaterial({ color: room.ceilingColor, roughness: 0.95, side: THREE.FrontSide, userData: { finish: "paint" } }),
       glass: new THREE.MeshPhysicalMaterial({
         color: "#dfe8ec",
         roughness: 0.04,
@@ -159,13 +159,14 @@ export function useRoomMaterials(room: Room): RoomMaterials {
         opacity: 0.18,
         reflectivity: 0.6,
         depthWrite: false,
+        userData: { pane: true },
       }),
-      whiteSatin: new THREE.MeshStandardMaterial({ color: "#f6f4ef", roughness: 0.4 }),
+      whiteSatin: new THREE.MeshStandardMaterial({ color: "#f6f4ef", roughness: 0.4, userData: { finish: "brushmarks" } }),
       metal: new THREE.MeshStandardMaterial({ color: "#b9b4ac", roughness: 0.3, metalness: 0.85 }),
       darkMetal: new THREE.MeshStandardMaterial({ color: "#2d2a27", roughness: 0.45, metalness: 0.6 }),
       firebox: new THREE.MeshStandardMaterial({ color: "#2f2a26", roughness: 0.95 }),
-      stone: new THREE.MeshStandardMaterial({ color: "#cfc6b8", roughness: 0.7 }),
-      oak: new THREE.MeshStandardMaterial({ color: "#b68e62", roughness: 0.55 }),
+      stone: new THREE.MeshStandardMaterial({ color: "#cfc6b8", roughness: 0.7, userData: { finish: "limestone" } }),
+      oak: new THREE.MeshStandardMaterial({ color: "#b68e62", roughness: 0.55, userData: { finish: "oak" } }),
       roof: new THREE.MeshStandardMaterial({ color: "#5f6266", roughness: 0.9 }),
       plastic: new THREE.MeshStandardMaterial({ color: "#f7f6f2", roughness: 0.35 }),
       slot: new THREE.MeshStandardMaterial({ color: "#2a2724", roughness: 0.8 }),

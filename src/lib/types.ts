@@ -189,7 +189,10 @@ export type SurfaceFinishId =
   // the rest
   | "wicker"
   | "tiles"
-  | "clearGlass";
+  | "clearGlass"
+  | "chenille"
+  | "limestone"
+  | "granite";
 
 export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 

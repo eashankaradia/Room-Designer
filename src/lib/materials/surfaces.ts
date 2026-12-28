@@ -438,6 +438,9 @@ export const SURFACE_FINISHES: SurfaceFinishDef[] = [
         }
     },
   },
+  { id: "chenille", name: "Chenille", group: "Fabric", roughness: 1, metalness: 0, sheen: 0.5, tileCm: 16, draw: (c, s) => { weave(c, s, 50, 60, 0.12); speckle(c, s, 51, 5000, 3, 0.7, 1, 0.3); } },
+  { id: "limestone", name: "Limestone", group: "Stone", swatch: "#d6cbb8", roughness: 0.65, metalness: 0, tileCm: 100, draw: (c, s) => { base(c, s, 0.92); speckle(c, s, 52, 5000, 3, 0.75, 1, 0.3); } },
+  { id: "granite", name: "Granite", group: "Stone", swatch: "#a39c94", roughness: 0.22, metalness: 0, clearcoat: 0.2, tileCm: 60, draw: (c, s) => { base(c, s, 0.85); speckle(c, s, 53, 16000, 4, 0.2, 1, 0.7); } },
   { id: "clearGlass", name: "Clear glass", group: "Other", swatch: "#d5e2e0", roughness: 0.05, metalness: 0.1, opacity: 0.34, tileCm: 100 },
 ];
 
