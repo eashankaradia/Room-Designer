@@ -13,8 +13,8 @@ const H = 1024;
  */
 const HELD_BACK = 0.34;
 /** The sky of a clear evening after sunset, against which a lamplit room is taken, and of the dead of night. */
-const DUSK = 0.06;
-const NIGHT = 0.008;
+const DUSK = 0.1;
+const NIGHT = 0.01;
 
 /** Smooth noise that repeats after `period`. */
 function noise(seed: number) {

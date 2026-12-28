@@ -107,6 +107,7 @@ export function dress(out: THREE.MeshPhysicalMaterial, s: Surface, finish: strin
 }
 
 export const mirrorMaterial = () => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.93, 0.945, 0.94), metalness: 1, roughness: 0.005 });
-/** Window glass once it is dark out: it shows the room. */
-export const nightGlass = () => new THREE.MeshPhysicalMaterial({ color: "#05070b", roughness: 0.01, metalness: 0, side: THREE.DoubleSide });
+/** Window glass once it is dark out: it shows the room, over the deep blue of the evening. `dusk` is 1 soon after sunset and 0 at night. */
+export const nightGlass = (dusk: number) =>
+  new THREE.MeshPhysicalMaterial({ color: "#05070b", roughness: 0.01, metalness: 0, side: THREE.DoubleSide, emissive: new THREE.Color(0.0031, 0.0035, 0.0041), emissiveIntensity: 0.05 + 0.95 * dusk });
 export const nextRoom = () => new THREE.MeshPhysicalMaterial({ color: "#6f675e", roughness: 1, side: THREE.DoubleSide });

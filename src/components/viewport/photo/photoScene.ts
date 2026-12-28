@@ -63,6 +63,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
   const keep = <T extends { dispose: () => void }>(x: T) => (made.push(x), x);
   const setup = daylightSetup(room, room.lighting, sky);
   const dark = setup.skyLux < DARK_LUX;
+  const dusk = Math.min(1, room.lighting.daylight / 0.06);
 
   live.updateMatrixWorld(true);
   const surfaces = keep(new SurfaceStore(small));
@@ -141,7 +142,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
     } else if (hintsOf(first).bulb) return;
     else if (hintsOf(first).pane) {
       if (!dark) return;
-      material = keep(nightGlass());
+      material = keep(nightGlass(dusk));
     } else material = Array.isArray(source) ? source.map((m) => matOf(m, structure)) : matOf(source, structure);
 
     const cm = unitCm(o.matrixWorld);
@@ -213,7 +214,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
   scene.updateMatrixWorld(true);
   lightLamps(scene, lamps, shades, keep);
   addDaylight(scene, room, setup, keep);
-  const view = keep(outsideTexture(setup, dark, Math.min(1, room.lighting.daylight / 0.06)));
+  const view = keep(outsideTexture(setup, dark, dusk));
   scene.background = view;
   scene.updateMatrixWorld(true);
   return { scene, dispose: () => made.forEach((x) => x.dispose()) };
