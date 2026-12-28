@@ -9,6 +9,7 @@ import { GARAGE_KINDS, garageKind, isGarage } from "./garage";
 import { householdDef, pieceTraits } from "./household";
 import { kitchenDesign } from "./kitchenware";
 import { hasLooks } from "./looks";
+import { mediaWallNote } from "./mediaWallDesigns";
 import { PLANT_SPECIES } from "./plants";
 import { isShelving, shelvingKinds } from "./shelving";
 import { PANEL_STYLES, panelStyleOf } from "./tvPanel";
@@ -37,6 +38,7 @@ export function pieceNote(p: FurniturePreset): string {
       : isGarage(p) ? GARAGE_KINDS[garageKind(p)].note
       : c === "shelf" || c === "bookcase" ? (isShelving(p) ? shelvingKinds(p).type.note : "")
       : c === "wardrobe" ? WARDROBE_TYPES.find(([k]) => k === wardrobeTypeKey(p))?.[1].note
+      : c === "mediaWall" ? mediaWallNote(p)
       : c === "tvPanel" ? `${PANEL_STYLES.find((s) => s.id === panelStyleOf(params))?.hint}. Goes on the wall behind a TV.`
       : "")
     ?? "";

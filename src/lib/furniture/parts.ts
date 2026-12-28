@@ -69,7 +69,7 @@ export function partsOf(f: Input): PartDef[] {
     case "mediaWall": {
       const lay = mediaWallLayout(f);
       return [
-        ...((p.mediaFace ?? "plain") === "plain" ? [] : [{ id: "feature", label: "Middle", follows: "accent" } as PartDef]),
+        ...((p.mediaFace ?? "plain") === "plain" ? [] : [{ id: "feature", label: "Middle", follows: p.mediaFace === "panelled" ? "main" : "accent" } as PartDef]),
         ...(lay.tv || lay.shelves.length ? [{ id: "inside", label: "Inside the recesses", follows: "main" } as PartDef] : []),
         ...(lay.shelves.length ? [{ id: "shelf", label: "Shelves", follows: "accent" } as PartDef] : []),
         ...(lay.fronts.length ? [{ id: "fronts", label: "Doors and drawers", follows: "main" } as PartDef] : []),

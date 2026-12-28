@@ -1,6 +1,6 @@
 import type { FurniturePlacement } from "../types";
 import { tvSize } from "./catalog";
-import { mediaWallHollows, mediaWallLayout, type Hollow, type Opening } from "./mediaWall";
+import { mediaFrontAt, mediaWallHollows, mediaWallLayout, type Hollow, type Opening } from "./mediaWall";
 import { against, frame, goesInFront, inFrontOfPanels, isHung, isTvPanel, panelDepthBehind, sameWay, settlePanels, type Move, type Piece } from "./tvPanel";
 
 /**
@@ -54,6 +54,9 @@ function hollowFor(p: Piece, wall: FurniturePlacement, across: number): Hollow |
   return mediaWallHollows(wall).find((h) => across > h.x0 && across < h.x1 && mid > h.y0 && mid < h.y1 && fits(p, h)) ?? null;
 }
 
+/** The face of a media wall behind a piece `across` from its centre: the sides of a chimney breast are set back. */
+const frontBehind = (wall: FurniturePlacement, p: Size, across: number) => mediaFrontAt(wall, across - p.widthCm / 2, across + p.widthCm / 2);
+
 const middle = (tv: Piece, wall: Piece) => tv.elevationCm + tv.heightCm / 2 - wall.elevationCm;
 
 export interface InMediaWall {
@@ -73,7 +76,8 @@ export function mediaWallBehind(tv: Piece, furniture: FurniturePlacement[]): InM
     if (!a) continue;
     const o = hollowFor(tv, wall, a.across);
     if (o && Math.abs(a.back - o.depth) < 0.3) return { wall, hollow: o, depthCm: o.depth };
-    if (Math.abs(a.back - wall.depthCm) < 0.3) return { wall, hollow: null, depthCm: wall.depthCm };
+    const front = frontBehind(wall, tv, a.across);
+    if (Math.abs(a.back - front) < 0.3) return { wall, hollow: null, depthCm: front };
   }
   return null;
 }
@@ -112,9 +116,10 @@ function seat(tv: FurniturePlacement, wall: FurniturePlacement, arriving: boolea
   // well in front of it or behind it is somewhere else
   if (!a || a.back < -1.5 || a.back > wall.depthCm + 0.5) return null;
   const mid = middle(tv, wall);
+  const front = frontBehind(wall, tv, a.across);
   if (!isTv(tv)) {
     const h = tv.locked ? null : hollowFor(tv, wall, a.across);
-    if (!h) return { at: spot(wall, tv, a.across, wall.depthCm, mid), wall };
+    if (!h) return { at: spot(wall, tv, a.across, front, mid), wall };
     const [x, y] = within(tv, h, a.across, mid);
     return { at: spot(wall, tv, x, h.depth, y), wall };
   }
@@ -133,7 +138,7 @@ function seat(tv: FurniturePlacement, wall: FurniturePlacement, arriving: boolea
       if (!tv.locked || (Math.abs(near[0] - a.across) < 0.1 && Math.abs(near[1] - mid) < 0.1)) return { at: spot(wall, tv, x, o.depth, y), wall };
     }
   }
-  return { at: spot(wall, tv, a.across, wall.depthCm, mid), wall };
+  return { at: spot(wall, tv, a.across, front, mid), wall };
 }
 
 /** Where a dragged piece goes so it is in front of a TV panel, or in a media wall's recess, rather than buried. */
@@ -175,7 +180,7 @@ function settleMediaWalls(before: FurniturePlacement[], after: FurniturePlacemen
       const h0 = was.hollow;
       const h1 = h0 && mediaWallHollows(now).find((h) => h.key === h0.key);
       const by = (k: "x" | "y") => (h0 && h1 ? (h1[`${k}0`] + h1[`${k}1`] - h0[`${k}0`] - h0[`${k}1`]) / 2 : 0);
-      const at = spot(now, tv, a.across + by("x"), h1 ? h1.depth : now.depthCm, middle(prev, was.wall) + by("y"));
+      const at = spot(now, tv, a.across + by("x"), h1 ? h1.depth : frontBehind(now, tv, a.across + by("x")), middle(prev, was.wall) + by("y"));
       tv = { ...tv, ...at, rotationDeg: r1((((tv.rotationDeg + now.rotationDeg - was.wall.rotationDeg) % 360) + 360) % 360) };
     } else if (was && sameWay(tv.rotationDeg, was.wall.rotationDeg)) {
       // it is off the media wall unless a recess or front takes it below: back to the room's wall
