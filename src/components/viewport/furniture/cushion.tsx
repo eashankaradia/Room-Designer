@@ -55,7 +55,7 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
   const t = h <= w && h <= d ? 1 : d <= w ? 2 : 0;
   const [u, v] = [0, 1, 2].filter((i) => i !== t);
   const [U, V, T] = [size[u] / 2, size[v] / 2, size[t] / 2];
-  const seg = (len: number) => Math.max(6, Math.min(26, Math.round(len / (kind === "knife" ? 2 : 3.2))));
+  const seg = (len: number) => Math.max(6, Math.min(kind === "knife" ? 32 : 26, Math.round(len / (kind === "knife" ? 1.5 : 3.2))));
   const segs = [seg(w), seg(h), seg(d)];
   segs[t] = kind === "knife" ? 2 : Math.max(5, Math.min(8, Math.round(size[t] / 2)));
   const box = new THREE.BoxGeometry(w, h, d, segs[0], segs[1], segs[2]);
@@ -75,8 +75,11 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
     let b = p.getComponent(v) / V;
     const c = p.getComponent(t) / T;
     if (kind === "knife") {
-      // fine at the seam, quickly full; sides drawn in between the corners by the stuffing
-      const fill = Math.pow(Math.max(0, 1 - a * a), 0.62) * Math.pow(Math.max(0, 1 - b * b), 0.62);
+      // fine at the seam and filling out all the way to the middle: any quicker and it reads as a box;
+      // sides drawn in between the corners by the stuffing
+      const fill = Math.pow(Math.max(0, 1 - a * a), 0.88) * Math.pow(Math.max(0, 1 - b * b), 0.88);
+      // creases running in from the corners, where the cloth is pulled
+      const pull = (Math.abs(a * b) ** 1.5) * Math.sin((Math.abs(a) - Math.abs(b)) * 17 + a * 2 + b) * Math.min(1, fill * 9) * 0.05;
       const a0 = a;
       a *= 1 - DRAWN_IN * (1 - b * b);
       b *= 1 - DRAWN_IN * (1 - a0 * a0);
@@ -84,7 +87,7 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
       const wave = (dent(a * U, b * V) * uneven * fill) / T;
       p.setComponent(u, a * U);
       p.setComponent(v, b * V);
-      p.setComponent(t, THREE.MathUtils.clamp(c * thick * 0.94 + wave * 0.06 * T + c * wave * 0.4, -1, 1) * T);
+      p.setComponent(t, THREE.MathUtils.clamp(c * thick * 0.94 + wave * 0.06 * T + c * (wave * 0.4 + pull), -1, 1) * T);
     } else {
       // rounded edges first, then the fullness of the faces
       const inner = [U - soft, V - soft, T - soft];

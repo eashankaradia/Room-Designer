@@ -18,6 +18,17 @@ export function longestAxis(size: THREE.Vector3): Axis {
   return size.y >= size.z ? 1 : 2;
 }
 
+/** A box that was bent into something else keeps its type and measurements, so its corners are asked. */
+function stillABox(g: THREE.BufferGeometry, width: number, height: number, depth: number) {
+  const pos = g.getAttribute("position");
+  const near = 1e-3 * Math.max(width, height, depth);
+  for (let i = 0; i < pos.count; i++) {
+    const off = Math.min(Math.abs(Math.abs(pos.getX(i)) - width / 2), Math.abs(Math.abs(pos.getY(i)) - height / 2), Math.abs(Math.abs(pos.getZ(i)) - depth / 2));
+    if (off > near) return false;
+  }
+  return true;
+}
+
 /** The same box with its edges just rounded, or null when it is too thin to need it or isn't a plain box. */
 export function softenedBox(g: THREE.BufferGeometry, cm: THREE.Vector3): THREE.BufferGeometry | null {
   if (g.type !== "BoxGeometry") return null;
@@ -25,7 +36,7 @@ export function softenedBox(g: THREE.BufferGeometry, cm: THREE.Vector3): THREE.B
   if (Math.max(cm.x, cm.y, cm.z) - Math.min(cm.x, cm.y, cm.z) > 0.01 * cm.x) return null;
   const { width, height, depth } = (g as THREE.BoxGeometry).parameters;
   const least = Math.min(width, height, depth) * cm.x;
-  if (least < 0.5) return null;
+  if (least < 0.5 || !stillABox(g, width, height, depth)) return null;
   const r = Math.min(EDGE_CM, least * 0.2) / cm.x;
   const out = new RoundedBoxGeometry(width, height, depth, 2, r);
   return out;

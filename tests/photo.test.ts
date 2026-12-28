@@ -8,6 +8,7 @@ import { SURFACE_FINISHES } from "@/lib/materials/surfaces";
 import { pointInRoom } from "@/lib/geometry/shape";
 import { cushionGeometry } from "@/components/viewport/furniture/cushion";
 import { pleatGeometry } from "@/components/viewport/features/WindowDressing";
+import { softenedBox } from "@/components/viewport/photo/photoGeometry";
 import textures from "@/lib/materials/textures.json";
 import { DEFAULT_ROOM_INPUT, createRoom } from "@/lib/defaults";
 import type { Room } from "@/lib/types";
@@ -102,6 +103,11 @@ describe("curtains", () => {
 });
 
 describe("cushions", () => {
+  it("keep their shape in a photo, where plain boxes get softer edges", () => {
+    const cm = new THREE.Vector3(1, 1, 1);
+    expect(softenedBox(new THREE.BoxGeometry(40, 30, 20), cm)).toBeTruthy();
+    for (const kind of ["boxed", "knife", "loose"] as const) expect(softenedBox(cushionGeometry({ w: 40, h: 40, d: 14, kind }), cm)).toBeNull();
+  });
   it.each(["boxed", "knife", "loose"] as const)("%s ones stay inside the size they are given", (kind) => {
     for (const [w, h, d] of [[72, 14, 90], [66, 40, 14], [40, 40, 14], [160, 22, 190]]) {
       const g = cushionGeometry({ w, h, d, kind });
