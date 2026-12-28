@@ -253,6 +253,7 @@ const SIDES: Options<MediaSide> = [
   { value: "shelves", label: "Shelves" },
   { value: "cupboard", label: "Shelves over a cupboard" },
   { value: "doors", label: "Tall cupboard" },
+  { value: "logs", label: "Log store" },
 ];
 
 function MediaWallRows({ f, setParams, locked }: Props) {
@@ -263,14 +264,20 @@ function MediaWallRows({ f, setParams, locked }: Props) {
   const sides = [left, right];
   // each side is set on its own from here on, so changing one leaves the other
   const side = (patch: Partial<Record<"mediaLeft" | "mediaRight", MediaSide>>) => setParams({ mediaLeft: left, mediaRight: right, ...patch });
+  const shape = p.mediaShape ?? "square";
   const column = L.middle.x0 + f.widthCm / 2 || f.widthCm / 2 - L.middle.x1;
   return (
     <>
+      <Pick label="Shape" value={shape} locked={locked} onPick={(mediaShape) => setParams({ mediaShape })} options={[{ value: "square", label: "Square" }, { value: "curved", label: "Rounded ends" }, { value: "chimney", label: "Chimney breast" }]} />
+      {shape === "chimney" && sides.every((s) => s === "plain") && <p className="text-[11.5px] text-muted">Give it shelves or cupboards at a side, and the middle stands forward of them.</p>}
+      <Switch label="Floats off the floor" checked={!!p.mediaFloat} disabled={locked} onChange={(mediaFloat) => setParams({ mediaFloat })} />
       <Pick label="Left side" value={left} options={SIDES} locked={locked} onPick={(mediaLeft) => side({ mediaLeft })} />
       <Pick label="Right side" value={right} options={SIDES} locked={locked} onPick={(mediaRight) => side({ mediaRight })} />
       {sides.some((s) => s !== "plain") && <NumberField label="Width of each side" value={Math.round(column)} min={25} max={Math.max(25, Math.round((f.widthCm - 80) / 2))} disabled={locked} onCommit={(mediaSideCm) => setParams({ mediaSideCm })} />}
       {L.shelves.length > 0 && (
         <>
+          <Count label="Columns each side" value={p.mediaColumns ?? 1} options={upTo(1, 3)} locked={locked} onPick={(mediaColumns) => setParams({ mediaColumns })} />
+          {(p.mediaColumns ?? 1) > L.shelves.filter((s) => s.side === L.shelves[0].side).length && <p className="text-[11.5px] text-muted">Make the sides wider for that many columns.</p>}
           <Count label="Spaces each side" value={L.shelves[0].boards.length + 1} options={upTo(1, 7)} locked={locked} onPick={(shelves) => setParams({ shelves })} />
           <Pick label="Tops of the sides" value={p.sideArch ? "arch" : "square"} locked={locked} onPick={(v) => setParams({ sideArch: v === "arch" })} options={[{ value: "square", label: "Square" }, { value: "arch", label: "Arched" }]} />
         </>
@@ -285,20 +292,22 @@ function MediaWallRows({ f, setParams, locked }: Props) {
           <Pick label="Handles" value={p.handle ?? "bar"} options={HANDLES} locked={locked} onPick={(handle) => setParams({ handle })} />
         </>
       )}
-      <Pick label="Middle is faced with" value={p.mediaFace ?? "plain"} locked={locked} onPick={(mediaFace) => setParams({ mediaFace })} options={[{ value: "plain", label: "Plaster" }, { value: "slats", label: "Slats" }, { value: "boards", label: "Boards" }, { value: "slabs", label: "Large slabs" }]} />
+      <Pick label="Middle is faced with" value={p.mediaFace ?? "plain"} locked={locked} onPick={(mediaFace) => setParams({ mediaFace })} options={[{ value: "plain", label: "Plaster" }, { value: "slats", label: "Slats" }, { value: "fluted", label: "Fluted" }, { value: "boards", label: "Boards" }, { value: "slabs", label: "Large slabs" }, { value: "panelled", label: "Panelling" }, { value: "brick", label: "Brick" }, { value: "stone", label: "Stacked stone" }]} />
       {L.fire && (
         <>
           <Pick label="Fire" value={p.fireBed ?? "ribbon"} locked={locked} onPick={(fireBed) => setParams({ fireBed })} options={[{ value: "ribbon", label: "Glowing ribbon" }, { value: "logs", label: "Flames over logs" }, { value: "crystals", label: "Flames over crystals" }]} />
           <Pick label="Flames" value={p.flame ?? "amber"} locked={locked} onPick={(flame) => setParams({ flame })} options={[{ value: "amber", label: "Amber" }, { value: "blue", label: "Blue" }, { value: "violet", label: "Violet" }]} />
           <Switch label="Full-width fire" checked={!!p.fireWide} disabled={locked} onChange={(fireWide) => setParams({ fireWide })} />
+          {shape !== "curved" && sides.includes("plain") && <Switch label="Fire open at the ends" checked={!!p.fireWrap} disabled={locked} onChange={(fireWrap) => setParams({ fireWrap })} />}
           <Switch label="Beam over the fire" checked={!!p.mantel} disabled={locked} onChange={(mantel) => setParams({ mantel })} />
         </>
       )}
+      <Pick label="Top" value={p.topStyle === "cornice" ? "cornice" : "flush"} locked={locked} onPick={(topStyle) => setParams({ topStyle })} options={[{ value: "flush", label: "Plain" }, { value: "cornice", label: "Cornice" }]} />
       <LightRows f={f} setParams={setParams} locked={locked} />
+      {p.led !== false && <Switch label="Lines of light up the front" checked={!!p.mediaLines} disabled={locked} onChange={(mediaLines) => setParams({ mediaLines })} />}
     </>
   );
 }
-
 
 export function StorageDesignSection({ room, f, setParams, locked }: Props & { room: Room }) {
   const name = NAMES[f.category];

@@ -31,6 +31,7 @@ import { seatingRows } from "./seatingRows";
 import { isSeating, seatingLabels, seatingLook } from "@/lib/furniture/seating";
 import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { PRESETS } from "@/lib/furniture/catalog";
+import { MEDIA_WALL_DESIGNS, asDesign, designNow } from "@/lib/furniture/mediaWallDesigns";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
 import { HANGING_OPTIONS } from "../room/WindowDressingEditor";
 import { hangingColor } from "@/lib/curtains";
@@ -688,6 +689,25 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
     );
   }
   if (f.category === "mediaWall") {
+    // a product being added has no colours of its own yet
+    const placed = "color" in f ? (f as FurniturePlacement) : null;
+    const design = placed && designNow(placed);
+    if (placed)
+      rows.push(
+        <Row key="mw-design" label="Design">
+          <Select<string>
+            ariaLabel="Media wall design"
+            value={design ?? "own"}
+            onChange={guard((id: string) => {
+              const to = asDesign(placed, id);
+              const name = MEDIA_WALL_DESIGNS.find((d) => d.id === id)?.name;
+              // a name the person gave it stays
+              if (to) setParams({}, { ...to, ...(name && MEDIA_WALL_DESIGNS.some((d) => d.name === placed.name) ? { name } : {}) });
+            })}
+            options={[...(design ? [] : [{ value: "own", label: "Your own" }]), ...MEDIA_WALL_DESIGNS.map((d) => ({ value: d.id, label: d.label }))]}
+          />
+        </Row>,
+      );
     rows.push(
       <Row key="recess" label="TV recess">
         <Select<string> ariaLabel="TV recess" value={String(p.recessInches ?? 65)} onChange={guard((v) => setParams({ recessInches: Number(v) }))} options={[{ value: "0", label: "No recess" }, ...[...new Set([32, 43, 50, 55, 65, 75, 77, 83, 85, 98, p.recessInches || 65])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `For a ${n}" TV` }))]} />

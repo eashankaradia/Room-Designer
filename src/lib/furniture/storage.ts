@@ -180,11 +180,12 @@ function unitSpaces(p: Piece): StorageSpace[] {
 
 /** The side shelves of a media wall. The alcove isn't storage: it is for the TV, or things of your own. */
 function mediaWallSpaces(p: Piece): StorageSpace[] {
-  const { spaces, names, keys } = mediaWallShelving(p);
+  const { spaces, names, keys, columns } = mediaWallShelving(p);
+  const column = (s: (typeof spaces)[number]) => (columns.get(s)!.cols > 1 ? across(columns.get(s)!.col, columns.get(s)!.cols) : "");
   const open = spaces
     .filter((s) => keys.get(s) !== "alcove")
     .sort((a, b) => b.row - a.row || a.x0 - b.x0)
-    .map((s) => ({ key: keys.get(s)!, name: join(s.x0 < 0 ? "Left" : "Right", names[s.row]), kind: "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1, y: s.y, clear: s.clear, drawn: true, visible: true }) satisfies StorageSpace);
+    .map((s) => ({ key: keys.get(s)!, name: join(s.x0 < 0 ? "Left" : "Right", names[s.row], column(s)), kind: "shelf", x0: s.x0 + 1, x1: s.x1 - 1, z0: s.z0, z1: s.z1, y: s.y, clear: s.clear, drawn: true, visible: true }) satisfies StorageSpace);
   // its cupboards and drawers stay shut in 3D
   const { fronts } = mediaWallLayout(p);
   const inPart = (part: string) => fronts.filter((f) => f.key.startsWith(part));

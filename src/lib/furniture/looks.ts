@@ -103,6 +103,8 @@ export function applyLook(f: Input, l: Look): Pick<FurniturePlacement, "color" |
   const main = l.stuff[a];
   const accent = l.stuff[b];
   const params: ProceduralParams = { ...f.params, parts: undefined };
+  // brick, stone and slabs stay stone whatever the rest is made of
+  if (f.category === "mediaWall" && ["brick", "stone", "slabs"].includes(f.params.mediaFace ?? "")) params.parts = { feature: l.stuff.stone };
   const p = f.params;
   // legs change shape only on pieces that already stand on legs
   if (EVERY_LEG.has(f.category) && p.legs !== "none" && p.legs !== "plinth") {
@@ -145,7 +147,7 @@ const OWN_KEYS = [
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
   "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "on", "screenWide", "lightBar", "noShelves", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey",
   "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "tableDesign", "tableMirror", "seatHeightCm",
-  "cells", "shelfSpacing", "shelfGaps", "cupboardCm", "drawersAt", "upperDoors", "mediaLeft", "mediaRight", "mediaSideCm", "sideShelves", "recessInches", "recessBottomCm", "lowUnit", "fire",
+  "cells", "shelfSpacing", "shelfGaps", "cupboardCm", "drawersAt", "upperDoors", "mediaLeft", "mediaRight", "mediaSideCm", "mediaColumns", "mediaShape", "mediaFloat", "fireWrap", "sideShelves", "recessInches", "recessBottomCm", "lowUnit", "fire",
   "garage", "bays", "toolSet", "benchUnder", "benchBack", "vice", "castors", "filled",
 ] as const satisfies ReadonlyArray<keyof ProceduralParams>;
 
