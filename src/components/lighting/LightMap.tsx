@@ -4,7 +4,7 @@ import * as React from "react";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
-import { Lightbulb, LightbulbOff, Sun, X } from "lucide-react";
+import { Lightbulb, LightbulbOff, SlidersHorizontal, Sun, X } from "lucide-react";
 import { Button, IconButton, MinimiseButton, MinimisedChip, Segmented, Switch, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -185,8 +185,8 @@ function Figure({ label, lux }: { label: string; lux: number }) {
   );
 }
 
-/** One place to switch every light in the room, with what each one adds. */
-export function LightSwitches({ room }: { room: Room }) {
+/** One place to switch every light in the room, with what each one adds. `above`: its button is at the bottom of the screen, among the room's controls. */
+export function LightSwitches({ room, above }: { room: Room; above?: boolean }) {
   const garden = isGarden(room);
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
@@ -204,6 +204,11 @@ export function LightSwitches({ room }: { room: Room }) {
     const r = ref.current!.getBoundingClientRect();
     const width = Math.min(320, window.innerWidth - 24);
     const left = Math.min(Math.max(12, r.right - width), window.innerWidth - width - 12);
+    if (above) {
+      const bottom = window.innerHeight - r.top + 8;
+      setPos({ left, bottom, width, maxHeight: Math.max(200, window.innerHeight - bottom - 12) });
+      return setOpen(true);
+    }
     const top = r.bottom + 8;
     setPos({ left, top, width, maxHeight: Math.max(200, window.innerHeight - top - 12) });
     setOpen(true);
@@ -224,9 +229,15 @@ export function LightSwitches({ room }: { room: Room }) {
 
   return (
     <div ref={ref} className="relative">
-      <IconButton label={garden ? "Sun and lights" : "Lights and curtains"} active={open || lm.show} onClick={toggle}>
-        <Lightbulb className={cx("h-4 w-4", onCount > 0 && "text-accent")} />
-      </IconButton>
+      {above ? (
+        <IconButton label="Each light, curtain and door" active={open} onClick={toggle} className="h-full">
+          <SlidersHorizontal className="h-4 w-4" />
+        </IconButton>
+      ) : (
+        <IconButton label={garden ? "Sun and lights" : "Lights and curtains"} active={open || lm.show} onClick={toggle}>
+          <Lightbulb className={cx("h-4 w-4", onCount > 0 && "text-accent")} />
+        </IconButton>
+      )}
       {open && pos && createPortal(
         <div ref={panelRef} style={pos} className="fixed z-50 overflow-y-auto overflow-x-hidden rounded-xl border border-line bg-surface p-3 text-left shadow-float" role="dialog" aria-label="Lights and curtains">
           <div className="mb-3 border-b border-line pb-3">

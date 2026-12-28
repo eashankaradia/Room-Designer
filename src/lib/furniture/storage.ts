@@ -2,6 +2,7 @@ import { mediaWallLayout, mediaWallShelving } from "./mediaWall";
 import type { DecorKind, FurniturePlacement, SpaceContents, StoredThing } from "../types";
 import { cabinetLayout, archRise } from "./cabinets";
 import { dressingDef, dressingShelving, hasDressingShelves } from "./dressing";
+import { openTableSpaces, tableDef } from "./dressingTable";
 import { garageLayout, isGarage } from "./garage";
 import { householdDef } from "./household";
 import { bookcaseKind, isShelving, rowNames, shelvingLayout, type ShelfSpace } from "./shelving";
@@ -247,7 +248,7 @@ function closedSpaces(p: Piece): StorageSpace[] {
       return side === "none" ? [] : stack(3, 0, h - 4, side === "left" ? -w / 2 : w / 2 - pedW, side === "left" ? -w / 2 + pedW : w / 2);
     }
     case "dressingTable":
-      return [part("left", "Left drawer", "drawer", h * 0.4, h * 0.6, -w / 2, 0), part("right", "Right drawer", "drawer", h * 0.4, h * 0.6, 0, w / 2)];
+      return [...openTableSpaces(p).map((s): StorageSpace => ({ ...s, kind: "shelf", drawn: true, visible: true })), ...(tableDef(p).holds ?? [["left", "Left drawer", "drawer"], ["right", "Right drawer", "drawer"]]).map(([key, name, kind]) => part(key, name, kind, h * 0.4, h * 0.6, key === "right" ? 0 : -w / 2, key === "left" ? 0 : w / 2))];
     case "bed":
       return (p.params.bedBase ?? "frame") === "drawers"
         ? (["left", "right"] as const).flatMap((s) => (["head", "foot"] as const).map((e) => part(`${s}-${e}`, `${s === "left" ? "Left" : "Right"} drawer, ${e} end`, "drawer", 5, 30, s === "left" ? -w / 2 : 0, s === "left" ? 0 : w / 2)))

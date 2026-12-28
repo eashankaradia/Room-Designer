@@ -5,6 +5,7 @@ import type { ExtractionResult } from "./extract";
 import { guessAppliance } from "../furniture/kitchenware";
 import { guessDecor } from "../furniture/decor";
 import { DRESSING_BY_KIND, guessDressing } from "../furniture/dressing";
+import { TABLE_DESIGNS, guessTableDesign } from "../furniture/dressingTable";
 import { garagePresetFor, guessGarage } from "../furniture/garage";
 import { HOUSEHOLD_BY_KIND, guessHousehold, pieceTraits } from "../furniture/household";
 import { nearestPlantSize, plantPatch, plantSpeciesFromName } from "../furniture/plants";
@@ -68,6 +69,10 @@ export function draftFromExtraction(r: ExtractionResult): ProductDraft {
   // a named plant ("Faux Fiddle Leaf Fig") gets that plant's model, at the size nearest its height
   const species = category === "plant" ? plantSpeciesFromName(r.name) : null;
   if (species) Object.assign(params, plantPatch(species, nearestPlantSize(species, r.dimensions.heightCm ?? 100)).params);
+  if (category === "dressingTable") {
+    const design = guessTableDesign(r.name ?? "");
+    if (design !== "classic") Object.assign(params, { tableDesign: design, legs: TABLE_DESIGNS[design].legs ?? params.legs });
+  }
   // a named home item ("Pro-Ject turntable") gets that item's model
   const decor = category === "decoration" ? guessDecor(r.name ?? "") : undefined;
   if (decor) params.decor = decor;

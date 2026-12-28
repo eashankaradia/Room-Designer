@@ -63,6 +63,9 @@ const look = async (name, file) => {
   // on a phone the menu covers the view until it is closed
   const close = page.getByRole("button", { name: /close/i }).first();
   if (phone && (await close.isVisible().catch(() => false))) await close.click();
+  // the picture of your side vision goes over what is looked for here
+  const side = page.getByRole("button", { name: "Fold the side vision away" });
+  if (await side.isVisible().catch(() => false)) await side.click();
   await page.waitForTimeout(3000);
   const png = await page.screenshot({ path: `${shots}/${file}.png` });
   return png.toString("base64");

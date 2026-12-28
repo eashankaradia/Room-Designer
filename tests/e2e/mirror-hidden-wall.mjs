@@ -1,7 +1,7 @@
 // A mirror still reflects a wall that is hidden (by hand or cut away), with what hangs on it.
 // Usage: node tests/e2e/mirror-hidden-wall.mjs [baseUrl] [shotsDir]
 import { chromium } from "playwright-core";
-import { openMoreTools, toView } from "./helpers.mjs";
+import { openMoreTools, openPanel, toView } from "./helpers.mjs";
 const base = process.argv[2] ?? "http://localhost:3000";
 const shots = process.argv[3] ?? "/tmp/shots";
 const check = (c, m) => {
@@ -45,11 +45,15 @@ await page.evaluate(() => {
     base({ name: "Print", category: "wallArt", xCm: 170, zCm: 1.5, widthCm: 52, heightCm: 72, elevationCm: 120, params: { artDesign: "botanical", artFrame: "thin", artMount: true } }),
     base({ name: "Art", category: "wallArt", xCm: 300, zCm: 320 - 2, rotationDeg: 180, widthCm: 120, depthCm: 4, heightCm: 80, elevationCm: 110, params: { artDesign: "sunsetArch", artFrame: "canvas" } }),
   ];
+  // always from the same place, whatever clear floor a walk would start on
+  r.views = [{ id: "v", name: "At the mirror", mode: "walk", projection: "perspective", position: [0, 1.6, 1], target: [0, 1.65, 0], createdAt: new Date().toISOString() }];
   localStorage.setItem("room-designer:v1", JSON.stringify(st));
 });
 await page.reload();
 await page.locator("canvas").waitFor();
-await page.getByRole("button", { name: /Walk/ }).first().click();
+await openPanel(page, "settings");
+await page.getByRole("button", { name: "Saved views" }).click();
+await page.getByRole("menuitem", { name: /At the mirror/ }).click();
 await page.waitForTimeout(3000);
 await page.screenshot({ path: `${shots}/mirror-walk.png` });
 const before = await warmPixels(page);

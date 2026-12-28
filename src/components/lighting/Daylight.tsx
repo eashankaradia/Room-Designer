@@ -15,6 +15,7 @@ import { editLighting } from "@/lib/lighting";
 import type { ArchitecturalFeature, Room, Season, WallId, WindowDressing } from "@/lib/types";
 import { wallName, wallsOf } from "@/lib/geometry/shape";
 import { isGarden } from "@/lib/garden/boundaries";
+import { dressedOf, isDrawn } from "@/lib/roomControls";
 
 type Glazed = Extract<ArchitecturalFeature, { type: "window" | "bayWindow" }>;
 export const glazedOf = (room: Room) => room.features.filter((f): f is Glazed => f.type === "window" || f.type === "bayWindow");
@@ -47,7 +48,7 @@ export function CompassSection({ room }: { room: Room }) {
 }
 
 /** Pick a season and a time of day; the sun, the sky's brightness and its colour follow (UK). */
-const TIMES = [
+export const TIMES = [
   { hour: 8, label: "Morning" },
   { hour: 12, label: "Midday" },
   { hour: 16, label: "Afternoon" },
@@ -55,14 +56,25 @@ const TIMES = [
   { hour: 22, label: "Night" },
 ];
 
+/** The time shown when none was picked. */
+const USUAL_HOUR = 15;
+/** Which of TIMES the room is nearest to. */
+export function timeNow(room: Pick<Room, "lighting">): number {
+  const hour = room.lighting.sunTime?.hour ?? USUAL_HOUR;
+  return TIMES.reduce((best, t, i) => (Math.abs(t.hour - hour) < Math.abs(TIMES[best].hour - hour) ? i : best), 0);
+}
+
+/** The room's lighting with the sun where it is then. */
+export function lightAt(room: Pick<Room, "lighting">, season: Season, hour: number) {
+  const { up, ...sun } = seasonalSun(season, hour);
+  void up;
+  return editLighting(room.lighting, { ...sun, sunTime: { season, hour } });
+}
+
 export function SunTimeSection({ room, compact }: { room: Room; compact?: boolean }) {
   const setLighting = useProjectStore((s) => s.setLighting);
-  const current = room.lighting.sunTime ?? { season: "summer" as Season, hour: 15 };
-  const apply = (season: Season, hour: number) => {
-    const { up, ...sun } = seasonalSun(season, hour);
-    void up;
-    setLighting(room.id, editLighting(room.lighting, { ...sun, sunTime: { season, hour } }));
-  };
+  const current = room.lighting.sunTime ?? { season: "summer" as Season, hour: USUAL_HOUR };
+  const apply = (season: Season, hour: number) => setLighting(room.id, lightAt(room, season, hour));
   const garden = isGarden(room);
   const sun = seasonalSun(current.season, current.hour);
   const facing = room.compass ? glazedOf(room).map((w) => wallBearing(room.compass, w.wall, room)) : [];
@@ -119,7 +131,7 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
 /** Open and close the curtains and blinds on every window, and see the daylight that gets in. */
 export function CurtainControls({ room, quick }: { room: Room; quick?: boolean }) {
   const updateFeature = useProjectStore((s) => s.updateFeature);
-  const windows = glazedOf(room).filter((w) => w.dressing && w.dressing.kind !== "none");
+  const windows = dressedOf(room);
   const day = daylightLux(room, room.lighting.daylight);
   const { glassM2, openness } = glazing(room);
   const setClosed = (w: Glazed, closedPct: number, layer: "main" | "blind" | "both" = "both") => {
@@ -149,7 +161,7 @@ export function CurtainControls({ room, quick }: { room: Room; quick?: boolean }
           </div>
           {quick && windows.map((w) => {
             const d = w.dressing!;
-            const closed = d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50);
+            const closed = isDrawn(d);
             const what = d.kind === "curtains" || d.kind === "sheers" ? "curtains" : d.kind === "shutters" ? "shutters" : "blind";
             return (
               <Switch

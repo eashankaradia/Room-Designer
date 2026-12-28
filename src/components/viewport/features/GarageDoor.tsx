@@ -10,7 +10,7 @@ import { Box, useStandardMaterial } from "../primitives";
 import { useHouseRoom } from "../houseContext";
 import { touchShadows } from "../redraw";
 import type { FeatureProps } from "./Features";
-import { doorNow, sendDoor } from "./garageMotion";
+import { doorNow, sendDoor } from "./doorMotion";
 
 const LINING = 2;
 const SECTIONS = 5;

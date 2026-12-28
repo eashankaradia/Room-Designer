@@ -4,12 +4,14 @@ import * as React from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
-import { drawDesktop } from "@/lib/art/desktop";
+import { CHART, drawDesktop } from "@/lib/art/desktop";
 import { laptopLayout, lightBarLayout, monitorLayout } from "@/lib/furniture/screens";
 import { tvScreenIntensity } from "@/lib/lighting";
 import { useUIStore } from "@/lib/store/uiStore";
 import { StyledBulbs, useGlow } from "./Bulb";
 import { usePieceOn } from "./Powered";
+import { useHouseRoom } from "../houseContext";
+import { chartTexture, inView } from "./screens";
 
 /** Computer monitors, the light bar that sits on one, and laptops. */
 
@@ -42,22 +44,32 @@ function desktop(wide: boolean): THREE.CanvasTexture | null {
 }
 
 /** The glass: dark and faintly shiny when off, the desktop when on. One material either way, so switching builds nothing. */
-function useScreen(wide: boolean) {
+function Screen({ wide, w, h, y, z }: { wide: boolean; w: number; h: number; y: number; z: number }) {
   const on = usePieceOn();
   const realistic = useUIStore((s) => s.settings.realisticLighting);
-  const m = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.22, metalness: 0.2, emissive: new THREE.Color("#ffffff"), emissiveMap: desktop(wide), emissiveIntensity: 0 }), [wide]);
-  React.useEffect(() => () => m.dispose(), [m]);
+  const house = useHouseRoom();
+  const [m, chart] = React.useMemo(() => [desktop(wide), chartTexture()].map((emissiveMap) => new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.22, metalness: 0.2, emissive: new THREE.Color("#ffffff"), emissiveMap, emissiveIntensity: 0 })), [wide]);
+  React.useEffect(() => () => [m, chart].forEach((x) => x.dispose()), [m, chart]);
   // a computer on a desk is set dimmer than a TV
   React.useLayoutEffect(() => {
-    m.emissiveIntensity = on ? tvScreenIntensity(realistic) * (realistic ? 0.55 : 0.7) : 0;
-  }, [m, on, realistic]);
-  return m;
+    m.emissiveIntensity = chart.emissiveIntensity = on ? tvScreenIntensity(realistic) * (realistic ? 0.55 : 0.7) : 0;
+  }, [m, chart, on, realistic]);
+  return (
+    <group position={[0, y, z]}>
+      <mesh material={m} onBeforeRender={inView("computer", on && !house)}>
+        <planeGeometry args={[w, h]} />
+      </mesh>
+      {/* the part that moves, over its place in the still picture */}
+      <mesh visible={on} material={chart} position={[w * (CHART.x + CHART.w / 2 - 0.5), h * (0.5 - CHART.y - CHART.h / 2), 0.03]}>
+        <planeGeometry args={[w * CHART.w, h * CHART.h]} />
+      </mesh>
+    </group>
+  );
 }
 
 export function MonitorModel({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const { glass, y0, z } = monitorLayout(p);
-  const screen = useScreen(!!p.params.screenWide);
   const mid = (y0 + h) / 2;
   const caseH = h - y0;
   const baseW = Math.min(26, w * 0.42);
@@ -66,9 +78,7 @@ export function MonitorModel({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {/* a thin case, thicker in the middle of its back where the works are */}
       <Bx x0={-w / 2} x1={w / 2} y0={y0} y1={h} z0={z - 1.5} z1={z} m={m.main} r={0.5} />
       <Bx x0={-w * 0.32} x1={w * 0.32} y0={mid - caseH * 0.34} y1={mid + caseH * 0.3} z0={z - 4.4} z1={z - 1.4} m={m.main} r={1.3} />
-      <mesh position={[0, glass.y, z + 0.04]} material={screen}>
-        <planeGeometry args={[glass.w, glass.h]} />
-      </mesh>
+      <Screen wide={!!p.params.screenWide} w={glass.w} h={glass.h} y={glass.y} z={z + 0.04} />
       {/* its stand: a flat foot, and a neck up to the middle of the back */}
       <Bx x0={-baseW / 2} x1={baseW / 2} y0={0} y1={1} z0={-d / 2} z1={d / 2} m={m.accent} r={0.45} />
       <Bx x0={-2.6} x1={2.6} y0={0.8} y1={mid} z0={z - 6.8} z1={z - 5.2} m={m.accent} r={0.5} />
@@ -103,7 +113,6 @@ function LightBar({ p, m }: { p: FurniturePlacement; m: Mats }) {
 export function LaptopModel({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const { widthCm: w, depthCm: d } = p;
   const { lid, base, hinge, lean, glass } = laptopLayout(p);
-  const screen = useScreen(false);
   const dark = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#1d1f22", roughness: 0.75 }), []);
   React.useEffect(() => () => dark.dispose(), [dark]);
   const deep = d / 2 - hinge;
@@ -121,9 +130,7 @@ export function LaptopModel({ p, m }: { p: FurniturePlacement; m: Mats }) {
       <group position={[0, base, hinge]} rotation={[-lean, 0, 0]}>
         <Bx x0={-w / 2} x1={w / 2} y0={0} y1={lid} z0={-0.7} z1={0} m={m.main} r={0.3} />
         <Bx x0={-w / 2 + 0.25} x1={w / 2 - 0.25} y0={0.3} y1={lid - 0.25} z0={-0.1} z1={0.06} m={dark} />
-        <mesh position={[0, lid / 2 + 0.3, 0.1]} material={screen}>
-          <planeGeometry args={[glass.w, glass.h]} />
-        </mesh>
+        <Screen wide={false} w={glass.w} h={glass.h} y={lid / 2 + 0.3} z={0.1} />
       </group>
     </group>
   );

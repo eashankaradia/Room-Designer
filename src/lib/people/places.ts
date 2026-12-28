@@ -97,7 +97,7 @@ function standAt(floor: Floor, spots: Pt[], near = 12): { stand: Pt; area: numbe
   return null;
 }
 
-function seatPlaces(room: FloorRoom, floor: Floor): SeatPlace[] {
+export function seatPlaces(room: FloorRoom, floor: Floor): SeatPlace[] {
   const out: SeatPlace[] = [];
   seatsIn(room).forEach((s, i) => {
     const id = `${s.pieceId}:${i}`;

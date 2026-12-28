@@ -29,7 +29,7 @@ import { useFoldPlanes } from "./foldWalls";
 import { foldGeometry, foldPoint } from "@/lib/furniture/plantFold";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
-import { dressingMirror, dressingTop, hasMirrorLights } from "@/lib/furniture/dressingTable";
+import { CASE_CM, TABLE_TOP_CM, dressingMirror, dressingTop, hasMirrorLights, tableDef } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
 import { DecorModel } from "./DecorModel";
 import { LaptopModel, MonitorModel } from "./ComputerModel";
@@ -42,14 +42,16 @@ import { ShelvingModel } from "./ShelvingModel";
 import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
+import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingTableModel";
 import { DressingModel } from "./dressing/DressingModel";
 import { CurtainRail } from "../CurtainRail";
 import { GarageModel } from "./garage/GarageModel";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
 import { HouseholdModel } from "./household/HouseholdModel";
-import { drawStreamingMenu } from "@/lib/art/tvScreen";
 import { programmeTexture, showProgramme } from "./programme";
+import { inView } from "./screens";
+import { useGlide } from "../motion";
 import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
@@ -770,16 +772,20 @@ function Tassels({ across, out, len, y, alongX, color }: { across: number; out: 
   );
 }
 
+/** How much of the width each curtain of a pair covers. */
+const DRAWN = { open: 0.28, half: 0.38, closed: 0.5 };
+
 function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
-  const panelW = w * { open: 0.28, half: 0.38, closed: 0.5 }[p.params.drawn ?? "open"];
+  const panelW = w * useGlide(DRAWN[p.params.drawn ?? "open"], { seconds: 1.6, whole: DRAWN.closed - DRAWN.open });
   // thin fabric lets the view and the light through
   const net = React.useMemo(() => new THREE.MeshStandardMaterial({ color: p.color, roughness: 1, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }), [p.color]);
   React.useEffect(() => () => net.dispose(), [net]);
   const fabric = p.params.sheer ? net : m.fabric;
-  const folds = Math.max(3, Math.round(panelW / 9));
+  // the same folds however far they are drawn
+  const folds = Math.max(3, Math.round((w * DRAWN.closed) / 9));
   const r = Math.min(d * 0.35, panelW / folds / 1.6);
   return (
     <group>
@@ -1017,7 +1023,7 @@ function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: numb
     return (
       <group>
       <group position={[0, h / 2, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <mesh scale={[w / 2, 1, h / 2]} material={m.main} castShadow>
+        <mesh scale={[w / 2, 1, h / 2]} material={m.main} castShadow receiveShadow>
           <cylinderGeometry args={[1, 1, d, 48]} />
         </mesh>
       </group>
@@ -1104,28 +1110,21 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /** Its brightness follows the picture, so it isn't eased from hour to hour with the other lights. */
 const NO_EASE = { noEase: true };
-let tvPicture: THREE.CanvasTexture | null = null;
-/** A switched-on TV shows a streaming app's home menu as its holding screen. */
-function tvPictureTexture() {
-  if (tvPicture || typeof document === "undefined") return tvPicture;
-  tvPicture = new THREE.CanvasTexture(drawStreamingMenu(document.createElement("canvas")));
-  tvPicture.colorSpace = THREE.SRGBColorSpace;
-  tvPicture.anisotropy = 8;
-  return tvPicture;
-}
-
-/** A screen that shows programmes while the day plays. One material, on or off: switching it builds nothing. */
-function useLiveScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, shut: boolean, live: boolean, realistic: boolean) {
-  const screen = React.useMemo(
-    () => (live ? new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.25 }) : null),
-    [live],
-  );
-  React.useEffect(() => () => screen?.dispose(), [screen]);
-  useFrame(() => {
-    if (!screen) return;
-    const glow = on ? showProgramme() : 0;
+/** A TV's screen, showing a programme when it is on. One material, on or off: switching it builds nothing. While the day plays its light flickers with the picture. */
+function useTvScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, rest: number, live: boolean, realistic: boolean) {
+  const screen = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.2, metalness: 0.2 }), []);
+  React.useEffect(() => () => screen.dispose(), [screen]);
+  React.useLayoutEffect(() => {
     screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
-    if (light.current) light.current.intensity = on && !shut ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
+  }, [screen, on, realistic]);
+  // steady again once the day has stopped playing
+  React.useLayoutEffect(() => {
+    if (!live && light.current) light.current.intensity = rest;
+  }, [light, live, rest]);
+  useFrame(() => {
+    if (!live) return;
+    const glow = on ? showProgramme() : 0;
+    if (light.current) light.current.intensity = rest ? TV_NITS * CANDELA_TO_SCENE * (0.55 + 0.9 * glow) : 0;
   });
   return screen;
 }
@@ -1181,20 +1180,13 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const live = useUIStore((s) => s.live);
   const light = React.useRef<THREE.RectAreaLight>(null);
   const shut = useShutIn(p);
-  const playing = useLiveScreen(light, on, shut, live, realistic);
+  const rest = on && !shut && !house?.away ? TV_NITS * CANDELA_TO_SCENE : 0;
+  const screen = useTvScreen(light, on, rest, live, realistic);
   const arm = tvOnArm(p);
   const pose = tvPose(p);
   const panelT = Math.min(TV_PANEL_CM, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
   const bezel = 1;
-  const still = React.useMemo(() => {
-    const pic = on ? tvPictureTexture() : null;
-    return on
-      ? new THREE.MeshStandardMaterial({ color: "#000000", emissive: new THREE.Color("#ffffff"), emissiveMap: pic, emissiveIntensity: tvScreenIntensity(realistic), roughness: 0.25, toneMapped: true })
-      : new THREE.MeshStandardMaterial({ color: "#07080a", roughness: 0.12, metalness: 0.4 });
-  }, [on, realistic]);
-  React.useEffect(() => () => still.dispose(), [still]);
-  const screen = playing ?? still;
   // pulled out on its bracket, the screen is drawn round the middle of its back
   const zBack = pose ? 0 : stand ? -panelT / 2 : d / 2 - panelT;
   return (
@@ -1202,11 +1194,11 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
       <group position={[0, 0, pose?.backZ ?? 0]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
       {/* panel and screen */}
       <B x0={-w / 2} x1={w / 2} y0={panelY0} y1={h} z0={zBack} z1={zBack + panelT} m={m.accent} r={0.6} />
-      <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen}>
+      <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen} onBeforeRender={inView("tv", on && !house)}>
         <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
       </mesh>
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={on && !shut && !house?.away ? TV_NITS * CANDELA_TO_SCENE : 0} color="#dfe8ff" />}
+      {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={rest} color="#dfe8ff" />}
       </group>
       {arm ? (
         <TvArms p={p} m={m} />
@@ -1378,8 +1370,9 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "decoration":
       return <DecorModel p={p} m={m} />;
     case "desk":
-    case "dressingTable":
       return <Desk p={p} m={m} />;
+    case "dressingTable":
+      return p.params.tableDesign ? <DressingTable p={p} m={m} /> : <Desk p={p} m={m} />;
     case "officeChair":
       return <OfficeChair p={p} m={m} />;
     case "footstool":
@@ -1437,7 +1430,6 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const dressing = p.category === "dressingTable";
-  const mirror = dressingMirror(p);
   // a dressing table's quoted height includes its mirror
   const h = dressingTop(p);
   const top = 2.5;
@@ -1484,12 +1476,36 @@ function Desk({ p, m }: { p: FurniturePlacement; m: Mats }) {
       ) : (
         <Legs w={w} d={d} h={h - top - drawerH} style={legStyle === "plinth" ? "block" : legStyle} m={legStyle === "metal" ? m.metal : m.accent} inset={4} size={4} />
       )}
-      {mirror && (
-        <group position={[0, mirror.y, mirror.z]}>
-          <MirrorBody w={mirror.w} h={mirror.h} d={mirror.d} shape="rect" m={m} band={mirror.band} />
-        </group>
-      )}
+      <TableMirror p={p} m={m} />
+    </group>
+  );
+}
+
+/** The mirror standing on a dressing table, with its wings, foot and lights if it has them. */
+function TableMirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const mirror = dressingMirror(p);
+  if (!mirror) return null;
+  return (
+    <group>
+      <group position={[0, mirror.y, mirror.z]}>
+        <MirrorBody w={mirror.w} h={mirror.h} d={mirror.d} shape={mirror.shape === "triple" ? "rect" : mirror.shape} m={m} band={mirror.band} />
+        {mirror.shape === "triple" && <MirrorWings mirror={mirror} m={m.main} />}
+        {mirror.shape === "round" && <MirrorFoot w={mirror.w} m={m.metal} />}
+      </group>
       {hasMirrorLights(p) && <DressingMirrorLights p={p} m={m} />}
+    </group>
+  );
+}
+
+/** A dressing table in one of the designs in lib/furniture/dressingTable.ts. */
+function DressingTable({ p, m }: { p: FurniturePlacement; m: Mats }) {
+  const def = tableDef(p);
+  const style = p.params.legs ?? def.legs;
+  return (
+    <group>
+      <DressingTableBody p={p} m={m} fronts={m.part("fronts", m.main)} />
+      {def.legs && <Legs w={p.widthCm} d={p.depthCm} h={dressingTop(p) - TABLE_TOP_CM - CASE_CM} style={style === "plinth" || style === "none" ? "block" : style} m={["metal", "hairpin", "sled"].includes(style ?? "") ? m.metal : m.accent} inset={5} size={4.2} />}
+      <TableMirror p={p} m={m} />
     </group>
   );
 }

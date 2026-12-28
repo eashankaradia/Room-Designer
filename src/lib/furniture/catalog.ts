@@ -13,6 +13,7 @@ import { shelvingPresets } from "./shelving";
 import { seatingPresets } from "./seating";
 import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
+import { dressingTablePresets } from "./dressingTable";
 import { carPresets } from "./cars";
 import { householdPresets } from "./household";
 import { garagePresets } from "./garage";
@@ -206,6 +207,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "dressing-table", name: "Dressing table with mirror", category: "dressingTable", widthCm: 110, depthCm: 45, heightCm: 140, color: WHITE, accentColor: "#c9b48d", params: { legs: "tapered", pedestal: "none", withMirror: true } },
   { id: "dressing-table-lights", name: "Dressing table with lit mirror", category: "dressingTable", widthCm: 110, depthCm: 45, heightCm: 140, color: WHITE, accentColor: "#c9b48d", params: { legs: "tapered", pedestal: "none", withMirror: true, mirrorLights: "bulbs" } },
   { id: "dressing-table-plain", name: "Dressing table without mirror", category: "dressingTable", widthCm: 110, depthCm: 45, heightCm: 76, color: WHITE, accentColor: "#c9b48d", params: { legs: "tapered", pedestal: "none", withMirror: false } },
+  ...dressingTablePresets(),
   { id: "footstool", name: "Footstool", category: "footstool", widthCm: 70, depthCm: 50, heightCm: 42, color: OATMEAL, accentColor: WALNUT, params: { legs: "tapered", upholstered: true } },
   { id: "pouffe", name: "Round pouffe", category: "footstool", widthCm: 50, depthCm: 50, heightCm: 40, color: "#a4927d", accentColor: "#a4927d", params: { shape: "round", legs: "none", upholstered: true } },
   { id: "bench-dining", name: "Dining bench", category: "bench", widthCm: 150, depthCm: 38, heightCm: 46, color: OAK, accentColor: OAK, params: { legs: "block", upholstered: false } },

@@ -94,6 +94,7 @@ import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { useAddFurniture } from "../furniture/useAddFurniture";
 import { PutHereMenu, PutOnMenu } from "../furniture/PutOn";
 import { LightMapLegend, LightSwitches } from "../lighting/LightMap";
+import { RoomControls } from "../lighting/RoomControls";
 import {
   CATEGORY_META,
   ARCHITECTURE_PRESETS,
@@ -108,6 +109,7 @@ import type { FurniturePlacement, Room } from "@/lib/types";
 import { LiveBar, PlayButton } from "../live/LiveBar";
 import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
+import { SideVisionBox, WalkBar } from "../viewport/WalkBar";
 import { SafeBoundary } from "../ui/SafeBoundary";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
@@ -217,6 +219,7 @@ export function Workspace() {
         </div>
       )}
       {live && !onHome && <LiveBar />}
+      {viewMode === "walk" && !onHome && (live || !controlsHidden) && <WalkBar room={shown} />}
       {!live && viewMode !== "house" && !shaping && !openingsStep && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
           {!controlsHidden && <PlayButton compact />}
@@ -227,6 +230,7 @@ export function Workspace() {
           </Floating>
         </div>
       )}
+      {!live && controlsHidden && !away && !shaping && !openingsStep && <HiddenModeControls room={room} />}
       {shaping && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
           <ShapeToolbar room={room} />
@@ -259,20 +263,40 @@ export function Workspace() {
               {!designLocked && <FurnitureTools />}
               <WindowTools room={room} />
               <CommentOnThis room={room} />
+              {viewMode === "walk" && <SideVisionBox />}
             </div>
           </div>
-          <BottomBar />
+          {viewMode !== "walk" && <BottomBar />}
           <PhotoReference />
           <CommentsPanel room={room} />
           {!designLocked && <StoragePanel room={room} />}
           {showLightMap && (
-            <div className="pointer-events-none absolute bottom-16 left-3 z-10">
+            <div className={cx("pointer-events-none absolute left-3 z-10", viewMode === "walk" ? "bottom-32" : "bottom-16")}>
               <LightMapLegend room={room} />
             </div>
           )}
         </>
       )}
     </div>
+  );
+}
+
+/** With the buttons hidden: the room's own switches along the bottom, and a word about the lock if one was refused. */
+function HiddenModeControls({ room }: { room: Room }) {
+  const nudge = useUIStore((s) => s.lockNudge);
+  const [before] = React.useState(nudge);
+  return (
+    <>
+      {nudge !== before && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
+          <LockedDesignBar room={room} />
+        </div>
+      )}
+      {/* clear of the button that brings the others back, which is on the right */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-start pl-3 pr-16 sm:justify-center sm:pl-16">
+        <RoomControls key={room.id} room={room} />
+      </div>
+    </>
   );
 }
 
@@ -1183,6 +1207,21 @@ function PowerButton({ item }: { item: FurniturePlacement }) {
   );
 }
 
+function LightButton({ item }: { item: FurniturePlacement }) {
+  const room = useActiveRoom()!;
+  if (!isLight(item)) return null;
+  const light = lightOf(item);
+  return (
+    <IconButton
+      label={light.on ? "Turn light off" : "Turn light on"}
+      active={light.on}
+      onClick={() => useProjectStore.getState().switchLights(room.id, item.id, !light.on)}
+    >
+      <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
+    </IconButton>
+  );
+}
+
 function PieceToggles({ item }: { item: FurniturePlacement }) {
   const room = useActiveRoom()!;
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
@@ -1249,20 +1288,12 @@ function PieceToggles({ item }: { item: FurniturePlacement }) {
         >
           <PackageOpen className="h-4 w-4" /> {hasTop(item) ? "In & on" : "Inside"}
         </button>
+        {/* a dressing table can have lights on its mirror as well as drawers */}
+        <LightButton item={item} />
       </>
     );
   }
-  if (!isLight(item)) return null;
-  const light = lightOf(item);
-  return (
-    <IconButton
-      label={light.on ? "Turn light off" : "Turn light on"}
-      active={light.on}
-      onClick={() => useProjectStore.getState().switchLights(room.id, item.id, !light.on)}
-    >
-      <Lightbulb className={cx("h-4 w-4", light.on && "text-accent")} />
-    </IconButton>
-  );
+  return <LightButton item={item} />;
 }
 
 /**
@@ -1358,13 +1389,7 @@ function BottomBar() {
       {hintDismissed ? <span /> : (
       <Floating className="flex items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="hint">
         <span className="min-w-0 py-1">
-        {viewMode === "walk" ? (
-          <span>
-            <b className="font-semibold text-ink">Drag</b> to look ·{" "}
-            <b className="font-semibold text-ink">W A S D</b> or arrows to walk
-            · <b className="font-semibold text-ink">Shift</b> to hurry
-          </span>
-        ) : flatWall ? (
+        {flatWall ? (
           <span>
             <span className="hidden md:inline">Click a piece on the wall, then drag it along the wall · Alt-drag to skip snapping · Esc when done</span>
             <span className="md:hidden">Tap a piece on the wall, then drag it along the wall</span>

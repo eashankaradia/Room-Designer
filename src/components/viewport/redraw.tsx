@@ -9,6 +9,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { useLive } from "@/lib/live/liveStore";
 import { stirMirrors } from "./mirrorPlan";
 import { useViewProgress } from "./progress";
+import { addPortal, type Portal } from "./portals";
 
 /*
  * Keeping the 3D view light on a phone. Three things used to make it stick:
@@ -318,7 +319,9 @@ export function SmoothRender({ onDrawn }: { onDrawn?: () => void }) {
 }
 
 /** The same for a scene drawn inside a doorway: it and the room around it wait for each other. */
-export function SmoothPortal({ children }: { children: React.ReactNode }) {
+export function SmoothPortal({ pane, widen, children }: { pane: React.RefObject<THREE.Mesh | null>; widen?: Portal["widen"]; children: React.ReactNode }) {
+  const inside = useThree((s) => s.scene) as THREE.Scene;
+  React.useEffect(() => addPortal({ pane, inside, widen }), [pane, inside, widen]);
   const ref = React.useRef<THREE.Group>(null);
   const [gate] = React.useState(() => new ShaderGate());
   React.useEffect(() => () => gate.dispose(), [gate]);

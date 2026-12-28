@@ -34,6 +34,8 @@ const MOVING_SLOW = 0.45;
 /** The view rests and only things in the room move (people walking about): there is time to look at the mirrors. */
 const LIVING = 0.95;
 const LIVING_SLOW = 0.7;
+/** When nothing changes a picture is drawn again this often at most (ms): a TV that is on asks for frames all the time. */
+const AGAIN_MS = 1500;
 const STILL = 1.1;
 /** Side of a snapshot, in dots. */
 const SNAPSHOT = 512;
@@ -64,6 +66,8 @@ interface Picture {
   /** The frames it was last used and last drawn in. */
   used: number;
   drawnAt: number;
+  /** When that was (ms). */
+  painted: number;
   /** Where it was drawn from, after which change, and whether it was drawn at all. */
   view: THREE.Matrix4;
   change: number;
@@ -253,8 +257,12 @@ const keyOf = (glass: THREE.Object3D, linear: boolean) => planeKey(glass) + (lin
 /** Draw what the glass sees. Mirrors in it show their snapshot, or a plain panel. */
 function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, at: NonNullable<typeof now>, around: Around) {
   drawer.matrixWorld.copy(glass.matrixWorld);
+  asInMirror(args[1] as unknown as THREE.Object3D, at, (paint) => withCutawayShown(() => around(args, at.linear, paint)), () => drawer.onBeforeRender(...args));
+}
+
+/** Draw with every mirror showing its snapshot, or a plain panel if it has none. `wrap` goes round the drawing itself. */
+function asInMirror(root: THREE.Object3D, at: NonNullable<typeof now>, wrap: (paint: () => void) => void, drawIt: () => void) {
   const swapped: Mirror[] = [];
-  const root = args[1] as unknown as THREE.Object3D;
   const paint = () => {
     for (const m of mirrors) {
       if (!m.glass.visible || rootOf(m.glass) !== root || at.scene.snapshots.has(keyOf(m.glass, at.linear))) continue;
@@ -262,13 +270,13 @@ function draw(drawer: Reflector, glass: Reflector, args: DrawArgs, at: NonNullab
       m.panel.visible = true;
       swapped.push(m);
     }
-    drawer.onBeforeRender(...args);
+    drawIt();
   };
   const before = now;
   now = at;
   depth += 1;
   try {
-    withCutawayShown(() => around(args, at.linear, paint));
+    wrap(paint);
   } finally {
     depth -= 1;
     now = before;
@@ -301,7 +309,7 @@ function pictureFor(c: Canvas, scene: Scene, key: string, linear: boolean): Pict
   // a mirror that was moved leaves its picture behind: use that one again
   const spare = list.filter((p) => p.used < c.frame - 1 && p.key.endsWith("linear") === linear).sort((a, b) => a.used - b.used)[0];
   if (spare) return Object.assign(spare, { key, drawn: false, full: false });
-  const made: Picture = { key, drawer: newDrawer(linear), used: -1, drawnAt: -1, view: new THREE.Matrix4(), change: -1, drawn: false, full: false };
+  const made: Picture = { key, drawer: newDrawer(linear), used: -1, drawnAt: -1, painted: 0, view: new THREE.Matrix4(), change: -1, drawn: false, full: false };
   list.push(made);
   return made;
 }
@@ -335,6 +343,23 @@ function takeSnapshot(args: DrawArgs, at: NonNullable<typeof now>, around: Aroun
   s.stirred = canvas.stirred;
   scene.snapshots.set(key, s);
   return true;
+}
+
+/**
+ * Draw a scene once more from another camera (what is in the corner of your
+ * eye): its mirrors show their snapshots, as they do in one another, so it
+ * costs one drawing whatever hangs in the room. The current target must be
+ * like the screen, unless `linear`.
+ */
+export function drawAside(gl: THREE.WebGLRenderer, root: THREE.Scene, camera: THREE.Camera, linear: boolean) {
+  const at = { canvas: canvasOf(gl), scene: sceneOf(canvasOf(gl), root), linear };
+  asInMirror(root, at, (paint) => paint(), () => gl.render(root, camera));
+}
+
+/** Take a snapshot that drawAside found missing. False when there is none to take. */
+export function snapshotAside(gl: THREE.WebGLRenderer, root: THREE.Scene, camera: THREE.Camera): boolean {
+  const at = { canvas: canvasOf(gl), scene: sceneOf(canvasOf(gl), root), linear: false };
+  return takeSnapshot([gl, root, camera] as unknown as DrawArgs, at, (_args, _linear, drawIt) => drawIt());
 }
 
 /**
@@ -377,6 +402,7 @@ export function addMirror(mirror: Mirror, around: Around): () => void {
       p.full = still && !lacking;
       p.drawn = true;
       p.drawnAt = c.takenAt = c.frame;
+      p.painted = performance.now();
       p.view.copy(camera.matrixWorld);
       p.change = c.changes;
     };
@@ -399,7 +425,7 @@ export function addMirror(mirror: Mirror, around: Around): () => void {
       if (still && p.drawn && c.takenAt !== c.frame && takeSnapshot(args, at, around)) c.takenAt = c.frame;
       // the one that has waited longest, of those in view
       const next = list.every((o) => o === p || o.used < c.frame - 1 || o.drawnAt >= p.drawnAt);
-      const plan = planPicture({ drawn: p.drawn, full: p.full, fresh, next }, { still, taken: c.takenAt === c.frame, turn: list[c.frame % list.length] === p });
+      const plan = planPicture({ drawn: p.drawn, full: p.full, fresh, next }, { still, taken: c.takenAt === c.frame, turn: list[c.frame % list.length] === p && performance.now() - p.painted > AGAIN_MS });
       if (plan !== "keep") paint(plan === "full" ? STILL : c.turning ? (c.slow ? MOVING_SLOW : MOVING) : c.slow ? LIVING_SLOW : LIVING, still);
       if (!p.full || !fresh) c.again();
     }

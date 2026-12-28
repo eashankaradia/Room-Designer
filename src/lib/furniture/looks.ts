@@ -86,7 +86,7 @@ const EVERY_LEG: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["s
 
 type Input = Pick<FurniturePlacement, "category" | "params">;
 
-const madeOf = (f: Input) => (f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
+const madeOf = (f: Input) => (f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
 
 /** Looks don't fit people, plants, pictures, screens, machines, bathroom china or anything outdoors. */
 export const hasLooks = (f: Input): boolean => !!madeOf(f) && !(f.category === "lighting" && ["bollard", "lantern", "festoon", "firePit"].includes(f.params.lamp ?? ""));
@@ -144,7 +144,7 @@ const OWN_KEYS = [
   "contents", "arms", "chaise", "chaiseWidthCm", "corner", "returnEnd", "seatDepthCm", "cushionDepthCm", "recliners", "reclined", "openDepthCm", "pedestal", "fittingSide",
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
   "lamp", "lampStyle", "decor", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "on", "screenWide", "lightBar", "noShelves", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey",
-  "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "seatHeightCm",
+  "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "tableDesign", "tableMirror", "seatHeightCm",
   "cells", "shelfSpacing", "shelfGaps", "cupboardCm", "drawersAt", "upperDoors", "mediaLeft", "mediaRight", "mediaSideCm", "sideShelves", "recessInches", "recessBottomCm", "lowUnit", "fire",
   "garage", "bays", "toolSet", "benchUnder", "benchBack", "vice", "castors", "filled",
 ] as const satisfies ReadonlyArray<keyof ProceduralParams>;

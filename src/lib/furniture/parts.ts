@@ -91,6 +91,7 @@ export function partsOf(f: Input): PartDef[] {
       ];
     case "desk":
     case "dressingTable":
+      if (f.category === "dressingTable" && p.tableDesign === "kidney") return [];
       return f.category === "dressingTable" || (p.pedestal ?? "none") !== "none" ? [{ id: "fronts", label: "Drawers", follows: "main" }, HANDLES] : [];
     case "wardrobe":
       return p.wardrobeDoors === "open" ? [] : [{ ...HANDLES, label: "Handles and rails" }];
