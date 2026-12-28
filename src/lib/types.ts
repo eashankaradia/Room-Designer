@@ -686,13 +686,20 @@ export interface ProceduralParams {
   mediaRight?: MediaSide;
   mediaSideCm?: number;
   sideArch?: boolean;
+  /** Media walls: columns of shelves at each side (one unless set). */
+  mediaColumns?: number;
+  /** Media walls: its shape from above (rounded ends, or the middle standing forward of its sides like a chimney breast), held off the floor, and lines of light up its front. */
+  mediaShape?: "square" | "curved" | "chimney";
+  mediaFloat?: boolean;
+  mediaLines?: boolean;
   /** Media walls: how high up the TV recess starts (cm). */
   recessBottomCm?: number;
   /** Media walls: drawers or cupboards along the bottom of the middle, and what the middle is faced with. */
   lowUnit?: "none" | "drawers" | "doors";
-  mediaFace?: "plain" | "slats" | "boards" | "slabs";
-  /** Media walls: the fire's width, what burns in it, the colour of its flames, and a beam over it. */
+  mediaFace?: "plain" | "slats" | "fluted" | "boards" | "slabs" | "panelled" | "brick" | "stone";
+  /** Media walls: the fire's width, open round the ends of the wall, what burns in it, the colour of its flames, and a beam over it. */
   fireWide?: boolean;
+  fireWrap?: boolean;
   fireBed?: "ribbon" | "logs" | "crystals";
   flame?: "amber" | "blue" | "violet";
   mantel?: boolean;
@@ -1042,7 +1049,7 @@ export type DoorHandle = "bar" | "long" | "knob" | "ring" | "cup" | "edge" | "fi
 /** What is on the front of one space of a bookcase or cube unit. */
 export type CellFront = "door" | "glass" | "drawer" | "drawers" | "basket";
 /** Media walls: what is at one side. */
-export type MediaSide = "plain" | "shelves" | "cupboard" | "doors";
+export type MediaSide = "plain" | "shelves" | "cupboard" | "doors" | "logs";
 
 export type BasinKind = "pedestal" | "vanity" | "wallVanity" | "cloakroom";
 export type ToiletKind = "closeCoupled" | "backToWall" | "wallHung";
