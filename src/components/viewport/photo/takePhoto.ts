@@ -27,17 +27,21 @@ export async function photoCamera(room: Pick<Room, "lengthCm" | "widthCm">, shot
   return cam;
 }
 
-/** Pixels across and up for a picture with this many along its longer side. */
+/**
+ * Pixels across and up for a picture with this many along its longer side. Both
+ * are multiples of 16, the block the denoiser works in: it leaves noise along
+ * the edge of any other size.
+ */
 export function pictureSize(long: number, ratio: number) {
   const { across, up } = halfAngles(36, ratio);
   const k = long / Math.max(across, up);
-  const even = (v: number) => Math.round(v / 8) * 8;
-  return { width: even(across * k), height: even(up * k) };
+  const blocks = (v: number) => Math.max(1, Math.round(v / 16)) * 16;
+  return { width: blocks(across * k), height: blocks(up * k) };
 }
 
 /** Takes a photo of the room as it is drawn in `live`. */
-export async function takePhoto(live: THREE.Scene, room: Room, sky: SkyKind, shot: Shot, ratio: number, job: Omit<TraceJob, "scene" | "camera">) {
-  const camera = await photoCamera(room, shot, ratio);
+export async function takePhoto(live: THREE.Scene, room: Room, sky: SkyKind, shot: Shot, job: Omit<TraceJob, "scene" | "camera">) {
+  const camera = await photoCamera(room, shot, job.width / job.height);
   if (job.signal.aborted) return;
   const photo = await buildPhotoScene(live, room, sky, job.small);
   if (job.signal.aborted) return photo.dispose();

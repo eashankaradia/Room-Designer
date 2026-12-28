@@ -49,7 +49,7 @@ const brightness = (page) =>
 
 if (only !== "simple") {
   const { browser, page, errors } = await open(true, { width: 1200, height: 760 });
-  await page.evaluate(() => (document.documentElement.dataset.photo = "168x4"));
+  await page.evaluate(() => (document.documentElement.dataset.photo = "192x4"));
   const before = await rooms(page);
   await page.getByTestId("photo-button").click();
   const mode = page.getByTestId("photo-mode");
@@ -58,7 +58,7 @@ if (only !== "simple") {
   check(true, "photo mode opens on a corner view");
   await page.locator('[data-testid="photo-mode"][data-status="done"]').waitFor({ timeout: 170000 });
   const p = await brightness(page);
-  check(p.width === 168 && p.height === 112, "the photo is the size and shape asked for");
+  check(p.width === 192 && p.height === 128, "the photo is the size and shape asked for");
   check(p.mean > 60 && p.mean < 215 && p.spread > 15, `the photo shows a well exposed room (average ${p.mean.toFixed(0)}, spread ${p.spread.toFixed(0)})`);
   await page.screenshot({ path: `${out}/photo-mode.png` });
   await mode.getByRole("radio", { name: "Brighter" }).click();

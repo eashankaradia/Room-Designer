@@ -48,7 +48,8 @@ export async function trace(job: TraceJob): Promise<void> {
     import("three/webgpu"),
     import("three-gpu-pathtracer/webgpu"),
     import("oidn-webgpu"),
-    import("three-mesh-bvh/worker"),
+    // not "three-mesh-bvh/worker": that also brings a worker that starts itself, on which a production build never ends
+    import("three-mesh-bvh/src/workers/GenerateMeshBVHWorker.js"),
   ]);
   if (job.signal.aborted) return;
   const canvas = document.createElement("canvas");

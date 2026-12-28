@@ -82,7 +82,7 @@ export function usePhoto(look: DevelopSettings) {
         if (mine.signal.aborted) return;
         if (!(await canTrace())) return say({ status: "simple" });
         if (!sceneHandles.scene) throw new Error("The 3D view isn't ready");
-        await takePhoto(sceneHandles.scene, room, useUIStore.getState().settings.sky, shot, ratio, {
+        await takePhoto(sceneHandles.scene, room, useUIStore.getState().settings.sky, shot, {
           ...pictureSize(long, ratio),
           passes,
           small: small(),

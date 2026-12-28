@@ -27,13 +27,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /** Where the middle of a sunny room's brightness is put, and a lamplit one's. */
 const KEY_DAY = 0.42;
-const KEY_NIGHT = 0.21;
+const KEY_NIGHT = 0.27;
 /** The usual light (scene radiance) of a room by day and by lamplight, between which the key moves. */
 const DAY = 1.6;
 const NIGHT = 0.12;
 /** How much of the light's own colour is taken out: all of it would turn an evening grey. */
 const NEUTRAL_DAY = 0.8;
-const NEUTRAL_NIGHT = 0.5;
+const NEUTRAL_NIGHT = 0.68;
 
 /** Reads the light in a picture as a camera does: by the middle of the room rather than the bright window. */
 export function meter(px: Float32Array, w: number, h: number): Meter {

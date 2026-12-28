@@ -164,6 +164,27 @@ function fromCorners(room: Room, y: number, targetY: number, focalMm: number, fS
   return out;
 }
 
+/** From along each wall, as someone standing in the room would look across it. */
+function standing(room: Room, y: number, lowest: number, focalMm: number, fStop: number, ratio: number): Shot[] {
+  // the lens can look down only so far before the camera itself would have to tilt
+  const reach = MOST_SHIFT * 0.98 * 2 * halfAngles(focalMm, ratio).up;
+  const mid = middle(room);
+  return wallsOf(room).flatMap((w) =>
+    [0.25, 0.4, 0.5, 0.6, 0.75].flatMap((share) => {
+      const x = w.a.x + w.dir.x * w.length * share + w.normal.x * 35;
+      const z = w.a.z + w.dir.z * w.length * share + w.normal.z * 35;
+      const dx = mid.x - x;
+      const dz = mid.z - z;
+      if (Math.hypot(dx, dz) < 90 || !clear(room, x, y, z)) return [];
+      const targetY = Math.max(lowest, y - reach * Math.hypot(dx, dz));
+      return [-24, -12, 0, 12, 24].map((turn) => {
+        const a = (turn * Math.PI) / 180;
+        return { eye: { x, y, z }, target: { x: x + dx * Math.cos(a) - dz * Math.sin(a), y: targetY, z: z + dx * Math.sin(a) + dz * Math.cos(a) }, focalMm, fStop };
+      });
+    }),
+  );
+}
+
 /** Straight across to each wall, standing back far enough to fit it: through the wall behind if the room is small. */
 function straightOn(room: Room, y: number, targetY: number, focalMm: number, fStop: number, ratio: number, fill: number, mostBehind: number): Shot[] {
   const { across, up } = halfAngles(focalMm, ratio);
@@ -229,8 +250,8 @@ export function shotFor(room: Room, id: Exclude<ShotId, "view">, ratio: number, 
   const options =
     id === "wide" ? fromCorners(room, y(128), Math.min(104, H * 0.42), 20, 11)
     : id === "corner" ? fromCorners(room, y(122), Math.min(92, H * 0.38), 26, 8)
-    : id === "eye" ? straightOn(room, y(152), Math.min(118, H * 0.47), 35, 5.6, ratio, 0.8, 0)
-    : straightOn(room, y(118), H * 0.47, 32, 11, ratio, 1.02, 260);
+    : id === "eye" ? standing(room, y(152), Math.min(88, H * 0.36), 35, 5.6, ratio)
+    : straightOn(room, y(118), H * 0.43, 32, 11, ratio, 1.02, 260);
   let best: Shot | null = null;
   let score = -Infinity;
   for (const s of options) {
