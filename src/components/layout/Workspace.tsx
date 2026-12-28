@@ -106,6 +106,7 @@ import { isLight, lightOf } from "@/lib/lighting";
 import { newLight } from "@/lib/furniture/catalog";
 import { isOn, powerOf, switched } from "@/lib/furniture/switches";
 import type { FurniturePlacement, Room } from "@/lib/types";
+import { PhotoButton, PhotoLayer } from "../photo/PhotoButton";
 import { LiveBar, PlayButton } from "../live/LiveBar";
 import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
@@ -218,11 +219,17 @@ export function Workspace() {
           </div>
         </div>
       )}
+      {!away && !isGarden(room) && <PhotoLayer room={room} />}
       {live && !onHome && <LiveBar />}
       {viewMode === "walk" && !onHome && (live || !controlsHidden) && <WalkBar room={shown} />}
       {!live && viewMode !== "house" && !shaping && !openingsStep && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
           {!controlsHidden && <PlayButton compact />}
+          {!away && !isGarden(room) && (
+            <Floating>
+              <PhotoButton />
+            </Floating>
+          )}
           <Floating>
             <IconButton label={controlsHidden ? "Show buttons" : "Hide buttons (just the room)"} onClick={() => setControlsHidden(!controlsHidden)}>
               {controlsHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}

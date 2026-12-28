@@ -24,7 +24,7 @@ import { GarageDoorMesh } from "./GarageDoor";
 import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
 import { useDoorMotion } from "./doorMotion";
-import { surfaceMaterial } from "../surfaceMaterials";
+import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
 import type { RoomMaterials, WallMaterials } from "../materials";
 
 /**
@@ -475,6 +475,7 @@ function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
     tex.needsUpdate = true;
     return tex;
   }, [room.floorMaterial]);
+  useFloorPicture(room.floorMaterial, floorTex);
   const floorMat = useStandardMaterial({ map: floorTex, roughness: floorMaterial(room.floorMaterial).roughness }, floorTex.uuid);
 
   // Shapes live in XY. Rotating by -90° about X maps shape (x, y) to wall-local (x, z = -y)

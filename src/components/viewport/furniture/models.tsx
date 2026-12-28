@@ -10,7 +10,6 @@ import { PersonBody } from "../people/Person";
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
 import type { DoorHandle, DoorStyle, FurniturePlacement, PartId, SurfaceFinishId } from "@/lib/types";
 import { HEADBOARD_OAK } from "@/lib/furniture/parts";
 import { mulberry32 } from "@/lib/materials/patterns";
@@ -41,6 +40,7 @@ import { WardrobeModel } from "./WardrobeModel";
 import { ShelvingModel } from "./ShelvingModel";
 import { SeatingModel } from "./seating/SeatingModel";
 import { CabinetModel } from "./CabinetModel";
+import { EdgePiping, Stuffed } from "./cushion";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingTableModel";
 import { DressingModel } from "./dressing/DressingModel";
@@ -56,7 +56,7 @@ import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { useHouseRoom } from "../houseContext";
 import { useUIStore } from "@/lib/store/uiStore";
-import { CANDELA_TO_SCENE, TV_NITS, tvScreenIntensity, lightOf } from "@/lib/lighting";
+import { CANDELA_TO_SCENE, TV_NITS, TV_PEAK_NITS, tvScreenIntensity, lightOf } from "@/lib/lighting";
 
 /**
  * Procedural, dimension-driven furniture models.
@@ -114,7 +114,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       metal: surfaceMaterial(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }),
       white: new THREE.MeshStandardMaterial({ color: "#f3f0ea", roughness: 0.85 }),
       glow: shadeMaterial(p.color, mainId, { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, side: THREE.DoubleSide }),
-      bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0 }),
+      bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0, userData: { bulb: true } }),
       mirror: new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 }),
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
@@ -129,6 +129,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
 function shadeMaterial(color: string, id: SurfaceFinishId | undefined, glow: THREE.MeshStandardMaterialParameters) {
   const m = surfaceMaterial(color, id, { roughness: 0.9 });
   m.setValues(glow);
+  m.userData.shade = true;
   return m;
 }
 
@@ -180,14 +181,14 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
         const back = (
           <group position={at} rotation={[0, turn, 0]}>
             <group rotation={[-tilt, 0, 0]}>
-              <SofaBack len={len} h={cushionH} t={ct} style={p.params.backStyle ?? "cushions"} m={cushions} button={m.accentFabric} />
+              <SofaBack seed={i + 11} len={len} h={cushionH} t={ct} style={p.params.backStyle ?? "cushions"} m={cushions} button={m.accentFabric} />
               {Array.from({ length: Math.min(2, cushioned) }, (_, k) => {
                 const outer = i < lay.seats.length / 2 ? -1 : 1;
                 const side = k === 1 ? -outer : outer;
                 const size = Math.min(40, len * 0.62, cushionH + 6);
                 return (
                   <group key={k} position={[side * (len / 2 - size / 2 - 3), 0, ct * 0.4 + 5]} rotation={[-0.12, 0, side * 0.12]}>
-                    <B x0={-size / 2} x1={size / 2} y0={0} y1={size} z0={-5} z1={5} m={m.part("scatter", m.accent)} r={4.5} />
+                    <Stuffed x0={-size / 2} x1={size / 2} y0={0} y1={size} z0={-7} z1={7} m={m.part("scatter", m.accent)} kind="knife" seed={i * 2 + k + 21} />
                   </group>
                 );
               })}
@@ -222,7 +223,7 @@ function Sofa({ p, m }: { p: FurniturePlacement; m: Mats }) {
         }
         return (
           <group key={`seat${i}`}>
-            <B x0={r.x0 + 0.5} x1={r.x1 - 0.5} y0={baseTop} y1={seatH} z0={r.z0} z1={r.z1} m={cushions} r={4} />
+            <Stuffed x0={r.x0 + 0.3} x1={r.x1 - 0.3} y0={baseTop} y1={seatH} z0={r.z0} z1={r.z1} m={cushions} seed={i + 1} />
             {back}
             {foot}
           </group>
@@ -252,7 +253,7 @@ function SofaArm({ r, y0, y1, style, m }: { r: LRect; y0: number; y1: number; st
 }
 
 /** The back of one seat, `len` wide, standing on y = 0 and facing +Z. */
-function SofaBack({ len, h, t, style, m, button }: { len: number; h: number; t: number; style: NonNullable<FurniturePlacement["params"]["backStyle"]>; m: THREE.Material; button: THREE.Material }) {
+function SofaBack({ len, h, t, style, m, button, seed }: { seed: number; len: number; h: number; t: number; style: NonNullable<FurniturePlacement["params"]["backStyle"]>; m: THREE.Material; button: THREE.Material }) {
   const z0 = -t * 0.6;
   const z1 = t * 0.4;
   if (style === "channelled") {
@@ -266,7 +267,7 @@ function SofaBack({ len, h, t, style, m, button }: { len: number; h: number; t: 
       </group>
     );
   }
-  if (style === "cushions") return <B x0={-len / 2 + 1} x1={len / 2 - 1} y0={0} y1={h} z0={z0} z1={z1} m={m} r={5} />;
+  if (style === "cushions") return <Stuffed x0={-len / 2 + 0.5} x1={len / 2 - 0.5} y0={0} y1={h} z0={z0} z1={z1} m={m} crown={0.5} seed={seed} />;
   return (
     <group>
       <B x0={-len / 2} x1={len / 2} y0={0} y1={h} z0={z0} z1={z1} m={m} r={2.5} />
@@ -581,27 +582,27 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
           <B x0={w / 2 - 4} x1={w / 2} y0={h - 4} y1={h} z0={-d / 2} z1={d / 2} m={wood} />
         </group>
       )}
-      <B x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={linen} r={5} />
+      <Stuffed x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={linen} crown={0.08} />
       {/* duvet over the lower two thirds */}
-      <B x0={-mw / 2 - 3} x1={mw / 2 + 3} y0={frameTop + 6} y1={mTop + 4} z0={mz0 + md * 0.32} z1={mz0 + md + 3} m={m.accent} r={4} />
+      <Stuffed x0={-mw / 2 - 3} x1={mw / 2 + 3} y0={frameTop + 6} y1={mTop + 4} z0={mz0 + md * 0.32} z1={mz0 + md + 3} m={m.accent} kind="loose" crown={0.12} seed={5} />
       {Array.from({ length: pillows }, (_, i) => {
         const x0 = -mw / 2 + 5 + (i % across) * pw;
         if (i >= across)
           return (
             <group key={i} position={[x0 + pw / 2, mTop + 2, mz0 + 7]} rotation={[-0.25, 0, 0]}>
-              <B x0={-pw / 2 + 3} x1={pw / 2 - 3} y0={0} y1={34} z0={-6} z1={6} m={linen} r={5.5} />
+              <Stuffed x0={-pw / 2 + 3} x1={pw / 2 - 3} y0={0} y1={38} z0={-7} z1={7} m={linen} kind="knife" seed={i + 31} />
             </group>
           );
         // room behind for the ones standing up
         const z = mz0 + (pillows > across ? 14 : 4);
-        return <B key={i} x0={x0 + 2} x1={x0 + pw - 2} y0={mTop} y1={mTop + 13} z0={z} z1={z + 36} m={linen} r={6} />;
+        return <Stuffed key={i} x0={x0 + 2} x1={x0 + pw - 2} y0={mTop} y1={mTop + 13} z0={z} z1={z + 36} m={linen} kind="knife" seed={i + 41} />;
       })}
       {p.params.bedCushions &&
         [-1, 0, 1].slice(across === 2 ? 0 : 1, across === 2 ? 3 : 2).map((k) => {
           const size = k === 0 ? 34 : 42;
           return (
             <group key={k} position={[k * Math.min(38, mw * 0.24), mTop + 4, mz0 + (pillows > across ? 60 : 50) + (k === 0 ? 9 : 0)]} rotation={[-0.5, 0, 0]}>
-              <B x0={-size / 2} x1={size / 2} y0={0} y1={k === 0 ? 24 : size - 6} z0={-5} z1={5} m={m.part("scatter", m.fabric)} r={4.5} />
+              <Stuffed x0={-size / 2} x1={size / 2} y0={0} y1={k === 0 ? 24 : size - 4} z0={-6} z1={6} m={m.part("scatter", m.fabric)} kind="knife" seed={k + 52} />
             </group>
           );
         })}
@@ -703,7 +704,7 @@ function Rug({ p, m, photo }: { p: FurniturePlacement; m: Mats; photo?: THREE.Te
   const top = React.useMemo(() => {
     if (photo) return null;
     const map = rugTexture(pattern, p.color, p.accentColor, w, d, round, shaggy);
-    return new THREE.MeshStandardMaterial({ map, roughness: 1, bumpMap: map, bumpScale: shaggy ? 2.5 : 0.4 });
+    return new THREE.MeshStandardMaterial({ map, roughness: 1, bumpMap: map, bumpScale: shaggy ? 2.5 : 0.4, userData: { pileCm: [w, d] } });
   }, [photo, pattern, p.color, p.accentColor, w, d, round, shaggy]);
   React.useEffect(() => () => top?.dispose(), [top]);
   if (photo) {
@@ -1112,7 +1113,7 @@ function BarStool({ p, m }: { p: FurniturePlacement; m: Mats }) {
 const NO_EASE = { noEase: true };
 /** A TV's screen, showing a programme when it is on. One material, on or off: switching it builds nothing. While the day plays its light flickers with the picture. */
 function useTvScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, rest: number, live: boolean, realistic: boolean) {
-  const screen = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.2, metalness: 0.2 }), []);
+  const screen = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.2, metalness: 0.2, userData: { nits: TV_PEAK_NITS } }), []);
   React.useEffect(() => () => screen.dispose(), [screen]);
   React.useLayoutEffect(() => {
     screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
@@ -1678,8 +1679,8 @@ function Cushion({ p, m }: { p: FurniturePlacement; m: Mats }) {
     );
   return (
     <group>
-      <RoundedBox args={[w, h, d]} radius={Math.min(d / 2 - 0.1, 6)} smoothness={4} position={[0, h / 2, 0]} material={m.fabric} castShadow receiveShadow />
-      {p.params.piping && <B x0={-w / 2 - 0.5} x1={w / 2 + 0.5} y0={-0.5} y1={h + 0.5} z0={-0.6} z1={0.6} m={m.accent} r={0.5} />}
+      <Stuffed x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.fabric} kind="knife" />
+      {p.params.piping && <EdgePiping w={w} h={h} m={m.accent} />}
     </group>
   );
 }

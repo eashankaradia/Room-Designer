@@ -88,26 +88,48 @@ function drawWoodPlank(
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
 
-function plankFloor(base: [number, number, number], seed: number, plankWidthCm = 20) {
-  return (ctx: CanvasRenderingContext2D, size: number, pxPerCm: number) => {
-    const rand = mulberry32(seed);
-    const rowH = plankWidthCm * pxPerCm;
-    const rows = Math.round(size / rowH);
-    for (let r = 0; r < rows; r++) {
-      const y = r * rowH;
-      const start = -rand() * 120 * pxPerCm;
-      const end = start + size; // exactly one period per row, so the row tiles seamlessly
-      let x = start;
-      while (x < end - 1) {
-        const len = Math.min((70 + rand() * 110) * pxPerCm, end - x);
-        const plankSeed = Math.floor(rand() * 1e9);
-        for (const dx of [0, size]) {
-          if (x + dx + len < 0 || x + dx > size) continue;
-          drawWoodPlank(ctx, mulberry32(plankSeed), x + dx, y, len, rowH, base, true, pxPerCm);
-        }
-        x += len;
-      }
+export interface FloorPlank {
+  /** Cm from the tile's corner; a board can run past the edge, where it comes back in at the other side. */
+  x: number;
+  y: number;
+  length: number;
+  width: number;
+  seed: number;
+}
+
+/** Where the boards of a plank floor lie in one tile. Each row is exactly one tile long, so it repeats without a seam. */
+export function plankLayout(tileCm: number, seed: number, plankWidthCm = 20): FloorPlank[] {
+  const rand = mulberry32(seed);
+  const out: FloorPlank[] = [];
+  const rows = Math.round(tileCm / plankWidthCm);
+  for (let r = 0; r < rows; r++) {
+    let x = -rand() * 120;
+    const end = x + tileCm;
+    while (x < end - 0.4) {
+      const length = Math.min(70 + rand() * 110, end - x);
+      out.push({ x, y: r * plankWidthCm, length, width: plankWidthCm, seed: Math.floor(rand() * 1e9) });
+      x += length;
     }
+  }
+  return out;
+}
+
+/** The boards of each plank floor, for whoever draws it. */
+export const PLANKS: Partial<Record<FloorMaterialId, { seed: number; widthCm: number }>> = {
+  "natural-oak": { seed: 11, widthCm: 20 },
+  "dark-oak": { seed: 23, widthCm: 20 },
+  walnut: { seed: 37, widthCm: 18 },
+};
+
+function plankFloor(base: [number, number, number], id: FloorMaterialId) {
+  return (ctx: CanvasRenderingContext2D, size: number, pxPerCm: number) => {
+    const { seed, widthCm } = PLANKS[id]!;
+    for (const b of plankLayout(size / pxPerCm, seed, widthCm))
+      for (const dx of [0, size]) {
+        const x = b.x * pxPerCm + dx;
+        if (x + b.length * pxPerCm < 0 || x > size) continue;
+        drawWoodPlank(ctx, mulberry32(b.seed), x, b.y * pxPerCm, b.length * pxPerCm, b.width * pxPerCm, base, true, pxPerCm);
+      }
   };
 }
 
@@ -175,9 +197,9 @@ function tiles(base: [number, number, number], tileCm: number, groutCm: number, 
 }
 
 export const FLOOR_MATERIALS: FloorMaterialDef[] = [
-  { id: "natural-oak", name: "Natural oak", group: "Wood", swatch: "#c9a77c", tileCm: 400, roughness: 0.55, draw: plankFloor([33, 42, 64], 11) },
-  { id: "dark-oak", name: "Dark oak", group: "Wood", swatch: "#6f5136", tileCm: 400, roughness: 0.5, draw: plankFloor([28, 35, 33], 23) },
-  { id: "walnut", name: "Walnut", group: "Wood", swatch: "#5b3f2c", tileCm: 400, roughness: 0.45, draw: plankFloor([22, 32, 27], 37, 18) },
+  { id: "natural-oak", name: "Natural oak", group: "Wood", swatch: "#c9a77c", tileCm: 400, roughness: 0.55, draw: plankFloor([33, 42, 64], "natural-oak") },
+  { id: "dark-oak", name: "Dark oak", group: "Wood", swatch: "#6f5136", tileCm: 400, roughness: 0.5, draw: plankFloor([28, 35, 33], "dark-oak") },
+  { id: "walnut", name: "Walnut", group: "Wood", swatch: "#5b3f2c", tileCm: 400, roughness: 0.45, draw: plankFloor([22, 32, 27], "walnut") },
   {
     id: "herringbone-oak",
     name: "Herringbone oak",
@@ -265,7 +287,8 @@ export function floorTexture(id: FloorMaterialId, maxAnisotropy = 8): THREE.Canv
   const cached = textureCache.get(id);
   if (cached) return cached;
   const def = floorMaterial(id);
-  const size = 1024;
+  // boards get twice the detail where there is room for it
+  const size = def.group === "Wood" && def.tileCm > 200 && !window.matchMedia?.("(pointer: coarse)").matches ? 2048 : 1024;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;

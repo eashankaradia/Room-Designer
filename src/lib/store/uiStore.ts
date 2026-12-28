@@ -144,6 +144,8 @@ interface UIState {
   wallFlat: { wall: WallId; back: SavedView | null } | null;
   /** A wall just clicked in 3D: offer to look at it flat, rather than going there on a stray click. */
   askWall: WallId | null;
+  /** The photo page is open: true-to-life pictures of the room. */
+  photoOpen: boolean;
   /** High-quality still render: `scale` multiplies the on-screen resolution. */
   render: { status: "idle" | "rendering" | "done"; scale: number; url?: string; width?: number; height?: number };
 
@@ -194,6 +196,7 @@ interface UIState {
   requestFrame: () => void;
   goToView: (v: SavedView) => void;
   clearPendingView: () => void;
+  setPhotoOpen: (v: boolean) => void;
   startRender: (scale: number) => void;
   finishRender: (url: string, width: number, height: number) => void;
   closeRender: () => void;
@@ -266,6 +269,7 @@ export const useUIStore = create<UIState>()(
       pendingView: null,
       wallFlat: null,
       askWall: null,
+      photoOpen: false,
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
@@ -366,6 +370,7 @@ export const useUIStore = create<UIState>()(
             ? { wallFlat: null, pendingView: back, viewMode: back.mode, projection: back.projection, frameRequest: s.frameRequest + 1 }
             : { wallFlat: null, viewMode: "dollhouse", projection: "perspective", frameRequest: s.frameRequest + 1 };
         }),
+      setPhotoOpen: (photoOpen) => set({ photoOpen }),
       startRender: (scale) => set({ render: { status: "rendering", scale } }),
       finishRender: (url, width, height) => set((s) => ({ render: { ...s.render, status: "done", url, width, height } })),
       closeRender: () => set((s) => ({ render: { status: "idle", scale: s.render.scale } })),

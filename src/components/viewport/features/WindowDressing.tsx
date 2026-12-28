@@ -4,6 +4,7 @@ import * as React from "react";
 import * as THREE from "three";
 import type { BayWindowFeature, Room, WallId, WindowDressing, WindowFeature } from "@/lib/types";
 import { Box, useStandardMaterial } from "../primitives";
+import { mulberry32 } from "@/lib/materials/patterns";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { CurtainRail, FABRIC_BELOW } from "../CurtainRail";
 import { curtainSpan, curtainWidth, hangingOf } from "@/lib/curtains";
@@ -99,15 +100,34 @@ function Shutters({ d, x0, x1, top, sill }: { d: WindowDressing; x0: number; x1:
   );
 }
 
-/** A gathered curtain panel: a strip of fabric folded into soft pleats. */
+/**
+ * A gathered curtain panel: a strip of fabric folded into soft pleats. The pleats
+ * are held evenly at the rail and fall more loosely lower down, no two the same.
+ */
 function pleatGeometry(width: number, height: number, folds: number, depth: number) {
-  const seg = Math.max(8, Math.round(folds * 6));
-  const g = new THREE.PlaneGeometry(width, height, seg, 1);
+  const g = new THREE.PlaneGeometry(width, height, Math.max(16, Math.round(folds * 12)), 14);
   const pos = g.attributes.position;
+  const rand = mulberry32(Math.round(folds * 131 + height));
+  const own = Array.from({ length: folds + 2 }, () => ({ deep: 0.7 + rand() * 0.5, lean: rand() - 0.5, soft: rand() }));
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
-    const t = (x / width + 0.5) * folds * Math.PI * 2;
-    pos.setZ(i, (Math.sin(t) * depth) / 2);
+    const across = x / width + 0.5;
+    const down = 0.5 - pos.getY(i) / height;
+    const loose = Math.sqrt(down);
+    const n = across * folds;
+    const f = own[Math.floor(n)];
+    const next = own[Math.floor(n) + 1];
+    const k = n - Math.floor(n);
+    const mix = (a: number, b: number) => a + (b - a) * k * k * (3 - 2 * k);
+    // the sides of the panel hang straight
+    const free = Math.min(1, Math.min(across, 1 - across) * folds);
+    const wander = mix(f.lean, next.lean) * loose * free * 1.5;
+    const deep = 1 + (mix(f.deep, next.deep) - 1) * (0.25 + 0.75 * loose);
+    const t = n * Math.PI * 2 + wander;
+    // rounder at the front of a fold than a plain wave
+    const wave = Math.sin(t) + 0.16 * Math.sin(2 * t + f.soft) * loose;
+    pos.setZ(i, (wave * deep * depth * (0.72 + 0.28 * loose)) / 2);
+    pos.setX(i, x + Math.cos(t) * depth * 0.09 * loose * free);
   }
   g.computeVertexNormals();
   return g;
