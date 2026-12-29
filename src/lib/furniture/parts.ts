@@ -81,12 +81,10 @@ export function partsOf(f: Input): PartDef[] {
     case "sideTable":
     case "diningTable":
       return p.lowerShelf && (p.shape ?? "rect") === "rect" && (p.tableBase ?? "legs") === "legs" ? [{ id: "shelf", label: "Shelf underneath", follows: "main" }] : [];
+    // what is on the bed has a section of its own (see bedding.ts)
     case "bed":
       return [
         ...(p.headboard === "none" ? [] : [{ id: "headboard", label: "Headboard", follows: WOODEN_HEADBOARDS.has(p.headboard ?? "") ? HEADBOARD_OAK : p.headboard === "metalBars" ? "accent" : "main" } as PartDef]),
-        { id: "pillows", label: "Pillows and sheet", follows: LINEN_WHITE },
-        ...(p.bedCushions ? [{ id: "scatter", label: "Cushions", follows: "main" } as PartDef] : []),
-        ...(p.bedThrow ? [{ id: "throw", label: "Throw", follows: "main" } as PartDef] : []),
         ...((p.bedBase ?? "frame") === "frame" ? legsOf(p, "block") : []),
       ];
     case "desk":

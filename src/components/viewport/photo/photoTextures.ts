@@ -30,7 +30,7 @@ export interface Surface {
 }
 
 /** Things that keep the drawing they have on screen, and how deep it is (cm). */
-const DRAWN_RELIEF: Record<string, number> = { rattan: 0.18, wicker: 0.25, quilted: 0.6, tiles: 0.12, bamboo: 0.04, reclaimed: 0.08 };
+const DRAWN_RELIEF: Record<string, number> = { rattan: 0.18, wicker: 0.25, quilted: 0.6, knit: 0.5, waffle: 0.2, tiles: 0.12, bamboo: 0.04, reclaimed: 0.08 };
 export const drawnRelief = (finish: string) => DRAWN_RELIEF[finish];
 
 /** What a piece with no finish chosen is most likely made of: nothing in a real room is a flat colour. */

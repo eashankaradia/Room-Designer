@@ -12,6 +12,8 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { DoorHandle, DoorStyle, FurniturePlacement, PartId, SurfaceFinishId } from "@/lib/types";
 import { HEADBOARD_OAK } from "@/lib/furniture/parts";
+import { bedFrame, linenLook } from "@/lib/furniture/bedding";
+import { BedLinen, useCloth } from "./bedding/BedLinen";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { sofaLayout, type LRect } from "@/lib/furniture/sofa";
 import { KITCHEN_DOOR_T, unitLayout, type UnitCell } from "@/lib/furniture/units";
@@ -426,21 +428,8 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
-  const style = p.params.headboard ?? "panel";
-  const base = p.params.bedBase ?? "frame";
+  const { style, base, legH, frameTop, head, mw, md, mz0, mTop } = bedFrame(p);
   const posts = style === "fourPoster";
-  const legH = base === "frame" ? 8 : 3;
-  const frameTop = Math.min(base === "frame" ? 32 : 40, h * 0.35);
-  const head = style === "none" ? 2 : style === "wingback" ? 10 : 8;
-  const mattressT = 22;
-  const mw = w - (base === "frame" ? 12 : 2);
-  const md = d - head - (base === "frame" ? 10 : 2);
-  const mz0 = -d / 2 + head + (base === "frame" ? 2 : 0);
-  const mTop = frameTop + mattressT;
-  const across = w >= 120 ? 2 : 1;
-  // any more than fit side by side stand up behind the first ones
-  const pillows = Math.max(0, Math.min(across * 2, p.params.pillowCount ?? across));
-  const pw = (mw - 10) / across;
   // the headboard's height: a four-poster's posts are the full height, its headboard lower
   const headTop = posts ? Math.min(h, mTop + 60) : h;
   const postR = 3;
@@ -449,7 +438,7 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
   React.useEffect(() => () => oak.dispose(), [oak]);
   const wood = m.part("headboard", oak);
   const padded = m.part("headboard", m.fabric);
-  const linen = m.part("pillows", m.white);
+  const sheet = useCloth(linenLook(p, "sheet"), 0.6);
   const cane = React.useMemo(() => surfaceMaterial("#dcc296", "rattan", { roughness: 0.7 }), []);
   React.useEffect(() => () => cane.dispose(), [cane]);
   let headboard: React.ReactNode = null;
@@ -582,31 +571,8 @@ function Bed({ p, m }: { p: FurniturePlacement; m: Mats }) {
           <B x0={w / 2 - 4} x1={w / 2} y0={h - 4} y1={h} z0={-d / 2} z1={d / 2} m={wood} />
         </group>
       )}
-      <Stuffed x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={linen} crown={0.08} />
-      {/* duvet over the lower two thirds */}
-      <Stuffed x0={-mw / 2 - 3} x1={mw / 2 + 3} y0={frameTop + 6} y1={mTop + 4} z0={mz0 + md * 0.32} z1={mz0 + md + 3} m={m.accent} kind="loose" crown={0.12} seed={5} />
-      {Array.from({ length: pillows }, (_, i) => {
-        const x0 = -mw / 2 + 5 + (i % across) * pw;
-        if (i >= across)
-          return (
-            <group key={i} position={[x0 + pw / 2, mTop + 2, mz0 + 7]} rotation={[-0.25, 0, 0]}>
-              <Stuffed x0={-pw / 2 + 3} x1={pw / 2 - 3} y0={0} y1={38} z0={-7} z1={7} m={linen} kind="knife" seed={i + 31} />
-            </group>
-          );
-        // room behind for the ones standing up
-        const z = mz0 + (pillows > across ? 14 : 4);
-        return <Stuffed key={i} x0={x0 + 2} x1={x0 + pw - 2} y0={mTop} y1={mTop + 13} z0={z} z1={z + 36} m={linen} kind="knife" seed={i + 41} />;
-      })}
-      {p.params.bedCushions &&
-        [-1, 0, 1].slice(across === 2 ? 0 : 1, across === 2 ? 3 : 2).map((k) => {
-          const size = k === 0 ? 34 : 42;
-          return (
-            <group key={k} position={[k * Math.min(38, mw * 0.24), mTop + 4, mz0 + (pillows > across ? 60 : 50) + (k === 0 ? 9 : 0)]} rotation={[-0.5, 0, 0]}>
-              <Stuffed x0={-size / 2} x1={size / 2} y0={0} y1={k === 0 ? 24 : size - 4} z0={-6} z1={6} m={m.part("scatter", m.fabric)} kind="knife" seed={k + 52} />
-            </group>
-          );
-        })}
-      {p.params.bedThrow && <B x0={-mw / 2 - 4} x1={mw / 2 + 4} y0={frameTop + 5} y1={mTop + 5.2} z0={mz0 + md * 0.68} z1={mz0 + md * 0.93} m={m.part("throw", m.fabric)} r={3} />}
+      <Stuffed x0={-mw / 2} x1={mw / 2} y0={frameTop} y1={mTop} z0={mz0} z1={mz0 + md} m={sheet} crown={0.08} />
+      <BedLinen p={p} />
     </group>
   );
 }
