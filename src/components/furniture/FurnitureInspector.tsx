@@ -22,6 +22,7 @@ import { LIGHT_STYLES, PICTURE_LIGHT_FINISHES, hangsFromCeiling, lightLabel, sty
 import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
+import { BedSection } from "./BedSection";
 import { PutOnSelect } from "./PutOn";
 import { StorageDesignSection } from "./StorageDesign";
 import { StorageSection } from "./StorageSection";
@@ -206,6 +207,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
       )}
 
+      {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
       {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
@@ -224,14 +226,14 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           {plant?.mainPicks && <PlantPicks part={plant.parts![0]} picks={plant.mainPicks} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
           {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
           {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? labels.main} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
-          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && (
+          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && f.category !== "bed" && (
             <FinishSelect label={`${labels.accent} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
             }} />
           )}
           {plant?.picks && <PlantPicks part={plant.parts![1]} picks={plant.picks} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />}
-          {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? labels.accent} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+          {f.category !== "gardenWall" && !(f.category === "bed" && f.modelKind !== "manufacturer") && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? labels.accent} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
           {f.modelKind !== "manufacturer" && <PartsEditor f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
           {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
         </div>

@@ -125,11 +125,6 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       if (!round && tableBase(f) === "legs" && f.heightCm > 30) toggle("lowerShelf", "Shelf underneath", p.lowerShelf ?? f.category === "coffeeTable");
       break;
     }
-    case "bed":
-      count("pillowCount", "Pillows", p.pillowCount ?? (f.widthCm >= 120 ? 2 : 1), f.widthCm >= 120 ? [0, 1, 2, 4] : [0, 1, 2]);
-      toggle("bedCushions", "Cushions on the bed", !!p.bedCushions);
-      toggle("bedThrow", "Throw across the foot", !!p.bedThrow);
-      break;
     case "tvUnit":
     case "sideboard":
     case "bedsideTable":

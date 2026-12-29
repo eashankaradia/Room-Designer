@@ -105,7 +105,11 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
       dress(p, s, floor ? "floor" : finish!);
       // walls, floors and ceilings already carry their size in centimetres
       if (structure) for (const k of ["map", "bumpMap", "roughnessMap"] as const) p[k] = p[k] && keep(repeated(p[k]!, s.tileCm, floor ? floorMaterial(room.floorMaterial).rotation : 0));
-      else tiles.set(m, s.tileCm);
+      else {
+        tiles.set(m, s.tileCm);
+        // the weave brings its own relief, at its own scale
+        p.normalMap = null;
+      }
     } else if (tileCm && !structure) {
       tiles.set(m, tileCm);
       const relief = finish ? drawnRelief(finish) : undefined;

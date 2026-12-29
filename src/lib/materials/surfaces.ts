@@ -351,6 +351,56 @@ export const SURFACE_FINISHES: SurfaceFinishDef[] = [
       }
     },
   },
+  {
+    id: "knit",
+    name: "Chunky knit",
+    group: "Fabric",
+    roughness: 1,
+    metalness: 0,
+    tileCm: 16,
+    draw: (c, s) => {
+      base(c, s, 0.42);
+      // columns of stitches, each a pair of fat strands leaning into a V
+      const cols = 8;
+      const rows = 10;
+      const [q, r] = [s / cols, s / rows];
+      for (let i = 0; i < cols; i++)
+        for (let j = -1; j <= rows; j++)
+          for (const side of [-1, 1]) {
+            c.save();
+            c.translate((i + 0.5) * q + side * q * 0.24, (j + 0.5) * r);
+            c.rotate(-side * 0.5);
+            for (const [k, v] of [[1, 0.62], [0.78, 0.82], [0.5, 0.97]] as const) {
+              c.fillStyle = g(v);
+              c.beginPath();
+              c.ellipse(0, 0, q * 0.23 * k, r * 0.68 * (0.7 + 0.3 * k), 0, 0, Math.PI * 2);
+              c.fill();
+            }
+            c.restore();
+          }
+      speckle(c, s, 51, 5000, 2, 0.5, 1, 0.18);
+    },
+  },
+  {
+    id: "waffle",
+    name: "Waffle",
+    group: "Fabric",
+    roughness: 1,
+    metalness: 0,
+    tileCm: 9,
+    draw: (c, s) => {
+      base(c, s, 0.97);
+      const n = 6;
+      const q = s / n;
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++)
+          for (const [k, v] of [[0.8, 0.9], [0.62, 0.8], [0.42, 0.7]] as const) {
+            c.fillStyle = g(v);
+            c.fillRect((i + 0.5 - k / 2) * q, (j + 0.5 - k / 2) * q, q * k, q * k);
+          }
+      speckle(c, s, 52, 4000, 2, 0.7, 1, 0.2);
+    },
+  },
   { id: "pine", name: "Pine", group: "Wood", swatch: "#dcb27a", roughness: 0.6, metalness: 0, tileCm: 60, draw: (c, s) => { woodGrain(c, s, 31, 1.1, false, 0.3); const r = mulberry32(32); for (let i = 0; i < 5; i++) { const x = r() * s, y = r() * s; for (const [k, v] of [[1, 0.6], [0.55, 0.4]] as const) { c.fillStyle = g(v, 0.7); c.beginPath(); c.ellipse(x, y, (s / 34) * k, (s / 55) * k, 0, 0, Math.PI * 2); c.fill(); } } } },
   { id: "teak", name: "Teak", group: "Wood", swatch: "#a8713f", roughness: 0.5, metalness: 0, tileCm: 60, draw: (c, s) => woodGrain(c, s, 33, 1.2, false, 0.36) },
   { id: "cherry", name: "Cherry", group: "Wood", swatch: "#8f4a2c", roughness: 0.4, metalness: 0, clearcoat: 0.2, tileCm: 60, draw: (c, s) => woodGrain(c, s, 34, 0.9, false, 0.26) },

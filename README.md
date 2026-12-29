@@ -61,6 +61,8 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | "Fill it for me" | `THEMES` and `SUITS` in `src/lib/furniture/autofill.ts`: what goes in, and which rooms it is offered in | None: the things come from `stuff.ts` |
 | A material (fabric, wood, metal, stone) | `src/lib/materials/surfaces.ts` (`SURFACE_FINISHES`) | the same entry |
 | A part that can have its own colour | `src/lib/furniture/parts.ts` (`partsOf`) | read it with `m.part(id, fallback)` in the piece's model |
+| A ready-made bed | `MADE_BEDS` in `src/lib/furniture/bedding.ts`, which also says where pillows and cushions go; the controls are in `src/components/furniture/BedSection.tsx` | nothing; a new layer or fold goes in `src/components/viewport/furniture/bedding` |
+| A bedding pattern | `BedPrint` in `src/lib/types.ts` and `PRINTS` in `src/components/viewport/furniture/bedding/prints.ts` | `drawPrint` in the same file |
 | A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
 | A choice of design for a kind of piece | `src/components/furniture/designRows.tsx`, stored in `ProceduralParams` | the piece's model |
 | A dressing table design | `src/lib/furniture/dressingTable.ts` (`TABLE_DESIGNS`, `dressingTablePresets`; its mirror, side shelves and outline from above are there too) | `src/components/viewport/furniture/dressing/buildDressingTable.ts` |

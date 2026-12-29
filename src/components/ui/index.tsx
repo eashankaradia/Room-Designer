@@ -472,7 +472,7 @@ export const ITEM_SWATCH_GROUPS: Array<{ name: string; swatches: Array<{ name: s
   ] },
 ];
 
-export function ColorField({ label, value, onChange, disabled, palette = "paint", nearby }: { label?: string; value: string; onChange: (hex: string) => void; disabled?: boolean; palette?: "paint" | "items"; nearby?: string[] }) {
+export function ColorField({ label, value, onChange, disabled, palette = "paint", nearby }: { label?: string; value: string; onChange: (hex: string) => void; disabled?: boolean; palette?: "paint" | "items" | "none"; nearby?: string[] }) {
   const [draft, setDraft] = React.useState(value);
   React.useEffect(() => setDraft(value), [value]);
   const commit = (hex: string) => {
@@ -505,7 +505,7 @@ export function ColorField({ label, value, onChange, disabled, palette = "paint"
           onKeyDown={(e) => e.key === "Enter" && commit(draft)}
         />
       </div>
-      {palette === "paint" ? (
+      {palette === "none" ? null : palette === "paint" ? (
         <SwatchGrid swatches={PAINT_SWATCHES} value={value} onChange={onChange} disabled={disabled} />
       ) : (
         <div className="mt-2 space-y-1.5" data-testid="item-swatches">
