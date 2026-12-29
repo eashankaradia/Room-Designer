@@ -33,7 +33,8 @@ export function Powered({ p, children }: { p: FurniturePlacement; children: Reac
   const invalidate = useThree((s) => s.invalidate);
   // materials changed in place don't ask for a new picture by themselves
   React.useEffect(() => invalidate(), [on, invalidate]);
-  const source = power ? glowOf(p) : null;
+  const room = React.useContext(SceneRoomContext);
+  const source = power ? glowOf(p, room ?? undefined) : null;
   return (
     <PieceOn.Provider value={on}>
       {children}

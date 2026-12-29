@@ -8,6 +8,7 @@ import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
 import { SmallModel } from "./household/HouseholdModel";
 import { CandleFlame } from "./CandleFlame";
+import { barrelRadius } from "@/lib/furniture/projection";
 import { useGlowBoost, usePieceOn } from "./Powered";
 
 /**
@@ -596,6 +597,41 @@ function ProjectorBox({ w, d, h, m, x }: Shape) {
   );
 }
 
+/** A little drum on a cradle, tipped to any angle by hand: the kind you carry from room to room. */
+function PortableProjector({ w, d, h, m, x }: Shape) {
+  const on = usePieceOn();
+  const r = barrelRadius({ widthCm: w, heightCm: h });
+  const y = h - r;
+  const foot = Math.min(w, d) / 2;
+  const arm = Math.min(1.4, (w / 2 - r) * 0.8);
+  return (
+    <group>
+      <mesh position={[0, 0.8, 0]} scale={[w / 2 / foot, 1, d / 2 / foot]} material={m.main} castShadow receiveShadow>
+        <cylinderGeometry args={[foot * 0.94, foot, 1.6, 48]} />
+      </mesh>
+      <Bx x0={-w / 2 + 0.2} x1={w / 2 - 0.2} y0={1.4} y1={2.8} z0={-d * 0.16} z1={d * 0.16} m={m.main} r={0.6} />
+      {[-1, 1].map((s) => (
+        <Bx key={s} x0={s > 0 ? w / 2 - arm : -w / 2} x1={s > 0 ? w / 2 : -w / 2 + arm} y0={1.6} y1={y + 1.8} z0={-d * 0.15} z1={d * 0.15} m={m.main} r={0.6} />
+      ))}
+      <mesh position={[0, y, 0]} rotation={[0, 0, Math.PI / 2]} material={x.steel}>
+        <cylinderGeometry args={[0.9, 0.9, w - 0.6, 20]} />
+      </mesh>
+      <mesh position={[0, y, -0.4]} rotation={[Math.PI / 2, 0, 0]} material={m.main} castShadow receiveShadow>
+        <cylinderGeometry args={[r, r * 0.96, d - 0.8, 56]} />
+      </mesh>
+      <FrontDisc x={0} y={y} z={d / 2 - 0.9} r={r * 0.9} depth={0.5} m={m.accent} />
+      <FrontDisc x={0} y={y} z={d / 2 - 0.5} r={r * 0.46} depth={0.4} m={x.steel} />
+      <FrontDisc x={0} y={y} z={d / 2 - 0.2} r={r * 0.38} depth={0.2} m={on ? x.beam : x.lens} />
+      {/* the speaker's slots round the back */}
+      {[0.2, 0.3, 0.4].map((k) => (
+        <mesh key={k} position={[0, y, -d * k]} material={x.dark}>
+          <torusGeometry args={[r * 0.985, 0.16, 8, 56]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function RobotVacuum({ w, d, h, m, x }: Shape) {
   const dockD = d * 0.34;
   const r = Math.min(w / 2, (d - dockD * 0.55) / 2);
@@ -679,6 +715,8 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
       return <SmartDisplay {...a} />;
     case "projector":
       return <ProjectorBox {...a} />;
+    case "portableProjector":
+      return <PortableProjector {...a} />;
     case "robotVacuum":
       return <RobotVacuum {...a} />;
     case "airPurifier":

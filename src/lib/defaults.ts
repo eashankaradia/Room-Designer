@@ -245,8 +245,8 @@ export function createFeature(
 
 export const DEFAULT_PROJECT_NAME = "My Home";
 
-/** Starting values for a window dressing of the given kind. */
-export function defaultDressing(kind: import("./types").WindowDressingKind, prev?: import("./types").WindowDressing): import("./types").WindowDressing {
+/** Starting values for a window dressing of the given kind, in ordinary or blackout fabric. */
+export function defaultDressing(kind: import("./types").WindowDressingKind, prev?: import("./types").WindowDressing, blackout = false): import("./types").WindowDressing {
   const curtains = kind === "curtains" || kind === "sheers";
   return {
     kind,
@@ -258,6 +258,7 @@ export function defaultDressing(kind: import("./types").WindowDressingKind, prev
     ...(curtains && prev?.hanging ? { hanging: prev.hanging } : {}),
     ...(curtains && prev?.openWidthCm ? { openWidthCm: prev.openWidthCm } : {}),
     ...(curtains && prev?.blind ? { blind: prev.blind } : {}),
+    ...(blackout ? { blackout, ...(prev?.sealed ? { sealed: true } : {}) } : {}),
   };
 }
 

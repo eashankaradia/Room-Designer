@@ -358,8 +358,10 @@ function ViewLighting({ room }: { room: Room }) {
   }, [r, L.daylight > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closing curtains and blinds dims the daylight that fills the room (the sun's
   // patches are blocked by the fabric itself, which casts shadows).
-  const { glassM2, openness } = glazing(room);
-  const day = Math.min(1, L.daylight) * (glassM2 > 0 ? 0.12 + 0.88 * openness : 1);
+  const { glassM2, openness, blackout } = glazing(room);
+  // some daylight is always left, to see the room by; behind blackout fabric only about half as much
+  const left = (share: number) => (glassM2 > 0 ? share * (1 - 0.55 * blackout) + (1 - share) * openness : 1);
+  const day = Math.min(1, L.daylight) * left(0.12);
   React.useEffect(() => {
     gl.toneMappingExposure = L.exposure;
   }, [gl, L.exposure]);
@@ -377,8 +379,8 @@ function ViewLighting({ room }: { room: Room }) {
   const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#c79a6b"), Math.min(1, lamps * 2.2)).lerp(new THREE.Color("#e2d6c4"), day);
   return (
     <>
-      <hemisphereLight args={[sky, ground, (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * (glassM2 > 0 ? 0.25 + 0.75 * openness : 1)]} />
-      <ambientLight intensity={L.ambient * 0.3 * (glassM2 > 0 ? 0.3 + 0.7 * openness : 1)} color={sky} />
+      <hemisphereLight args={[sky, ground, (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * left(0.25)]} />
+      <ambientLight intensity={L.ambient * 0.3 * left(0.3)} color={sky} />
       {/* at night it stays, at no brightness: a change in the number of lights rebuilds every shader */}
       <directionalLight
         ref={lightRef}

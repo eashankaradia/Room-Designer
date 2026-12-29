@@ -16,13 +16,14 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
+import { Projections } from "./Projections";
 import { standingOn } from "@/lib/furniture/placeOn";
 import { sillUnder, withSills } from "@/lib/windowAlcove";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
 import { hasInside, standingAnywhere, takenRows } from "@/lib/geometry/shelves";
 import { isShelving } from "@/lib/furniture/shelving";
 import { easyRaycast, meant } from "./easyTap";
-import { switchAt, tapSwitch } from "@/lib/tapSwitch";
+import { justLooking, switchAt, tapSwitch } from "@/lib/tapSwitch";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { Contents, Standing } from "./storage/Contents";
 import { useFillingStorage } from "../../furniture/StorageSection";
@@ -78,12 +79,6 @@ function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
   return ((2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / Math.max(1, heightPx)) * CM_PER_UNIT;
 }
 
-/** Only looking round: on a view-only link, or with the buttons hidden. A tap then works lights and screens. */
-const justLooking = () => {
-  const ui = useUIStore.getState();
-  return !ui.live && (isViewOnly() || ui.controlsHidden);
-};
-
 /**
  * Furniture in the 3D scene (inside the room's centimetre group).
  * Select a piece to get its move arrows; drag a selected piece to slide it on
@@ -110,6 +105,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
         .map((p) => (
           <Piece key={p.id} p={p} room={room} />
         ))}
+      <Projections room={live} only={flatWall?.id} />
       {!house && <Guides />}
       {/* drei <Html> labels must stay mounted (unmounting them mid-render breaks the page): they hide instead */}
       {!house && <Measurements room={live} hidden={!!flatWall || filling} />}

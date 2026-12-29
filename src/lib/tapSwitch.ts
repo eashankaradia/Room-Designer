@@ -1,13 +1,21 @@
 import { monitorLayout } from "./furniture/screens";
 import { isOn, powerOf, switched } from "./furniture/switches";
 import { isLight, isShining } from "./lighting";
+import { isViewOnly } from "./share/viewOnly";
 import { useProjectStore } from "./store/projectStore";
+import { useUIStore } from "./store/uiStore";
 import type { FurniturePlacement } from "./types";
 
 /*
  * Only looking round a room (on a view-only link, or with the buttons hidden),
  * a tap on a light or a screen works its switch.
  */
+
+/** Only looking round: on a view-only link, or with the buttons hidden. A tap then works lights and screens. */
+export const justLooking = () => {
+  const ui = useUIStore.getState();
+  return !ui.live && (isViewOnly() || ui.controlsHidden);
+};
 
 type Piece = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm"> & Partial<Pick<FurniturePlacement, "modelKind">>;
 
