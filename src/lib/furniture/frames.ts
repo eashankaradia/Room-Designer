@@ -105,6 +105,7 @@ export const FRAMES: FrameDef[] = [
   { id: "scalloped", label: "Scalloped", share: 0.11, most: 9, deep: 3.5, height: ({ u }) => 0.5 + 0.5 * dome(1.6 * u - 0.6), steps: () => [0, 0.02, 0.06, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85, 1], pattern: { repeat: (f) => Math.max(3, f * 1.5), each: 14 }, edge: ({ s, repeat }) => 0.5 * (1 - Math.abs(Math.cos((Math.PI * s) / repeat)) ** 0.7) },
   { id: "bamboo", label: "Bamboo", share: 0.045, most: 3.5, deep: 3.5, height: ({ u, s, repeat }) => { const at = Math.abs(((s / repeat) % 1) - 0.5) * repeat; return 0.3 + dome(2 * u - 1) * (0.56 + 0.14 * near(at, 0.4) + 0.04 * near(at - 1, 0.9)); }, steps: () => Array.from({ length: 13 }, (_, i) => (1 - Math.cos((Math.PI * i) / 12)) / 2), pattern: { repeat: () => 15, each: 40 } },
   { id: "rustic", label: "Rustic", share: 0.11, most: 9, deep: 4, height: ({ u, s, f }) => eased(u, f) * (0.9 + 0.1 * wobble(s, u)), steps: (f) => [...flatSteps(f).slice(0, 3), 0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.86, ...flatSteps(f).slice(3)].sort((a, b) => a - b), pattern: { repeat: () => 8, each: 6 }, edge: ({ s, corners }) => 0.05 * (1 + Math.sin(s * 0.7) * Math.cos(s * 0.23 + 1)) * (corners ? smooth(0, 4, s) : 1) },
+  { id: "sculptural", label: "Sculptural", share: 0.12, most: 12, deep: 6, height: ({ u, s, repeat }) => { const d = dome(2 * u - 1); return 0.2 + d * (0.56 + 0.24 * Math.cos((2 * Math.PI * s) / repeat + (u - 0.5) * 2.4)); }, steps: () => Array.from({ length: 17 }, (_, i) => (1 - Math.cos((Math.PI * i) / 16)) / 2), pattern: { repeat: (f) => f * 2.6, each: 22 }, edge: ({ s, repeat }) => 0.16 * (1 - Math.cos((2 * Math.PI * s) / repeat)) },
   { id: "panes", label: "Window panes", share: 0.05, most: 4, deep: 3, height: ({ u, f }) => eased(u, f), steps: flatSteps, only: "mirror" },
   { id: "sunburst", label: "Sunburst", share: 0.22, most: 40, deep: 3, height: ({ u }) => 0.35 + 0.65 * dome(2 * u - 1), steps: even(10), only: "mirror" },
   { id: "floating", label: "Floating", share: 0.025, most: 2, deep: 5, height: () => 1, steps: () => [0, 1], only: "picture" },
@@ -189,10 +190,60 @@ export const frameChoice = (f: Pick<FurniturePlacement, "category" | "params">):
 /** How wide the card border round a picture is, cm (0 for none). */
 export function mountCm(f: Input): number {
   if (f.category === "mirror" || (f.category === "wallArt" && (f.params.artFrame === "canvas" || !f.params.artMount)) || f.params.artMount === false) return 0;
-  const side = frameCm(f);
+  const side = frameCm(f) + borderCm(f);
   const room = 0.3 * Math.min(f.widthCm - 2 * side, f.heightCm - 2 * side);
   const usual = isPhotoFrame(f) ? Math.min(1.6, f.widthCm * 0.08) : Math.max(3, Math.round(Math.min(f.widthCm, f.heightCm) * 0.14));
   return Math.max(0, Math.min(f.params.mountCm ?? usual, room));
+}
+
+/** Materials frames are sold in: one tap sets the colour and the finish. */
+export const FRAME_MATERIALS: Array<{ label: string; color: string; finish: SurfaceFinishId }> = [
+  { label: "Natural oak", color: "#c9a77c", finish: "oak" },
+  { label: "Dark walnut", color: "#7a5238", finish: "walnut" },
+  { label: "Black", color: "#1f1d1b", finish: "plain" },
+  { label: "White", color: "#f4f1ea", finish: "plain" },
+  { label: "Brushed brass", color: "#b8934f", finish: "brass" },
+  { label: "Gold", color: "#d9b25a", finish: "gold" },
+  { label: "Silver", color: "#c9ccce", finish: "steel" },
+  { label: "Chrome", color: "#dcdcdc", finish: "chrome" },
+  { label: "Black metal", color: "#262422", finish: "blackMetal" },
+  { label: "Bronze", color: "#5b4632", finish: "bronze" },
+  { label: "Copper", color: "#b8714c", finish: "copper" },
+  { label: "Reclaimed wood", color: "#94714f", finish: "reclaimed" },
+];
+
+/** How far a frame's corners are rounded, cm. A picture is square, so its frame rounds only outside it. */
+export function cornerCm(f: Input): number {
+  const want = f.params.cornerCm ?? 0;
+  return Math.max(0, Math.min(want, mostCornerCm(f)));
+}
+export const mostCornerCm = (f: Input) => Math.round((f.category === "mirror" ? Math.min(f.widthCm, f.heightCm) * 0.45 : frameCm(f)) * 10) / 10;
+/** Can this frame's sides meet other than in a mitre? */
+export const hasJoints = (f: Input) => frameCm(f) > 0 && cornerCm(f) === 0 && (f.category !== "mirror" || (f.params.shape ?? "rect") === "rect") && f.params.frameDesign !== "sunburst" && f.params.frameDesign !== "floating";
+
+/** Width of the thin border inside a frame, cm. */
+export const borderCm = (f: Input) => (f.params.innerBorder && f.category !== "mirror" && f.params.artFrame !== "canvas" ? Math.min(0.9, Math.min(f.widthCm, f.heightCm) * 0.03) : 0);
+
+/** A new size about the same middle. */
+export function resizeAbout(f: Pick<FurniturePlacement, "heightCm" | "elevationCm">, widthCm: number, heightCm: number, hung = true) {
+  const r = (v: number) => Math.round(v * 10) / 10;
+  return { widthCm: r(widthCm), heightCm: r(heightCm), ...(hung ? { elevationCm: Math.max(0, r(f.elevationCm + (f.heightCm - heightCm) / 2)) } : {}) };
+}
+/** Upright, on its side or square, about as large as now. */
+export const shapeOf = (f: Pick<FurniturePlacement, "widthCm" | "heightCm">) => (Math.abs(f.widthCm - f.heightCm) < 0.5 ? "square" : f.widthCm > f.heightCm ? "landscape" : "portrait");
+export function turnTo(f: Pick<FurniturePlacement, "widthCm" | "heightCm">, to: ReturnType<typeof shapeOf>): [number, number] {
+  const area = f.widthCm * f.heightCm;
+  if (to === "square") return [Math.sqrt(area), Math.sqrt(area)];
+  const now = Math.max(f.widthCm, f.heightCm) / Math.min(f.widthCm, f.heightCm);
+  const long = now < 1.02 ? Math.sqrt(area * 1.25) : Math.max(f.widthCm, f.heightCm);
+  return to === "portrait" ? [area / long, long] : [long, area / long];
+}
+/** The size that shows a whole picture of this shape (width over height), covering about as much wall as now. */
+export function sizeForPicture(f: Input, aspect: number): [number, number] {
+  const rim = 2 * (frameCm(f) + borderCm(f) + mountCm(f) + (f.params.frameDesign === "floating" ? 0.8 : 0));
+  const area = Math.max(1, f.widthCm - rim) * Math.max(1, f.heightCm - rim);
+  const h = Math.sqrt(area / aspect);
+  return [h * aspect + rim, h + rim];
 }
 
 /** Frames sold in a metal or a wood are made of it, until a finish is chosen. */

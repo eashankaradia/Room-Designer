@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { PRESETS, placementFromPreset } from "../src/lib/furniture/catalog";
-import { FRAMES, frameChoice, frameCm, frameDepthCm, framesFor, mostFrameCm, mountCm, setFrameDepth, setFrameDesign } from "../src/lib/furniture/frames";
+import { FRAMES, cornerCm, frameChoice, frameCm, frameDepthCm, framesFor, mostFrameCm, mountCm, resizeAbout, setFrameDepth, setFrameDesign, sizeForPicture, turnTo } from "../src/lib/furniture/frames";
+import { GALLERY_LAYOUTS, arrangeGallery, fillGallery, frameAlike, galleryOf } from "../src/lib/furniture/gallery";
 import { mould } from "../src/components/viewport/furniture/frame/moulding";
 import type { FurniturePlacement, ProceduralParams } from "../src/lib/types";
 
@@ -81,5 +82,95 @@ describe("frames", () => {
         for (let i = 0; i < n.count; i++) z += n.getZ(i);
         expect(z).toBeGreaterThan(0);
       }
+  });
+});
+
+describe("shapes and corners", () => {
+  const boxOf = (shape: "rect" | "round" | "arch" | "organic", corners?: Parameters<typeof mould>[8]) => {
+    const box = new THREE.Box3();
+    for (const r of mould(shape, 80, 110, FRAMES[1], 6, 0, 4, 1, corners)) {
+      expect([...r.geometry.getAttribute("position").array].every(Number.isFinite)).toBe(true);
+      const m = new THREE.Mesh(r.geometry);
+      m.rotation.z = r.turn;
+      box.expandByObject(m);
+    }
+    return box;
+  };
+  it("keeps every shape and corner inside the size of the piece", () => {
+    for (const b of [boxOf("rect", { radius: 20 }), boxOf("rect", { radius: 3 }), boxOf("rect", { radius: 0, joint: "straight" }), boxOf("organic")]) {
+      expect(b.max.x - b.min.x).toBeGreaterThan(79.4);
+      expect(b.max.x - b.min.x).toBeLessThan(80.1);
+      expect(b.max.y - b.min.y).toBeGreaterThan(109.4);
+      expect(b.max.y - b.min.y).toBeLessThan(110.1);
+    }
+  });
+  it("rounds a picture's frame only outside the picture", () => {
+    const f = piece("art-print", { cornerCm: 30, frameCm: 4 });
+    expect(cornerCm(f)).toBe(4);
+  });
+});
+
+describe("sizes of pictures", () => {
+  it("fits the frame to a photo about the same middle", () => {
+    const f = piece("art-print");
+    const [w, h] = sizeForPicture(f, 1.5);
+    const g = { ...f, ...resizeAbout(f, w, h) };
+    const rim = 2 * (frameCm(f) + mountCm(f));
+    expect((w - rim) / (h - rim)).toBeCloseTo(1.5, 5);
+    expect(g.elevationCm + g.heightCm / 2).toBeCloseTo(f.elevationCm + f.heightCm / 2, 0);
+  });
+  it("turns a picture on its side and back", () => {
+    const [w, h] = turnTo({ widthCm: 50, heightCm: 70 }, "landscape");
+    expect([w, h]).toEqual([70, 50]);
+    expect(turnTo({ widthCm: w, heightCm: h }, "portrait")).toEqual([50, 70]);
+  });
+});
+
+describe("gallery walls", () => {
+  const start = () => {
+    const f = piece("art-print", { frameDesign: "beaded" });
+    return { f, r: { ...room, furniture: [f] } };
+  };
+  it("hangs every layout flat on the wall, inside it and without overlaps", () => {
+    const { f, r } = start();
+    for (const l of GALLERY_LAYOUTS) {
+      const all = arrangeGallery(r, f, l);
+      expect(all).toHaveLength(l.cells.length);
+      expect(new Set(all.map((o) => o.id)).size).toBe(all.length);
+      // the preset hangs on a wall along x or z
+      const flat = Math.abs(Math.cos((f.rotationDeg * Math.PI) / 180)) > 0.5;
+      const mid = (o: FurniturePlacement) => (flat ? o.xCm : o.zCm);
+      for (const o of all) {
+        expect(flat ? o.zCm : o.xCm).toBeCloseTo(flat ? f.zCm : f.xCm, 1);
+        expect(mid(o) - o.widthCm / 2).toBeGreaterThan(0);
+        expect(mid(o) + o.widthCm / 2).toBeLessThan(flat ? r.lengthCm : r.widthCm);
+        expect(o.elevationCm).toBeGreaterThan(30);
+        expect(o.elevationCm + o.heightCm).toBeLessThan(r.ceilingHeightCm);
+        expect(o.params.frameDesign).toBe("beaded");
+        for (const b of all)
+          if (b !== o) expect(Math.abs(mid(b) - mid(o)) >= (b.widthCm + o.widthCm) / 2 || Math.abs(b.elevationCm + b.heightCm / 2 - o.elevationCm - o.heightCm / 2) >= (b.heightCm + o.heightCm) / 2, `${l.id}`).toBe(true);
+      }
+    }
+  });
+  it("changes from one layout to another, keeping what was hung and leaving locked pictures alone", () => {
+    const { f, r } = start();
+    const nine = { ...r, furniture: arrangeGallery(r, f, GALLERY_LAYOUTS[3]) };
+    nine.furniture[8] = { ...nine.furniture[8], locked: true };
+    const three = arrangeGallery(nine, nine.furniture[0], GALLERY_LAYOUTS[0]);
+    expect(three).toHaveLength(4);
+    expect(three).toContain(nine.furniture[8]);
+    expect(three[0].id).toBe(f.id);
+  });
+  it("frames them alike and fills them with photos by shape", () => {
+    const { f, r } = start();
+    const g = { ...r, furniture: arrangeGallery(r, f, GALLERY_LAYOUTS[6]) };
+    const first = { ...g.furniture[0], color: "#123456", params: { ...g.furniture[0].params, frameDesign: undefined, frameCm: 2 } };
+    g.furniture[0] = first;
+    const alike = { ...g, furniture: frameAlike(g, first) };
+    for (const o of alike.furniture) expect([o.color, o.params.frameCm, o.params.frameDesign]).toEqual(["#123456", 2, undefined]);
+    const filled = fillGallery(alike, first, [{ key: "wide", aspect: 1.6 }, { key: "tall", aspect: 0.6 }]);
+    const by = (k: string) => filled.find((o) => o.params.artImageKey === k)!;
+    expect(by("wide").widthCm / by("wide").heightCm).toBeGreaterThan(by("tall").widthCm / by("tall").heightCm);
+    expect(galleryOf(alike, first)).toHaveLength(7);
   });
 });

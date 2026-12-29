@@ -10,7 +10,7 @@ import { powerOf, switched } from "@/lib/furniture/switches";
 import { CANDELA_TO_SCENE, defaultRoomLighting, isLight, kelvinToHex, lightOf } from "@/lib/lighting";
 import { emittersOf } from "@/lib/lightMap";
 import { imagesEach, mirrorCount, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
-import { archOutline, archShare, type MirrorShape } from "@/lib/furniture/mirrorShape";
+import { archShare, outlineOf, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "../houseContext";
 import { GLASS_SHADER, addMirror, beginMirrorFrame } from "../mirrorPass";
@@ -39,16 +39,16 @@ function applyGlassOffset(m: THREE.Material) {
  * including walls that are cut away or hidden from the camera), otherwise a
  * shiny metal stand-in, as in the view of the whole house, where every mirror
  * would mean drawing the whole house again. Either way it throws some of the room's light back
- * out, as a soft panel of light. `shape` cuts the glass round (or oval) or arched.
+ * out, as a soft panel of light. `shape` cuts the glass round (or oval), arched or like a pebble; `radius` rounds the corners of a rectangle.
  */
-export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; shape?: MirrorShape }) {
+export function MirrorGlass({ w, h, shape = "rect", radius = 0 }: { w: number; h: number; shape?: MirrorShape; radius?: number }) {
   const wanted = useUIStore((s) => s.settings.mirrorReflections);
   const house = useHouseRoom();
   const on = wanted && (!house || !!house.lit || !!house.still);
   const wallColor = React.useContext(SceneRoomContext)?.wallFinish.color ?? "#e8e4dc";
   const reflector = React.useMemo(() => {
     if (!on) return null;
-    const geo = glassGeometry(w, h, shape);
+    const geo = glassGeometry(w, h, shape, radius);
     const r = new Reflector(geo, {
       shader: GLASS_SHADER,
       // good mirror glass keeps a little of the light, and gives it a faint cool cast
@@ -65,7 +65,7 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
     // won the depth test and the mirror showed as a flat panel of frame colour.
     applyGlassOffset(r.material as THREE.Material);
     return r;
-  }, [on, w, h, shape]);
+  }, [on, w, h, shape, radius]);
 
   // shown instead of the glass in other mirrors until it has a snapshot: a wall is what it would mostly show
   const panel = React.useMemo(() => {
@@ -129,7 +129,7 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
           {panel && <primitive object={panel} position={[0, 0, GLASS_PROUD]} />}
         </>
       ) : (
-        <PlainGlass w={w} h={h} shape={shape} />
+        <PlainGlass w={w} h={h} shape={shape} radius={radius} />
       )}
       <MirrorBounce w={w} h={h} shape={shape} />
     </>
@@ -137,22 +137,22 @@ export function MirrorGlass({ w, h, shape = "rect" }: { w: number; h: number; sh
 }
 
 /** The glass, 1 × 1 and centred (it is scaled to w × h; an arch needs the real size to keep its curve a half circle). */
-function glassGeometry(w: number, h: number, shape: MirrorShape): THREE.BufferGeometry {
+function glassGeometry(w: number, h: number, shape: MirrorShape, radius: number): THREE.BufferGeometry {
   if (shape === "round") return new THREE.CircleGeometry(0.5, 48);
-  if (shape === "arch") return new THREE.ShapeGeometry(new THREE.Shape(archOutline(w, h).map(([x, y]) => new THREE.Vector2(x / w, y / h))));
+  if (shape !== "rect" || radius > 0.05) return new THREE.ShapeGeometry(new THREE.Shape(outlineOf(shape, w, h, radius).map(([x, y]) => new THREE.Vector2(x / w, y / h))));
   return new THREE.PlaneGeometry(1, 1);
 }
 
 /** Shiny metal stand-in for when reflections are off. */
-function PlainGlass({ w, h, shape }: { w: number; h: number; shape: MirrorShape }) {
-  const geometry = React.useMemo(() => glassGeometry(w, h, shape), [w, h, shape]);
+function PlainGlass({ w, h, shape, radius }: { w: number; h: number; shape: MirrorShape; radius: number }) {
+  const geometry = React.useMemo(() => glassGeometry(w, h, shape, radius), [w, h, shape, radius]);
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh scale={[w, h, 1]} geometry={geometry} material={plain} />;
 }
 
 /** The rectangle of light standing in for the glass: its size, and how far below the glass's centre it sits, cm. */
 function glowPanel(w: number, h: number, shape: MirrorShape) {
-  if (shape === "round") return { w: w * 0.82, h: h * 0.82, drop: 0 };
+  if (shape === "round" || shape === "organic") return { w: w * 0.82, h: h * 0.82, drop: 0 };
   const share = shape === "arch" ? archShare(w, h) : 1;
   return { w, h: h * share, drop: (h * (1 - share)) / 2 };
 }

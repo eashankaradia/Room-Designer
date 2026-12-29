@@ -205,7 +205,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
       )}
 
-      {hasFrame(f) && f.modelKind !== "manufacturer" && <FrameSection f={f} set={set} locked={locked} />}
+      {hasFrame(f) && f.modelKind !== "manufacturer" && <FrameSection room={room} f={f} set={set} locked={locked} />}
       {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
@@ -614,9 +614,10 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
   }
   if (f.category === "coffeeTable" || f.category === "diningTable" || f.category === "sideTable" || f.category === "rug" || f.category === "mirror") {
     rows.push(
-      <Row key="shape" label="Shape">
-        <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }, ...(f.category === "mirror" ? [{ value: "arch" as const, label: "Arched" }] : [])]} />
-      </Row>,
+      <div key="shape" className={cx(f.category === "mirror" ? "space-y-1.5 [&_button]:px-2" : "flex items-center justify-between gap-3")}>
+        <span className="block text-[12.5px] text-ink-soft">Shape</span>
+        <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }, ...(f.category === "mirror" ? [{ value: "arch" as const, label: "Arched" }, { value: "organic" as const, label: "Organic" }] : [])]} />
+      </div>,
     );
   }
   if (f.category === "wardrobe") rows.push(...wardrobeRows(f, setParams, locked));

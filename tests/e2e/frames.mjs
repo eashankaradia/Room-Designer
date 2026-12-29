@@ -62,6 +62,14 @@ const leave = async () => {
   await page.keyboard.press("Escape");
 };
 const section = page.getByTestId("frame-section");
+const fits = async (what) => {
+  const over = await section.evaluate((el) => {
+    let box = el;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    return box ? box.scrollWidth - box.clientWidth : 0;
+  });
+  check(over <= 0, `everything for ${what} fits across the panel (${over} px over)`);
+};
 const design = (name) => section.getByRole("radiogroup", { name: "Frame design" }).getByRole("radio", { name, exact: true }).click();
 const type = async (label, cm) => {
   const box = section.getByRole("textbox", { name: label, exact: true });
@@ -92,6 +100,17 @@ try {
   await section.getByRole("radiogroup", { name: "Frame thickness" }).getByRole("radio", { name: "Slim" }).click();
   f = await get("mirror");
   check(f.params.frameWidth === "slim" && f.params.frameCm === undefined, "a ready-made thickness takes over from a typed one");
+  await design("Rounded");
+  await page.getByRole("radiogroup", { name: "Shape" }).getByRole("radio", { name: "Organic" }).click();
+  await section.getByRole("radio", { name: "Brushed brass" }).click();
+  f = await get("mirror");
+  check(f.params.shape === "organic" && f.color === "#b8934f" && f.finish.main === "brass", "an organic shape, in brushed brass with one tap");
+  await fits("a mirror");
+  await picture("organic");
+  await page.getByRole("radiogroup", { name: "Shape" }).getByRole("radio", { name: "Rectangle" }).click();
+  await type("Rounded corners", 14);
+  check((await get("mirror")).params.cornerCm === 14, "rounded corners of an exact size");
+  await design("Ornate");
   await type("Exact thickness", 11);
 
   await leave();
@@ -104,6 +123,46 @@ try {
   f = await get("picture");
   check(f.params.artFrame === "canvas" && f.params.frameDesign === "floating", "or becomes a canvas floating in its frame");
   await design("Gallery");
+  await section.getByRole("switch", { name: "Inner border" }).click();
+  await section.getByRole("radiogroup", { name: "Glass" }).getByRole("radio", { name: "Matt" }).click();
+  await section.getByRole("radiogroup", { name: "Corner joints" }).getByRole("radio", { name: "Blocks" }).click();
+  f = await get("picture");
+  check(f.params.innerBorder && f.params.pictureGlass === "soft" && f.params.frameJoint === "blocks", "an inner border, non-reflective glass and corner blocks");
+  await fits("a picture");
+  await section.getByRole("radiogroup", { name: "Way up" }).getByRole("radio", { name: "Landscape" }).click();
+  f = await get("picture");
+  check(f.widthCm === 92 && f.heightCm === 72 && f.elevationCm === 120, "turned on its side about the same middle");
+  // photos of your own: one twice as wide as it is tall, one upright
+  const photo = async (w, h, colour) => ({
+    name: `${w}.png`,
+    mimeType: "image/png",
+    buffer: Buffer.from((await page.evaluate(([w, h, colour]) => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); const x = c.getContext("2d"); x.fillStyle = colour; x.fillRect(0, 0, w, h); x.fillStyle = "#fff"; x.beginPath(); x.arc(w / 2, h / 2, Math.min(w, h) / 3, 0, 7); x.fill(); return c.toDataURL(); }, [w, h, colour])).split(",")[1], "base64"),
+  });
+  await page.getByTestId("art-photo-input").first().setInputFiles(await photo(800, 400, "#2f6f8f"));
+  await section.getByRole("button", { name: "Fit the frame to my photo" }).click();
+  await pause(600);
+  f = await get("picture");
+  check(f.params.artImageKey && f.widthCm > f.heightCm * 1.25, `the frame takes the shape of the photo (${f.widthCm} by ${f.heightCm})`);
+  await leave();
+  await picture("fitted");
+  await select("picture");
+  const pictures = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].furniture.filter((f) => f.params.gallery));
+  await section.getByRole("button", { name: "Mixed sizes" }).click();
+  check((await pictures()).length === 7, "a gallery wall of seven pictures");
+  await section.getByRole("button", { name: "Four together" }).click();
+  check((await pictures()).length === 4, "changed to four");
+  await page.getByTestId("gallery-photo-input").setInputFiles([await photo(600, 800, "#8f4a2f"), await photo(700, 800, "#3f6f3f"), await photo(500, 800, "#6f3f6f")]);
+  await pause(1200);
+  check((await pictures()).filter((p) => p.params.artImageKey).length >= 3, "filled with photos in one go");
+  await leave();
+  await picture("gallery");
+  await page.keyboard.press("Control+z");
+  await pause(300);
+  await page.keyboard.press("Control+z");
+  await pause(300);
+  check((await pictures()).length === 7, "undone one step at a time");
+  await page.keyboard.press("Control+z");
+  await pause(300);
 
   await leave();
   await select("photo");

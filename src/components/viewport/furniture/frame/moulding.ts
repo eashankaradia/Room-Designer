@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { fitRepeat, type FrameDef } from "@/lib/furniture/frames";
-import { archRise, type MirrorShape } from "@/lib/furniture/mirrorShape";
+import { archRise, organicAt, type MirrorShape } from "@/lib/furniture/mirrorShape";
 
 /** A length of moulding, and how far round it is turned about the picture's centre. */
 export interface Run {
@@ -18,16 +18,74 @@ interface Path {
   own: number[];
 }
 
-/** One side of a rectangle, lying along x with its outside edge down. */
-const side = (length: number, across: number): Path => ({
+/** How a rectangle's corners are made: rounded off by so many cm, and how its sides meet. */
+export interface Corners {
+  radius: number;
+  joint?: "straight" | "blocks";
+}
+
+/** One side of a rectangle, lying along x with its outside edge down, and half of the corner at each end. */
+function side(length: number, across: number, radius = 0): Path {
+  const n = 8;
+  const bend = radius > 0.05 ? Math.min(0.3, (radius * 1.2) / length) : 0;
+  return {
+    length,
+    corners: true,
+    own: bend ? [...Array.from({ length: n + 1 }, (_, i) => (i / n) * bend), ...Array.from({ length: n + 1 }, (_, i) => 1 - bend + (i / n) * bend)] : [0, 1],
+    at: (t, i) => {
+      if (!bend) {
+        const x = i + t * (length - 2 * i);
+        return { x: x - length / 2, y: i - across / 2, s: x };
+      }
+      // the bend's own centre, or the plain corner once inside it
+      const c = Math.max(radius, i);
+      const rho = c - i;
+      const end = Math.min(t, 1 - t);
+      let x: number;
+      let y = i;
+      if (end < bend) {
+        const a = (Math.PI / 4) * (1 - end / bend);
+        x = c - rho * Math.sin(a);
+        y = c - rho * Math.cos(a);
+      } else x = c + ((end - bend) / (1 - 2 * bend)) * (length - 2 * c);
+      if (t > 0.5) x = length - x;
+      return { x: x - length / 2, y: y - across / 2, s: x };
+    },
+  };
+}
+
+/** A side with square ends, `short` of each corner by so much. */
+const plank = (length: number, across: number, short: number): Path => ({
   length,
   corners: true,
   own: [0, 1],
   at: (t, i) => {
-    const x = i + t * (length - 2 * i);
+    const x = short + t * (length - 2 * short);
     return { x: x - length / 2, y: i - across / 2, s: x };
   },
 });
+
+function organic(w: number, h: number): Path {
+  const n = 128;
+  const at = (t: number): [number, number] => {
+    const [x, y] = organicAt(t);
+    return [x * w, y * h];
+  };
+  const pts = Array.from({ length: n }, (_, i) => at(i / n));
+  const length = pts.reduce((a, [x, y], i) => a + Math.hypot(pts[(i + 1) % n][0] - x, pts[(i + 1) % n][1] - y), 0);
+  return {
+    length,
+    corners: false,
+    own: Array.from({ length: n + 1 }, (_, i) => i / n),
+    at: (t, i) => {
+      const [x, y] = at(t);
+      const [ax, ay] = at(t - 0.002);
+      const [bx, by] = at(t + 0.002);
+      const l = Math.hypot(bx - ax, by - ay);
+      return { x: x - ((by - ay) / l) * i, y: y + ((bx - ax) / l) * i, s: t * length };
+    },
+  };
+}
 
 function ellipse(w: number, h: number): Path {
   const n = 96;
@@ -146,20 +204,27 @@ function sweep(path: Path, d: FrameDef, f: number, back: number, front: number, 
 }
 
 /** A frame w × h cm centred on the origin, `f` thick, from `back` to `front`, going down to the glass at `inner`. Each straight side is its own run, so that grain follows it. */
-export function mould(shape: MirrorShape, w: number, h: number, d: FrameDef, f: number, back: number, front: number, inner: number): Run[] {
+export function mould(shape: MirrorShape, w: number, h: number, d: FrameDef, f: number, back: number, front: number, inner: number, { radius, joint }: Corners = { radius: 0 }): Run[] {
   const run = (path: Path, turn = 0): Run => ({ geometry: sweep(path, d, f, back, front, inner), turn });
   if (shape === "round") return [run(ellipse(w, h))];
-  const bottom = run(side(w, h));
+  if (shape === "organic") return [run(organic(w, h))];
+  if (shape === "rect" && joint) {
+    // the uprights run past the rails, or everything stops at a block
+    const rail = run(plank(w, h, f - 0.03));
+    const upright = run(plank(h, w, joint === "blocks" ? f : 0), Math.PI / 2);
+    return [rail, upright, { ...rail, turn: Math.PI }, { ...upright, turn: -Math.PI / 2 }];
+  }
+  const bottom = run(side(w, h, shape === "rect" ? radius : 0));
   if (shape === "arch") return [bottom, run(overArch(w, h))];
-  const right = run(side(h, w), Math.PI / 2);
+  const right = run(side(h, w, radius), Math.PI / 2);
   return [bottom, right, { ...bottom, turn: Math.PI }, { ...right, turn: -Math.PI / 2 }];
 }
 
 /** Where the beads of a beaded frame go. */
-export function beadsAlong(shape: MirrorShape, w: number, h: number, inset: number, r: number): Array<[number, number]> {
+export function beadsAlong(shape: MirrorShape, w: number, h: number, inset: number, r: number, radius = 0): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   const along = (path: Path, turn: number, closed: boolean) => {
-    const len = shape === "round" ? path.length * (1 - (2 * inset) / ((w + h) / 2)) : path.length - 2 * inset;
+    const len = closed ? path.length * (1 - (2 * inset) / ((w + h) / 2)) : path.length - 2 * inset;
     const n = Math.max(4, Math.round(len / (2.06 * r)));
     // even steps along the line rather than round the angle
     for (let i = 0; i < n; i++) {
@@ -168,13 +233,14 @@ export function beadsAlong(shape: MirrorShape, w: number, h: number, inset: numb
     }
   };
   if (shape === "round") along(ellipse(w, h), 0, true);
+  else if (shape === "organic") along(organic(w, h), 0, true);
   else {
-    along(side(w, h), 0, false);
+    along(side(w, h, shape === "rect" ? radius : 0), 0, false);
     if (shape === "arch") along(overArch(w, h), 0, false);
     else {
-      along(side(w, h), Math.PI, false);
-      along(side(h, w), Math.PI / 2, false);
-      along(side(h, w), -Math.PI / 2, false);
+      along(side(w, h, radius), Math.PI, false);
+      along(side(h, w, radius), Math.PI / 2, false);
+      along(side(h, w, radius), -Math.PI / 2, false);
     }
   }
   return out;
