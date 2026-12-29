@@ -21,6 +21,9 @@ import { sillUnder, withSills } from "@/lib/windowAlcove";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
 import { hasInside, standingAnywhere, takenRows } from "@/lib/geometry/shelves";
 import { isShelving } from "@/lib/furniture/shelving";
+import { easyRaycast, meant } from "./easyTap";
+import { switchAt, tapSwitch } from "@/lib/tapSwitch";
+import { isViewOnly } from "@/lib/share/viewOnly";
 import { Contents, Standing } from "./storage/Contents";
 import { useFillingStorage } from "../../furniture/StorageSection";
 import { StorageTags } from "./storage/StorageTags";
@@ -74,6 +77,12 @@ function cmPerPixel(camera: THREE.Camera, at: THREE.Vector3, heightPx: number) {
   const dist = cam.position.distanceTo(at);
   return ((2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / Math.max(1, heightPx)) * CM_PER_UNIT;
 }
+
+/** Only looking round: on a view-only link, or with the buttons hidden. A tap then works lights and screens. */
+const justLooking = () => {
+  const ui = useUIStore.getState();
+  return !ui.live && (isViewOnly() || ui.controlsHidden);
+};
 
 /**
  * Furniture in the 3D scene (inside the room's centimetre group).
@@ -132,6 +141,25 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const floating = useUIStore((s) => s.settings.floating);
   const { controls, scene, size } = useThree();
   const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
+  // small lights and screens catch a tap close by
+  const easy = React.useMemo(() => {
+    if (house || !switchAt(p)) return undefined;
+    return function (this: THREE.Object3D, raycaster: THREE.Raycaster, hits: THREE.Intersection[]) {
+      if (justLooking()) easyRaycast(this as THREE.Group, p, size.height, (at) => cmPerPixel(raycaster.camera, at, size.height), raycaster, hits);
+    };
+  }, [house, p, size.height]);
+  /** A tap while only looking round. True if it worked a switch and there is nothing else to do with it. */
+  const tapped = (e: ThreeEvent<MouseEvent>): boolean => {
+    if (!justLooking()) return false;
+    const find = (id: string) => room.furniture.find((f) => f.id === id);
+    const hit = meant(e.intersections, (id) => !!find(id) && !!switchAt(find(id)!));
+    const it = hit && find(hit.id);
+    if (!it) return false;
+    if (!tapSwitch(room.id, it.id, hit.y === null ? undefined : hit.y * CM_PER_UNIT - it.elevationCm)) return false;
+    // a visitor can still say something about it
+    if (isViewOnly()) useUIStore.getState().select({ kind: "furniture", id: it.id });
+    return true;
+  };
   const [target, setTarget] = React.useState<THREE.Group | null>(null);
   React.useEffect(() => setTarget(ref.current), []);
 
@@ -322,6 +350,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
     <>
       <group
         ref={ref}
+        {...(easy ? { raycast: easy } : {})}
         name={`furniture-${p.id}`}
         position={[p.xCm, p.elevationCm, p.zCm]}
         rotation={[0, -THREE.MathUtils.degToRad(p.rotationDeg), 0]}
@@ -329,7 +358,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
           if (e.delta > 4) return;
           e.stopPropagation();
           if (house) house.onOpen();
-          else useUIStore.getState().select({ kind: "furniture", id: p.id });
+          else if (!tapped(e)) useUIStore.getState().select({ kind: "furniture", id: p.id });
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

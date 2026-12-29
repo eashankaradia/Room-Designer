@@ -7,6 +7,7 @@ import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
 import { SmallModel } from "./household/HouseholdModel";
+import { CandleFlame } from "./CandleFlame";
 import { useGlowBoost, usePieceOn } from "./Powered";
 
 /**
@@ -50,7 +51,6 @@ function useExtras() {
       white: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.25, roughness: 0.4 }),
       sun: new THREE.MeshStandardMaterial({ color: "#f6cf5f", emissive: "#e0a92f", emissiveIntensity: 0.3, roughness: 0.4 }),
       beam: new THREE.MeshBasicMaterial({ color: "#eaf2ff" }),
-      flame: new THREE.MeshBasicMaterial({ color: "#ffbe63" }),
       lens: new THREE.MeshPhysicalMaterial({ color: "#1a2233", roughness: 0.04, metalness: 0.2, clearcoat: 1 }),
       spines: SPINES.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 })),
     }),
@@ -68,7 +68,6 @@ function useExtras() {
     show(mats.white, "#ffffff", "#0b0e11", 0.25);
     show(mats.sun, "#f6cf5f", "#0b0e11", 0.3);
     mats.beam.color.set("#eaf2ff").multiplyScalar(boost);
-    mats.flame.color.set("#ffbe63").multiplyScalar(boost);
   }, [mats, on, boost]);
   React.useEffect(() => () => {
     Object.values(mats).flat().forEach((m) => (m as THREE.Material).dispose());
@@ -368,9 +367,6 @@ function Flowers({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorM
   );
 }
 
-/** A candle's flame, 3 cm high. */
-const CANDLE_FLAME = new THREE.LatheGeometry([[0, 0], [0.42, 0.35], [0.52, 0.8], [0.4, 1.4], [0.18, 2.2], [0, 3]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
-
 function Candles({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
   const tray = Math.min(1, h * 0.06);
   const r = Math.min(d / 2 - 0.5, (w - 2) / 6);
@@ -386,7 +382,7 @@ function Candles({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorM
           <group key={i}>
             <Cyl x={cx} y0={tray} h={ch} r={r} m={m.main} />
             <Cyl x={cx} y0={tray + ch} h={1.2} r={0.12} m={x.wick} seg={6} />
-            {lit && <mesh position={[cx, tray + ch + 0.6, 0]} geometry={CANDLE_FLAME} material={x.flame} />}
+            <CandleFlame x={cx} y={tray + ch} r={r} waxCm={ch} lit={lit} />
           </group>
         );
       })}
