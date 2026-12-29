@@ -1,3 +1,4 @@
+import { isProjector } from "../furniture/projection";
 import type { ArchitecturalFeature, FurniturePlacement, LightSettings, Room, RoomLighting, Season, WindowDressing } from "../types";
 import { seasonalSun } from "../daylight";
 import { isGarden } from "../garden/boundaries";
@@ -95,7 +96,7 @@ function switchedTo(f: FurniturePlacement, m: Moment, doings: Doing[]): boolean 
   if (f.params.appliance === "extractor") return doings.includes("cook");
   if (f.params.decor === "candles") return evening && awake && ["cosy", "bedtime"].includes(vibeAt(m));
   if (f.params.decor === "vanityMirror") return doings.includes("mirror");
-  if (f.params.decor === "projector") return false;
+  if (isProjector(f)) return false;
   if (HEARTH.has(f.params.household ?? "")) return evening && awake;
   if (f.params.household === "christmasTree") return evening;
   return null;

@@ -16,6 +16,7 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
+import { Projections } from "./Projections";
 import { standingOn } from "@/lib/furniture/placeOn";
 import { sillUnder, withSills } from "@/lib/windowAlcove";
 import { hasDressingShelves } from "@/lib/furniture/dressing";
@@ -101,6 +102,7 @@ export function FurnitureLayer({ room }: { room: Room }) {
         .map((p) => (
           <Piece key={p.id} p={p} room={room} />
         ))}
+      <Projections room={live} only={flatWall?.id} />
       {!house && <Guides />}
       {/* drei <Html> labels must stay mounted (unmounting them mid-render breaks the page): they hide instead */}
       {!house && <Measurements room={live} hidden={!!flatWall || filling} />}

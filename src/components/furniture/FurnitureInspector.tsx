@@ -47,6 +47,7 @@ import { onStarter } from "@/lib/designs";
 import { TV_SIZES } from "@/lib/furniture/tvPlaces";
 import { MONITOR_SIZES, monitorSize } from "@/lib/furniture/screens";
 import { isOn, powerOf } from "@/lib/furniture/switches";
+import { ProjectorOptions } from "./ProjectorOptions";
 import { MIN_OUT_CM, maxOut, maxTurn, pulledSetting, tvOnArm } from "@/lib/furniture/tvArm";
 import { alongWall, elevationForCentre, mountTvAs, mountTvOnWall, moveTvAlongWall, nearestUnit, SEATED_EYE_CM, seatToFace, turnToFace, tvMountKind, tvWall, wallLengthOf, type TvMountKind } from "@/lib/furniture/tvMount";
 import { KelvinSlider } from "../room/LightingPanel";
@@ -188,6 +189,9 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             <Button size="sm" disabled={locked} onClick={() => set(scaled(f, 1.1))}>Bigger</Button>
             <Button size="sm" disabled={locked} aria-pressed={inProportion} variant={inProportion ? "primary" : "secondary"} title="Change one measurement and the other two follow" onClick={() => setInProportion(!inProportion)}>Keep proportions</Button>
           </div>
+        )}
+        {f.modelKind !== "manufacturer" && (
+          <ProjectorOptions f={f} room={room} setParams={setParams} set={set} locked={locked} />
         )}
         {f.modelKind !== "manufacturer" && (
           <ShapeOptions
