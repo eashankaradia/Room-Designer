@@ -8,7 +8,7 @@ import { CURVED_TOP, archRise, cabinetLayout, type CabinetDoor, type CabinetLayo
 import { DOOR_T, seesThrough } from "@/lib/furniture/wardrobe";
 import { Legs } from "./primitives";
 import { BoardedBack, ShelfLights, TopSlab, WARM_LED, type StorageMats } from "./StorageParts";
-import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras } from "./WardrobeModel";
+import { Box, Gap, Handle, Leaf, WardrobeLegs, useExtras, type Extras } from "./WardrobeModel";
 import { ShelfFill, type FillKind } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
@@ -88,7 +88,13 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
             <Handle kind={lay.handle} horizontal at={[(dr.x0 + dr.x1) / 2, lay.handle === "edge" ? dr.y1 - 8.3 : flap ? dr.y1 - 5 : dr.y0 + dh / 2, zF + DOOR_T]} len={Math.min(lay.handle === "long" ? 50 : 16, (dr.x1 - dr.x0) * 0.5)} m={m} x={x} />
           </>
         );
-        if (!out) return <group key={i}>{front}</group>;
+        if (!out)
+          return (
+            <group key={i}>
+              {front}
+              <Gap x0={dr.x0 + 0.1} x1={dr.x1 - 0.1} y0={dr.y0} y1={dr.y1} z={zF} />
+            </group>
+          );
         // a flap tips out about its bottom edge, with the shoes standing in it
         if (flap)
           return (
@@ -145,6 +151,7 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
           ))}
           {lay.showInside && (lay.bays.length ? [[-w / 2 + t, lay.bays[0].x0], [lay.bays[0].x1, w / 2 - t]] : [[-w / 2 + curve + 2, w / 2 - curve - 2]]).map(([a, b], i) => <Inside key={a} at={i ? "r" : "s"} p={p} lay={lay} x0={a} x1={b} top={arched ? straight : curve ? top : doorTop - t} zB={zB + t} m={m} />)}
           <Contents p={p} only={(s) => !s.key.startsWith("d")} />
+          {!lay.showInside && !arched && lay.doors.map((dr, i) => <Gap key={`gap${i}`} x0={dr.x0} x1={dr.x1} y0={dr.y0 + 0.3} y1={dr.y1 - 0.3} z={zF} />)}
           {lay.doors.map((dr, i) => (
             <Door key={i} dr={dr} lay={lay} p={p} m={{ ...m, main: fronts }} x={x} />
           ))}

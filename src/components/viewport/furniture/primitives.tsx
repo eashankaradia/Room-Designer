@@ -3,28 +3,25 @@
 import * as React from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
+import { boardGeometry, setGrain, type Grain } from "./board";
 import type { LegStyle, ProceduralParams } from "@/lib/types";
 
 /** Shapes the furniture models share, in centimetres, standing on y = 0. */
 
-/** Box by extents in the local frame. */
-export function B({ x0, x1, y0, y1, z0, z1, m, r = 0 }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; r?: number }) {
+/** Box by extents in the local frame. With little or no rounding it is a board: eased edges, and grain along its longest side unless `grain` says. */
+export function B({ x0, x1, y0, y1, z0, z1, m, r = 0, grain }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; r?: number; grain?: Grain }) {
   const w = x1 - x0;
   const h = y1 - y0;
   const d = z1 - z0;
   if (w <= 0.01 || h <= 0.01 || d <= 0.01) return null;
   const pos: [number, number, number] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
   const radius = Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01);
-  if (radius > 0.2) {
+  if (radius > 0.6) {
     return (
       <RoundedBox args={[w, h, d]} radius={radius} smoothness={3} position={pos} material={m} castShadow receiveShadow />
     );
   }
-  return (
-    <mesh position={pos} material={m} castShadow receiveShadow>
-      <boxGeometry args={[w, h, d]} />
-    </mesh>
-  );
+  return <mesh position={pos} geometry={boardGeometry(w, h, d, grain, x0 * 0.7 + y0 * 0.3 + z0 * 0.1)} material={m} dispose={null} castShadow receiveShadow />;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -34,11 +31,23 @@ export function Bar({ a, b, r0, r1 = r0, m, seg = 12 }: { a: [number, number, nu
   const from = new THREE.Vector3(...a);
   const along = new THREE.Vector3(...b).sub(from);
   const len = along.length();
-  return (
-    <mesh position={from.addScaledVector(along, 0.5)} quaternion={new THREE.Quaternion().setFromUnitVectors(UP, along.normalize())} material={m} castShadow receiveShadow>
-      <cylinderGeometry args={[r1, r0, len, seg]} />
-    </mesh>
-  );
+  return <mesh position={from.addScaledVector(along, 0.5)} quaternion={new THREE.Quaternion().setFromUnitVectors(UP, along.normalize())} geometry={rodGeometry(r1, r0, len, seg)} material={m} dispose={null} castShadow receiveShadow />;
+}
+
+const rods = new Map<string, THREE.BufferGeometry>();
+/** An upright round bar, its grain along it. Shared between bars alike. */
+function rodGeometry(top: number, bottom: number, len: number, seg: number) {
+  return rod([top, bottom, len, seg], () => new THREE.CylinderGeometry(top, bottom, len, seg));
+}
+const turnedLeg = (size: number, h: number) => rod([size, h], () => new THREE.LatheGeometry(TURNED.map(([r, y]) => new THREE.Vector2((r * size) / 1.7, y * h)), 24));
+function rod(size: number[], make: () => THREE.BufferGeometry) {
+  const key = size.map((v) => v.toFixed(2)).join("|");
+  let g = rods.get(key);
+  if (!g) {
+    if (rods.size > 200) rods.clear();
+    rods.set(key, (g = setGrain(make(), "y", size[size.length - 1] * 1.7, size[0] * 9)));
+  }
+  return g;
 }
 
 /** A flat panel lying down, with rounded corners seen from above. */
@@ -119,11 +128,8 @@ export function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0]
           const ox = i ? 1 : -1;
           const oz = k ? 1 : -1;
           if (style === "tapered")
-            return (
-              <mesh key={key} position={[x, h / 2, z]} material={m} castShadow receiveShadow>
-                <cylinderGeometry args={[size * 0.32, size * 0.5, h, 12]} />
-              </mesh>
-            );
+            // thickest at the top, like any turned or tapered leg
+            return <Bar key={key} a={[x, 0, z]} b={[x, h, z]} r0={size * 0.32} r1={size * 0.5} m={m} seg={20} />;
           if (style === "metal")
             return (
               <mesh key={key} position={[x, h / 2, z]} material={m} castShadow receiveShadow>
@@ -133,7 +139,7 @@ export function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0]
           if (style === "splayed") {
             // feet near the corners, tops tucked in
             const lean = Math.min(h * 0.22, w * 0.2, d * 0.2);
-            return <Bar key={key} a={[x + ox * (inset - 2), 0, z + oz * (inset - 2)]} b={[x + ox * (inset - 2) - ox * lean, h, z + oz * (inset - 2) - oz * lean]} r0={size * 0.26} r1={size * 0.5} m={m} />;
+            return <Bar key={key} a={[x + ox * (inset - 2), 0, z + oz * (inset - 2)]} b={[x + ox * (inset - 2) - ox * lean, h, z + oz * (inset - 2) - oz * lean]} r0={size * 0.26} r1={size * 0.5} m={m} seg={20} />;
           }
           if (style === "hairpin") {
             const spread = Math.min(5, h * 0.3);
@@ -148,11 +154,7 @@ export function Legs({ w, d, h, style, m, inset = 5, size = 4.5, offset = [0, 0]
             );
           }
           if (style === "turned")
-            return (
-              <mesh key={key} position={[x, 0, z]} material={m} castShadow receiveShadow>
-                <latheGeometry args={[TURNED.map(([r, y]) => new THREE.Vector2((r * size) / 1.7, y * h)), 18]} />
-              </mesh>
-            );
+            return <mesh key={key} geometry={turnedLeg(size, h)} position={[x, 0, z]} material={m} dispose={null} castShadow receiveShadow />;
           return <B key={key} x0={x - size / 2} x1={x + size / 2} y0={0} y1={h} z0={z - size / 2} z1={z + size / 2} m={m} />;
         }),
       )}

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CANDELA_TO_SCENE } from "@/lib/lighting";
-import { likelyFinish, type Surface } from "./photoTextures";
+import { likelyFinish } from "@/lib/materials/likely";
+import type { Surface } from "./photoTextures";
 
 /** Things some materials say about themselves, for the photo to use (see `userData`). */
 export interface PhotoHints {

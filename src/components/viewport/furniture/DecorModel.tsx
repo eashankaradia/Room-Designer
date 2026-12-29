@@ -3,11 +3,13 @@
 import * as React from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
 import { SmallModel } from "./household/HouseholdModel";
 import { useGlowBoost, usePieceOn } from "./Powered";
+import { paddedGeometry } from "./upholstery";
 
 /**
  * Home items (category "decoration", params.decor): record player, records,
@@ -454,17 +456,34 @@ function Clock({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMat
   );
 }
 
+/** A throw folded over on itself, its fringe hanging out of one end. */
 function Throw({ w, d, h, m }: { w: number; d: number; h: number; m: DecorMats }) {
   const layers = Math.max(2, Math.min(4, Math.round(h / 2.5)));
   const t = h / layers;
+  const fringe = Math.min(4, w * 0.1);
+  const strands = React.useMemo(() => {
+    const r = mulberry32(19);
+    const n = Math.round(d / 0.8);
+    return mergeGeometries(
+      Array.from({ length: layers * n }, (_, i) => {
+        const y = (Math.floor(i / n) + 0.4 + r() * 0.2) * t;
+        const len = fringe * (0.8 + r() * 0.2);
+        const g = new THREE.CylinderGeometry(0.07, 0.17, len + 1, 5);
+        g.rotateZ(Math.PI / 2 - 0.12 * r()).rotateY((r() - 0.5) * 0.3);
+        return g.translate(w / 2 - fringe + len / 2 - 0.5, y - Math.min(0.3, t * 0.1), ((i % n) + 0.5) * (d / n) - d / 2);
+      }),
+    )!;
+  }, [w, d, t, layers, fringe]);
+  React.useEffect(() => () => strands.dispose(), [strands]);
   return (
     <group>
-      {Array.from({ length: layers }, (_, i) => (
-        <group key={i}>
-          <Bx x0={-w / 2 + i * 0.3} x1={w / 2 - i * 0.2} y0={i * t} y1={(i + 1) * t} z0={-d / 2 + i * 0.2} z1={d / 2 - i * 0.3} m={m.fabric} r={t * 0.48} />
-          <Bx x0={w / 2 - i * 0.2 - w * 0.16} x1={w / 2 - i * 0.2 - w * 0.12} y0={i * t + 0.05} y1={(i + 1) * t - 0.05} z0={-d / 2 + i * 0.2 - 0.02} z1={d / 2 - i * 0.3 + 0.02} m={m.accent} />
-        </group>
-      ))}
+      {Array.from({ length: layers }, (_, i) => {
+        const [x0, x1] = [-w / 2 + i * 0.4, w / 2 - fringe - ((i * 7) % 3) * 0.3];
+        const [z0, z1] = [-d / 2 + ((i * 5) % 3) * 0.3, d / 2 - ((i * 4) % 3) * 0.4];
+        // each fold sinks into the one under it
+        return <mesh key={i} geometry={paddedGeometry({ w: x1 - x0, h: t * 1.12, d: z1 - z0, r: t * 0.5, swell: t * 0.1, seed: i + 3 })} position={[(x0 + x1) / 2, i * t + (t * 1.12) / 2 - (i ? t * 0.12 : 0), (z0 + z1) / 2]} material={m.fabric} dispose={null} castShadow receiveShadow />;
+      })}
+      <mesh geometry={strands} material={m.accent} castShadow receiveShadow />
     </group>
   );
 }

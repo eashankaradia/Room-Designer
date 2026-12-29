@@ -33,17 +33,6 @@ export interface Surface {
 const DRAWN_RELIEF: Record<string, number> = { rattan: 0.18, wicker: 0.25, quilted: 0.6, knit: 0.5, waffle: 0.2, tiles: 0.12, bamboo: 0.04, reclaimed: 0.08 };
 export const drawnRelief = (finish: string) => DRAWN_RELIEF[finish];
 
-/** What a piece with no finish chosen is most likely made of: nothing in a real room is a flat colour. */
-export function likelyFinish(color: THREE.Color, roughness: number, metalness: number): string | null {
-  if (metalness > 0.5) return null;
-  if (roughness >= 0.88) return "linen";
-  const c = { h: 0, s: 0, l: 0 };
-  color.getHSL(c, THREE.SRGBColorSpace);
-  const wooden = c.h > 0.03 && c.h < 0.13 && c.s > 0.16 && c.l > 0.1 && c.l < 0.72;
-  if (!wooden) return "brushmarks";
-  return c.l > 0.5 ? "oak" : c.l > 0.3 ? "walnut" : "darkOak";
-}
-
 const wrap = (t: THREE.Texture, colour: boolean) => {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -160,13 +149,18 @@ function layFloor(id: FloorMaterialId, size: number, colour: HTMLCanvasElement |
 export async function paintFloor(id: FloorMaterialId, canvas: HTMLCanvasElement): Promise<boolean> {
   const w = pictureOf(id);
   const def = floorMaterial(id);
-  if (!w || (def.group !== "Wood" && id !== "stone-tile")) return false;
+  const carpet = def.group === "Carpet";
+  if (!w || (def.group !== "Wood" && id !== "stone-tile" && !carpet)) return false;
   const store = new SurfaceStore(true);
   const pic = await store.picture(w);
   if (!pic) return false;
-  const { colour } = layFloor(id, canvas.width, pic, null);
   const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(colour, 0, 0);
+  if (carpet) {
+    // whole repeats of the pile across the floor's own tile, so that it still joins up
+    const n = Math.round(def.tileCm / PICTURES[w].tileCm);
+    const size = canvas.width / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) ctx.drawImage(pic, i * size, j * size, size, size);
+  } else ctx.drawImage(layFloor(id, canvas.width, pic, null).colour, 0, 0);
   tintPixels(ctx, canvas.width, new THREE.Color(def.swatch).multiplyScalar(PICTURES[w].gain ?? 1));
   return true;
 }
