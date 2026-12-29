@@ -4,6 +4,7 @@ import * as React from "react";
 import { ColorField, FieldLabel, NumberField, Select, Slider, Segmented } from "@/components/ui";
 import type { WindowDressing, WindowDressingKind } from "@/lib/types";
 import { defaultDressing } from "@/lib/defaults";
+import { blackoutStops, canBlackOut, canSeal, choiceOf, isBlackout, isSealed, readChoice, type DressingChoice } from "@/lib/blackout";
 import { MIN_CURTAIN_CM, curtainSpan, extendForWidth, hangingColor, hangingOf, maxCurtainWidth, openCurtainWidth, type CurtainHanging, type WindowSpot } from "@/lib/curtains";
 
 export const HANGING_OPTIONS: Array<{ value: CurtainHanging; label: string }> = [
@@ -23,9 +24,25 @@ export const DRESSING_OPTIONS: Array<{ value: WindowDressingKind; label: string 
   { value: "shutters", label: "Shutters" },
 ];
 
-const BLIND_OPTIONS = DRESSING_OPTIONS.filter((o) => o.value !== "curtains" && o.value !== "sheers" && o.value !== "shutters").map((o) =>
-  o.value === "none" ? { ...o, label: "No blind" } : o,
+type Choice = { value: DressingChoice; label: string; group?: string };
+
+/** These kinds, with the ones that come in blackout fabric listed under a heading of their own. */
+const withBlackout = (kinds: typeof DRESSING_OPTIONS): Choice[] => [
+  ...kinds.filter((o) => o.value === "none"),
+  ...kinds.filter((o) => canBlackOut(o.value)).map((o): Choice => ({ value: `blackout:${o.value}`, label: `Blackout ${o.label.toLowerCase()}`, group: "Blackout" })),
+  ...kinds.filter((o) => o.value !== "none").map((o): Choice => ({ ...o, group: "Lets some light in" })),
+];
+
+const ALL_CHOICES = withBlackout(DRESSING_OPTIONS);
+const BLIND_CHOICES = withBlackout(
+  DRESSING_OPTIONS.filter((o) => o.value !== "curtains" && o.value !== "sheers" && o.value !== "shutters").map((o) => (o.value === "none" ? { ...o, label: "No blind" } : o)),
 );
+
+/** The dressing after picking from the list. */
+function chosen(c: DressingChoice, prev: WindowDressing | undefined): WindowDressing | undefined {
+  const { kind, blackout } = readChoice(c);
+  return kind === "none" ? undefined : defaultDressing(kind, prev, blackout);
+}
 
 const isCurtainKind = (k: WindowDressingKind) => k === "curtains" || k === "sheers";
 
@@ -35,22 +52,22 @@ export function WindowDressingEditor({ dressing, spot, onChange }: { dressing: W
   const isCurtain = isCurtainKind(kind);
   return (
     <div className="space-y-3.5">
-      <Select<WindowDressingKind>
+      <Select<DressingChoice>
         label="Curtains or blind"
-        value={kind}
-        options={DRESSING_OPTIONS}
-        onChange={(k) => onChange(k === "none" ? undefined : defaultDressing(k, dressing))}
+        value={choiceOf(dressing)}
+        options={ALL_CHOICES}
+        onChange={(c) => onChange(chosen(c, dressing))}
       />
       {dressing && kind !== "none" && (
         <>
           <DressingFields d={dressing} spot={spot} onChange={onChange} />
           {isCurtain && (
             <div className="space-y-3.5 rounded-lg border border-line p-2.5">
-              <Select<WindowDressingKind>
+              <Select<DressingChoice>
                 label="Blind behind the curtains"
-                value={dressing.blind?.kind ?? "none"}
-                options={BLIND_OPTIONS}
-                onChange={(k) => onChange({ ...dressing, blind: k === "none" ? undefined : defaultDressing(k, dressing.blind) })}
+                value={choiceOf(dressing.blind)}
+                options={BLIND_CHOICES}
+                onChange={(c) => onChange({ ...dressing, blind: chosen(c, dressing.blind) })}
               />
               {dressing.blind && <DressingFields d={dressing.blind} spot={spot} onChange={(b) => onChange({ ...dressing, blind: b })} />}
             </div>
@@ -71,6 +88,7 @@ function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: Window
     isCurtain || kind === "vertical" ? (v === 0 ? "Open" : v === 100 ? "Closed" : `${v}%`) : kind === "shutters" ? (v === 0 ? "Open" : v === 100 ? "Shut" : `${v}%`) : v === 0 ? "Raised" : v === 100 ? "Down" : `${v}%`;
   return (
     <>
+      {isBlackout(d) && <BlackoutFields d={d} isCurtain={isCurtain} onChange={onChange} />}
       {isCurtain && (
         <div>
           <FieldLabel>Hang from</FieldLabel>
@@ -104,6 +122,29 @@ function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: Window
         <ColorField label={isCurtain ? (hangingOf(d) === "track" ? "Track" : "Pole") : kind === "venetian" ? "Ladder tape and rail" : "Rail"} value={d.hardwareColor} onChange={(hardwareColor) => onChange({ ...d, hardwareColor })} />
       )}
     </>
+  );
+}
+
+/** Whether light gets round the edges, and how much is stopped altogether. */
+function BlackoutFields({ d, isCurtain, onChange }: { d: WindowDressing; isCurtain: boolean; onChange: (d: WindowDressing) => void }) {
+  return (
+    <div>
+      {canSeal(d.kind) && (
+        <>
+          <FieldLabel>Edges</FieldLabel>
+          <Segmented<"open" | "sealed">
+            ariaLabel={isCurtain ? "Curtain edges" : "Blind edges"}
+            value={isSealed(d) ? "sealed" : "open"}
+            onChange={(v) => onChange({ ...d, sealed: v === "sealed" })}
+            options={[
+              { value: "open", label: "Open" },
+              { value: "sealed", label: isCurtain ? "Wrap to wall" : "Side channels" },
+            ]}
+          />
+        </>
+      )}
+      <p className="mt-1.5 text-[11px] text-muted">Stops {Math.round(blackoutStops(d)! * 100)}% of the light when closed.</p>
+    </div>
   );
 }
 

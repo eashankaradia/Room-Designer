@@ -12,7 +12,8 @@ import { Box, Gap, Handle, Leaf, WardrobeLegs, useExtras, type Extras } from "./
 import { ShelfFill, type FillKind } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
-import { STEEL_JOINT, hasThings, storageSpaces } from "@/lib/furniture/storage";
+import { STEEL_JOINT, hasThings, isOnTop, storageSpaces } from "@/lib/furniture/storage";
+import { glowWay, litFrom } from "@/lib/furniture/shelfGlow";
 import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 import { usePieceOn } from "./Powered";
 
@@ -25,11 +26,11 @@ export function CabinetModel({ p, m }: { p: FurniturePlacement; m: StorageMats }
   const lay = cabinetLayout(p);
   const x = useExtras();
   const on = usePieceOn();
-  const lit = p.params.led && on ? storageSpaces(p).filter((s) => s.visible && s.kind === "shelf" && lay.kind !== "shoe") : [];
+  const lit = p.params.led && on ? storageSpaces(p).filter((s) => s.visible && s.kind === "shelf" && !isOnTop(s.key) && lay.kind !== "shoe") : [];
   return (
     <group>
       {lay.grid ? <SteelFramed p={p} lay={lay} m={m} x={x} /> : <Carcass p={p} lay={lay} m={m} x={x} />}
-      {lit.length > 0 && <ShelfLights areas={lit.map((s) => ({ x0: s.x0, x1: s.x1, y0: s.y, y1: s.y + s.clear, z0: s.z0 + (p.params.backPanel === "boarded" ? 0.9 : 0.1), z1: s.z1 }))} color={p.params.ledColor ?? WARM_LED} />}
+      {lit.length > 0 && <ShelfLights areas={litFrom(lit.map((s) => ({ x0: s.x0, x1: s.x1, y0: s.y, y1: s.y + s.clear, z0: s.z0 + (p.params.backPanel === "boarded" ? 0.9 : 0.1), z1: s.z1 })), glowWay(p.params))} color={p.params.ledColor ?? WARM_LED} />}
     </group>
   );
 }
