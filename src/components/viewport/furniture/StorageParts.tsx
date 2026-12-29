@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { CellFront, DoorHandle, DoorStyle, PartId } from "@/lib/types";
+import type { Lit } from "@/lib/furniture/shelfGlow";
 import type { UnitCell } from "@/lib/furniture/units";
 import { DOOR_T, pairHinges } from "@/lib/furniture/wardrobe";
 import { surfaceMaterial } from "../surfaceMaterials";
@@ -84,17 +85,8 @@ export const BoardedBack = ({ area, z, m }: { area: Rect; z: number; m: THREE.Ma
 export const WARM_LED = "#ffd9a0";
 const noRay = () => null;
 
-/** An area lit from above by a strip of light: where the strip is, and the back it washes down. */
-export interface Lit extends Rect {
-  /** The back, and how far in front of it the strip is. */
-  z0: number;
-  z1: number;
-  /** Glow only, with no strip: under an arch there is nowhere to fix one. */
-  noStrip?: boolean;
-}
-
 /**
- * Strip lights over shelves, and the glow they throw down the back. Drawn, not
+ * Strip lights under or on top of shelves, and the glow they throw over the back. Drawn, not
  * real lights, so any number of shelves can have them without slowing the room.
  */
 export function ShelfLights({ areas, color }: { areas: Lit[]; color: string }) {
@@ -105,26 +97,30 @@ export function ShelfLights({ areas, color }: { areas: Lit[]; color: string }) {
     const pos = { strips: [] as number[], wash: [] as number[] };
     const tint: number[] = [];
     const quad = (to: number[], a: number[], b: number[], d: number[], e: number[]) => to.push(...a, ...b, ...d, ...a, ...d, ...e);
-    for (const { x0, x1, y0, y1, z0, z1, noStrip } of list) {
+    for (const { x0, x1, y0, y1, z0, z1, up, noStrip } of list) {
       if (x1 - x0 < 3 || y1 - y0 < 4) continue;
       const [a, b] = [x0 + 1, x1 - 1];
-      // the strip, seen from in front and from below
-      const z = Math.max(z0 + 1.4, z1 - 3);
-      if (!noStrip) quad(pos.strips, [a, y1 - 0.9, z], [b, y1 - 0.9, z], [b, y1 - 0.05, z], [a, y1 - 0.05, z]);
-      if (!noStrip) quad(pos.strips, [a, y1 - 0.9, z - 1.2], [b, y1 - 0.9, z - 1.2], [b, y1 - 0.9, z], [a, y1 - 0.9, z]);
-      // brightest under the strip, gone by the bottom, softer at each end
+      // the strip, seen from in front and from below: near the front edge under a shelf, or right at the back on top
+      // of one (behind what stands there), where it is seen from above
+      const z = up ? z0 + 2.4 : Math.max(z0 + 1.4, z1 - 3);
+      const [edge, face] = up ? [y0 + 0.05, y0 + 0.9] : [y1 - 0.05, y1 - 0.9];
+      if (!noStrip) quad(pos.strips, [a, face, z], [b, face, z], [b, edge, z], [a, edge, z]);
+      if (!noStrip) quad(pos.strips, [a, face, z - 1.2], [b, face, z - 1.2], [b, face, z], [a, face, z]);
+      // brightest beside the strip, gone by the far side, softer at each end
       const steps = [[1, 0.28], [0.72, 0.16], [0.35, 0.06], [0, 0.01]];
       const ends = Math.min(8, (b - a) / 3);
       const xs = [[a, 0.35], [a + ends, 1], [b - ends, 1], [b, 0.35]];
       for (let j = 0; j < steps.length - 1; j++)
         for (let i = 0; i < xs.length - 1; i++) {
-          const at = (k: number, l: number) => [xs[k][0], y0 + (y1 - y0) * steps[l][0], z0 + 0.15];
-          quad(pos.wash, at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j));
+          const at = (k: number, l: number) => [xs[k][0], up ? y1 - (y1 - y0) * steps[l][0] : y0 + (y1 - y0) * steps[l][0], z0 + 0.15];
+          // glowing up, the rows run the other way: swap them so it still faces the front
+          const [low, high] = up ? [j, j + 1] : [j + 1, j];
+          quad(pos.wash, at(i, low), at(i + 1, low), at(i + 1, high), at(i, high));
           const lit = (k: number, l: number) => {
             const s = xs[k][1] * steps[l][1];
             return [c.r * s, c.g * s, c.b * s];
           };
-          quad(tint, lit(i, j + 1), lit(i + 1, j + 1), lit(i + 1, j), lit(i, j));
+          quad(tint, lit(i, low), lit(i + 1, low), lit(i + 1, high), lit(i, high));
         }
     }
     const geometry = (at: number[]) => new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
