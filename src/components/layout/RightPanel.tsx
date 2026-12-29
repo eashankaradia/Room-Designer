@@ -497,13 +497,13 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
       <Section title="Finish">
         <Switch
           label="Own finish for this wall"
-          description={room.wallFinishes[wall] ? finishLabel(room.wallFinishes[wall]!, room.ceilingHeightCm) : `Using the room's ${finishLabel(room.wallFinish, room.ceilingHeightCm).toLowerCase()}`}
+          description={room.wallFinishes[wall] ? finishLabel(room.wallFinishes[wall]!, room.ceilingHeightCm, len) : `Using the room's ${finishLabel(room.wallFinish, room.ceilingHeightCm, len).toLowerCase()}`}
           checked={!!room.wallFinishes[wall]}
           onChange={(on) => setWallFinish(room.id, wall, on ? structuredClone(room.wallFinish) : null)}
         />
         {room.wallFinishes[wall] && (
           <div className="mt-3">
-            <WallFinishEditor finish={room.wallFinishes[wall]!} ceilingCm={room.ceilingHeightCm} onChange={(f) => setWallFinish(room.id, wall, f)} />
+            <WallFinishEditor finish={room.wallFinishes[wall]!} ceilingCm={room.ceilingHeightCm} wallCm={len} onChange={(f) => setWallFinish(room.id, wall, f)} />
           </div>
         )}
       </Section>

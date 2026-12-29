@@ -1,3 +1,4 @@
+import { finishParts, uprightRuns } from "../src/lib/geometry/walls";
 import { describe, expect, it } from "vitest";
 import { sofaLayout, type LRect } from "../src/lib/furniture/sofa";
 import { footprintParts, partsOverlap, footprint, bounds } from "../src/lib/geometry/furniture";
@@ -5,7 +6,7 @@ import { PRESETS, placementFromPreset, tvSize } from "../src/lib/furniture/catal
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { kelvinToRgb, applyPreset, editLighting, effectiveLevel, defaultLight, pointCandela, spotCandela } from "../src/lib/lighting";
 import { migrateRoomV4 } from "../src/lib/store/projectStore";
-import { finishLabel, panelSplit, resolveWallFinish, WALLPAPERS, PANELLING, DECORATIVE } from "../src/lib/materials/walls";
+import { finishLabel, panelSpan, panelSplit, resolveWallFinish, WALLPAPERS, PANELLING, DECORATIVE } from "../src/lib/materials/walls";
 import type { FurniturePlacement, Room } from "../src/lib/types";
 
 const room = (): Room => createRoom("p", { ...DEFAULT_ROOM_INPUT, name: "Living room" });
@@ -125,6 +126,32 @@ describe("wall finishes", () => {
     expect(panelSplit({ ...tiles, panelHeightCm: 90 }, 240)).toBeNull();
     expect(finishLabel({ ...tiles, decorativeHeightCm: 135 }, 240)).toBe("Metro tiles up to 135 cm");
     expect(finishLabel(tiles, 240)).toBe("Metro tiles");
+  });
+
+  it("runs panelling part of the way along a wall, wherever it is put, and never past the corners", () => {
+    const p = { kind: "panelling", color: "#fff", panelling: "shaker", panelWidthCm: 200 } as const;
+    expect(panelSpan(p, 500)).toEqual([150, 350]);
+    expect(panelSpan({ ...p, panelPlace: "left" }, 500)).toEqual([0, 200]);
+    expect(panelSpan({ ...p, panelPlace: "right" }, 500)).toEqual([300, 500]);
+    expect(panelSpan({ ...p, panelPlace: "custom", panelFromCm: 40 }, 500)).toEqual([40, 240]);
+    expect(panelSpan({ ...p, panelPlace: "custom", panelFromCm: 450 }, 500)).toEqual([300, 500]);
+    // panelling saved without a width, or wider than a short wall, covers the wall
+    expect(panelSpan({ ...p, panelWidthCm: undefined }, 500)).toBeNull();
+    expect(panelSpan(p, 180)).toBeNull();
+    expect(panelSpan({ ...p, kind: "paint" }, 500)).toBeNull();
+    expect(finishLabel({ ...p, panelHeightCm: 90 }, 240, 500)).toBe("Shaker panels up to 90 cm, 200 cm wide");
+    expect(finishLabel(p, 240, 180)).toBe("Shaker panels");
+  });
+
+  it("cuts a wall round part-width panelling without losing any of it", () => {
+    const rects = [{ x0: 0, x1: 120, y0: 0, y1: 240 }, { x0: 120, x1: 500, y0: 0, y1: 240 }];
+    const parts = finishParts(rects, { x0: 100, x1: 300, y1: 90 });
+    const area = (ps: typeof parts) => ps.reduce((n, { r }) => n + (r.x1 - r.x0) * (r.y1 - r.y0), 0);
+    expect(area(parts)).toBe(500 * 240);
+    expect(area(parts.filter((x) => x.covered))).toBe(200 * 90);
+    // the strip at the end of the panelling stops at a door and carries on above a window
+    expect(uprightRuns(100, 104, 90, [{ x0: 80, x1: 160, y0: 0, y1: 200 }])).toEqual([]);
+    expect(uprightRuns(100, 104, 240, [{ x0: 80, x1: 160, y0: 90, y1: 200 }])).toEqual([[0, 90], [200, 240]]);
   });
 
   it("defines every pattern with a real tile size", () => {

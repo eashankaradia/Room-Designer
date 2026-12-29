@@ -107,9 +107,15 @@ export interface WallFinish {
   panelling?: PanellingStyle;
   /** Panelling height from the floor. 0 means full height. Painted wall above. */
   panelHeightCm?: number;
+  /** How far along the wall panelling runs. 0 or unset means the whole wall. Painted wall either side. */
+  panelWidthCm?: number;
+  /** Where panelling narrower than its wall sits, facing the wall from inside. Unset means the middle. */
+  panelPlace?: "left" | "centre" | "right" | "custom";
+  /** For a custom place: the gap from the wall's left corner. */
+  panelFromCm?: number;
   /** How far up tiles, brick or plaster go from the floor. 0 or unset means full height. Painted wall above. */
   decorativeHeightCm?: number;
-  /** Paint colour above part-height panelling, tiles, brick or plaster. */
+  /** Paint colour above part-height panelling, tiles, brick or plaster, and beside part-width panelling. */
   upperColor?: string;
   decorative?: DecorativeFinish;
 }

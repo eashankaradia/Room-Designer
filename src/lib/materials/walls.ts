@@ -661,9 +661,18 @@ export function panelSplit(f: WallFinish, ceilingCm: number): number | null {
   return hgt > 0 && hgt < ceilingCm ? hgt : null;
 }
 
+/** Where part-width panelling starts and stops along a wall, from its left corner; null when it runs the whole wall. */
+export function panelSpan(f: WallFinish, wallCm: number): [number, number] | null {
+  const w = (f.kind === "panelling" ? f.panelWidthCm : 0) ?? 0;
+  if (w <= 0 || w >= wallCm) return null;
+  const spare = wallCm - w;
+  const place = f.panelPlace ?? "centre";
+  const from = place === "left" ? 0 : place === "right" ? spare : place === "custom" ? Math.min(spare, Math.max(0, f.panelFromCm ?? 0)) : spare / 2;
+  return [from, from + w];
+}
+
 /** Canvas size and scale for drawing a pattern tile. Full-height patterns use the band height. */
-export function tileSize(def: PatternDef<string>, bandHeightCm: number, maxPx = 1024) {
-  const wCm = def.tileWCm;
+export function tileSize(def: PatternDef<string>, bandHeightCm: number, maxPx = 1024, wCm = def.tileWCm) {
   const hCm = def.tileHCm || bandHeightCm;
   const ppc = Math.min(10, maxPx / Math.max(wCm, hCm));
   return { wCm, hCm, ppc, wPx: Math.max(8, Math.round(wCm * ppc)), hPx: Math.max(8, Math.round(hCm * ppc)) };
@@ -676,10 +685,11 @@ export function patternKey(f: WallFinish, bandHeightCm: number) {
   return [def.id, f.color, f.patternColor ?? def.defaultPattern, def.tileHCm ? "" : Math.round(bandHeightCm)].join("|");
 }
 
-/** The finish in words; given the ceiling height, it also says where a part-height finish stops. */
-export function finishLabel(f: WallFinish, ceilingCm?: number): string {
+/** The finish in words; given the ceiling height (and the wall's length), it also says where a part-height or part-width finish stops. */
+export function finishLabel(f: WallFinish, ceilingCm?: number, wallCm = Infinity): string {
   const def = patternOf(f);
   if (!def) return `${SHEENS[f.sheen ?? "matt"].label} paint`;
   const split = ceilingCm === undefined ? null : panelSplit(f, ceilingCm);
-  return split === null ? def.name : `${def.name} up to ${Math.round(split)} cm`;
+  const wide = ceilingCm !== undefined && panelSpan(f, wallCm) ? `, ${Math.round(f.panelWidthCm!)} cm wide` : "";
+  return (split === null ? def.name : `${def.name} up to ${Math.round(split)} cm`) + wide;
 }

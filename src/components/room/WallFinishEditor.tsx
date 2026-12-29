@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ColorField, FieldLabel, NumberField, Segmented, cx } from "@/components/ui";
 import type { PaintSheen, WallFinish, WallFinishKind } from "@/lib/types";
-import { DECORATIVE, DEFAULT_UPPER_COLOR, PANELLING, SHEENS, WALLPAPERS, type PatternDef } from "@/lib/materials/walls";
+import { DECORATIVE, DEFAULT_UPPER_COLOR, PANELLING, SHEENS, WALLPAPERS, panelSpan, panelSplit, type PatternDef } from "@/lib/materials/walls";
 
 const thumbCache = new Map<string, string>();
 
@@ -65,7 +65,7 @@ const KIND_OPTIONS: Array<{ value: WallFinishKind; label: string }> = [
 const SHEEN_OPTIONS = (Object.keys(SHEENS) as PaintSheen[]).map((s) => ({ value: s, label: SHEENS[s].label }));
 
 /** Edits one wall finish. Every control changes something visible in 3D. The house's outside walls are one finish from top to bottom. */
-export function WallFinishEditor({ finish, onChange, ceilingCm, outside = false }: { finish: WallFinish; onChange: (f: WallFinish) => void; ceilingCm: number; outside?: boolean }) {
+export function WallFinishEditor({ finish, onChange, ceilingCm, wallCm, outside = false }: { finish: WallFinish; onChange: (f: WallFinish) => void; ceilingCm: number; /** The wall's length; left out when the finish is for every wall. */ wallCm?: number; outside?: boolean }) {
   const kind = finish.kind ?? "paint";
   const set = (patch: Partial<WallFinish>) => onChange({ ...finish, ...patch });
   const setKind = (k: WallFinishKind) => {
@@ -86,6 +86,9 @@ export function WallFinishEditor({ finish, onChange, ceilingCm, outside = false 
   const defaultPattern =
     kind === "wallpaper" ? WALLPAPERS.find((d) => d.id === finish.wallpaper)?.defaultPattern : kind === "panelling" ? PANELLING.find((d) => d.id === finish.panelling)?.defaultPattern : decorative?.defaultPattern;
 
+  const partHeight = panelSplit(finish, ceilingCm) !== null && !(outside && kind === "decorative");
+  const partWidth = !outside && panelSpan(finish, wallCm ?? Infinity) !== null;
+
   return (
     <div className="space-y-3.5">
       <Segmented<WallFinishKind> ariaLabel="Finish type" value={kind} onChange={setKind} options={KIND_OPTIONS} />
@@ -100,7 +103,8 @@ export function WallFinishEditor({ finish, onChange, ceilingCm, outside = false 
           <Segmented<PaintSheen> ariaLabel="Sheen" value={finish.sheen ?? (kind === "panelling" ? "eggshell" : "matt")} onChange={(sheen) => set({ sheen })} options={SHEEN_OPTIONS} />
         </div>
       )}
-      {kind === "panelling" && <HeightFields what="Panelling" height={finish.panelHeightCm ?? 0} half={120} ceilingCm={ceilingCm} onHeight={(panelHeightCm) => set({ panelHeightCm })} finish={finish} set={set} />}
+      {kind === "panelling" && <HeightFields what="Panelling" height={finish.panelHeightCm ?? 0} half={120} ceilingCm={ceilingCm} onHeight={(panelHeightCm) => set({ panelHeightCm })} />}
+      {kind === "panelling" && !outside && <WidthFields finish={finish} wallCm={wallCm} set={set} />}
       {kind === "decorative" && !outside && (
         <HeightFields
           what={decorative?.id === "metroTile" ? "Tile" : decorative?.id === "brick" ? "Brick" : "Plaster"}
@@ -109,16 +113,15 @@ export function WallFinishEditor({ finish, onChange, ceilingCm, outside = false 
           halfLabel="Halfway"
           ceilingCm={ceilingCm}
           onHeight={(decorativeHeightCm) => set({ decorativeHeightCm })}
-          finish={finish}
-          set={set}
         />
       )}
+      {(partHeight || partWidth) && <ColorField label={partHeight && partWidth ? "Wall around" : partWidth ? "Wall beside" : "Wall above"} value={finish.upperColor ?? DEFAULT_UPPER_COLOR} onChange={(upperColor) => set({ upperColor })} />}
     </div>
   );
 }
 
-/** How far up the wall a finish goes, and the paint above it. A height of 0 is floor to ceiling. */
-function HeightFields({ what, height, half, halfLabel = String(half), ceilingCm, onHeight, finish, set }: { what: string; height: number; half: number; halfLabel?: string; ceilingCm: number; onHeight: (cm: number) => void; finish: WallFinish; set: (patch: Partial<WallFinish>) => void }) {
+/** How far up the wall a finish goes. A height of 0 is floor to ceiling. */
+function HeightFields({ what, height, half, halfLabel = String(half), ceilingCm, onHeight }: { what: string; height: number; half: number; halfLabel?: string; ceilingCm: number; onHeight: (cm: number) => void }) {
   const full = height <= 0 || height >= ceilingCm;
   return (
     <>
@@ -137,7 +140,51 @@ function HeightFields({ what, height, half, halfLabel = String(half), ceilingCm,
         />
       </div>
       {!full && <NumberField label={`${what} height`} value={height} min={20} max={ceilingCm - 5} onCommit={onHeight} hint="from the floor" />}
-      {!full && <ColorField label="Wall above" value={finish.upperColor ?? DEFAULT_UPPER_COLOR} onChange={(upperColor) => set({ upperColor })} />}
+    </>
+  );
+}
+
+/** How far along the wall panelling runs, and where it sits. A width of 0 is the whole wall. */
+function WidthFields({ finish, wallCm, set }: { finish: WallFinish; wallCm?: number; set: (patch: Partial<WallFinish>) => void }) {
+  const width = finish.panelWidthCm ?? 0;
+  const full = panelSpan(finish, wallCm ?? Infinity) === null;
+  const half = wallCm === undefined ? null : Math.round(wallCm / 2);
+  const place = finish.panelPlace ?? "centre";
+  const spare = wallCm === undefined ? 1000 : Math.floor(wallCm - width);
+  return (
+    <>
+      <div>
+        <FieldLabel>Width</FieldLabel>
+        <Segmented<string>
+          ariaLabel="Panelling width"
+          value={full ? "full" : width === half ? "half" : "custom"}
+          onChange={(v) => set({ panelWidthCm: v === "full" ? 0 : v === "half" ? half! : half === null ? 150 : Math.max(20, Math.min(150, half - 10)) })}
+          options={[...(half === null ? [] : [{ value: "half", label: "Half" }]), { value: "full", label: "Full" }, { value: "custom", label: "Custom" }]}
+        />
+      </div>
+      {!full && (
+        <>
+          <NumberField label="Panelling width" value={width} min={20} max={wallCm === undefined ? 2000 : Math.floor(wallCm)} onCommit={(panelWidthCm) => set({ panelWidthCm })} hint="along the wall" />
+          <div>
+            <FieldLabel>Position</FieldLabel>
+            <Segmented<NonNullable<WallFinish["panelPlace"]>>
+              ariaLabel="Panelling position"
+              value={place}
+              onChange={(panelPlace) => {
+                const from = wallCm === undefined ? 0 : Math.round(panelSpan(finish, wallCm)![0]);
+                set(panelPlace === "custom" ? { panelPlace, panelFromCm: from } : { panelPlace });
+              }}
+              options={[
+                { value: "left", label: "Left" },
+                { value: "centre", label: "Middle" },
+                { value: "right", label: "Right" },
+                { value: "custom", label: "Custom" },
+              ]}
+            />
+          </div>
+          {place === "custom" && <NumberField label="From left corner" value={Math.min(spare, finish.panelFromCm ?? 0)} min={0} max={spare} onCommit={(panelFromCm) => set({ panelFromCm })} hint="facing the wall" />}
+        </>
+      )}
     </>
   );
 }

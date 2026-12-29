@@ -12,7 +12,7 @@ import { FLOOR_MATERIALS, floorsFor, type FloorMaterialDef } from "@/lib/materia
 import { finishLabel, patternOf, resolveWallFinish } from "@/lib/materials/walls";
 import { type BayWindowFeature, type MaterialScheme, type SkirtingProfile, type WallFinish, type WallId, type WindowFeature } from "@/lib/types";
 import { wallLength } from "@/lib/geometry/room";
-import { wallIds, wallName } from "@/lib/geometry/shape";
+import { wallName, wallsOf } from "@/lib/geometry/shape";
 import { PatternThumb, WallFinishEditor } from "./WallFinishEditor";
 import { WindowDressingEditor } from "./WindowDressingEditor";
 
@@ -98,7 +98,7 @@ export function MaterialsPanel() {
         <WallFinishEditor finish={room.wallFinish} ceilingCm={room.ceilingHeightCm} onChange={(f) => setWallFinish(room.id, null, f)} />
         <p className="mb-2 mt-5 text-[11.5px] text-muted">Individual walls</p>
         <div className="space-y-1.5">
-          {wallIds(room).map((w) => {
+          {wallsOf(room).map(({ id: w, length }) => {
             const own = room.wallFinishes[w];
             const f = resolveWallFinish(room, w);
             const open = openWall === w;
@@ -108,7 +108,7 @@ export function MaterialsPanel() {
                   <WallSwatch finish={f} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] text-ink">{wallName(room, w)}</p>
-                    <p className="truncate text-[11px] text-muted">{own ? finishLabel(own, room.ceilingHeightCm) : "Same as the room"}</p>
+                    <p className="truncate text-[11px] text-muted">{own ? finishLabel(own, room.ceilingHeightCm, length) : "Same as the room"}</p>
                   </div>
                   {own ? (
                     <>
@@ -127,7 +127,7 @@ export function MaterialsPanel() {
                 </div>
                 {own && open && (
                   <div className="border-t border-line p-2.5">
-                    <WallFinishEditor finish={own} ceilingCm={room.ceilingHeightCm} onChange={(nf) => setWallFinish(room.id, w, nf)} />
+                    <WallFinishEditor finish={own} ceilingCm={room.ceilingHeightCm} wallCm={length} onChange={(nf) => setWallFinish(room.id, w, nf)} />
                   </div>
                 )}
               </div>
