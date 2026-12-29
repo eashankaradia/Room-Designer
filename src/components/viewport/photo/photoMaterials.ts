@@ -18,6 +18,8 @@ export interface PhotoHints {
   floor?: string;
   /** The top of a rug, this big (cm). */
   pileCm?: [number, number];
+  /** Its vertex colours are shade in the folds, which real light makes by itself. */
+  foldShade?: boolean;
   /** A lit screen: its white, in nits. */
   nits?: number;
 }
@@ -36,7 +38,7 @@ export function photoMaterial(source: THREE.Material): THREE.MeshPhysicalMateria
   for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "bumpMap", "emissiveMap", "alphaMap"] as const) if (s[k]) out[k] = s[k];
   if (s.normalScale) out.normalScale.copy(s.normalScale);
   if (s.bumpMap) out.bumpScale = s.bumpScale;
-  out.vertexColors = s.vertexColors;
+  out.vertexColors = s.vertexColors && !hintsOf(s).foldShade;
   out.flatShading = !!s.flatShading;
   out.alphaTest = s.alphaTest;
   if (s.isMeshBasicMaterial) {

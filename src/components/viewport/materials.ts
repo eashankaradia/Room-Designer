@@ -140,6 +140,22 @@ export function wallMaterials(f: WallFinish, ceilingCm: number, wallCm: number):
   };
 }
 
+/** Window glass: clear when looked through straight on, and more and more of a mirror from the side. */
+function paneMaterial(params: THREE.MeshPhysicalMaterialParameters) {
+  const m = new THREE.MeshPhysicalMaterial(params);
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `vec3 paneView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+      float paneEdge = pow(1.0 - abs(dot(normal, paneView)), 4.0);
+      diffuseColor.a = mix(diffuseColor.a, 0.6, paneEdge);
+      #include <opaque_fragment>`,
+    );
+  };
+  m.customProgramCacheKey = () => "pane";
+  return m;
+}
+
 /** Shared materials for the room shell and fixtures. Recreated only when finishes change. */
 export function useRoomMaterials(room: Room): RoomMaterials {
   const sides = wallsOf(room);
@@ -162,18 +178,18 @@ export function useRoomMaterials(room: Room): RoomMaterials {
       exterior: finishMaterial({ kind: "decorative", color: "#a4553c", decorative: "brick" }, 240),
       skirting: new THREE.MeshStandardMaterial({ color: room.skirtingColor, roughness: 0.45, userData: { finish: "brushmarks" } }),
       ceiling: new THREE.MeshStandardMaterial({ color: room.ceilingColor, roughness: 0.95, side: THREE.FrontSide, userData: { finish: "paint" } }),
-      glass: new THREE.MeshPhysicalMaterial({
+      glass: paneMaterial({
         color: "#dfe8ec",
         roughness: 0.04,
         metalness: 0,
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.12,
         reflectivity: 0.6,
         depthWrite: false,
         userData: { pane: true },
       }),
       whiteSatin: new THREE.MeshStandardMaterial({ color: "#f6f4ef", roughness: 0.4, userData: { finish: "brushmarks" } }),
-      metal: new THREE.MeshStandardMaterial({ color: "#b9b4ac", roughness: 0.3, metalness: 0.85 }),
+      metal: new THREE.MeshStandardMaterial({ color: "#c6c2ba", roughness: 0.3, metalness: 0.6 }),
       darkMetal: new THREE.MeshStandardMaterial({ color: "#2d2a27", roughness: 0.45, metalness: 0.6 }),
       firebox: new THREE.MeshStandardMaterial({ color: "#2f2a26", roughness: 0.95 }),
       stone: new THREE.MeshStandardMaterial({ color: "#cfc6b8", roughness: 0.7, userData: { finish: "limestone" } }),

@@ -1,0 +1,407 @@
+import * as React from "react";
+import * as THREE from "three";
+
+/* Shaped timber, metal and cloth parts, gathered into one mesh per material. All in cm. */
+
+type P2 = readonly [number, number];
+type P3 = readonly [number, number, number];
+
+/** Neighbouring faces of a section that turn less than this shade as one curve. */
+const SMOOTH = Math.cos((50 * Math.PI) / 180);
+
+/** Faces broader than this are flat. */
+const FLAT_CM = 1;
+
+/** A closed or open section: for each of its edges, the outward direction at either end. */
+function sectionNormals(pts: readonly P2[], closed: boolean): Array<[P2, P2]> {
+  const n = pts.length;
+  const edges = closed ? n : n - 1;
+  let area = 0;
+  for (let i = 0; i < n; i++) area += pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1];
+  const s = closed && area < 0 ? -1 : 1;
+  const flat = Array.from({ length: edges }, (_, i): P2 => {
+    const [a, b] = [pts[i], pts[(i + 1) % n]];
+    const [u, v] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(u, v) || 1;
+    return [(s * v) / l, (-s * u) / l];
+  });
+  const long = Array.from({ length: edges }, (_, i) => Math.hypot(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1]));
+  const meet = (i: number, j: number): P2 => {
+    const [a, b] = [flat[i], flat[j]];
+    if (!b || a[0] * b[0] + a[1] * b[1] < SMOOTH) return a;
+    // a broad flat face stays flat, and the small one beside it curves into it
+    if (long[i] > FLAT_CM && long[i] > 2 * long[j]) return a;
+    if (long[j] > FLAT_CM && long[j] > 2 * long[i]) return b;
+    const l = Math.hypot(a[0] + b[0], a[1] + b[1]);
+    return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+  };
+  return flat.map((_, i) => [meet(i, closed ? (i + edges - 1) % edges : i - 1), meet(i, closed ? (i + 1) % edges : i + 1)]);
+}
+
+/** Collects shapes into one geometry. */
+export class Kit {
+  private pos: number[] = [];
+  private nor: number[] = [];
+
+  private tri(p: readonly P3[], n: readonly P3[]) {
+    const [a, b, c] = p;
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (Math.hypot(face[0], face[1], face[2]) < 1e-7) return;
+    let out = 0;
+    for (let k = 0; k < 3; k++) out += face[k] * (n[0][k] + n[1][k] + n[2][k]);
+    // corners go round whichever way faces outwards
+    for (const i of out < 0 ? [0, 2, 1] : [0, 1, 2]) {
+      this.pos.push(...p[i]);
+      this.nor.push(...n[i]);
+    }
+  }
+
+  /** Four corners in order round the face, and the direction each one shades as. */
+  private quad(p: readonly P3[], n: readonly P3[]) {
+    this.tri([p[0], p[1], p[2]], [n[0], n[1], n[2]]);
+    this.tri([p[0], p[2], p[3]], [n[0], n[2], n[3]]);
+  }
+
+  /** A box with its edges eased, so they catch the light. */
+  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, ease = 0.15): this {
+    const lo = [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)];
+    const hi = [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)];
+    const least = Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    if (least < 1e-4) return this;
+    const e = Math.min(ease, least * 0.3);
+    /** The point by a corner that belongs to the face looking along `axis`. */
+    const at = (c: readonly number[], axis: number) => [0, 1, 2].map((k) => (c[k] ? hi[k] - (k === axis ? 0 : e) : lo[k] + (k === axis ? 0 : e))) as unknown as P3;
+    const dir = (c: readonly number[], axis: number) => [0, 1, 2].map((k) => (k === axis ? (c[k] ? 1 : -1) : 0)) as unknown as P3;
+    for (let a = 0; a < 3; a++) {
+      const [b, c] = [(a + 1) % 3, (a + 2) % 3];
+      const corner = (i: number, j: number, k: number) => {
+        const r = [0, 0, 0];
+        r[a] = i;
+        r[b] = j;
+        r[c] = k;
+        return r;
+      };
+      for (const i of [0, 1]) {
+        const face = [corner(i, 0, 0), corner(i, 1, 0), corner(i, 1, 1), corner(i, 0, 1)];
+        this.quad(face.map((q) => at(q, a)), face.map((q) => dir(q, a)));
+        // the edge along a, between the faces looking along b and c
+        for (const j of [0, 1]) {
+          const [p, q] = [corner(0, i, j), corner(1, i, j)];
+          this.quad([at(p, b), at(q, b), at(q, c), at(p, c)], [dir(p, b), dir(q, b), dir(q, c), dir(p, c)]);
+        }
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const c = [i & 1, (i >> 1) & 1, (i >> 2) & 1];
+      this.tri([at(c, 0), at(c, 1), at(c, 2)], [dir(c, 0), dir(c, 1), dir(c, 2)]);
+    }
+    return this;
+  }
+
+  /**
+   * A moulding mitred round a rectangle. Each point of its closed section is
+   * how far in from the rectangle's edge it is, and its z. `foot`: the bottom
+   * is left out, and the sides run straight down to it (round a doorway).
+   */
+  round(x0: number, x1: number, y0: number, y1: number, section: readonly P2[], { foot = false, flip = false, z = 0 } = {}): this {
+    const n = sectionNormals(section, true);
+    const zs = flip ? -1 : 1;
+    const corner = ([d, h]: P2, i: number): P3 => [i === 0 || i === 3 ? x0 + d : x1 - d, i < 2 ? (foot ? y0 : y0 + d) : y1 - d, z + zs * h];
+    const inward: P2[] = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+    for (let side = foot ? 1 : 0; side < 4; side++) {
+      const next = (side + 1) % 4;
+      const turn = ([d, h]: P2): P3 => [inward[side][0] * d, inward[side][1] * d, zs * h];
+      section.forEach((p, k) => {
+        const q = section[(k + 1) % section.length];
+        const [np, nq] = [turn(n[k][0]), turn(n[k][1])];
+        this.quad([corner(p, side), corner(p, next), corner(q, next), corner(q, side)], [np, np, nq, nq]);
+      });
+    }
+    return this;
+  }
+
+  /** A closed section drawn out along an axis from a to b, with ends. Its points are (z, y) along x, (x, z) along y and (x, y) along z. */
+  bar(axis: "x" | "y" | "z", section: readonly P2[], a: number, b: number): this {
+    const at = (p: P2, t: number): P3 => (axis === "x" ? [t, p[1], p[0]] : axis === "y" ? [p[0], t, p[1]] : [p[0], p[1], t]);
+    const n = sectionNormals(section, true);
+    section.forEach((p, k) => {
+      const q = section[(k + 1) % section.length];
+      const [np, nq] = [at(n[k][0], 0), at(n[k][1], 0)];
+      this.quad([at(p, a), at(p, b), at(q, b), at(q, a)], [np, np, nq, nq]);
+    });
+    const faces = THREE.ShapeUtils.triangulateShape(section.map((p) => new THREE.Vector2(p[0], p[1])), []);
+    for (const [t, s] of [[a, Math.sign(a - b)], [b, Math.sign(b - a)]]) {
+      const end = at([0, 0], s);
+      for (const f of faces) this.tri(f.map((i) => at(section[i], t)), [end, end, end]);
+    }
+    return this;
+  }
+
+  /** A sheet of cloth or a thin slat: an open section drawn out along an axis, facing the room (or up). Needs a material seen from both sides. */
+  sheet(axis: "x" | "y", section: readonly P2[], a: number, b: number): this {
+    const at = (p: P2, t: number): P3 => (axis === "x" ? [t, p[1], p[0]] : [p[0], t, p[1]]);
+    let n = sectionNormals(section, false);
+    // shadows are looked up a little way out along these, so they have to be on the side that's seen
+    const facing = n.reduce((sum, [p]) => sum + (axis === "x" ? p[0] + p[1] / 2 : p[1]), 0);
+    if (facing < 0) n = n.map(([p, q]) => [[-p[0], -p[1]], [-q[0], -q[1]]]);
+    for (let k = 0; k + 1 < section.length; k++) {
+      const [np, nq] = [at(n[k][0], 0), at(n[k][1], 0)];
+      this.quad([at(section[k], a), at(section[k], b), at(section[k + 1], b), at(section[k + 1], a)], [np, np, nq, nq]);
+    }
+    return this;
+  }
+
+  /** Any other shape, moved and turned into place. Uses it up. */
+  add(g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
+    if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+    const p = g.getAttribute("position");
+    const n = g.getAttribute("normal");
+    const count = g.index?.count ?? p.count;
+    for (let i = 0; i < count; i++) {
+      const j = g.index ? g.index.getX(i) : i;
+      this.pos.push(p.getX(j) + x, p.getY(j) + y, p.getZ(j) + z);
+      this.nor.push(n.getX(j), n.getY(j), n.getZ(j));
+    }
+    g.dispose();
+    return this;
+  }
+
+  /** A round rod from one point to another. */
+  rod(a: P3, b: P3, r: number, sides = 12, r1 = r): this {
+    const from = new THREE.Vector3(...a);
+    const way = new THREE.Vector3(...b).sub(from);
+    const g = new THREE.CylinderGeometry(r1, r, way.length(), sides);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()));
+    return this.add(g, from.x + way.x / 2, from.y + way.y / 2, from.z + way.z / 2);
+  }
+
+  /** A bent rod through these points, with rounded ends. */
+  bent(points: readonly P3[], r: number, sides = 10): this {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal");
+    this.add(new THREE.TubeGeometry(curve, points.length * 5, r, sides));
+    for (const p of [points[0], points[points.length - 1]]) this.add(new THREE.SphereGeometry(r, sides, 6), ...p);
+    return this;
+  }
+
+  /** A loop of beaded cord hanging down from y, its strands either side of x. */
+  chain(x: number, y: number, z: number, long: number): this {
+    for (const dx of [-0.7, 0.7]) for (let h = 0; h < long; h += 0.75) this.add(new THREE.OctahedronGeometry(0.24, 0), x + dx, y - h, z);
+    return this.add(new THREE.TorusGeometry(0.7, 0.2, 4, 8, Math.PI), x, y - long, z, 0, 0, Math.PI);
+  }
+
+  get empty() {
+    return !this.pos.length;
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    const uv = new Float32Array((this.pos.length / 3) * 2);
+    for (let i = 0; i < uv.length / 2; i++) {
+      uv[i * 2] = (this.pos[i * 3] + this.pos[i * 3 + 2]) / 100;
+      uv[i * 2 + 1] = this.pos[i * 3 + 1] / 100;
+    }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    return g;
+  }
+}
+
+/** Kits by the material they are made in. */
+export function kits<K extends string>(...names: K[]): Record<K, Kit> {
+  return Object.fromEntries(names.map((n) => [n, new Kit()])) as Record<K, Kit>;
+}
+
+export function buildKits<K extends string>(k: Record<K, Kit>): Record<K, THREE.BufferGeometry | null> {
+  return Object.fromEntries(Object.entries<Kit>(k).map(([n, kit]) => [n, kit.empty ? null : kit.build()])) as Record<K, THREE.BufferGeometry | null>;
+}
+
+/** The parts that `make` builds, made again only when one of `sizes` changes. */
+export function useParts<K extends string>(make: () => Record<K, Kit>, sizes: ReadonlyArray<string | number | boolean | undefined>): Record<K, THREE.BufferGeometry | null> {
+  const key = sizes.join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const parts = React.useMemo(() => buildKits(make()), [key]);
+  React.useEffect(() => () => Object.values<THREE.BufferGeometry | null>(parts).forEach((g) => g?.dispose()), [parts]);
+  return parts;
+}
+
+/** A section with a half-round nose, for sills: from z0 out to z1, between y0 and y1. */
+export function nosed(z0: number, z1: number, y0: number, y1: number): P2[] {
+  const r = Math.min((y1 - y0) / 2, (z1 - z0) / 2);
+  const y = (y0 + y1) / 2;
+  const nose = Array.from({ length: 7 }, (_, i): P2 => {
+    const a = -Math.PI / 2 + (i / 6) * Math.PI;
+    return [z1 - r + Math.cos(a) * r, y + Math.sin(a) * ((y1 - y0) / 2)];
+  });
+  return [[z0, y0], ...nose, [z0, y1]];
+}
+
+/* ------------------------------- Windows ------------------------------- */
+
+/** The section of a sash or fixed frame: flat front and back, with a moulded slope down to the glass. */
+function sashSection(wide: number, depth: number): P2[] {
+  const h = depth / 2;
+  const s = Math.min(1.4, wide * 0.3);
+  const lip = Math.min(1.5, h * 0.55);
+  return [
+    [0, -h + 0.2], [0, h - 0.2], [0.2, h], [wide - s - 0.25, h], [wide - s, h - 0.2],
+    [wide - s * 0.55, h - lip * 0.45], [wide - s * 0.15, h - lip * 0.8], [wide, h - lip],
+    [wide, -h + lip], [wide - s, -h], [0.2, -h],
+  ];
+}
+
+export interface PaneGrid {
+  columns: number;
+  rows: number;
+}
+
+/** How wide the timber round one sash is. */
+const SASH_CM = 4.2;
+const BAR_CM = 2.4;
+
+/** One framed piece of glass with its bars. Returns where the glass is. */
+export function sash(k: Record<"frame" | "seal", Kit>, x0: number, x1: number, y0: number, y1: number, z: number, depth: number, { columns, rows }: PaneGrid, wide = SASH_CM) {
+  const w = Math.min(wide, (x1 - x0) * 0.2, (y1 - y0) * 0.2);
+  k.frame.round(x0, x1, y0, y1, sashSection(w, depth), { z });
+  // the black seal the glass sits in
+  const lip = Math.min(0.9, depth / 5);
+  k.seal.round(x0, x1, y0, y1, [[w - 0.1, -lip], [w - 0.1, lip], [w + 0.4, lip], [w + 0.4, -lip]], { z });
+  const g = { x0: x0 + w, x1: x1 - w, y0: y0 + w, y1: y1 - w };
+  const h = depth / 2 - 0.7;
+  const bar = (at: number, axis: "x" | "y", a: number, b: number, front: number) => {
+    const half = BAR_CM / 2;
+    const s: P2[] = [[-half, -0.7], [-half, 0.7], [-half * 0.4, front], [half * 0.4, front], [half, 0.7], [half, -0.7], [half * 0.4, -front], [-half * 0.4, -front]];
+    k.frame.bar(axis, s.map(([u, v]): P2 => (axis === "y" ? [at + u, z + v] : [z + v, at + u])), a, b);
+  };
+  for (let i = 1; i < columns; i++) bar(g.x0 + ((g.x1 - g.x0) * i) / columns, "y", g.y0 - 0.5, g.y1 + 0.5, h);
+  for (let i = 1; i < rows; i++) bar(g.y0 + ((g.y1 - g.y0) * i) / rows, "x", g.x0 - 0.5, g.x1 + 0.5, h - 0.08);
+  return g;
+}
+
+/** Panes narrower than this share a sash with their neighbours, divided by slim bars. */
+const LEAST_SASH_CM = 36;
+
+/** How many columns of panes each opening part of a window has. */
+export function panesPerSash(widthCm: number, columns: number): number {
+  for (let k = 1; k < columns; k++) if (columns % k === 0 && (widthCm / columns) * k >= LEAST_SASH_CM) return k;
+  return columns;
+}
+
+/** A casement window: a fixed frame, and sashes that stand a little proud of it with a handle each. `fixed`: a glass wall, with neither. */
+export function casement(o: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; columns: number; rows: number; fixed?: boolean }) {
+  const k = kits("frame", "seal", "metal");
+  const { x0, x1, y0, y1, z, depth } = o;
+  const columns = Math.max(1, Math.round(o.columns));
+  const rows = Math.max(1, Math.round(o.rows));
+  const small = Math.min(1, (x1 - x0) / 50, (y1 - y0) / 50);
+  const fw = (o.fixed ? 5 : 3.6) * small;
+  const h = depth / 2;
+  if (o.fixed) {
+    const cell = (x1 - x0 - fw) / columns;
+    for (let i = 0; i < columns; i++) sash(k, x0 + i * cell, x0 + (i + 1) * cell + fw, y0, y1, z - i * 0.02, depth, { columns: 1, rows }, fw);
+    return k;
+  }
+  k.frame.round(x0, x1, y0, y1, [[0, -h], [0, h - 0.8], [fw - 0.2, h - 0.8], [fw, h - 1], [fw, -h]], { z });
+  const per = panesPerSash(x1 - x0, columns);
+  const n = columns / per;
+  const mullion = 3 * small;
+  const gap = 0.3;
+  const cell = (x1 - x0 - 2 * fw - mullion * (n - 1)) / n;
+  for (let i = 0; i < n; i++) {
+    const a = x0 + fw + i * (cell + mullion);
+    if (i) k.frame.box(a - mullion, a, y0 + fw - 0.2, y1 - fw + 0.2, z - h, z + h - 0.8);
+    // the sash laps over the frame it closes against
+    const lap = Math.min(0.9, mullion / 2 - gap / 2);
+    sash(k, a - lap, a + cell + lap, y0 + fw - lap, y1 - fw + lap, z + 0.5, depth - 0.6, { columns: per, rows });
+    const hingedLeft = n === 1 || i < n / 2;
+    const w = Math.min(SASH_CM, cell * 0.2);
+    windowHandle(k.metal, hingedLeft ? a + cell + lap - w / 2 + 0.2 : a - lap + w / 2 - 0.2, y0 + (y1 - y0) * 0.44, z + h + 0.2, small);
+  }
+  return k;
+}
+
+function windowHandle(k: Kit, x: number, y: number, z: number, s: number) {
+  k.box(x - 1.2 * s, x + 1.2 * s, y - 3.2 * s, y + 3.2 * s, z - 0.2, z + 0.7, 0.35);
+  k.rod([x, y, z + 0.4], [x, y, z + 2.6], 0.75 * s);
+  // the grip hangs down when the window is shut
+  k.box(x - 0.9 * s, x + 0.9 * s, y - 10.5 * s, y + 1.1 * s, z + 2, z + 3.2, 0.45);
+}
+
+/* -------------------------------- Doors -------------------------------- */
+
+/** The section of an architrave `wide` across, from its outer edge in. */
+export function architraveSection(wide: number): P2[] {
+  const s = wide / 7;
+  return [
+    [0, 0], [0, 1.6], [0.2 * s, 1.85], [1.5 * s, 1.85], [1.8 * s, 1.65], [2 * s, 1.35], [2.5 * s, 1.2], [4.9 * s, 1.05],
+    [5.2 * s, 1.25], [5.7 * s, 1.35], [6.3 * s, 1.15], [6.8 * s, 0.75], [7 * s, 0.4], [7 * s, 0],
+  ];
+}
+
+export interface LeafHole {
+  y0: number;
+  y1: number;
+  glass: boolean;
+}
+
+/** How deep the panels lie below the face of a door. */
+const SUNK_CM = 1.1;
+
+/** A door leaf centred on the origin: stiles and rails round moulded panels, or round glass. The holes run from the bottom up, all `wide` across. */
+export function doorLeaf(k: Kit, width: number, height: number, depth: number, wide: number, holes: readonly LeafHole[]) {
+  const [hx, hy, hz] = [width / 2, height / 2, depth / 2];
+  const px = wide / 2;
+  for (const s of [-1, 1]) k.box(s * px, s * hx, -hy, hy, -hz, hz, 0.12);
+  let from = -hy;
+  for (const h of [...holes, null]) {
+    k.box(-px, px, from, h ? h.y0 : hy, -hz + 0.015, hz - 0.015, 0.06);
+    if (h) from = h.y1;
+  }
+  const mould: P2[] = [[0, SUNK_CM], [0.35, SUNK_CM + 0.25], [0.8, SUNK_CM + 0.2], [1.2, SUNK_CM * 0.65], [1.7, SUNK_CM * 0.4], [2, 0], [0, 0]];
+  for (const h of holes) {
+    const tall = h.y1 - h.y0;
+    if (!h.glass) k.box(-px, px, h.y0, h.y1, -hz + SUNK_CM, hz - SUNK_CM, 0);
+    for (const flip of [false, true]) {
+      const z = (flip ? -1 : 1) * (hz - SUNK_CM);
+      if (h.glass) {
+        k.round(-px, px, h.y0, h.y1, [[0, 0.95], [0.5, 1.4], [1, 1.25], [1.4, 0.6], [1.6, -hz + SUNK_CM + 0.2], [0, -hz + SUNK_CM + 0.2]], { flip, z });
+        continue;
+      }
+      k.round(-px, px, h.y0, h.y1, mould, { flip, z });
+      // the raised middle, with a wide bevel round it
+      const inset = Math.min(4.5, wide * 0.12, tall * 0.12);
+      const bevel = inset * 0.8;
+      if (wide < 14 || tall < 14) continue;
+      const [a, b] = [-px + inset, h.y0 + inset];
+      const s = flip ? -1 : 1;
+      k.round(a, -a, b, h.y1 - inset, [[0, 0], [0, 0.12], [bevel, 0.65], [bevel + 0.3, 0.8], [bevel + 0.3, 0]], { flip, z });
+      k.box(a + bevel + 0.28, -a - bevel - 0.28, b + bevel + 0.28, h.y1 - inset - bevel - 0.28, z, z + s * 0.8, 0);
+    }
+  }
+}
+
+/** A lever on a round rose. It stands on the face at z, and points along x by `way`. */
+export function lever(k: Kit, x: number, y: number, z: number, side: 1 | -1, way: 1 | -1) {
+  k.rod([x, y, z], [x, y, z + side * 0.8], 2.6, 24, 2.4);
+  k.rod([x, y, z + side * 0.7], [x, y, z + side * 3.6], 0.95);
+  k.bent([[x, y, z + side * 3.4], [x + way * 1.2, y, z + side * 4.4], [x + way * 4, y + 0.1, z + side * 4.7], [x + way * 9, y - 0.1, z + side * 4.7], [x + way * 12.5, y - 0.3, z + side * 4.4]], 0.85);
+}
+
+/** A lever on a long plate with a keyhole, for outside doors. */
+export function plateLever(k: Kit, x: number, y: number, z: number, side: 1 | -1, way: 1 | -1) {
+  k.box(x - 1.5, x + 1.5, y - 16, y + 6, z, z + side * 0.9, 0.3);
+  k.rod([x, y, z + side * 0.7], [x, y, z + side * 3.4], 0.95);
+  k.bent([[x, y, z + side * 3.2], [x + way * 1.2, y, z + side * 4.1], [x + way * 4, y, z + side * 4.3], [x + way * 12, y, z + side * 4.3]], 0.85);
+  k.rod([x, y - 10, z + side * 0.8], [x, y - 10, z + side * 1.3], 0.85, 14);
+}
+
+/** The knuckle of a butt hinge, on the line a door turns about. */
+export function hinge(k: Kit, x: number, y: number, z: number) {
+  for (const [a, b] of [[-4.5, -1.6], [-1.45, 1.45], [1.6, 4.5]]) k.rod([x, y + a, z], [x, y + b, z], 0.7, 10);
+  k.rod([x, y - 4.9, z], [x, y + 4.9, z], 0.5, 8);
+}
+
+/** Heights of the hinges on a door leaf this tall. */
+export const hingeHeights = (tall: number) => (tall > 190 ? [24, tall * 0.52, tall - 18] : [tall * 0.13, tall * 0.88]);
