@@ -9,6 +9,7 @@ import { isOn } from "@/lib/furniture/switches";
 import { wallFrame, type Rect } from "@/lib/geometry/room";
 import { shutIn } from "@/lib/geometry/shelves";
 import { CANDELA_TO_SCENE } from "@/lib/lighting";
+import { justLooking, tapSwitch } from "@/lib/tapSwitch";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { forgetCutaway, markCutaway } from "../cutaway";
@@ -122,7 +123,7 @@ function Picture({ p, room, only }: { p: FurniturePlacement; room: Room; only?: 
         geometry={geometry}
         material={material}
         onBeforeRender={inView("tv", on && !house)}
-        onClick={clickHandler(() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id })))}
+        onClick={clickHandler(() => (house ? house.onOpen() : justLooking() && tapSwitch(room.id, p.id) ? undefined : useUIStore.getState().select({ kind: "furniture", id: p.id })))}
       />
     </group>
   );

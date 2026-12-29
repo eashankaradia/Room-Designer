@@ -159,18 +159,26 @@ export function effectiveLevel(p: Pick<FurniturePlacement, "light" | "params">, 
   return Math.max(0, room.fixtures);
 }
 
+/** Is it giving light right now? Its own switch may be on while the room's dimmer is down. */
+export const isShining = (p: Pick<FurniturePlacement, "light" | "params">, room: RoomLighting): boolean => effectiveLevel(p, room) > 0;
+
+/** A light up on the ceiling, rather than a lamp. */
+export const isOverheadLight = (p: Pick<FurniturePlacement, "params">): boolean => LAMP_META[lampOf(p)].overhead;
+
 export const LIGHT_LIMITS = { lumens: { min: 0, max: 10000 }, kelvin: { min: 1800, max: 6500 }, beamDeg: { min: 10, max: 120 }, tiltDeg: { min: -180, max: 180 } } as const;
 
 /**
  * Switch one light (or, with id null, every light) on or off. Switching a light
  * on also makes sure it can actually shine: if the room's dimmer is at 0 or the
  * overhead lights are off, they're turned up so you see what you switched on.
+ * `alone`: other lights that were dark because of that stay dark.
  */
 export function switchLights(
   furniture: FurniturePlacement[],
   lighting: RoomLighting,
   id: string | null,
   on: boolean,
+  alone = false,
 ): { furniture: FurniturePlacement[]; lighting: RoomLighting } {
   const target = (f: FurniturePlacement) => isLight(f) && (id === null || f.id === id);
   const next = furniture.map((f) => (target(f) ? { ...f, light: { ...lightOf(f), on } } : f));
@@ -180,7 +188,18 @@ export function switchLights(
   const needsLevel = lighting.fixtures <= 0;
   if (!needsOverhead && !needsLevel) return { furniture: next, lighting };
   return {
-    furniture: next,
+    furniture: alone ? next.map((f) => (!target(f) && isLight(f) && lightOf(f).on && !isShining(f, lighting) ? { ...f, light: { ...lightOf(f), on: false } } : f)) : next,
     lighting: editLighting(lighting, { ...(needsOverhead ? { overhead: true } : {}), ...(needsLevel ? { fixtures: 1 } : {}) }),
+  };
+}
+
+export type LightChoice = "all" | "lamps" | "none";
+
+/** Every light on, only the lamps (everything but the ceiling lights), or none. */
+export function chooseLights(furniture: FurniturePlacement[], lighting: RoomLighting, choice: LightChoice): { furniture: FurniturePlacement[]; lighting: RoomLighting } {
+  if (choice !== "lamps") return switchLights(furniture, lighting, null, choice === "all");
+  return {
+    furniture: furniture.map((f) => (isLight(f) ? { ...f, light: { ...lightOf(f), on: !isOverheadLight(f) } } : f)),
+    lighting: lighting.fixtures <= 0 ? editLighting(lighting, { fixtures: 1 }) : lighting,
   };
 }
