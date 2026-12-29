@@ -4,60 +4,63 @@ import * as React from "react";
 import * as THREE from "three";
 import type { ArtDesign, FurniturePlacement } from "@/lib/types";
 import { drawArt } from "@/lib/art/designs";
+import { frameCm, frameDef, frameDepthCm, isBareCanvas, mountCm, type FrameDef } from "@/lib/furniture/frames";
 import { getImageUrl } from "@/lib/images";
+import { Board, Frame, useRuns } from "./frame/Frame";
 
 type Mats = { main: THREE.Material; accent: THREE.Material };
 
-/** Mount (card border) width for a picture of this size, in cm. */
-export function mountWidth(w: number, h: number) {
-  return Math.max(3, Math.round(Math.min(w, h) * 0.14));
-}
+/** Thickness of mount card, cm: its opening is cut at a slope that shows as a thin line round the picture. */
+const CARD = 0.3;
+const MOUNT: FrameDef = { ...frameDef("plain"), height: ({ u, f }) => Math.min(1, ((1 - u) * f) / CARD), steps: (f) => [0, 1 - CARD / f, 1] };
 
 /**
  * Wall art facing +Z, standing on y = 0, centred on x and z: a picture (a
- * ready-made design or your own photo, cropped to fill) in a thin or box
- * frame, with an optional white mount, or as an unframed canvas. The main
- * colour is the frame (or a canvas's edges), the accent colour the mount.
+ * ready-made design or your own photo, cropped to fill) in a frame of any
+ * design behind glass, with an optional mount, or as a canvas with bare edges
+ * or floating inside a frame. The main colour is the frame (or a bare canvas's
+ * edges), the accent colour the mount.
  */
 export function WallArt({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
-  const h = p.heightCm;
-  const d = Math.max(1.5, p.depthCm);
-  const style = p.params.artFrame ?? "thin";
-  const wide = { none: 0, slim: 0.5, standard: 1, wide: 2.6 }[p.params.frameWidth ?? "standard"];
-  const frame = style === "canvas" ? 0 : wide * (style === "box" ? Math.min(3.5, w * 0.08, h * 0.08) : Math.min(2.2, w * 0.06, h * 0.06));
-  const mount = style !== "canvas" && p.params.artMount ? Math.min(mountWidth(w, h), (w - 2 * frame) * 0.3, (h - 2 * frame) * 0.3) : 0;
-  const pw = Math.max(1, w - 2 * frame - 2 * mount);
-  const ph = Math.max(1, h - 2 * frame - 2 * mount);
-  const picture = usePictureMaterial(p.params.artImageKey, p.params.artDesign ?? "abstract", pw / ph);
-  const front = d / 2;
-  // a box frame sets the picture back from its front edge
-  const recess = style === "box" ? Math.min(1.5, d * 0.4) : style === "thin" ? 0.4 : 0;
   return (
-    <group>
-      {/* backing board (a canvas: the stretched canvas itself, edges in the main colour) */}
-      <Box x0={-w / 2 + frame} x1={w / 2 - frame} y0={frame} y1={h - frame} z0={-d / 2} z1={front - recess - 0.1} m={style === "canvas" ? m.main : m.accent} />
-      {frame > 0 && (
-        <>
-          <Box x0={-w / 2} x1={w / 2} y0={h - frame} y1={h} z0={-d / 2} z1={front} m={m.main} />
-          <Box x0={-w / 2} x1={w / 2} y0={0} y1={frame} z0={-d / 2} z1={front} m={m.main} />
-          <Box x0={-w / 2} x1={-w / 2 + frame} y0={frame} y1={h - frame} z0={-d / 2} z1={front} m={m.main} />
-          <Box x0={w / 2 - frame} x1={w / 2} y0={frame} y1={h - frame} z0={-d / 2} z1={front} m={m.main} />
-        </>
-      )}
-      <mesh position={[0, h / 2, front - recess + 0.02]} material={picture}>
-        <planeGeometry args={[pw, ph]} />
-      </mesh>
+    <group position={[0, p.heightCm / 2, 0]}>
+      <FramedPicture p={p} m={m} w={p.widthCm} h={p.heightCm} d={frameDepthCm(p)} design={p.params.artDesign ?? "abstract"} />
     </group>
   );
 }
 
-function Box({ x0, x1, y0, y1, z0, z1, m }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material }) {
-  if (x1 - x0 <= 0.01 || y1 - y0 <= 0.01 || z1 - z0 <= 0.01) return null;
+/** A picture in its frame, w × h × d cm, centred on the origin. */
+export function FramedPicture({ p, m, w, h, d, design }: { p: FurniturePlacement; m: Mats; w: number; h: number; d: number; design: ArtDesign }) {
+  const canvas = p.category === "wallArt" && p.params.artFrame === "canvas";
+  const floating = canvas && !isBareCanvas(p);
+  const f = frameCm(p);
+  const mount = mountCm(p);
+  const back = -d / 2;
+  const front = d / 2;
+  const gap = floating ? 0.8 : 0;
+  const iw = w - 2 * (f + gap);
+  const ih = h - 2 * (f + gap);
+  const pw = Math.max(1, iw - 2 * mount);
+  const ph = Math.max(1, ih - 2 * mount);
+  const picture = usePictureMaterial(p.params.artImageKey, design, pw / ph, canvas ? "canvas" : p.params.noGlass ? "print" : "glazed", pw, ph);
+  const inner = back + d * frameDef(p.params.frameDesign).height({ u: 1, s: 0, f: Math.max(f, 0.1), repeat: 1, corners: true });
+  const set = p.params.artFrame === "box" ? Math.min(2.5, d * 0.55) : Math.min(0.7, d * 0.25);
+  // a floating canvas stands a touch below its frame's front edge
+  const z = canvas ? (floating ? front - 0.7 : front) : f > 0 ? Math.max(back + 0.3, inner - set) : front;
+  const border = useRuns("rect", iw, ih, MOUNT, mount, z, z + CARD, z, mount > CARD * 1.5);
   return (
-    <mesh position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} castShadow receiveShadow>
-      <boxGeometry args={[x1 - x0, y1 - y0, z1 - z0]} />
-    </mesh>
+    <group>
+      {/* the stretched canvas, or the board behind a picture */}
+      <Board shape="rect" w={floating || !f ? iw : iw + 0.1} h={floating || !f ? ih : ih + 0.1} z0={floating ? back + 0.6 : back} z1={z - 0.04} m={canvas && !floating ? m.main : m.accent} />
+      {floating && <Board shape="rect" w={w - 0.2} h={h - 0.2} z0={back} z1={back + 0.6} m={m.main} />}
+      {f > 0 && <Frame design={p.params.frameDesign} w={w} h={h} f={f} back={back} front={front} glass={floating ? back + 0.6 : z} m={m.main} />}
+      {border.map((r, i) => (
+        <mesh key={i} geometry={r.geometry} rotation={[0, 0, r.turn]} material={m.accent} receiveShadow />
+      ))}
+      <mesh position={[0, 0, z]} material={picture} receiveShadow>
+        <planeGeometry args={[pw, ph]} />
+      </mesh>
+    </group>
   );
 }
 
@@ -71,7 +74,7 @@ function designTexture(design: ArtDesign, aspect: number) {
   const key = `${design}:${a}`;
   let t = designCache.get(key);
   if (!t) {
-    t = new THREE.CanvasTexture(drawArt(design, a));
+    t = new THREE.CanvasTexture(drawArt(design, a, undefined, 1280));
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     designCache.set(key, t);
@@ -95,7 +98,39 @@ function coverCrop(tex: THREE.Texture, aspect: number) {
   tex.needsUpdate = true;
 }
 
-function usePictureMaterial(imageKey: string | undefined, design: ArtDesign, aspect: number) {
+/** What a picture is: printed behind glass, a bare print, or paint on canvas. */
+type Surface = "glazed" | "print" | "canvas";
+
+let weave: THREE.DataTexture | null = null;
+/** The threads of artist's canvas, 2.4 cm of it. */
+function canvasWeave() {
+  if (weave) return weave;
+  const n = 128;
+  const threads = 16;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const a = (x / n) * threads;
+      const b = (y / n) * threads;
+      // threads pass over and under by turns
+      const over = (Math.floor(a) + Math.floor(b)) % 2 === 0;
+      const i = (y * n + x) * 4;
+      data[i] = 128 + (over ? 1 : 0.35) * 70 * Math.cos(Math.PI * (a % 1));
+      data[i + 1] = 128 + (over ? 0.35 : 1) * 70 * Math.cos(Math.PI * (b % 1));
+      data[i + 2] = 235;
+      data[i + 3] = 255;
+    }
+  weave = new THREE.DataTexture(data, n, n);
+  weave.wrapS = weave.wrapT = THREE.RepeatWrapping;
+  weave.generateMipmaps = true;
+  weave.minFilter = THREE.LinearMipmapLinearFilter;
+  weave.magFilter = THREE.LinearFilter;
+  weave.anisotropy = 4;
+  weave.needsUpdate = true;
+  return weave;
+}
+
+function usePictureMaterial(imageKey: string | undefined, design: ArtDesign, aspect: number, on: Surface, w: number, h: number) {
   const [photo, setPhoto] = React.useState<THREE.Texture | null>(null);
   React.useEffect(() => {
     setPhoto(null);
@@ -120,10 +155,15 @@ function usePictureMaterial(imageKey: string | undefined, design: ArtDesign, asp
   React.useEffect(() => {
     if (photo) coverCrop(photo, aspect);
   }, [photo, aspect]);
-  const material = React.useMemo(
-    () => new THREE.MeshStandardMaterial({ map: photo ?? designTexture(design, aspect), roughness: 0.75 }),
-    [photo, design, aspect],
-  );
+  const material = React.useMemo(() => {
+    const map = photo ?? designTexture(design, aspect);
+    // glass over a picture is a clear, shiny coat; the photo says so too, or it would be papered over
+    if (on === "glazed") return new THREE.MeshPhysicalMaterial({ map, roughness: 0.7, clearcoat: 1, clearcoatRoughness: 0.03, userData: { finish: "print" } });
+    if (on === "print") return new THREE.MeshStandardMaterial({ map, roughness: 0.42, userData: { finish: "print" } });
+    const weave = canvasWeave().clone();
+    weave.repeat.set(w / 2.4, h / 2.4);
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.82, normalMap: weave, normalScale: new THREE.Vector2(0.35, 0.35), userData: { finish: "print" } });
+  }, [photo, design, aspect, on, w, h]);
   React.useEffect(() => () => material.dispose(), [material]);
   return material;
 }

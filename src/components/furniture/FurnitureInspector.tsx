@@ -23,6 +23,7 @@ import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
 import { BedSection } from "./BedSection";
+import { FrameSection } from "./FrameSection";
 import { PutOnSelect } from "./PutOn";
 import { StorageDesignSection } from "./StorageDesign";
 import { StorageSection } from "./StorageSection";
@@ -39,6 +40,7 @@ import { hangingColor } from "@/lib/curtains";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { carDef } from "@/lib/furniture/cars";
+import { hasFrame, usualFinish } from "@/lib/furniture/frames";
 import { householdDef } from "@/lib/furniture/household";
 import { CLOCKS, CLOCK_FACES, clockDef, clockFace, clockPatch } from "@/lib/furniture/clocks";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
@@ -203,6 +205,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
       )}
 
+      {hasFrame(f) && f.modelKind !== "manufacturer" && <FrameSection f={f} set={set} locked={locked} />}
       {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
@@ -213,7 +216,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       <Section title="Colours & finishes">
         <div className="space-y-4">
           {f.modelKind !== "manufacturer" && !outdoor && !cordOnly && f.category !== "car" && (
-            <FinishSelect label={`${labels.main} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
+            <FinishSelect label={`${labels.main} finish`} value={f.finish?.main ?? usualFinish(f)} disabled={locked} onChange={(id) => {
               const def = surfaceFinish(id);
               set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
             }} />
@@ -984,19 +987,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       );
   }
   if (f.category === "wallArt") {
-    const style = p.artFrame ?? "thin";
-    rows.push(
-      <ArtPicker key="art" params={p} setParams={(patch) => !locked && setParams(patch)} locked={locked} />,
-      <Row key="artFrame" label="Frame">
-        <Segmented
-          ariaLabel="Frame"
-          value={style}
-          onChange={guard((artFrame: "thin" | "box" | "canvas") => setParams({ artFrame }, { depthCm: artFrame === "box" ? 4 : artFrame === "canvas" ? 4 : 3 }))}
-          options={[{ value: "thin", label: "Thin" }, { value: "box", label: "Box" }, { value: "canvas", label: "Canvas" }]}
-        />
-      </Row>,
-    );
-    if (style !== "canvas") rows.push(<Switch key="artMount" label="White mount" description="A card border around the picture" checked={!!p.artMount} disabled={locked} onChange={(artMount) => setParams({ artMount })} />);
+    rows.push(<ArtPicker key="art" params={p} setParams={(patch) => !locked && setParams(patch)} locked={locked} />);
     rows.push(<Switch key="pictureLight" label="Light above it" description="A picture light fixed over the frame" checked={!!p.pictureLight} disabled={locked} onChange={(pictureLight) => {
       setParams({ pictureLight }, pictureLight && !f.light ? { light: newLight({ pictureLight }) } : {});
       if (pictureLight) onNewLight?.();

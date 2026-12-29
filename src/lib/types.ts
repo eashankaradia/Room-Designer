@@ -589,6 +589,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** The moulding of a mirror's, picture's or photo's frame (see lib/furniture/frames.ts). */
+export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "stepped" | "gallery" | "reeded" | "beaded" | "rope" | "ornate" | "scalloped" | "bamboo" | "rustic" | "panes" | "sunburst" | "floating";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -613,6 +616,15 @@ export interface ProceduralParams {
   bedThrow?: boolean;
   /** Mirrors: how wide the frame is. Pictures: the same, with "standard" as each frame's own width. */
   frameWidth?: "none" | "slim" | "standard" | "wide";
+  /** Frames: the design (left out, a plain one), an exact thickness (over `frameWidth`), and how deep it is on pieces that lean or stand. */
+  frameDesign?: FrameDesign;
+  frameCm?: number;
+  frameDepthCm?: number;
+  /** Mirrors: glass with a sloping polished edge. */
+  bevelledGlass?: boolean;
+  /** Pictures: how wide the mount is, and no glass in front. */
+  mountCm?: number;
+  noGlass?: boolean;
   /** Rugs: tassels at the short ends, and a deep pile. */
   fringe?: boolean;
   shaggy?: boolean;
@@ -1375,7 +1387,7 @@ export type PlantSpecies =
 export type PlantSize = "small" | "medium" | "tall";
 export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl" | "tray";
 /** Ready-made wall art pictures. */
-export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
+export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork" | "mistyHills" | "sunsetSea" | "dunes" | "moon";
 
 export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
 

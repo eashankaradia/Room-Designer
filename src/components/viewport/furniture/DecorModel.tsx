@@ -4,6 +4,8 @@ import * as React from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
+import { frameDepthCm } from "@/lib/furniture/frames";
+import { FramedPicture } from "./WallArt";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
 import { SmallModel } from "./household/HouseholdModel";
@@ -40,8 +42,6 @@ function useExtras() {
       cone: new THREE.MeshStandardMaterial({ color: "#2b2a29", roughness: 0.85 }),
       stem: new THREE.MeshStandardMaterial({ color: "#4f6b3a", roughness: 0.8 }),
       pages: new THREE.MeshStandardMaterial({ color: "#efe9dc", roughness: 0.95 }),
-      sky: new THREE.MeshStandardMaterial({ color: "#a9c3d6", roughness: 0.8 }),
-      hill: new THREE.MeshStandardMaterial({ color: "#7d9466", roughness: 0.8 }),
       wick: new THREE.MeshStandardMaterial({ color: "#2a2622", roughness: 1 }),
       apple: new THREE.MeshStandardMaterial({ color: "#8fb04a", roughness: 0.5 }),
       // small lights and a screen, bright enough to notice in a dim room without lighting it
@@ -297,23 +297,25 @@ function BooksRow({ w, d, h, m, x }: { w: number; d: number; h: number; m: Decor
   );
 }
 
-function PhotoFrame({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
-  const t = Math.min(1.6, d * 0.3);
+/** A framed photo leaning back on its strut. */
+function PhotoFrame({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
+  const { widthCm: w, depthCm: d, heightCm: h } = p;
+  const t = frameDepthCm(p);
   const lean = Math.atan2(Math.max(0, d - t), h) * 0.9;
   const fh = h / Math.cos(lean);
-  const f = Math.min(1.6, w * 0.1);
-  const mount = Math.min(1.6, w * 0.08);
-  const zf = d / 2 - t;
+  // the strut runs from two thirds of the way up the back down to the table behind
+  const top = [Math.cos(lean) * fh * 0.66, d / 2 - t - Math.sin(lean) * fh * 0.66] as const;
+  const foot = -d / 2 + 0.3;
   return (
     <group>
-      <group position={[0, 0, zf]} rotation={[-lean, 0, 0]}>
-        <Bx x0={-w / 2} x1={w / 2} y0={0} y1={fh} z0={0} z1={t} m={m.main} />
-        <Bx x0={-w / 2 + f} x1={w / 2 - f} y0={f} y1={fh - f} z0={t} z1={t + 0.05} m={m.accent} />
-        <Bx x0={-w / 2 + f + mount} x1={w / 2 - f - mount} y0={f + mount + (fh - 2 * f - 2 * mount) * 0.4} y1={fh - f - mount} z0={t} z1={t + 0.1} m={x.sky} />
-        <Bx x0={-w / 2 + f + mount} x1={w / 2 - f - mount} y0={f + mount} y1={f + mount + (fh - 2 * f - 2 * mount) * 0.4} z0={t} z1={t + 0.1} m={x.hill} />
+      <group position={[0, 0, d / 2 - t]} rotation={[-lean, 0, 0]}>
+        <group position={[0, fh / 2, t / 2]}>
+          <FramedPicture p={p} m={m} w={w} h={fh} d={t} design={p.params.artDesign ?? "landscape"} />
+        </group>
       </group>
-      {/* easel strut at the back */}
-      <Bx x0={-0.8} x1={0.8} y0={0} y1={h * 0.6} z0={-d / 2} z1={-d / 2 + 0.4} m={m.main} />
+      <mesh position={[0, top[0] / 2, (top[1] + foot) / 2]} rotation={[Math.atan2(top[1] - foot, top[0]), 0, 0]} material={m.main} castShadow>
+        <boxGeometry args={[Math.min(3, w * 0.22), Math.hypot(top[0], top[1] - foot), 0.3]} />
+      </mesh>
     </group>
   );
 }
@@ -704,7 +706,7 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
     case "booksRow":
       return <BooksRow {...a} />;
     case "photoFrame":
-      return <PhotoFrame {...a} />;
+      return <PhotoFrame p={p} m={m} />;
     case "flowers":
       return <Flowers {...a} />;
     case "candles":

@@ -155,12 +155,6 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       pick("drawn", "Drawn", p.drawn ?? "open", [{ value: "open", label: "Open" }, { value: "half", label: "Half" }, { value: "closed", label: "Closed" }]);
       toggle("sheer", "Sheer fabric", !!p.sheer, "Thin enough to see through");
       break;
-    case "mirror":
-      pick("frameWidth", "Frame", p.frameWidth ?? "standard", [{ value: "none", label: "Frameless" }, { value: "slim", label: "Slim" }, { value: "standard", label: "Standard" }, { value: "wide", label: "Wide" }]);
-      break;
-    case "wallArt":
-      if (p.artFrame !== "canvas") pick("frameWidth", "Frame width", p.frameWidth ?? "standard", [{ value: "none", label: "Frameless" }, { value: "slim", label: "Slim" }, { value: "standard", label: "Standard" }, { value: "wide", label: "Wide" }]);
-      break;
     case "cushion":
       pick("cushionShape", "Shape", p.cushionShape ?? "square", [{ value: "square", label: "Square" }, { value: "round", label: "Round" }, { value: "bolster", label: "Bolster" }]);
       toggle("piping", "Piped edge", !!p.piping, "In the second colour");
