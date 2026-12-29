@@ -139,6 +139,10 @@ export interface WindowDressing {
   openWidthCm?: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
+  /** Fabric that lets no light through (see lib/blackout for which kinds come in it). */
+  blackout?: boolean;
+  /** Blackout only: the edges closed off too, by curtains that wrap to the wall or a blind in side channels. */
+  sealed?: boolean;
   /** Curtains only: a blind hung inside them, behind the fabric. */
   blind?: WindowDressing;
 }
