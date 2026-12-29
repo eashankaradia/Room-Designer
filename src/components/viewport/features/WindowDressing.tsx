@@ -8,6 +8,7 @@ import { mulberry32 } from "@/lib/materials/patterns";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { CurtainRail, FABRIC_BELOW } from "../CurtainRail";
 import { curtainSpan, curtainWidth, hangingOf } from "@/lib/curtains";
+import { isBlackout, isSealed } from "@/lib/blackout";
 import { drapeAt, drapeRows, drapedBoxes, touching, type DrapedBox, type Hang } from "@/lib/drape";
 import { wallLength } from "@/lib/geometry/room";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -149,11 +150,32 @@ export function pleatGeometry(width: number, height: number, folds: number, dept
   return g;
 }
 
+/** The end of a curtain that wraps round to the wall: flat fabric from the wall out to the curtain's edge at x, bending with it. */
+function returnGeometry(x: number, hang: Hang, over: DrapedBox[]) {
+  const rows = drapeRows(over, hang);
+  const g = new THREE.PlaneGeometry(1, 1, 1, rows.length - 1);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = rows[Math.floor(i / 2)];
+    // a little past the edge, so no gap shows between the two
+    pos.setXYZ(i, x, y, i % 2 ? hang.z + drapeAt(over, hang, x, y).out + 0.6 : 0);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The white lining on the window side of blackout curtains. */
+const LINING = "#f1eee7";
+/** How far behind the fabric it is (cm). */
+const LINING_BEHIND = 0.4;
+
 /** The most a fold reaches from the middle of the fabric, as a share of the pleats' depth. */
 const FOLD_REACH = 0.68;
 
 function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wall: WallId; x0: number; x1: number; top: number; sill: number; room: Room }) {
   const sheer = d.kind === "sheers";
+  const blackout = isBlackout(d);
+  const sealed = isSealed(d);
   const hanging = hangingOf(d);
   const wallCm = wallLength(room, wall);
   const railY = hanging === "track" ? Math.min(room.ceilingHeightCm - 1.5, top + 8) : Math.min(room.ceilingHeightCm - 4, top + 12);
@@ -164,8 +186,9 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
   const bottom = d.length === "floor" ? 1 : d.length === "belowSill" ? Math.max(1, sill - 15) : Math.max(1, sill - 1);
   const drop = Math.max(10, railY - FABRIC_BELOW[hanging] - bottom);
   // the same folds however far they are drawn, closer and deeper when the fabric is bunched up
-  const folds = Math.max(3, Math.round(span.widthCm / 2 / 11));
-  const depth = (sheer ? 3 : 6) * (1.3 - 0.5 * closed);
+  // blackout fabric is heavier, and falls in fewer, fuller folds
+  const folds = Math.max(3, Math.round(span.widthCm / 2 / (blackout ? 13 : 11)));
+  const depth = (sheer ? 3 : blackout ? 7 : 6) * (1.3 - 0.5 * closed);
   const fabric = React.useMemo(() => {
     if (sheer) return new THREE.MeshStandardMaterial({ color: d.color, roughness: 0.9, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
     const m = surfaceMaterial(d.color, "linen", { roughness: 0.95 });
@@ -186,6 +209,14 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
     return [left, right].map((x) => pleatGeometry(panelW, drop, folds, depth, { boxes: over, hang, x }));
   }, [boxes, panelW, drop, folds, depth, fabricTop, bottom, left, right]);
   React.useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
+  const returns = React.useMemo(() => {
+    if (!sealed) return [];
+    const hang: Hang = { z, foldCm: depth * FOLD_REACH, top: fabricTop, bottom };
+    const over = touching(JSON.parse(boxes) as DrapedBox[], hang);
+    return [span.x0, span.x1].map((x) => returnGeometry(x, hang, over));
+  }, [sealed, boxes, depth, fabricTop, bottom, span.x0, span.x1]);
+  React.useEffect(() => () => returns.forEach((g) => g.dispose()), [returns]);
+  const lining = useStandardMaterial({ color: LINING, roughness: 0.95, side: THREE.DoubleSide }, "lining");
   // a pole is metal, a track is painted
   const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.35, metalness: hanging === "track" ? 0.05 : 0.6 }, `${hanging} ${d.hardwareColor}`);
   const y = bottom + drop / 2;
@@ -207,6 +238,8 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
       {[left, right].map((x, i) => (
         <mesh key={i} geometry={geos[i] ?? geos[0]} material={fabric} position={[x, y, z]} castShadow={!sheer} receiveShadow />
       ))}
+      {blackout && [left, right].map((x, i) => <mesh key={`l${i}`} geometry={geos[i] ?? geos[0]} material={lining} position={[x, y, z - LINING_BEHIND]} receiveShadow />)}
+      {returns.map((g, i) => <mesh key={`r${i}`} geometry={g} material={fabric} castShadow receiveShadow />)}
     </group>
   );
 }
@@ -219,17 +252,22 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
   const fullDrop = Math.max(5, railY - sill);
   const drop = fullDrop * lowered;
   const z = 4;
+  const smooth = isBlackout(d) && d.kind !== "roman";
   const fabric = React.useMemo(() => {
-    const m = d.kind === "venetian" ? new THREE.MeshStandardMaterial({ color: d.color, roughness: 0.55 }) : surfaceMaterial(d.color, "linen", { roughness: 0.95 });
+    // coated blackout fabric is smooth; a blackout roman blind has its lining behind an ordinary one
+    const m = d.kind === "venetian" || smooth ? new THREE.MeshStandardMaterial({ color: d.color, roughness: smooth ? 0.75 : 0.55 }) : surfaceMaterial(d.color, "linen", { roughness: 0.95 });
     m.side = THREE.DoubleSide;
     return m;
-  }, [d.color, d.kind]);
+  }, [d.color, d.kind, smooth]);
   React.useEffect(() => () => fabric.dispose(), [fabric]);
   const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.4, metalness: 0.4 }, d.hardwareColor);
+
+  const channels = isSealed(d) && <Channels x0={bx0} x1={bx1} top={railY} sill={sill} z={z} material={hw} />;
 
   if (d.kind === "roller") {
     return (
       <group>
+        {channels}
         <mesh position={[(bx0 + bx1) / 2, railY - 3, z]} rotation={[0, 0, Math.PI / 2]} material={hw} castShadow>
           <cylinderGeometry args={[3, 3, bx1 - bx0, 16]} />
         </mesh>
@@ -277,7 +315,12 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
     );
   }
   if (d.kind === "pleated") {
-    return <Pleated d={d} fabric={fabric} hw={hw} bx0={bx0} bx1={bx1} railY={railY} drop={drop} z={z} />;
+    return (
+      <group>
+        {channels}
+        <Pleated d={d} fabric={fabric} hw={hw} bx0={bx0} bx1={bx1} railY={railY} drop={drop} z={z} />
+      </group>
+    );
   }
   // venetian: 25 mm slats with 22 mm spacing; raised slats stack under the headrail
   const pitch = 2.2;
@@ -295,6 +338,19 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
           <boxGeometry args={[bx1 - bx0 - 1, 0.15, 2.5]} />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+/** What closes off the edges of a blackout blind: a channel down each side that its fabric runs in, and a box round the top. */
+function Channels({ x0, x1, top, sill, z, material }: { x0: number; x1: number; top: number; sill: number; z: number; material: THREE.Material }) {
+  const front = z + 5;
+  const under = top - 7.5;
+  return (
+    <group>
+      <Box x0={x0 - 1} x1={x1 + 1} y0={under} y1={top + 1.5} z0={0} z1={front} material={material} />
+      <Box x0={x0 - 1} x1={x0 + 2.5} y0={sill} y1={under} z0={0} z1={front - 0.5} material={material} />
+      <Box x0={x1 - 2.5} x1={x1 + 1} y0={sill} y1={under} z0={0} z1={front - 0.5} material={material} />
     </group>
   );
 }

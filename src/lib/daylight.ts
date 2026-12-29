@@ -1,4 +1,5 @@
 import type { ArchitecturalFeature, Room, RoomCompass, Season, WallId, WindowDressing, WindowDressingKind } from "./types";
+import { blackedOut, blackoutStops } from "./blackout";
 import { surfaceM2, wallById, type ShapeRoom } from "./geometry/shape";
 
 /**
@@ -68,21 +69,23 @@ export function windowOpenness(f: Glazed): number {
 /** Share of light a dressing lets through, including a blind hung inside curtains. */
 export function dressingOpenness(d: WindowDressing | undefined): number {
   if (!d || d.kind === "none") return 1;
-  const own = 1 - (Math.min(100, Math.max(0, d.closedPct)) / 100) * DRESSING_BLOCK[d.kind];
+  const own = 1 - (Math.min(100, Math.max(0, d.closedPct)) / 100) * (blackoutStops(d) ?? DRESSING_BLOCK[d.kind]);
   return own * (d.blind ? dressingOpenness(d.blind) : 1);
 }
 
-/** Glass area (m²) and how much of it is letting light in, after curtains and blinds. */
+/** Glass area (m²), how much of it is letting light in after curtains and blinds, and the share behind blackout fabric. */
 export function glazing(room: Pick<Room, "features">) {
   let glass = 0;
   let open = 0;
+  let black = 0;
   for (const f of room.features) {
     if (!isGlazed(f)) continue;
     const a = (f.widthCm * f.heightCm) / 10000;
     glass += a;
     open += a * windowOpenness(f);
+    black += a * blackedOut(f.dressing);
   }
-  return { glassM2: glass, openM2: open, openness: glass > 0 ? open / glass : 0 };
+  return { glassM2: glass, openM2: open, openness: glass > 0 ? open / glass : 0, blackout: glass > 0 ? black / glass : 0 };
 }
 
 /**
