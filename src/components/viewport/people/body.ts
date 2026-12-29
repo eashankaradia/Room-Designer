@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Act, Agent } from "@/lib/people/life";
 import { STRIDE } from "@/lib/people/life";
+import { bedOf, coversOf } from "@/lib/people/inBed";
 import { DEFAULT_HAIR, DEFAULT_SKIN, type FigureName } from "@/lib/people/figure";
 
 /**
@@ -716,7 +717,11 @@ export class Body {
       }
     }
     k.cover.visible = a.covered && a.lie > 0.85;
-    if (k.cover.visible) k.cover.scale.set(1, clamp((a.lie - 0.85) / 0.15, 0.05, 1), 1);
+    if (k.cover.visible) {
+      k.cover.scale.set(1, clamp((a.lie - 0.85) / 0.15, 0.05, 1), 1);
+      // the same cloth as the rest of the bed
+      k.cover.material = coversOf.get(bedOf(a.seat) ?? "") ?? parts().linen;
+    }
     if (a.act === "call") {
       this.phone.visible = on;
       this.book.visible = false;
@@ -797,7 +802,7 @@ interface Kit {
   brush: THREE.Object3D;
   broom: THREE.Object3D;
   remote: THREE.Object3D;
-  cover: THREE.Object3D;
+  cover: THREE.Mesh;
 }
 
 /** Shapes and materials shared by everybody, made the first time. */
@@ -822,8 +827,10 @@ function parts() {
 /** Covers lying over someone from the feet to the chest: raised over the body and down to the mattress at the sides. */
 function coverGeometry() {
   const wide = 0.42;
-  const g = new THREE.PlaneGeometry(wide, 0.82, 24, 34);
+  const across = 24;
+  const g = new THREE.PlaneGeometry(wide, 0.82, across, 34);
   const p = g.attributes.position;
+  const uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const y = p.getY(i) + 0.29;
@@ -833,6 +840,14 @@ function coverGeometry() {
     const feet = 0.05 * Math.exp(-Math.pow((y - 0.02) / 0.09, 2));
     const fold = 0.004 * Math.sin(x * 60 + y * 23) + 0.003 * Math.sin(y * 71 - x * 19);
     p.setXYZ(i, x, y, -0.058 + (0.19 + feet) * over + fold);
+  }
+  // patterns and weaves are laid in cm along the cloth, on someone of about 170 cm
+  for (let row = 0; row < p.count; row += across + 1) {
+    let along = 0;
+    for (let i = row; i <= row + across; i++) {
+      if (i > row) along += Math.hypot(p.getX(i) - p.getX(i - 1), p.getZ(i) - p.getZ(i - 1));
+      uv.setXY(i, along * 170, p.getY(i) * 170);
+    }
   }
   g.computeVertexNormals();
   return g;
