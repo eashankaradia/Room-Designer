@@ -68,7 +68,7 @@ export function bulbHeightCm(p: FurniturePlacement): number {
 }
 
 /** The room's lights that are giving out light now, as emitters. */
-export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting, only?: string): Emitter[] {
+export function emittersOf(room: Pick<Room, "furniture"> & Partial<Room>, lighting: RoomLighting, only?: string): Emitter[] {
   const out: Emitter[] = [];
   for (const p of room.furniture) {
     if (only && p.id !== only) continue;
@@ -93,7 +93,7 @@ export function emittersOf(room: Pick<Room, "furniture">, lighting: RoomLighting
       out.push({ id: p.id, kind: "lambertFront", x: p.xCm, z: p.zCm, y: p.elevationCm + (y0 + p.heightCm) / 2, candela, lumens: Math.PI * candela, front: [-Math.sin(rot), Math.cos(rot)] });
       continue;
     }
-    const glow = on ? glowOf(p) : null;
+    const glow = on ? glowOf(p, room) : null;
     if (glow) {
       const rot = (p.rotationDeg * Math.PI) / 180;
       const [c, s] = [Math.cos(rot), Math.sin(rot)];
