@@ -201,7 +201,7 @@ export const PLANT_SPECIES: Record<PlantSpecies, PlantSpeciesMeta> = {
   },
   cactus: {
     label: "Cactus",
-    note: "Small is a flowering barrel cactus, medium a cluster of columns, tall a branching cactus.",
+    note: "Small is a flowering barrel cactus, medium and tall branching ones.",
     foliage: "#587a42",
     sizes: [
       { size: "small", widthCm: 18, heightCm: 20, potCm: 13, potStyle: "terracotta", potColor: TERRACOTTA },

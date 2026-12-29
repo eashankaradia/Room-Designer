@@ -6,6 +6,8 @@ import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
+import { Books, type Book } from "./books";
+import { joined, smooth, tube, turned, type P2 } from "./shaping";
 import { SmallModel } from "./household/HouseholdModel";
 import { useGlowBoost, usePieceOn } from "./Powered";
 
@@ -38,7 +40,7 @@ function useExtras() {
       steel: new THREE.MeshStandardMaterial({ color: "#c9c9c6", roughness: 0.3, metalness: 0.9 }),
       dark: new THREE.MeshStandardMaterial({ color: "#1b1a19", roughness: 0.6 }),
       cone: new THREE.MeshStandardMaterial({ color: "#2b2a29", roughness: 0.85 }),
-      stem: new THREE.MeshStandardMaterial({ color: "#4f6b3a", roughness: 0.8 }),
+      stem: new THREE.MeshStandardMaterial({ color: "#4f6b3a", roughness: 0.7, side: THREE.DoubleSide }),
       pages: new THREE.MeshStandardMaterial({ color: "#efe9dc", roughness: 0.95 }),
       sky: new THREE.MeshStandardMaterial({ color: "#a9c3d6", roughness: 0.8 }),
       hill: new THREE.MeshStandardMaterial({ color: "#7d9466", roughness: 0.8 }),
@@ -223,76 +225,52 @@ function Radio({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMat
   );
 }
 
-/** One book lying flat: covers, spine on its left (-X) and the page block. */
-function FlatBook({ w, d, t, m, x }: { w: number; d: number; t: number; m: THREE.Material; x: Extras }) {
-  const c = Math.min(0.3, t * 0.15);
-  return (
-    <group>
-      <Bx x0={-w / 2} x1={w / 2} y0={0} y1={c} z0={-d / 2} z1={d / 2} m={m} />
-      <Bx x0={-w / 2} x1={w / 2} y0={t - c} y1={t} z0={-d / 2} z1={d / 2} m={m} />
-      <Bx x0={-w / 2} x1={-w / 2 + 0.5} y0={c} y1={t - c} z0={-d / 2} z1={d / 2} m={m} />
-      <Bx x0={-w / 2 + 0.5} x1={w / 2 - 0.3} y0={c} y1={t - c} z0={-d / 2 + 0.3} z1={d / 2 - 0.3} m={x.pages} />
-    </group>
-  );
-}
-
-function BooksStack({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
+function BooksStack({ w, d, h, m }: Shape) {
   const books = React.useMemo(() => {
     const rnd = mulberry32(11);
     const n = Math.max(2, Math.min(5, Math.round(h / 3)));
     const parts = Array.from({ length: n }, () => 0.7 + rnd() * 0.6);
     const sum = parts.reduce((a, b) => a + b, 0);
     let y = 0;
-    return parts.map((p, i) => {
+    return parts.map((p, i): Book => {
       const t = (p / sum) * h;
       const shrink = 1 - i * 0.07;
-      const b = { y, t, bw: w * shrink, bd: d * shrink, turn: (rnd() - 0.5) * 0.12, mat: i === 0 ? -1 : i === 1 ? -2 : Math.floor(rnd() * SPINES.length) };
+      // the bottom one fills the size exactly; the rest are smaller, so they can lie askew
+      const b: Book = { at: [0, y, 0], size: [t, w * shrink, d * shrink], flat: true, turn: i ? (rnd() - 0.5) * 0.14 * Math.min(1, i) : 0, color: SPINES[Math.floor(rnd() * SPINES.length)], own: i === 0 ? "main" : i === 1 ? "accent" : undefined };
       y += t;
       return b;
     });
   }, [w, d, h]);
-  return (
-    <group>
-      {books.map((b, i) => (
-        <group key={i} position={[0, b.y, 0]} rotation={[0, b.turn, 0]}>
-          <FlatBook w={b.bw} d={b.bd} t={b.t} m={b.mat === -1 ? m.main : b.mat === -2 ? m.accent : x.spines[b.mat]} x={x} />
-        </group>
-      ))}
-    </group>
-  );
+  return <Books books={books} seed={11} main={m.main} accent={m.accent} />;
 }
 
-function BooksRow({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
+function BooksRow({ w, d, h, m }: Shape) {
   const end = 1;
   const endH = h * 0.62;
   const books = React.useMemo(() => {
     const rnd = mulberry32(23);
-    const out: { x0: number; x1: number; h: number; d: number; mat: number }[] = [];
+    const out: Book[] = [];
     let cur = -w / 2 + end + 0.2;
     const stop = w / 2 - end - 0.2;
     let i = 0;
     while (cur < stop - 1.5) {
       const t = Math.min(stop - cur, 1.8 + rnd() * 2.8);
-      out.push({ x0: cur, x1: cur + t - 0.05, h: h * (0.74 + rnd() * 0.26), d: d * (0.72 + rnd() * 0.28), mat: i % 5 === 0 ? -1 : i % 7 === 3 ? -2 : Math.floor(rnd() * SPINES.length) });
+      const bh = h * (0.74 + rnd() * 0.26);
+      const bd = d * (0.72 + rnd() * 0.28);
+      out.push({ at: [cur + (t - 0.05) / 2, 0, d / 2 - bd / 2], size: [t - 0.05, bh, bd], color: SPINES[Math.floor(rnd() * SPINES.length)], own: i % 5 === 0 ? "main" : i % 7 === 3 ? "accent" : undefined });
       cur += t;
       i++;
     }
-    if (out.length) out[Math.floor(out.length / 2)].h = h;
+    if (out.length) out[Math.floor(out.length / 2)].size[1] = h;
     return out;
   }, [w, d, h]);
   return (
     <group>
+      {/* bent metal bookends, a foot running under the first few books */}
       {[-1, 1].map((s) => (
-        <group key={s}>
-          <Bx x0={s < 0 ? -w / 2 : w / 2 - end} x1={s < 0 ? -w / 2 + end : w / 2} y0={0} y1={endH} z0={-d / 2} z1={d / 2} m={m.metal} />
-        </group>
+        <Bx key={s} x0={s < 0 ? -w / 2 : w / 2 - end} x1={s < 0 ? -w / 2 + end : w / 2} y0={0} y1={endH} z0={-d / 2} z1={d / 2} m={m.metal} r={0.45} />
       ))}
-      {books.map((b, i) => (
-        <group key={i}>
-          <Bx x0={b.x0} x1={b.x1} y0={0} y1={b.h} z0={d / 2 - b.d} z1={d / 2} m={b.mat === -1 ? m.main : b.mat === -2 ? m.accent : x.spines[b.mat]} />
-          <Bx x0={b.x0 + 0.15} x1={b.x1 - 0.15} y0={0.3} y1={b.h - 0.3} z0={d / 2 - b.d - 0.01} z1={d / 2 - b.d + 0.2} m={x.pages} />
-        </group>
-      ))}
+      <Books books={books} seed={23} main={m.main} accent={m.accent} />
     </group>
   );
 }
@@ -319,53 +297,126 @@ function PhotoFrame({ w, d, h, m, x }: { w: number; d: number; h: number; m: Dec
 }
 
 function Vase({ w, h, m }: { w: number; h: number; m: THREE.Material }) {
-  const points = React.useMemo(() => {
+  const geometry = React.useMemo(() => {
     const r = w / 2;
-    return [[0, 0], [r * 0.6, 0], [r * 0.9, h * 0.12], [r, h * 0.4], [r * 0.7, h * 0.75], [r * 0.38, h * 0.9], [r * 0.45, h], [r * 0.4, h]].map(([a, b]) => new THREE.Vector2(a, b));
+    // thrown on a wheel: a foot, a full belly, a neck, and a lip you can see into
+    const out = smooth([[r * 0.56, h * 0.012], [r * 0.82, h * 0.1], [r, h * 0.36], [r * 0.9, h * 0.58], [r * 0.52, h * 0.8], [r * 0.4, h * 0.9], [r * 0.46, h * 0.985]], 40);
+    const outline: P2[] = [[0, 0], [r * 0.52, 0], ...out, [r * 0.44, h], [r * 0.4, h * 0.99], [r * 0.33, h * 0.9], [r * 0.42, h * 0.78], [r * 0.7, h * 0.6]];
+    return turned(outline, 56);
   }, [w, h]);
-  return (
-    <mesh material={m} castShadow receiveShadow>
-      <latheGeometry args={[points, 32]} />
-    </mesh>
-  );
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={m} castShadow receiveShadow />;
 }
 
-function Flowers({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
+/** One petal, 1 long from its base out along +Z, cupped, its tip turned back. */
+function petal(wide: number, cup: number) {
+  const g = new THREE.PlaneGeometry(1, 1, 4, 5).rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = 0.5 - p.getZ(i);
+    const v = p.getX(i) * 2;
+    const half = wide * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + 0.8 * t)), 0.7) * (0.35 + 0.65 * Math.min(1, t * 1.6));
+    p.setXYZ(i, v * half, cup * v * v * half + 0.12 * Math.sin(t * 3) - 0.16 * t * t * t, t - 0.12 * v * v * t);
+  }
+  return g;
+}
+
+/** A full bloom about 2 across, facing up: rings of petals, opening from a tight heart. */
+function bloom(rnd: () => number) {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [n, len, pitch, up] of [[8, 1.02, 0.42, 0], [8, 0.94, 0.72, 0.02], [7, 0.82, 0.98, 0.04], [6, 0.7, 1.2, 0.06], [5, 0.6, 1.4, 0.08]])
+    for (let i = 0; i < n; i++) {
+      const s = len * (0.92 + rnd() * 0.16);
+      parts.push(petal(0.5, 0.62).scale(s, s, s).rotateX(-pitch - (rnd() - 0.5) * 0.16).rotateY((i / n) * Math.PI * 2 + n + rnd() * 0.3).translate(0, up, 0));
+    }
+  return joined(parts);
+}
+
+function Flowers({ w, d, h, m, x }: Shape) {
   const vw = Math.min(w, d) * 0.5;
   const vh = h * 0.42;
-  const stems = React.useMemo(() => {
+  const { blooms, greens } = React.useMemo(() => {
     const rnd = mulberry32(31);
-    return Array.from({ length: 9 }, (_, i) => {
-      const a = (i / 9) * Math.PI * 2 + rnd() * 0.5;
+    const reach = Math.min(w, d) / 2;
+    const flowers: THREE.BufferGeometry[] = [];
+    const stems: THREE.BufferGeometry[] = [];
+    const size = THREE.MathUtils.clamp(reach * 0.33, 1.6, 5.4);
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd() * 0.5;
       const spread = i === 0 ? 0 : 0.45 + rnd() * 0.55;
-      const r = Math.min(w, d) / 2 - 3;
-      const top: [number, number, number] = [Math.cos(a) * r * spread, h - 3 - rnd() * h * 0.18, Math.sin(a) * r * spread];
-      return { top, bloom: 2.2 + rnd() * 1.2 };
-    });
-  }, [w, d, h]);
+      const r = size * (i === 0 ? 1 : 0.78 + rnd() * 0.22);
+      const out = (reach - r) * spread;
+      const y = i === 0 ? h - r * 0.95 : h - r - 1 - (0.06 + rnd() * 0.16 + spread * 0.1) * h;
+      const top = new THREE.Vector3(Math.cos(a) * out, y, Math.sin(a) * out);
+      const mouth = new THREE.Vector3(Math.cos(a) * vw * 0.13 * spread, vh * 0.97, Math.sin(a) * vw * 0.13 * spread);
+      const mid = mouth.clone().lerp(top, 0.55).add(new THREE.Vector3(0, h * 0.04, 0));
+      stems.push(tube([[mouth.x * 0.5, vh * 0.7, mouth.z * 0.5], mouth.toArray(), mid.toArray(), [top.x, top.y - 0.1, top.z]], 0.2, { seg: 6, n: 10 }));
+      // it faces the way its stem ends
+      const face = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(mid).normalize());
+      flowers.push(bloom(rnd).scale(r, r, r).applyQuaternion(face).translate(...top.toArray()));
+      stems.push(new THREE.SphereGeometry(r * 0.24, 8, 6).translate(top.x, top.y - r * 0.08, top.z));
+      for (const u of [0.35, 0.75]) {
+        const at = mouth.clone().lerp(mid, u);
+        const l = size * (1.3 + rnd() * 0.5);
+        const yaw = -a + Math.PI / 2 + (rnd() - 0.5) * 2;
+        const leaf = petal(0.24, 0.3).scale(l, l, l).rotateX(-0.45 - rnd() * 0.4).rotateY(yaw).translate(...at.toArray());
+        stems.push(leaf);
+      }
+    }
+    const fit = (list: THREE.BufferGeometry[]) => {
+      const g = joined(list);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, THREE.MathUtils.clamp(p.getX(i), -w / 2, w / 2), Math.min(h, p.getY(i)), THREE.MathUtils.clamp(p.getZ(i), -d / 2, d / 2));
+      return g;
+    };
+    return { blooms: fit(flowers), greens: fit(stems) };
+  }, [w, d, h, vw, vh]);
+  React.useEffect(() => () => [blooms, greens].forEach((g) => g.dispose()), [blooms, greens]);
+  const petals = React.useMemo(() => {
+    const c = m.accent.clone();
+    c.side = THREE.DoubleSide;
+    c.roughness = 0.75;
+    return c;
+  }, [m.accent]);
+  React.useEffect(() => () => petals.dispose(), [petals]);
   return (
     <group>
       <Vase w={vw} h={vh} m={m.main} />
-      {stems.map((s, i) => {
-        const base = new THREE.Vector3(0, vh * 0.8, 0);
-        const top = new THREE.Vector3(...s.top);
-        const dir = top.clone().sub(base);
-        const len = dir.length();
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-        const mid = base.clone().add(top).multiplyScalar(0.5);
-        return (
-          <group key={i}>
-            <mesh position={mid} quaternion={q} material={x.stem}>
-              <cylinderGeometry args={[0.25, 0.25, len, 6]} />
-            </mesh>
-            <mesh position={top} material={m.accent} castShadow>
-              <icosahedronGeometry args={[Math.min(s.bloom, h - s.top[1]), 1]} />
-            </mesh>
-          </group>
-        );
-      })}
+      <mesh geometry={greens} material={x.stem} castShadow receiveShadow />
+      <mesh geometry={blooms} material={petals} castShadow receiveShadow />
     </group>
   );
+}
+
+/** A pillar candle standing on 0: burnt down a little in the middle, its rim melted uneven, a run or two of wax down its side. */
+function CandleBody({ r, h, seed, m }: { r: number; h: number; seed: number; m: THREE.Material }) {
+  const geometry = React.useMemo(() => {
+    const rnd = mulberry32(seed);
+    const e = Math.min(0.35, r * 0.15, h * 0.1);
+    const dip = Math.min(0.7, r * 0.3, h * 0.2);
+    const body = turned([[0, 0], [r - e, 0], ...smooth([[r - e * 0.3, e * 0.3], [r, e]], 4), [r, h - e * 2.4], ...smooth([[r, h - e * 2], [r - e * 0.15, h - e * 0.7], [r - e, h], [r - e * 2, h - dip * 0.5], [r * 0.45, h - dip * 0.92], [0, h - dip]], 18)], 36);
+    const p = body.attributes.position;
+    const phase = rnd() * 6;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      const near = Math.max(0, 1 - (h - y) / (dip * 2.2)) * Math.min(1, Math.hypot(x, z) / r);
+      const a = Math.atan2(z, x);
+      p.setY(i, y - near * dip * 0.5 * (0.5 + 0.5 * Math.sin(a * 2 + phase) * Math.cos(a * 3 - phase)));
+    }
+    body.computeVertexNormals();
+    const parts = [body];
+    for (let i = 0; i < 2; i++) {
+      const a = 0.7 + rnd() * 1.7 + i * 2.6;
+      const len = h * (0.16 + rnd() * 0.22);
+      const t = r * 0.075;
+      const [cx, cz] = [Math.cos(a) * (r - t * 0.7), Math.sin(a) * (r - t * 0.7)];
+      parts.push(tube([[cx, h - dip * 0.8, cz], [cx, h - len, cz]], t * 0.8, { seg: 8 }), new THREE.SphereGeometry(t * 1.05, 10, 8).scale(1, 1.6, 1).translate(cx, h - len, cz));
+    }
+    return joined(parts);
+  }, [r, h, seed]);
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={m} castShadow receiveShadow />;
 }
 
 /** A candle's flame, 3 cm high. */
@@ -384,8 +435,8 @@ function Candles({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorM
         const ch = (h - tray - 1.2) * f;
         return (
           <group key={i}>
-            <Cyl x={cx} y0={tray} h={ch} r={r} m={m.main} />
-            <Cyl x={cx} y0={tray + ch} h={1.2} r={0.12} m={x.wick} seg={6} />
+            <group position={[cx, tray, 0]}><CandleBody r={r} h={ch} seed={i + 3} m={m.main} /></group>
+            <Cyl x={cx} y0={tray + ch - 0.7} h={1.9} r={0.12} m={x.wick} seg={6} />
             {lit && <mesh position={[cx, tray + ch + 0.6, 0]} geometry={CANDLE_FLAME} material={x.flame} />}
           </group>
         );

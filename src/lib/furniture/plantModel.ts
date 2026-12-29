@@ -45,6 +45,8 @@ export interface LeafSpec {
   cut?: (i: number, t: number, v: number) => boolean;
   pattern?: "plain" | "margin" | "marble" | "feather" | "banded";
   gloss?: boolean;
+  /** How much its edges ripple (unit length). */
+  wave?: number;
 }
 
 const sinp = (t: number, k: number) => Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, t)))), k);
@@ -55,6 +57,7 @@ const LEAVES: Record<string, LeafSpec> = {
     fold: 0.12,
     arch: 0.12,
     gloss: true,
+    wave: 0.022,
   },
   monstera: {
     tStart: -0.16,
@@ -97,6 +100,7 @@ const LEAVES: Record<string, LeafSpec> = {
     fold: 0.18,
     arch: 0.22,
     gloss: true,
+    wave: 0.014,
   },
   spathe: {
     outer: (t) => 0.3 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.7)), 0.9),
@@ -127,6 +131,7 @@ const LEAVES: Record<string, LeafSpec> = {
     fold: 0.1,
     arch: 0.1,
     pattern: "feather",
+    wave: 0.02,
   },
   strap: {
     outer: (t) => 0.06 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.6),
@@ -196,6 +201,7 @@ export function leafGeometry(spec: LeafSpec, colorHex: string): THREE.BufferGeom
   const cream = new THREE.Color("#d8d08a");
   const pos: number[] = [];
   const col: number[] = [];
+  const uv: number[] = [];
   const c = new THREE.Color();
   for (let i = 0; i <= N; i++) {
     const t = t0 + ((1 - t0) * i) / N;
@@ -207,8 +213,11 @@ export function leafGeometry(spec: LeafSpec, colorHex: string): THREE.BufferGeom
       const a = Math.abs(v);
       const x = Math.sign(v) * (inner + a * Math.max(0, outer - inner));
       const tt = Math.max(0, t);
-      const y = (spec.fold ?? 0) * Math.abs(x) - (spec.arch ?? 0) * tt * tt;
+      // each half bulges between the midrib and its edge, and the edge ripples
+      const ripple = (spec.wave ?? 0) * a * a * Math.sin(t * 17 + (v < 0 ? 1.9 : 0)) * Math.min(1, 4 * tt * (1 - tt));
+      const y = (spec.fold ?? 0) * Math.abs(x) * (1 + 0.5 * a * (1 - a)) + ripple - (spec.arch ?? 0) * tt * tt;
       pos.push(x, y, t);
+      uv.push(0.5 + v / 2, t);
       // colour: lighter midrib, darker towards the tip, then the species' pattern
       c.copy(base).lerp(dark, tt * 0.5);
       if (a < 0.13) c.lerp(light, 0.6);
@@ -248,23 +257,72 @@ export function leafGeometry(spec: LeafSpec, colorHex: string): THREE.BufferGeom
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   g.computeBoundingBox();
   return g;
 }
 
-/** A unit stem: radius 1 at the bottom, slightly thinner at the top, y from 0 to 1. */
+/** A unit stem: radius 1, y from 0 to 1. Stems get thinner from one length to the next. */
 export function stemGeometry() {
-  const g = new THREE.CylinderGeometry(0.85, 1, 1, 7, 1, true);
+  const g = new THREE.CylinderGeometry(1, 1, 1, 9, 1, true);
   g.translate(0, 0.5, 0);
   g.computeBoundingBox();
   return g;
 }
 
 export function sphereGeometry() {
-  const g = new THREE.IcosahedronGeometry(1, 1);
+  const g = new THREE.SphereGeometry(1, 12, 8);
   g.computeBoundingBox();
+  return g;
+}
+
+/** A plump leaf of a succulent, pointed at its tip (+Z), filling the same 2 × 2 × 2 as the ball. Paler at the base, flushed at the tip. */
+export function plumpLeafGeometry(colorHex: string) {
+  const g = new THREE.SphereGeometry(1, 14, 12);
+  g.rotateX(Math.PI / 2);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(p.count * 3);
+  const base = new THREE.Color(colorHex);
+  const pale = base.clone().lerp(new THREE.Color("#e8eedd"), 0.35);
+  const flush = base.clone().lerp(new THREE.Color("#b4566a"), 0.55);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i);
+    const t = (z + 1) / 2;
+    // widest two thirds of the way out, then drawn in to a point
+    const r = Math.max(1e-6, Math.sqrt(Math.max(0, 1 - z * z)));
+    const want = t < 0.62 ? 0.5 + 0.5 * Math.sin((t / 0.62) * (Math.PI / 2)) : Math.pow(Math.max(0, 1 - ((t - 0.62) / 0.38) ** 1.7), 0.8);
+    const k = r < 1e-3 ? 0 : (want * Math.min(1, t * 12)) / r;
+    // hollow on top, like a spoon
+    const y = p.getY(i) * k;
+    p.setXY(i, p.getX(i) * k, y > 0 ? y * 0.55 : y);
+    c.copy(pale).lerp(base, Math.min(1, t * 1.8)).lerp(flush, Math.max(0, (t - 0.8) / 0.2) ** 1.5);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  return g;
+}
+
+/** Soil, 1 across, lumpy and heaped a little towards the middle (y up to about 0.03). */
+export function soilGeometry(rough = 1) {
+  const rings = 9;
+  const seg = 32;
+  const g = new THREE.RingGeometry(0.0001, 0.5, seg, rings);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    const d = Math.hypot(x, z) * 2;
+    const lump = d < 0.01 ? 0 : hash2(Math.round(x * 60), Math.round(z * 60)) - 0.5;
+    p.setY(i, 0.022 * (1 - d * d) + lump * 0.016 * rough * Math.min(1, (1 - d) * 6));
+  }
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.6, uv.getY(i) * 1.6);
+  g.computeVertexNormals();
   return g;
 }
 
@@ -298,23 +356,27 @@ export function potGeometry(style: PotStyle) {
   const P = (pts: number[][]) => pts.map(([r, y]) => new THREE.Vector2(r, y));
   switch (style) {
     case "tapered":
-      return new THREE.LatheGeometry(P([[0, 0], [0.36, 0], [0.38, 0.02], [0.5, 0.97], [0.5, 1], [0.46, 1], [0.44, 0.88], [0, 0.88]]), 40);
+      return new THREE.LatheGeometry(P([[0, 0.015], [0.33, 0.015], [0.34, 0], [0.365, 0], [0.38, 0.02], [0.492, 0.95], [0.5, 0.975], [0.496, 0.993], [0.483, 1], [0.468, 0.993], [0.461, 0.97], [0.44, 0.86], [0, 0.86]]), 56);
     case "terracotta":
-      return new THREE.LatheGeometry(P([[0, 0], [0.36, 0], [0.37, 0.02], [0.45, 0.78], [0.5, 0.79], [0.5, 1], [0.45, 1], [0.43, 0.88], [0, 0.88]]), 40);
+      return new THREE.LatheGeometry(P([[0, 0.015], [0.33, 0.015], [0.34, 0], [0.355, 0], [0.37, 0.015], [0.448, 0.77], [0.455, 0.785], [0.488, 0.79], [0.496, 0.805], [0.5, 0.975], [0.494, 0.993], [0.48, 1], [0.462, 0.993], [0.456, 0.97], [0.44, 0.86], [0, 0.86]]), 56);
     case "basket": {
-      const pts: number[][] = [[0, 0], [0.42, 0]];
-      for (let i = 1; i <= 12; i++) pts.push([0.46 + 0.04 * Math.sin((i / 12) * Math.PI) + (i % 2 ? 0.012 : 0), i / 12]);
-      pts.push([0.45, 1], [0.44, 0.9], [0, 0.9]);
-      return new THREE.LatheGeometry(P(pts), 40);
+      const pts: number[][] = [[0, 0.01], [0.4, 0.01], [0.425, 0.02]];
+      // every course of the weave stands proud of the gap below it
+      for (let i = 1; i <= 32; i++) pts.push([0.455 + 0.036 * Math.sin((i / 32) * Math.PI) - (i % 2 ? 0 : 0.007), 0.02 + (i / 32) * 0.93]);
+      pts.push([0.482, 0.955], [0.494, 0.975], [0.482, 0.996], [0.462, 1], [0.445, 0.985], [0.44, 0.9], [0, 0.88]);
+      return new THREE.LatheGeometry(P(pts), 56);
     }
     case "bowl":
-      return new THREE.LatheGeometry(P([[0, 0], [0.24, 0], [0.26, 0.04], [0.42, 0.45], [0.5, 0.95], [0.5, 1], [0.46, 1], [0.4, 0.75], [0, 0.75]]), 40);
+      return new THREE.LatheGeometry(P([[0, 0.02], [0.2, 0.02], [0.21, 0], [0.24, 0], [0.25, 0.04], [0.33, 0.16], [0.41, 0.36], [0.465, 0.62], [0.495, 0.92], [0.5, 0.97], [0.493, 0.993], [0.482, 1], [0.468, 0.99], [0.455, 0.92], [0.42, 0.73], [0, 0.73]]), 56);
     case "tray": {
-      const g = new THREE.LatheGeometry(P([[0, 0.12], [0.66, 0.12], [0.68, 0], [0.7, 0.12], [0.7, 1], [0.66, 1], [0.64, 0.8], [0, 0.8]]), 4, Math.PI / 4);
-      return g;
+      const g = new THREE.LatheGeometry(P([[0, 0.12], [0.66, 0.12], [0.67, 0], [0.7, 0], [0.7, 0.2], [0.685, 0.24], [0.69, 0.9], [0.707, 0.93], [0.707, 1], [0.66, 1], [0.64, 0.78], [0, 0.78]]), 4, Math.PI / 4);
+      const flat = g.toNonIndexed();
+      g.dispose();
+      flat.computeVertexNormals();
+      return flat;
     }
     default:
-      return new THREE.LatheGeometry(P([[0, 0], [0.47, 0], [0.5, 0.03], [0.5, 0.98], [0.48, 1], [0.45, 1], [0.45, 0.9], [0, 0.9]]), 40);
+      return new THREE.LatheGeometry(P([[0, 0.015], [0.44, 0.015], [0.45, 0], [0.475, 0], [0.49, 0.008], [0.5, 0.035], [0.5, 0.965], [0.495, 0.99], [0.482, 1], [0.466, 0.993], [0.459, 0.97], [0.455, 0.88], [0, 0.88]]), 56);
   }
 }
 
@@ -365,7 +427,12 @@ class Builder {
     this.parts.push({ g: "cyl", m, matrix: new THREE.Matrix4().compose(a.clone(), q, v3(r, len, r)) });
   }
   path(pts: THREE.Vector3[], r0: number, r1: number, m: PlantMat = "stem") {
-    for (let i = 0; i < pts.length - 1; i++) this.seg(pts[i], pts[i + 1], r0 + ((r1 - r0) * i) / Math.max(1, pts.length - 2), m);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const r = r0 + ((r1 - r0) * i) / Math.max(1, pts.length - 2);
+      this.seg(pts[i], pts[i + 1], r, m);
+      // a trunk bends without a gap
+      if (i && m === "bark" && r > 0.5) this.ball(pts[i], r, r, r, m);
+    }
   }
   ball(at: THREE.Vector3, sx: number, sy: number, sz: number, m: PlantMat = "blob", g: PlantGeom = "sphere", yaw = 0, tint?: [number, number, number]) {
     const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
@@ -640,16 +707,30 @@ const GEN: Record<PlantSpecies, Gen> = {
       const end = c.clone().add(v3(Math.cos(a) * rx * 0.6, b.r(-0.3, 0.6) * ry, Math.sin(a) * rx * 0.6));
       b.path([top, top.clone().lerp(end, 0.5).add(v3(0, 2, 0)), end], THREE.MathUtils.clamp(h / 160, 0.4, 1), 0.25, "bark");
     }
-    const count = Math.round(THREE.MathUtils.clamp(rx * ry * 0.9, 220, 900));
+    // twigs all through the crown, leaves in pairs along each, drooping a little under their own weight
     const L = THREE.MathUtils.clamp(h * 0.04, 4, 7.5);
-    for (let i = 0; i < count; i++) {
-      const dir = v3(b.r(-1, 1), b.r(-1, 1), b.r(-1, 1)).normalize();
-      const rr = 0.55 + 0.45 * Math.sqrt(b.rand());
-      const at = c.clone().add(v3(dir.x * rx * rr, dir.y * ry * rr, dir.z * rx * rr));
-      const out = dir.clone().add(v3(b.r(-0.6, 0.6), b.r(-0.2, 0.8), b.r(-0.6, 0.6)));
-      b.leafAlong(at, out, L * b.r(0.75, 1.1), b.r(-1, 1));
-      // silvery undersides catch the light
-      if (b.rand() < 0.3) b.parts[b.parts.length - 1].tint = [1.12, 1.14, 1.1];
+    const twigs = Math.round(THREE.MathUtils.clamp((rx * ry) / 14, 34, 95));
+    for (let i = 0; i < twigs; i++) {
+      const y = 1 - (2 * (i + 0.5)) / twigs;
+      const a = i * GOLDEN;
+      const out = v3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
+      const from = c.clone().add(v3(out.x * rx, out.y * ry, out.z * rx).multiplyScalar(b.r(0.12, 0.5)));
+      const len = Math.max(L * 2, (rx + ry) * 0.5 * b.r(0.5, 0.72));
+      const pitch = Math.asin(THREE.MathUtils.clamp(out.y * 0.8 + 0.25, -0.6, 0.95));
+      const st = b.arc(from, Math.atan2(out.x, out.z), pitch, pitch - deg(b.r(15, 50)), len, 4, 0.2);
+      b.path(st.pts, 0.22, 0.12, "bark");
+      const pairs = Math.max(3, Math.round(len / (L * 0.55)));
+      for (let k = 0; k < pairs; k++) {
+        const u = 0.12 + (0.88 * k) / pairs;
+        const tan = st.tan(u);
+        const side = v3(tan.z, 0, -tan.x).normalize().applyAxisAngle(tan, k * 1.5 + i);
+        for (const s of [-1, 1]) {
+          b.leafAlong(st.at(u), side.clone().multiplyScalar(s).addScaledVector(tan, 0.9), L * b.r(0.7, 1.05) * (1 - 0.3 * u), b.r(-0.8, 0.8));
+          // silvery undersides catch the light
+          if (b.rand() < 0.3) b.parts[b.parts.length - 1].tint = [1.12, 1.14, 1.1];
+        }
+      }
+      b.leafAlong(st.pts[4], st.tan(0.99), L * 0.7, 0);
     }
   },
   bonsai(b, w, h, P) {
@@ -670,7 +751,14 @@ const GEN: Record<PlantSpecies, Gen> = {
         const a = b.r(0, Math.PI * 2);
         const r = b.r(0, R * 0.8);
         const t = b.r(0.85, 1.1);
-        b.ball(p.to.clone().add(v3(Math.cos(a) * r, b.r(0, R * 0.3), Math.sin(a) * r * 0.8)), R * b.r(0.45, 0.7), R * b.r(0.25, 0.35), R * b.r(0.45, 0.65), "blob", "sphere", a, [t, t, t]);
+        b.ball(p.to.clone().add(v3(Math.cos(a) * r, b.r(0, R * 0.3), Math.sin(a) * r * 0.8)), R * b.r(0.45, 0.7), R * b.r(0.25, 0.35), R * b.r(0.45, 0.65), "blob", "sphere", a, [t * 0.62, t * 0.66, t * 0.6]);
+      }
+      // the pad's own small leaves, over the shade between them
+      for (let k = 0; k < 70; k++) {
+        const a = k * GOLDEN;
+        const r = R * Math.sqrt((k + 0.5) / 70);
+        const at = p.to.clone().add(v3(Math.cos(a) * r, R * (0.42 * (1 - (r / R) ** 2) + b.r(-0.02, 0.12)), Math.sin(a) * r * 0.85));
+        b.leaf(at, Math.PI / 2 - a + b.r(-0.9, 0.9), deg(b.r(10, 65)), Math.max(1.1, 2 * s) * b.r(0.8, 1.2), b.r(-0.6, 0.6), "leaf", 2.4);
       }
     }
   },
@@ -680,23 +768,23 @@ const GEN: Record<PlantSpecies, Gen> = {
     const tints: Array<[number, number, number]> = [[1, 1, 1], [1.12, 0.92, 1.05], [0.85, 1.05, 0.9], [1.05, 1, 1.15], [0.95, 1.08, 0.95]];
     rosettes.forEach((ro, ri) => {
       const tint = tints[ri % tints.length];
-      const layers = 3;
+      const layers = 4;
       for (let l = 0; l < layers; l++) {
-        const per = 9 - l * 2;
-        const lr = ro.r * (1 - l * 0.28);
+        const per = 10 - l * 2;
+        const lr = ro.r * (1 - l * 0.23);
         for (let k = 0; k < per; k++) {
           const a = (k / per) * Math.PI * 2 + l * 0.4;
-          const pitch = deg(15 + l * 28);
+          const pitch = deg(12 + l * 21);
           const len = lr * 0.62;
           const at = v3(ro.x + Math.cos(a) * lr * 0.25, P + l * ro.r * 0.12, ro.z + Math.sin(a) * lr * 0.25);
           const dir = v3(Math.cos(a) * Math.cos(pitch), Math.sin(pitch), Math.sin(a) * Math.cos(pitch));
           const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), dir);
-          b.parts.push({ g: "sphere", m: "blob", matrix: new THREE.Matrix4().compose(at.clone().addScaledVector(dir, len * 0.6), q, v3(len * 0.42, len * 0.2, len * 0.65)), tint });
+          b.parts.push({ g: "sphere", m: "blob", matrix: new THREE.Matrix4().compose(at.clone().addScaledVector(dir, len * 0.6), q, v3(len * 0.4, len * 0.17, len * 0.65)), tint });
         }
       }
     });
     if (w >= 18)
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 40; i++) {
         const a = b.r(0, Math.PI * 2);
         const r = b.r(0.2, 0.9) * R * 0.4;
         b.ball(v3(Math.cos(a) * r, P, Math.sin(a) * r), b.r(0.6, 1.2), 0.5, b.r(0.6, 1.2), "pebble");
@@ -704,19 +792,32 @@ const GEN: Record<PlantSpecies, Gen> = {
   },
   cactus(b, w, h, P, size) {
     const H = h - P;
+    // little cream tufts of spines up every other rib
+    const spines = (c: THREE.Vector3, r: number, tall: number, ribs: number, barrel = false) => {
+      const rows = Math.max(3, Math.min(11, Math.round(tall / Math.max(3, r * 0.7))));
+      for (let k = 0; k < ribs; k++) {
+        const a = (k / ribs) * Math.PI * 2;
+        for (let j = 0; j < rows; j++) {
+          const t = (barrel ? 0.24 : 0.08) + ((barrel ? 0.66 : 0.82) * (j + (k % 2) * 0.5)) / rows;
+          const reach = barrel ? Math.sqrt(Math.max(0, 1 - ((t - 0.42) / 0.58) ** 2)) * (t < 0.42 ? 0.85 + 0.15 * (t / 0.42) : 1) : t < 0.82 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.82) / 0.18) ** 2));
+          const at = c.clone().add(v3(Math.cos(a) * r * reach, tall * t, Math.sin(a) * r * reach));
+          const len = Math.min(1.6, r * 0.24);
+          for (const [dy, da] of [[0.7, 0], [-0.3, 0.6], [-0.3, -0.6]]) b.seg(at, at.clone().add(v3(Math.cos(a + da), dy, Math.sin(a + da)).multiplyScalar(len)), Math.min(0.09, len * 0.07), "spadix");
+        }
+      }
+    };
     if (size === "small" || h < 35) {
       b.ball(v3(0, P - 1, 0), w * 0.42, H + 1, w * 0.42, "blob", "barrel");
+      spines(v3(0, P - 1, 0), w * 0.42, H + 1, 14, true);
       for (let i = 0; i < 3; i++) {
         const a = i * 2.1;
         b.ball(v3(Math.cos(a) * w * 0.12, P + H * 0.97, Math.sin(a) * w * 0.12), 1.2, 0.9, 1.2, "bloom");
       }
-    } else if (size === "medium" || h < 100) {
-      const cols = [[0, 0.06, 1, 0.13], [0.2, -0.12, 0.72, 0.11], [-0.2, -0.12, 0.52, 0.1]];
-      for (const [x, z, f, r] of cols) b.ball(v3(x * w, P - 1, z * w), r * w, H * f + 1, r * w, "blob", "column");
     } else {
       // a branching cactus: arms turned to different sides, so it reads from every angle
       const r = w * 0.11;
       b.ball(v3(0, P - 1, 0), r, H + 1, r, "blob", "column");
+      spines(v3(0, P - 1, 0), r, H + 1, 10);
       for (const [yaw, at, up] of [[0.4, 0.38, 0.4], [0.4 + Math.PI * 0.85, 0.5, 0.32], [0.4 + Math.PI * 1.45, 0.3, 0.22]] as const) {
         const y = P + H * at;
         const dir = v3(Math.cos(yaw), 0, Math.sin(yaw));
@@ -724,6 +825,7 @@ const GEN: Record<PlantSpecies, Gen> = {
         const ar = r * 0.72;
         b.parts.push({ g: "cyl", m: "blob", matrix: new THREE.Matrix4().compose(v3(0, y, 0), new THREE.Quaternion().setFromUnitVectors(UP, dir.clone().add(v3(0, 0.35, 0)).normalize()), v3(ar, out * 1.05, ar)) });
         b.ball(dir.clone().multiplyScalar(out).add(v3(0, y + ar * 0.2, 0)), ar, H * up, ar, "blob", "column");
+        spines(dir.clone().multiplyScalar(out).add(v3(0, y + ar * 0.2, 0)), ar, H * up, 10);
       }
     }
   },
@@ -794,6 +896,8 @@ export function buildPlant(opts: { species: PlantSpecies; size?: string; widthCm
   // fit: foliage bounds (with the pot) map onto the stored box
   const ub = unitBounds(species);
   const box = new THREE.Box3(v3(0, 0, 0), v3(0, shape.heightCm, 0));
+  // a pot as wide as the plant holds all of it; otherwise the leaves reach the sides
+  if (potW >= w * 0.97 && potD >= d * 0.97) box.union(new THREE.Box3(v3(-potW / 2, 0, -potD / 2), v3(potW / 2, 0, potD / 2)));
   const tmp = new THREE.Box3();
   for (const p of b.parts) box.union(tmp.copy(ub[p.g]).applyMatrix4(p.matrix));
   const fx = box.max.x - box.min.x;

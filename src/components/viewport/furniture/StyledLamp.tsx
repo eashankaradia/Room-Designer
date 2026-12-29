@@ -7,6 +7,8 @@ import type { FurniturePlacement } from "@/lib/types";
 import { PICTURE_LIGHT_FINISHES, headLayout, pictureLightLayout, ringLayout, trackHeads } from "@/lib/furniture/lights";
 import { dressingMirror, mirrorBulbs, mirrorEdge } from "@/lib/furniture/dressingTable";
 import { StyledBulbs, useGlow } from "./Bulb";
+import { BulbInHolder, CeilingRose, LampShade, MetalHood, Standard, useLining } from "./lampParts";
+import { Shape, drum, smooth, tube, turned, type P2 } from "./shaping";
 
 type Mats = Record<"main" | "accent" | "metal" | "glow" | "bulb", THREE.MeshStandardMaterial>;
 type V3 = [number, number, number];
@@ -21,7 +23,7 @@ function Rod({ a, b, r = 0.6, m }: { a: V3; b: V3; r?: number; m: THREE.Material
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
   return (
     <mesh position={from.add(to).multiplyScalar(0.5)} quaternion={q} material={m} castShadow>
-      <cylinderGeometry args={[r, r, len, 12]} />
+      <cylinderGeometry args={[r, r, len, 18]} />
     </mesh>
   );
 }
@@ -30,7 +32,7 @@ function Rod({ a, b, r = 0.6, m }: { a: V3; b: V3; r?: number; m: THREE.Material
 function Bent({ points, r, m }: { points: V3[]; r: number; m: THREE.Material }) {
   const key = points.flat().join(",");
   const geometry = React.useMemo(
-    () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 40, r, 10),
+    () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 56, r, 16),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key, r],
   );
@@ -40,48 +42,30 @@ function Bent({ points, r, m }: { points: V3[]; r: number; m: THREE.Material }) 
 
 function Disc({ at, r, h, m, top = r }: { at: V3; r: number; h: number; m: THREE.Material; top?: number }) {
   return (
-    <mesh position={at} material={m} castShadow receiveShadow>
-      <cylinderGeometry args={[top, r, h, 36]} />
-    </mesh>
+    <group position={[at[0], at[1] - h / 2, at[2]]}>
+      <Shape id={`disc${r},${top},${h}`} make={() => drum(r, 0, h, { top })} m={m} />
+    </group>
   );
 }
 
 function Ball({ at, r, m }: { at: V3; r: number; m: THREE.Material }) {
   return (
     <mesh position={at} material={m}>
-      <sphereGeometry args={[r, 28, 18]} />
+      <sphereGeometry args={[r, 40, 26]} />
     </mesh>
   );
 }
 
 /** A metal shade, open at the bottom, with its bulb inside. `y` is the open edge. */
-function Hood({ x, y, z, r, h, m, bulb, dome }: { x: number; y: number; z: number; r: number; h: number; m: THREE.Material; bulb: THREE.Material; dome?: boolean }) {
-  const shade = useDoubleSided(m as THREE.MeshStandardMaterial);
+function Hood({ x, y, z, r, h, m, bulb, metal, dome }: { x: number; y: number; z: number; r: number; h: number; m: THREE.Material; bulb: THREE.Material; metal: THREE.Material; dome?: boolean }) {
+  const lining = useLining();
+  const b = Math.min(3, r * 0.4, h * 0.22);
   return (
     <group position={[x, y, z]}>
-      {dome ? (
-        <mesh scale={[1, h / r, 1]} material={shade} castShadow>
-          <sphereGeometry args={[r, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        </mesh>
-      ) : (
-        <mesh position={[0, h / 2, 0]} material={shade} castShadow>
-          <cylinderGeometry args={[r * 0.4, r, h, 36, 1, true]} />
-        </mesh>
-      )}
-      {!dome && <Disc at={[0, h, 0]} r={r * 0.4} h={0.6} m={m} />}
-      <Ball at={[0, h * 0.32, 0]} r={Math.min(3.2, r * 0.42)} m={bulb} />
+      <MetalHood r={r} h={h} dome={dome} m={m} inside={lining} />
+      <BulbInHolder y={h * 0.32} r={b} glass={bulb} metal={metal} />
     </group>
   );
-}
-
-function useDoubleSided(m: THREE.MeshStandardMaterial) {
-  const two = React.useMemo(() => {
-    const c = m.clone();
-    c.side = THREE.DoubleSide;
-    return c;
-  }, [m]);
-  React.useEffect(() => () => two.dispose(), [two]);
-  return two;
 }
 
 /** Cord and ceiling rose above a hanging fitting. */
@@ -111,24 +95,38 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       return (
         <group>
           <Cords at={[[0, h - 2, 0]]} top={top} m={m.metal} r={0.4} />
-          <Disc at={[0, top - 1, 0]} r={6} h={2} m={m.metal} />
-          <Rod a={[0, h * 0.12, 0]} b={[0, h, 0]} r={1.1} m={m.metal} />
-          <Ball at={[0, h * 0.62, 0]} r={3} m={m.metal} />
-          <Ball at={[0, h * 0.2, 0]} r={h * 0.075} m={m.metal} />
-          <Ball at={[0, 2, 0]} r={2} m={m.metal} />
-          <Rod a={[0, 2, 0]} b={[0, h * 0.2, 0]} r={0.6} m={m.metal} />
+          <CeilingRose y={top} r={6.5} m={m.metal} />
+          {/* the turned column: finial, bowl, waist, and a ring for the chain */}
+          <Shape
+            id={`column${h}`}
+            make={() => turned([[0, 0], ...smooth([[0.6, 0.4], [1.8, 1.8], [1.1, 3.6], [0.7, h * 0.1], [h * 0.07, h * 0.17], [h * 0.078, h * 0.22], [h * 0.04, h * 0.28], [1.2, h * 0.34], [1.3, h * 0.5], [2.9, h * 0.6], [3, h * 0.64], [1.3, h * 0.72], [0.9, h * 0.86], [1.6, h * 0.92], [0.8, h * 0.98]], 70), [0, h]], 40)}
+            m={m.metal}
+          />
+          <Shape
+            id={`arms${R},${h}`}
+            make={() =>
+              Array.from({ length: 6 }, (_, i) => {
+                const a = (i * Math.PI) / 3;
+                const [c, s] = [Math.cos(a), Math.sin(a)];
+                const on = (u: number, y: number): V3 => [c * R * u, y, s * R * u];
+                return [
+                  tube([on(0.04, h * 0.24), on(0.2, h * 0.3), on(0.42, h * 0.2), on(0.68, h * 0.14), on(0.9, h * 0.22), on(1, cupY - 1.4)], 0.55, { n: 36 }),
+                  // a small scroll where the arm leaves the column
+                  tube([on(0.24, h * 0.29), on(0.34, h * 0.36), on(0.25, h * 0.41), on(0.19, h * 0.36), on(0.24, h * 0.335)], 0.32, { seg: 8 }),
+                  // the pan that catches the wax, and the cup
+                  turned([[0, -1.6], ...smooth([[0.8, -1.5], [1.2, -0.7], [2.3, 0], [2.5, 0.5]], 12), [2.3, 0.45], [1.5, 0.05], [1.5, 0.05], [1.45, 1.6], [1.45, 1.6], [0, 1.6]] as P2[], 28, on(1, cupY - 0.4)),
+                ];
+              }).flat()
+            }
+            m={m.metal}
+          />
           {Array.from({ length: 6 }, (_, i) => {
             const a = (i * Math.PI) / 3;
-            const c = Math.cos(a);
-            const s = Math.sin(a);
+            const [x, z] = [Math.cos(a) * R, Math.sin(a) * R];
             return (
               <group key={i}>
-                <Bent r={0.6} m={m.metal} points={[[0, h * 0.24, 0], [c * R * 0.35, h * 0.16, s * R * 0.35], [c * R * 0.8, h * 0.2, s * R * 0.8], [c * R, cupY - 1, s * R]]} />
-                <Disc at={[c * R, cupY - 0.4, s * R]} r={1.4} top={2.5} h={1.4} m={m.metal} />
-                <Disc at={[c * R, cupY + h * 0.08, s * R]} r={1.1} h={h * 0.15} m={m.main} />
-                <mesh position={[c * R, cupY + h * 0.2, s * R]} scale={[1, 1.9, 1]} material={m.bulb}>
-                  <sphereGeometry args={[1.6, 14, 12]} />
-                </mesh>
+                <Disc at={[x, cupY + h * 0.07, z]} r={1.1} h={h * 0.13} m={m.main} />
+                <BulbInHolder x={x} y={cupY + h * 0.135 + 2.9} z={z} r={1.45} up candle glass={m.bulb} metal={m.metal} />
               </group>
             );
           })}
@@ -149,7 +147,7 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
           {globes.map((g, i) => (
             <group key={i}>
               <Ball at={g} r={r} m={m.glow} />
-              <Disc at={[g[0], g[1] + r, g[2]]} r={r * 0.36} h={2.4} m={m.metal} />
+              <Shape id={`cap${g.join()},${r}`} make={() => turned([[r * 0.42, -r * 0.08], [r * 0.42, -r * 0.08], [r * 0.42, r * 0.1], [r * 0.36, r * 0.16], [r * 0.16, r * 0.2], [r * 0.14, r * 0.42], [0, r * 0.42]], 32, [g[0], g[1] + r * 0.98, g[2]])} m={m.metal} />
             </group>
           ))}
         </group>
@@ -166,8 +164,8 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
           {xs.map((x) => (
             <group key={x}>
               <Rod a={[x, h * 0.9, 0]} b={[x * 0.86, top - 2, 0]} r={0.25} m={m.metal} />
-              <Hood x={x} y={0} z={0} r={r} h={h * 0.78} m={m.main} bulb={m.bulb} dome />
-              <Disc at={[x, h * 0.86, 0]} r={2.2} h={h * 0.28} m={m.metal} />
+              <Hood x={x} y={0} z={0} r={r} h={h * 0.78} m={m.main} bulb={m.bulb} metal={m.metal} dome />
+              <Disc at={[x, h * 0.86, 0]} r={2} top={1.3} h={h * 0.26} m={m.metal} />
             </group>
           ))}
         </group>
@@ -190,8 +188,9 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       const r = Math.min(w, d) / 2;
       return (
         <group>
-          <Disc at={[0, h * 0.6, 0]} r={r} h={h * 0.8} m={m.metal} />
-          <Disc at={[0, h * 0.12, 0]} r={r * 0.9} top={r * 0.94} h={h * 0.24} m={m.glow} />
+          <Shape id={`rim${r},${h}`} make={() => turned([[r * 0.93, h * 0.28], [r * 0.93, h * 0.22], [r * 0.95, h * 0.2], [r * 0.99, h * 0.2], [r, h * 0.26], [r, h - 0.3], [r - 0.3, h], [r - 0.3, h], [0, h]], 64)} m={m.metal} />
+          {/* a softly bowed opal diffuser */}
+          <Shape id={`opal${r},${h}`} make={() => turned(smooth([[0, 0], [r * 0.5, h * 0.03], [r * 0.82, h * 0.12], [r * 0.935, h * 0.27]], 24), 64)} m={m.glow} shadow={false} />
         </group>
       );
     }
@@ -208,8 +207,13 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
             <group key={x} position={[x, h * 0.55, 0]}>
               <Rod a={[0, 0, 0]} b={[0, h * 0.45 - 2, 0]} r={0.6} m={m.metal} />
               <group rotation={[-t, 0, 0]}>
-                <Disc at={[0, 0, 0]} r={r} h={len} m={m.main} />
-                <Disc at={[0, -len / 2 - 0.1, 0]} r={r * 0.8} h={0.3} m={m.bulb} />
+                {/* a can with cooling grooves at the back, its lens set just inside the rim */}
+                <Shape
+                  id={`head${r},${len}`}
+                  make={() => turned([[r * 0.82, -len / 2 + 0.9], [r * 0.86, -len / 2], [r * 0.86, -len / 2], [r * 0.97, -len / 2], [r, -len / 2 + 0.3], ...Array.from({ length: 4 }, (_, i): P2[] => [[r, len * (0.16 + i * 0.07)], [r, len * (0.16 + i * 0.07)], [r * 0.9, len * (0.17 + i * 0.07)], [r * 0.9, len * (0.205 + i * 0.07)], [r, len * (0.215 + i * 0.07)], [r, len * (0.215 + i * 0.07)]]).flat(), [r * 0.94, len / 2], [r * 0.94, len / 2], [0, len / 2]], 40)}
+                  m={m.main}
+                />
+                <Disc at={[0, -len / 2 + 0.2, 0]} r={r * 0.84} h={0.5} m={m.bulb} />
               </group>
             </group>
           ))}
@@ -242,7 +246,7 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
           <Rod a={[0, y, back]} b={[0, y, s.z]} r={0.6} m={m.metal} />
           <Ball at={[0, y, (back + s.z) / 2]} r={1.2} m={m.metal} />
           <Rod a={[0, y, s.z]} b={[0, s.y + s.h, s.z]} r={0.6} m={m.metal} />
-          <Hood x={0} y={s.y} z={s.z} r={s.r} h={s.h} m={m.main} bulb={m.bulb} />
+          <Hood x={0} y={s.y} z={s.z} r={s.r} h={s.h} m={m.main} bulb={m.bulb} metal={m.metal} />
         </group>
       );
     }
@@ -253,8 +257,9 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       return (
         <group>
           <Disc at={[x0, 2.5, 0]} r={r} h={5} m={m.accent} />
+          <Disc at={[x0, 6.5, 0]} r={2} top={1.5} h={4} m={m.metal} />
           <Bent r={1.1} m={m.metal} points={[[x0, 4, 0], [x0, h * 0.55, 0], [x0 + w * 0.12, h * 0.86, 0], [x0 + w * 0.36, h - 1.2, 0], [s.x - w * 0.07, h * 0.94, 0], [s.x, s.y + s.h, 0]]} />
-          <Hood x={s.x} y={s.y} z={0} r={s.r} h={s.h} m={m.main} bulb={m.bulb} dome />
+          <Hood x={s.x} y={s.y} z={0} r={s.r} h={s.h} m={m.main} bulb={m.bulb} metal={m.metal} dome />
         </group>
       );
     }
@@ -264,21 +269,25 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       const R = Math.min(w, d) / 2 - 1.5;
       const r = Math.min(w, d) * 0.4;
       const style = p.params.shade ?? "drum";
-      const topR = style === "cone" ? r * 0.5 : r * 0.92;
       return (
         <group>
           {[0, 1, 2].map((i) => {
             const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
-            return <Rod key={i} a={[Math.cos(a) * R, 0.6, Math.sin(a) * R]} b={[Math.cos(a) * 2, joint, Math.sin(a) * 2]} r={1.3} m={m.accent} />;
+            const at = (u: number, out = 0): V3 => [Math.cos(a) * (R + (2.6 - R) * u + out), 0.6 + (joint - 0.6) * u, Math.sin(a) * (R + (2.6 - R) * u + out)];
+            return (
+              <group key={i}>
+                <mesh position={new THREE.Vector3(...at(0.5))} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...at(1)).sub(new THREE.Vector3(...at(0))).normalize())} material={m.accent} castShadow receiveShadow>
+                  <cylinderGeometry args={[1.55, 0.95, new THREE.Vector3(...at(1)).distanceTo(new THREE.Vector3(...at(0))), 20]} />
+                </mesh>
+                <Rod a={at(0)} b={at(0.03)} r={1.12} m={m.metal} />
+                <Rod a={at(0.42)} b={[0, 0.6 + (joint - 0.6) * 0.42, 0]} r={0.3} m={m.metal} />
+              </group>
+            );
           })}
-          <Disc at={[0, joint, 0]} r={3.6} h={3} m={m.accent} />
-          <Rod a={[0, joint, 0]} b={[0, h - shadeH * 0.6, 0]} r={0.8} m={m.metal} />
-          {style !== "none" && (
-            <mesh position={[0, h - shadeH / 2, 0]} material={m.glow}>
-              <cylinderGeometry args={[topR, r, shadeH, 40, 1, true]} />
-            </mesh>
-          )}
-          <Ball at={[0, h - shadeH * 0.55, 0]} r={2.8} m={m.bulb} />
+          <Disc at={[0, joint, 0]} r={3.8} h={2.4} m={m.metal} />
+          <Rod a={[0, joint, 0]} b={[0, h - shadeH * 0.8, 0]} r={0.8} m={m.metal} />
+          <LampShade style={style} r={r} h={shadeH} y0={h - shadeH} m={m.glow} metal={m.metal} />
+          <BulbInHolder y={h - shadeH * 0.5} r={2.8} up glass={m.bulb} metal={m.metal} />
         </group>
       );
     }
@@ -288,11 +297,10 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       const z0 = -d / 2 + base;
       return (
         <group>
-          <Disc at={[0, 1.2, z0]} r={base} h={2.4} m={m.metal} />
-          <Rod a={[0, 2, z0]} b={[0, h - 1, z0]} r={0.9} m={m.metal} />
+          <Standard r={base} h={h - 0.2} z={z0} m={m.metal} />
           <Rod a={[0, h - 1, z0]} b={[0, h - 1, s.z]} r={0.7} m={m.metal} />
           <Rod a={[0, h - 1, s.z]} b={[0, s.y + s.h, s.z]} r={0.7} m={m.metal} />
-          <Hood x={0} y={s.y} z={s.z} r={s.r} h={s.h} m={m.main} bulb={m.bulb} />
+          <Hood x={0} y={s.y} z={s.z} r={s.r} h={s.h} m={m.main} bulb={m.bulb} metal={m.metal} />
         </group>
       );
     }
@@ -308,7 +316,7 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
           <Ball at={elbow} r={1.3} m={m.metal} />
           <Rod a={elbow} b={[0, h - 1, s.z - s.r * 0.3]} r={0.7} m={m.metal} />
           <Rod a={[0, h - 1, s.z - s.r * 0.3]} b={[0, s.y + s.h, s.z]} r={0.9} m={m.metal} />
-          <Hood x={0} y={s.y} z={s.z} r={s.r} h={s.h} m={m.main} bulb={m.bulb} />
+          <Hood x={0} y={s.y} z={s.z} r={s.r} h={s.h} m={m.main} bulb={m.bulb} metal={m.metal} />
         </group>
       );
     }
@@ -316,11 +324,9 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       const r = Math.min(w, d) / 2;
       return (
         <group>
-          <Disc at={[0, 1, 0]} r={r * 0.62} top={r * 0.58} h={2} m={m.accent} />
-          <Disc at={[0, h * 0.3, 0]} r={r * 0.34} top={r * 0.24} h={h * 0.56} m={m.accent} />
-          <mesh position={[0, h * 0.54, 0]} scale={[1, (h * 0.46) / r, 1]} material={m.glow}>
-            <sphereGeometry args={[r, 36, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          </mesh>
+          {/* one blown stem that swells into its foot, and a cap that rolls under at the edge */}
+          <Shape id={`stem${r},${h}`} make={() => turned([[0, 0], [r * 0.58, 0], ...smooth([[r * 0.61, h * 0.012], [r * 0.56, h * 0.05], [r * 0.34, h * 0.16], [r * 0.24, h * 0.34], [r * 0.27, h * 0.5], [r * 0.38, h * 0.62]], 30)], 48)} m={m.accent} />
+          <Shape id={`cap${r},${h}`} make={() => turned(smooth([[r * 0.4, h * 0.585], [r * 0.8, h * 0.545], [r * 0.96, h * 0.56], [r, h * 0.62], [r * 0.93, h * 0.75], [r * 0.7, h * 0.9], [r * 0.36, h * 0.98], [0, h]], 44), 56)} m={m.glow} shadow={false} />
         </group>
       );
     }
