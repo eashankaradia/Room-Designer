@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as THREE from "three";
+import type { WindowOpening } from "@/lib/types";
 
 /* Shaped timber, metal and cloth parts, gathered into one mesh per material. All in cm. */
 
@@ -105,7 +106,7 @@ export class Kit {
    * how far in from the rectangle's edge it is, and its z. `foot`: the bottom
    * is left out, and the sides run straight down to it (round a doorway).
    */
-  round(x0: number, x1: number, y0: number, y1: number, section: readonly P2[], { foot = false, flip = false, z = 0 } = {}): this {
+  round(x0: number, x1: number, y0: number, y1: number, section: readonly P2[], { foot = false, flip = false, z = 0, across = this as Kit } = {}): this {
     const n = sectionNormals(section, true);
     const zs = flip ? -1 : 1;
     const corner = ([d, h]: P2, i: number): P3 => [i === 0 || i === 3 ? x0 + d : x1 - d, i < 2 ? (foot ? y0 : y0 + d) : y1 - d, z + zs * h];
@@ -116,7 +117,8 @@ export class Kit {
       section.forEach((p, k) => {
         const q = section[(k + 1) % section.length];
         const [np, nq] = [turn(n[k][0]), turn(n[k][1])];
-        this.quad([corner(p, side), corner(p, next), corner(q, next), corner(q, side)], [np, np, nq, nq]);
+        // the level parts can go in a kit of their own, for wood whose grain runs along them
+        (side % 2 ? this : across).quad([corner(p, side), corner(p, next), corner(q, next), corner(q, side)], [np, np, nq, nq]);
       });
     }
     return this;
@@ -209,6 +211,15 @@ export class Kit {
   }
 }
 
+/**
+ * For things made of wood: `fill` gets a kit for upright parts and one for level ones.
+ * Paint looks the same either way, so there all of it goes in the first.
+ */
+export function withGrain<K extends string>(wood: boolean, k: Record<K | "up" | "across", Kit>, fill: (k: Record<K | "up" | "across", Kit>) => void) {
+  fill(wood ? k : { ...k, across: k.up });
+  return k;
+}
+
 /** Kits by the material they are made in. */
 export function kits<K extends string>(...names: K[]): Record<K, Kit> {
   return Object.fromEntries(names.map((n) => [n, new Kit()])) as Record<K, Kit>;
@@ -262,9 +273,9 @@ const SASH_CM = 4.2;
 const BAR_CM = 2.4;
 
 /** One framed piece of glass with its bars. Returns where the glass is. */
-export function sash(k: Record<"frame" | "seal", Kit>, x0: number, x1: number, y0: number, y1: number, z: number, depth: number, { columns, rows }: PaneGrid, wide = SASH_CM) {
+export function sash(k: Record<"up" | "across" | "seal", Kit>, x0: number, x1: number, y0: number, y1: number, z: number, depth: number, { columns, rows }: PaneGrid, wide = SASH_CM) {
   const w = Math.min(wide, (x1 - x0) * 0.2, (y1 - y0) * 0.2);
-  k.frame.round(x0, x1, y0, y1, sashSection(w, depth), { z });
+  k.up.round(x0, x1, y0, y1, sashSection(w, depth), { z, across: k.across });
   // the black seal the glass sits in
   const lip = Math.min(0.9, depth / 5);
   k.seal.round(x0, x1, y0, y1, [[w - 0.1, -lip], [w - 0.1, lip], [w + 0.4, lip], [w + 0.4, -lip]], { z });
@@ -273,7 +284,7 @@ export function sash(k: Record<"frame" | "seal", Kit>, x0: number, x1: number, y
   const bar = (at: number, axis: "x" | "y", a: number, b: number, front: number) => {
     const half = BAR_CM / 2;
     const s: P2[] = [[-half, -0.7], [-half, 0.7], [-half * 0.4, front], [half * 0.4, front], [half, 0.7], [half, -0.7], [half * 0.4, -front], [-half * 0.4, -front]];
-    k.frame.bar(axis, s.map(([u, v]): P2 => (axis === "y" ? [at + u, z + v] : [z + v, at + u])), a, b);
+    (axis === "y" ? k.up : k.across).bar(axis, s.map(([u, v]): P2 => (axis === "y" ? [at + u, z + v] : [z + v, at + u])), a, b);
   };
   for (let i = 1; i < columns; i++) bar(g.x0 + ((g.x1 - g.x0) * i) / columns, "y", g.y0 - 0.5, g.y1 + 0.5, h);
   for (let i = 1; i < rows; i++) bar(g.y0 + ((g.y1 - g.y0) * i) / rows, "x", g.x0 - 0.5, g.x1 + 0.5, h - 0.08);
@@ -289,37 +300,80 @@ export function panesPerSash(widthCm: number, columns: number): number {
   return columns;
 }
 
-/** A casement window: a fixed frame, and sashes that stand a little proud of it with a handle each. `fixed`: a glass wall, with neither. */
-export function casement(o: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; columns: number; rows: number; fixed?: boolean }) {
-  const k = kits("frame", "seal", "metal");
-  const { x0, x1, y0, y1, z, depth } = o;
-  const columns = Math.max(1, Math.round(o.columns));
-  const rows = Math.max(1, Math.round(o.rows));
-  const small = Math.min(1, (x1 - x0) / 50, (y1 - y0) / 50);
-  const fw = (o.fixed ? 5 : 3.6) * small;
+export interface WindowShape {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  z: number;
+  depth: number;
+  columns: number;
+  rows: number;
+  opens: WindowOpening;
+  /** Made of wood, with a grain. */
+  wood?: boolean;
+}
+
+/** A whole window. On hinges: sashes that stand a little proud of a fixed frame, with a handle each. Sliding: two sashes one behind the other. Fixed: only the frame. */
+export function windowParts(o: WindowShape) {
+  const shape = { ...o, columns: Math.max(1, Math.round(o.columns)), rows: Math.max(1, Math.round(o.rows)) };
+  return withGrain(!!o.wood, kits("up", "across", "seal", "metal"), (k) => (o.opens === "fixed" ? fixedWindow : o.opens === "sash" ? sashWindow : casement)(k, shape));
+}
+
+type WindowKits = Record<"up" | "across" | "seal" | "metal", Kit>;
+const smallness = (o: WindowShape) => Math.min(1, (o.x1 - o.x0) / 50, (o.y1 - o.y0) / 50);
+
+function fixedWindow(k: WindowKits, o: WindowShape) {
+  const fw = 5 * smallness(o);
+  const cell = (o.x1 - o.x0 - fw) / o.columns;
+  for (let i = 0; i < o.columns; i++) sash(k, o.x0 + i * cell, o.x0 + (i + 1) * cell + fw, o.y0, o.y1, o.z - i * 0.02, o.depth, { columns: 1, rows: o.rows }, fw);
+}
+
+function casement(k: WindowKits, { x0, x1, y0, y1, z, depth, columns, rows, ...o }: WindowShape) {
+  const small = smallness({ x0, x1, y0, y1, z, depth, columns, rows, ...o });
+  const fw = 3.6 * small;
   const h = depth / 2;
-  if (o.fixed) {
-    const cell = (x1 - x0 - fw) / columns;
-    for (let i = 0; i < columns; i++) sash(k, x0 + i * cell, x0 + (i + 1) * cell + fw, y0, y1, z - i * 0.02, depth, { columns: 1, rows }, fw);
-    return k;
-  }
-  k.frame.round(x0, x1, y0, y1, [[0, -h], [0, h - 0.8], [fw - 0.2, h - 0.8], [fw, h - 1], [fw, -h]], { z });
+  k.up.round(x0, x1, y0, y1, [[0, -h], [0, h - 0.8], [fw - 0.2, h - 0.8], [fw, h - 1], [fw, -h]], { z, across: k.across });
   const per = panesPerSash(x1 - x0, columns);
   const n = columns / per;
   const mullion = 3 * small;
-  const gap = 0.3;
   const cell = (x1 - x0 - 2 * fw - mullion * (n - 1)) / n;
+  // the sash laps over the frame it closes against
+  const lap = Math.min(0.9, mullion / 2 - 0.15);
   for (let i = 0; i < n; i++) {
     const a = x0 + fw + i * (cell + mullion);
-    if (i) k.frame.box(a - mullion, a, y0 + fw - 0.2, y1 - fw + 0.2, z - h, z + h - 0.8);
-    // the sash laps over the frame it closes against
-    const lap = Math.min(0.9, mullion / 2 - gap / 2);
+    if (i) k.up.box(a - mullion, a, y0 + fw - 0.2, y1 - fw + 0.2, z - h, z + h - 0.8);
     sash(k, a - lap, a + cell + lap, y0 + fw - lap, y1 - fw + lap, z + 0.5, depth - 0.6, { columns: per, rows });
     const hingedLeft = n === 1 || i < n / 2;
     const w = Math.min(SASH_CM, cell * 0.2);
     windowHandle(k.metal, hingedLeft ? a + cell + lap - w / 2 + 0.2 : a - lap + w / 2 - 0.2, y0 + (y1 - y0) * 0.44, z + h + 0.2, small);
   }
-  return k;
+}
+
+/** Two halves that slide up and down past each other, the lower one on the room's side. */
+function sashWindow(k: WindowKits, { x0, x1, y0, y1, z, depth, columns, rows, ...o }: WindowShape) {
+  const small = smallness({ x0, x1, y0, y1, z, depth, columns, rows, ...o });
+  const fw = 4.5 * small;
+  const h = depth / 2;
+  k.up.round(x0, x1, y0, y1, [[0, -h], [0, h], [fw - 0.6, h], [fw, h - 0.5], [fw, h - 1], [fw - 0.8, h - 1], [fw - 0.8, -h]], { z, across: k.across });
+  const mid = (y0 + y1) / 2;
+  const [a, b] = [x0 + fw - 0.6, x1 - fw + 0.6];
+  const thin = depth * 0.42;
+  const wide = 4.6 * small;
+  const grid = { columns, rows: Math.max(1, Math.round(rows / 2)) };
+  sash(k, a, b, mid - wide / 2, y1 - fw + 0.6, z - thin / 2 - 0.3, thin, grid, wide);
+  sash(k, a, b, y0 + fw - 0.6, mid + wide / 2, z + thin / 2 - 0.1, thin, grid, wide);
+  const front = z + thin - 0.1;
+  // the catch where they meet, and two lifts to raise the lower one by
+  const cx = (x0 + x1) / 2;
+  const top = mid + wide / 2;
+  k.metal.rod([cx, top, z + thin / 2], [cx, top + 0.7, z + thin / 2], 1.5 * small, 16);
+  k.metal.bent([[cx, top + 0.9, z + thin / 2], [cx + 1.5 * small, top + 1.1, z + 0.4], [cx + 3.4 * small, top + 1.1, z - 0.6]], 0.45 * small, 8);
+  for (const x of [x0 + (x1 - x0) * 0.27, x0 + (x1 - x0) * 0.73]) {
+    const y = y0 + fw + wide / 2 - 0.6;
+    k.metal.box(x - 1.6 * small, x + 1.6 * small, y - 0.5, y + 1.6 * small, front - 0.1, front + 0.35, 0.15);
+    k.metal.box(x - 1.6 * small, x + 1.6 * small, y - 0.8, y - 0.2, front, front + 1.8, 0.25);
+  }
 }
 
 function windowHandle(k: Kit, x: number, y: number, z: number, s: number) {
@@ -344,42 +398,74 @@ export interface LeafHole {
   y0: number;
   y1: number;
   glass: boolean;
+  /** Panels side by side. */
+  across?: number;
+  /** Plain flat panels, without a moulding or a raised middle. */
+  flat?: boolean;
 }
 
 /** How deep the panels lie below the face of a door. */
 const SUNK_CM = 1.1;
+/** Width of the upright between two panels side by side. */
+const MUNTIN_CM = 9;
 
 /** A door leaf centred on the origin: stiles and rails round moulded panels, or round glass. The holes run from the bottom up, all `wide` across. */
-export function doorLeaf(k: Kit, width: number, height: number, depth: number, wide: number, holes: readonly LeafHole[]) {
+export function doorLeaf(k: Record<"up" | "across", Kit>, width: number, height: number, depth: number, wide: number, holes: readonly LeafHole[]) {
   const [hx, hy, hz] = [width / 2, height / 2, depth / 2];
   const px = wide / 2;
-  for (const s of [-1, 1]) k.box(s * px, s * hx, -hy, hy, -hz, hz, 0.12);
+  for (const s of [-1, 1]) k.up.box(s * px, s * hx, -hy, hy, -hz, hz, 0.12);
   let from = -hy;
   for (const h of [...holes, null]) {
-    k.box(-px, px, from, h ? h.y0 : hy, -hz + 0.015, hz - 0.015, 0.06);
+    k.across.box(-px, px, from, h ? h.y0 : hy, -hz + 0.015, hz - 0.015, 0.06);
     if (h) from = h.y1;
   }
-  const mould: P2[] = [[0, SUNK_CM], [0.35, SUNK_CM + 0.25], [0.8, SUNK_CM + 0.2], [1.2, SUNK_CM * 0.65], [1.7, SUNK_CM * 0.4], [2, 0], [0, 0]];
   for (const h of holes) {
-    const tall = h.y1 - h.y0;
-    if (!h.glass) k.box(-px, px, h.y0, h.y1, -hz + SUNK_CM, hz - SUNK_CM, 0);
-    for (const flip of [false, true]) {
-      const z = (flip ? -1 : 1) * (hz - SUNK_CM);
-      if (h.glass) {
-        k.round(-px, px, h.y0, h.y1, [[0, 0.95], [0.5, 1.4], [1, 1.25], [1.4, 0.6], [1.6, -hz + SUNK_CM + 0.2], [0, -hz + SUNK_CM + 0.2]], { flip, z });
-        continue;
-      }
-      k.round(-px, px, h.y0, h.y1, mould, { flip, z });
-      // the raised middle, with a wide bevel round it
-      const inset = Math.min(4.5, wide * 0.12, tall * 0.12);
-      const bevel = inset * 0.8;
-      if (wide < 14 || tall < 14) continue;
-      const [a, b] = [-px + inset, h.y0 + inset];
-      const s = flip ? -1 : 1;
-      k.round(a, -a, b, h.y1 - inset, [[0, 0], [0, 0.12], [bevel, 0.65], [bevel + 0.3, 0.8], [bevel + 0.3, 0]], { flip, z });
-      k.box(a + bevel + 0.28, -a - bevel - 0.28, b + bevel + 0.28, h.y1 - inset - bevel - 0.28, z, z + s * 0.8, 0);
+    const n = h.across ?? 1;
+    const muntin = Math.min(MUNTIN_CM, wide * 0.18);
+    const cell = (wide - muntin * (n - 1)) / n;
+    for (let i = 0; i < n; i++) {
+      const a = -px + i * (cell + muntin);
+      if (i) k.up.box(a - muntin, a, h.y0, h.y1, -hz + 0.02, hz - 0.02, 0.06);
+      (h.glass ? beads : panel)(k, a, a + cell, hz, h);
     }
   }
+}
+
+/** Beads that hold a pane in a door, on both faces. */
+function beads(k: Record<"up" | "across", Kit>, x0: number, x1: number, hz: number, h: LeafHole) {
+  for (const flip of [false, true]) k.up.round(x0, x1, h.y0, h.y1, [[0, 0.95], [0.5, 1.4], [1, 1.25], [1.4, 0.6], [1.6, -hz + SUNK_CM + 0.2], [0, -hz + SUNK_CM + 0.2]], { flip, z: (flip ? -1 : 1) * (hz - SUNK_CM), across: k.across });
+}
+
+/** A panel, sunk below both faces of the door. */
+function panel(k: Record<"up" | "across", Kit>, x0: number, x1: number, hz: number, h: LeafHole) {
+  k.up.box(x0, x1, h.y0, h.y1, -hz + SUNK_CM, hz - SUNK_CM, 0);
+  if (h.flat) {
+    // a small slope down to it all round, which catches the light
+    for (const flip of [false, true]) k.up.round(x0, x1, h.y0, h.y1, [[-0.05, 0], [-0.05, SUNK_CM + 0.02], [0.1, SUNK_CM + 0.02], [0.75, 0.05], [0.75, 0]], { flip, z: (flip ? -1 : 1) * (hz - SUNK_CM), across: k.across });
+    return;
+  }
+  const [wide, tall] = [x1 - x0, h.y1 - h.y0];
+  const m = Math.min(1, wide / 20, tall / 20);
+  const mould: P2[] = [[0, SUNK_CM], [0.35 * m, SUNK_CM + 0.25], [0.8 * m, SUNK_CM + 0.2], [1.2 * m, SUNK_CM * 0.65], [1.7 * m, SUNK_CM * 0.4], [2 * m, 0], [0, 0]];
+  for (const flip of [false, true]) {
+    const s = flip ? -1 : 1;
+    const z = s * (hz - SUNK_CM);
+    k.up.round(x0, x1, h.y0, h.y1, mould, { flip, z, across: k.across });
+    if (wide < 14 || tall < 14) continue;
+    // the raised middle, with a wide bevel round it
+    const inset = Math.min(4.5, wide * 0.12, tall * 0.12);
+    const bevel = inset * 0.8;
+    k.up.round(x0 + inset, x1 - inset, h.y0 + inset, h.y1 - inset, [[0, 0], [0, 0.12], [bevel, 0.65], [bevel + 0.3, 0.8], [bevel + 0.3, 0]], { flip, z });
+    const e = inset + bevel + 0.28;
+    k.up.box(x0 + e, x1 - e, h.y0 + e, h.y1 - e, z, z + s * 0.8, 0);
+  }
+}
+
+/** A door of upright boards with a groove at every joint. */
+export function boardedLeaf(k: Kit, width: number, height: number, depth: number) {
+  const n = Math.max(3, Math.round(width / 12));
+  const w = width / n;
+  for (let i = 0; i < n; i++) k.box(-width / 2 + i * w, -width / 2 + (i + 1) * w, -height / 2, height / 2, -depth / 2, depth / 2, 0.8);
 }
 
 /** A lever on a round rose. It stands on the face at z, and points along x by `way`. */
@@ -387,6 +473,21 @@ export function lever(k: Kit, x: number, y: number, z: number, side: 1 | -1, way
   k.rod([x, y, z], [x, y, z + side * 0.8], 2.6, 24, 2.4);
   k.rod([x, y, z + side * 0.7], [x, y, z + side * 3.6], 0.95);
   k.bent([[x, y, z + side * 3.4], [x + way * 1.2, y, z + side * 4.4], [x + way * 4, y + 0.1, z + side * 4.7], [x + way * 9, y - 0.1, z + side * 4.7], [x + way * 12.5, y - 0.3, z + side * 4.4]], 0.85);
+}
+
+/** A round knob on a rose. */
+export function knob(k: Kit, x: number, y: number, z: number, side: 1 | -1) {
+  k.rod([x, y, z], [x, y, z + side * 0.8], 2.9, 24, 2.6);
+  k.rod([x, y, z + side * 0.7], [x, y, z + side * 3], 1.1, 16);
+  const ball = new THREE.SphereGeometry(2.7, 24, 16);
+  ball.scale(1, 1, 0.78);
+  k.add(ball, x, y, z + side * 4.6);
+}
+
+/** A straight bar to pull a door by. */
+export function pull(k: Kit, x: number, y: number, z: number, side: 1 | -1) {
+  for (const d of [-13, 13]) k.rod([x, y + d, z], [x, y + d, z + side * 4], 0.75);
+  k.rod([x, y - 17, z + side * 4], [x, y + 17, z + side * 4], 1.05, 16);
 }
 
 /** A lever on a long plate with a keyhole, for outside doors. */

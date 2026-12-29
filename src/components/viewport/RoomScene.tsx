@@ -391,7 +391,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
       <group ref={fullRef}>
         {parts.map(({ r, m }, i) => (
-          <Box key={i} uvCm name={`wall-${side}`} x0={lap(r).x0} x1={lap(r).x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r, m)} onClick={onClick} />
+          <Box key={i} uvCm name={`wall-${side}`} x0={lap(r).x0} x1={lap(r).x1} y0={r.y0} y1={r.y1} z0={-t} z1={lap(r) === r ? 0 : 0.015} material={solidMaterial(r, m)} onClick={onClick} />
         ))}
         {!!house?.riseCm && (
           <Box uvCm name={`wall-${side}`} x0={0} x1={frame.length} y0={H} y1={H + house.riseCm} z0={-t} z1={0} material={[mats.exterior, mats.exterior, mats.section, mats.section, mats.section, mats.exterior]} onClick={onClick} />

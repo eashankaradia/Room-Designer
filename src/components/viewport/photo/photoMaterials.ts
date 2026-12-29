@@ -18,6 +18,8 @@ export interface PhotoHints {
   floor?: string;
   /** The top of a rug, this big (cm). */
   pileCm?: [number, number];
+  /** The axis its grain runs along (0 x, 1 y, 2 z), when that isn't the way it is longest. */
+  grain?: 0 | 1 | 2;
   /** Its vertex colours are shade in the folds, which real light makes by itself. */
   foldShade?: boolean;
   /** A lit screen: its white, in nits. */

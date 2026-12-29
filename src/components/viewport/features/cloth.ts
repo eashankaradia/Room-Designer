@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { SurfaceFinishId } from "@/lib/types";
+import { CURTAIN_FABRICS } from "@/lib/joineryChoices";
 import { surfaceMaterial } from "../surfaceMaterials";
 
 /* Hanging cloth that light comes through. */
@@ -59,9 +61,10 @@ export function asCloth<M extends THREE.MeshStandardMaterial>(m: M, { sheer = fa
 }
 
 /** Woven cloth, or voile thin enough to see through. */
-export function clothMaterial(color: string, o: { sheer?: boolean; glow?: number; folds?: boolean } = {}) {
+export function clothMaterial(color: string, { finish, ...o }: { sheer?: boolean; glow?: number; folds?: boolean; finish?: SurfaceFinishId } = {}) {
   if (o.sheer) return asCloth(new THREE.MeshStandardMaterial({ color, roughness: 0.95, transparent: true, opacity: 0.42, depthWrite: false }), { glow: 0.6, ...o });
-  return asCloth(surfaceMaterial(color, "linen", { roughness: 0.95 }), o);
+  const id = finish ?? "linen";
+  return asCloth(surfaceMaterial(color, id, { roughness: 0.95 }), { ...o, glow: o.glow ?? CURTAIN_FABRICS.find((f) => f.value === id)?.glow });
 }
 
 /** The same material as something else is made of, hanging as cloth. */

@@ -34,7 +34,7 @@ import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/fur
 import { PRESETS } from "@/lib/furniture/catalog";
 import { MEDIA_WALL_DESIGNS, asDesign, designNow } from "@/lib/furniture/mediaWallDesigns";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
-import { HANGING_OPTIONS } from "../room/WindowDressingEditor";
+import { HANGING_OPTIONS, HEADING_OPTIONS } from "../room/WindowDressingEditor";
 import { hangingColor } from "@/lib/curtains";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
@@ -599,6 +599,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       <Row key="hanging" label="Hang from">
         <Segmented ariaLabel="Hang curtains from" value={p.curtainRail ?? "pole"} onChange={guard((curtainRail) => setParams({ curtainRail }, f.accentColor ? { accentColor: hangingColor(f.accentColor, curtainRail) } : undefined))} options={HANGING_OPTIONS} />
       </Row>,
+      <Select key="heading" label="Heading" value={p.curtainHeading ?? "pinch"} disabled={locked} options={HEADING_OPTIONS} onChange={(curtainHeading) => setParams({ curtainHeading })} />,
     );
   }
   if (f.category === "diningChair" || f.category === "barStool") rows.push(...seatingRows(f, setParams, locked));

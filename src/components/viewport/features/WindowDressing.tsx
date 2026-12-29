@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { BayWindowFeature, Room, WallId, WindowDressing, WindowFeature } from "@/lib/types";
+import type { BayWindowFeature, CurtainHeading, Room, WallId, WindowDressing, WindowFeature } from "@/lib/types";
 import { Box, Part, useStandardMaterial } from "../primitives";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { clothMaterial } from "./cloth";
+import { surfaceMaterial } from "../surfaceMaterials";
 import { kits, useParts, type Kit } from "./joinery";
-import { CurtainRail, FABRIC_BELOW } from "../CurtainRail";
-import { curtainSpan, curtainWidth, hangingOf } from "@/lib/curtains";
+import { CurtainRail, fabricBelow } from "../CurtainRail";
+import { FULLNESS, curtainSpan, curtainWidth, headingOf, railHeight, railOf } from "@/lib/curtains";
 import { isBlackout, isSealed } from "@/lib/blackout";
 import { drapeAt, drapeRows, drapedBoxes, touching, type DrapedBox, type Hang } from "@/lib/drape";
 import { wallLength } from "@/lib/geometry/room";
@@ -138,14 +139,15 @@ function withDetail(ys: number[], top: number, bottom: number): number[] {
 /**
  * A curtain panel: a strip of fabric pinched into pleats at its heading, that
  * open into soft folds below and fall more loosely lower down, no two the same.
+ * Eyelet and wave headings keep one even wave from top to bottom instead.
  * The insides of the folds are coloured darker, and the foot has a turned-up hem.
  * With `over`, it falls over those things; x is where the panel's middle is on the wall.
  */
-export function pleatGeometry(width: number, height: number, folds: number, depth: number, over?: { boxes: DrapedBox[]; hang: Hang; x: number }) {
+export function pleatGeometry(width: number, height: number, folds: number, depth: number, over?: { boxes: DrapedBox[]; hang: Hang; x: number }, heading: CurtainHeading = "pinch") {
   const { top, bottom } = over?.hang ?? { top: height / 2, bottom: -height / 2 };
   const middle = (top + bottom) / 2;
   const rows = over ? withDetail(drapeRows(over.boxes, over.hang), top, bottom) : clearRows(height);
-  const g = new THREE.PlaneGeometry(width, height, Math.max(16, Math.round(folds * 12)), rows.length - 1);
+  const g = new THREE.PlaneGeometry(width, height, Math.max(16, Math.round(folds * (heading === "pencil" ? 18 : 12))), rows.length - 1);
   const pos = g.attributes.position;
   const perRow = pos.count / rows.length;
   for (let i = 0; i < pos.count; i++) {
@@ -155,6 +157,7 @@ export function pleatGeometry(width: number, height: number, folds: number, dept
   }
   const shade = new Float32Array(pos.count * 3);
   const headed = height >= 40;
+  const even = heading === "eyelet" || heading === "wave";
   const rand = mulberry32(Math.round(folds * 131 + height));
   const own = Array.from({ length: Math.ceil(folds) + 2 }, () => ({ deep: 0.7 + rand() * 0.5, lean: rand() - 0.5, soft: rand(), long: rand() }));
   for (let i = 0; i < pos.count; i++) {
@@ -162,7 +165,7 @@ export function pleatGeometry(width: number, height: number, folds: number, dept
     // rounding can put the outermost points a hair outside
     const across = Math.min(1, Math.max(0, x / width + 0.5));
     const down = Math.max(0, 0.5 - pos.getY(i) / height);
-    const loose = Math.sqrt(down);
+    const loose = Math.sqrt(down) * (even ? 0.4 : 1);
     const n = across * folds;
     const f = own[Math.floor(n)];
     const next = own[Math.floor(n) + 1];
@@ -176,13 +179,13 @@ export function pleatGeometry(width: number, height: number, folds: number, dept
     // rounder at the front of a fold than a plain wave, and creased behind it lower down
     const soft = Math.sin(t) + 0.16 * Math.sin(2 * t + f.soft) * loose;
     // at the heading: narrow pinched pleats, with flat fabric between them
-    const pinch = 1.7 * Math.pow(Math.max(0, 0.5 + 0.5 * Math.sin(n * Math.PI * 2)), 5) - 0.7;
+    const pinch = heading === "pencil" ? 0.3 * Math.sin(n * Math.PI * 6) : 1.7 * Math.pow(Math.max(0, 0.5 + 0.5 * Math.sin(n * Math.PI * 2)), 5) - 0.7;
     const below = (down * height) / HEADING_CM;
     const eased = Math.min(1, Math.max(0, (below - 0.8) / 2.6));
-    const open = headed ? eased * eased * (3 - 2 * eased) : 1;
+    const open = headed && !even ? eased * eased * (3 - 2 * eased) : 1;
     const wave = pinch + (soft - pinch) * open;
     // some folds only form part of the way down
-    const forms = 1 - 0.28 * mix(f.long, next.long) * (1 - loose) * open;
+    const forms = 1 - 0.28 * mix(f.long, next.long) * (1 - loose) * (even ? 0 : open);
     const hem = headed && (1 - down) * height <= HEM_CM ? 0.35 : 0;
     const z = (wave * deep * forms * depth * (0.72 + 0.28 * loose)) / 2 + hem;
     const sway = x + Math.cos(t) * depth * 0.09 * loose * free;
@@ -226,20 +229,23 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
   const sheer = d.kind === "sheers";
   const blackout = isBlackout(d);
   const sealed = isSealed(d);
-  const hanging = hangingOf(d);
+  const hanging = railOf(d);
+  const heading = headingOf(d);
   const wallCm = wallLength(room, wall);
-  const railY = hanging === "track" ? Math.min(room.ceilingHeightCm - 1.5, top + 8) : Math.min(room.ceilingHeightCm - 4, top + 12);
+  const railY = railHeight(d, top, room.ceilingHeightCm);
   const z = 9;
   const span = curtainSpan(d, { offsetCm: x0, widthCm: x1 - x0, wallCm });
   const closed = Math.min(100, Math.max(0, d.closedPct)) / 100;
   const panelW = curtainWidth(d, span.widthCm);
   const bottom = d.length === "floor" ? 1 : d.length === "belowSill" ? Math.max(1, sill - 15) : Math.max(1, sill - 1);
-  const drop = Math.max(10, railY - FABRIC_BELOW[hanging] - bottom);
+  const drop = Math.max(10, railY - fabricBelow(hanging, heading) - bottom);
   // the same folds however far they are drawn, closer and deeper when the fabric is bunched up
   // blackout fabric is heavier, and falls in fewer, fuller folds
-  const folds = Math.max(3, Math.round(span.widthCm / 2 / (blackout ? 13 : 11)));
-  const depth = (sheer ? 3 : blackout ? 7 : 6) * (1.3 - 0.5 * closed);
-  const fabric = React.useMemo(() => clothMaterial(d.color, sheer ? { sheer } : { glow: blackout ? 0 : undefined }), [d.color, sheer, blackout]);
+  // more fabric for the width makes more folds, and deeper ones
+  const full = (d.fullness ?? FULLNESS) / FULLNESS;
+  const folds = Math.max(3, Math.round((span.widthCm / 2 / (blackout ? 13 : 11)) * Math.sqrt(full)));
+  const depth = (sheer ? 3 : blackout ? 7 : 6) * (1.3 - 0.5 * closed) * full;
+  const fabric = React.useMemo(() => clothMaterial(d.color, sheer ? { sheer } : { glow: blackout ? 0 : undefined, finish: d.finish }), [d.color, d.finish, sheer, blackout]);
   React.useEffect(() => () => fabric.dispose(), [fabric]);
   const fabricTop = bottom + drop;
   const left = span.x0 + panelW / 2;
@@ -250,9 +256,9 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
     const hang: Hang = { z, foldCm: depth * FOLD_REACH, top: fabricTop, bottom };
     const over = touching(JSON.parse(boxes) as DrapedBox[], hang);
     // the two sides are the same shape unless something is in the way
-    if (!over.length) return [pleatGeometry(panelW, drop, folds, depth)];
-    return [left, right].map((x) => pleatGeometry(panelW, drop, folds, depth, { boxes: over, hang, x }));
-  }, [boxes, panelW, drop, folds, depth, fabricTop, bottom, left, right]);
+    if (!over.length) return [pleatGeometry(panelW, drop, folds, depth, undefined, heading)];
+    return [left, right].map((x) => pleatGeometry(panelW, drop, folds, depth, { boxes: over, hang, x }, heading));
+  }, [heading, boxes, panelW, drop, folds, depth, fabricTop, bottom, left, right]);
   React.useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
   const returns = React.useMemo(() => {
     if (!sealed) return [];
@@ -278,6 +284,7 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
         panels={[span.x0, span.x1 - panelW]}
         panelW={panelW}
         folds={folds}
+        heading={heading}
         material={hw}
       />
       {[left, right].map((x, i) => (
@@ -298,12 +305,14 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
   const drop = fullDrop * lowered;
   const z = 4;
   const blackout = isBlackout(d);
+  const wood = d.kind === "venetian" && !!d.wooden;
   const smooth = blackout && d.kind !== "roman";
   const fabric = React.useMemo(() => {
     // coated blackout fabric is smooth; a blackout roman blind has its lining behind an ordinary one
+    if (wood) return surfaceMaterial(d.color, d.finish ?? "oak", { roughness: 0.5 });
     if (d.kind === "venetian" || smooth) return new THREE.MeshStandardMaterial({ color: d.color, roughness: smooth ? 0.75 : 0.42, side: THREE.DoubleSide });
-    return clothMaterial(d.color, { folds: false, glow: blackout ? 0 : undefined });
-  }, [d.color, d.kind, smooth, blackout]);
+    return clothMaterial(d.color, { folds: false, glow: blackout ? 0 : undefined, finish: d.kind === "roman" ? d.finish : undefined });
+  }, [d.color, d.kind, d.finish, wood, smooth, blackout]);
   React.useEffect(() => () => fabric.dispose(), [fabric]);
   const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.4, metalness: 0.4 }, d.hardwareColor);
 
@@ -319,7 +328,7 @@ function Blind({ d, x0, x1, top, sill, room }: { d: WindowDressing; x0: number; 
   return (
     <group>
       {channels}
-      <BlindParts kind={d.kind} x0={bx0} x1={bx1} railY={railY} sill={sill} fullDrop={fullDrop} drop={drop} z={z} fabric={fabric} hw={hw} />
+      <BlindParts kind={d.kind} wide={wood} x0={bx0} x1={bx1} railY={railY} sill={sill} fullDrop={fullDrop} drop={drop} z={z} fabric={fabric} hw={hw} />
     </group>
   );
 }
@@ -332,6 +341,8 @@ interface BlindSize {
   fullDrop: number;
   drop: number;
   z: number;
+  /** Wide wooden slats. */
+  wide?: boolean;
 }
 
 const BLIND_SHAPES: Partial<Record<WindowDressing["kind"], (k: Record<"cloth" | "hard", Kit>, s: BlindSize) => void>> = { roller: rollerBlind, roman: romanBlind, vertical: verticalBlind, venetian: venetianBlind };
@@ -341,7 +352,7 @@ function BlindParts({ kind, fabric, hw, ...s }: BlindSize & { kind: WindowDressi
     const k = kits("cloth", "hard");
     BLIND_SHAPES[kind]?.(k, s);
     return k;
-  }, [kind, s.x0, s.x1, s.railY, s.sill, s.fullDrop, s.drop, s.z]);
+  }, [kind, s.x0, s.x1, s.railY, s.sill, s.fullDrop, s.drop, s.z, s.wide]);
   return (
     <>
       <Part g={parts.cloth} m={fabric} />
@@ -431,42 +442,45 @@ function verticalBlind({ cloth, hard }: Record<"cloth" | "hard", Kit>, { x0, x1,
   hard.chain(x1 - 1, railY - 3, z - 0.5, Math.min(90, fullDrop * 0.6));
 }
 
-/** Curved 25 mm slats on ladder cords, a rail along the foot and a wand to tilt them. Raised slats stack on the rail at the foot. */
-function venetianBlind({ cloth, hard }: Record<"cloth" | "hard", Kit>, { x0, x1, railY, fullDrop, drop, z }: BlindSize) {
-  const pitch = 2.2;
+/** Slats on ladder cords, a rail along the foot and a wand to tilt them: curved 25 mm metal, or flat 50 mm wood with cloth tapes. Raised slats stack on the rail at the foot. */
+function venetianBlind({ cloth, hard }: Record<"cloth" | "hard", Kit>, { x0, x1, railY, fullDrop, drop, z, wide }: BlindSize) {
+  const pitch = wide ? 4.2 : 2.2;
+  const half = wide ? 2.5 : 1.25;
+  const thick = wide ? 0.42 : 0.32;
   const total = Math.max(3, Math.floor((fullDrop - 5) / pitch));
-  const mid = z + 1;
-  const under = railY - 3;
-  const thick = 0.32;
+  const mid = z + half - 0.25;
+  const under = railY - (wide ? 4.5 : 3);
   // as the foot comes up, slats land on it one by one
   const room = Math.max(total * thick, drop - 5);
   const stacked = Math.min(total, Math.max(0, Math.round((total * pitch - room) / (pitch - thick))));
   const hung = total - stacked;
   const step = hung ? (room - stacked * thick) / hung : 0;
-  hard.box(x0, x1, under, railY + 1, z - 1, z + 3, 0.2);
-  const slat = (y: number, tilt: number) => {
-    const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
-    const line = [-1, -0.5, 0, 0.5, 1].map((t): [number, number] => {
-      const [u, v] = [t * 1.25, 0.24 * (1 - t * t)];
-      return [mid + u * c + v * s, y - u * s + v * c];
-    });
-    cloth.sheet("x", line, x0 + 0.5, x1 - 0.5);
-  };
-  for (let i = 0; i < hung; i++) slat(under - (i + 0.8) * step, 0.35);
+  if (wide) cloth.box(x0 - 0.4, x1 + 0.4, under - 1.2, railY + 1.4, mid + half - 0.2, mid + half + 1, 0.25);
+  hard.box(x0, x1, under, railY + 1, mid - half + 0.25, mid + half - 0.25, 0.2);
+  const [c, s] = [Math.cos(0.35), Math.sin(0.35)];
+  const turned = (y: number, u: number, v: number): [number, number] => [mid + u * c + v * s, y - u * s + v * c];
+  for (let i = 0; i < hung; i++) {
+    const y = under - (i + 0.8) * step;
+    if (wide) cloth.bar("x", ([[-half, -0.12], [-half, 0.12], [-half + 0.15, 0.18], [half - 0.15, 0.18], [half, 0.12], [half, -0.12], [half - 0.15, -0.18], [-half + 0.15, -0.18]] as const).map(([u, v]) => turned(y, u, v)), x0 + 0.5, x1 - 0.5);
+    else cloth.sheet("x", [-1, -0.5, 0, 0.5, 1].map((t) => turned(y, t * half, 0.24 * (1 - t * t))), x0 + 0.5, x1 - 0.5);
+  }
   const pile = under - hung * step;
-  // lying together they are closer than the eye can tell apart, so a few thicker layers stand for them
-  const layers = Math.ceil((stacked * thick) / 0.9);
+  // lying together slim ones are closer than the eye can tell apart, so a few thicker layers stand for them
+  const layers = wide ? stacked : Math.ceil((stacked * thick) / 0.9);
   const layer = (stacked * thick) / Math.max(1, layers);
-  for (let i = 0; i < layers; i++) cloth.box(x0 + 0.5, x1 - 0.5, pile - (i + 1) * layer, pile - i * layer, mid - 1.25, mid + 1.25, 0.2);
+  for (let i = 0; i < layers; i++) cloth.box(x0 + 0.5, x1 - 0.5, pile - (i + 1) * layer, pile - i * layer, mid - half, mid + half, wide ? 0.12 : 0.2);
   const foot = under - room - 0.6;
-  cloth.bar("x", oval(mid, foot - 0.4, 1.3, 0.7), x0 + 0.5, x1 - 0.5);
+  if (wide) cloth.box(x0 + 0.5, x1 - 0.5, foot - 1.4, foot + 0.4, mid - half, mid + half, 0.3);
+  else cloth.bar("x", oval(mid, foot - 0.4, 1.3, 0.7), x0 + 0.5, x1 - 0.5);
   const width = x1 - x0;
   const ladders = Math.max(2, Math.round(width / 55) + 1);
+  const tape = wide ? 1.2 : 0.08;
   for (let i = 0; i < ladders; i++) {
     const x = x0 + 12 + ((width - 24) * i) / (ladders - 1);
-    for (const dz of [-1.35, 1.35]) cloth.box(x - 0.08, x + 0.08, foot, under, mid + dz - 0.05, mid + dz + 0.05, 0);
+    for (const dz of [-half - 0.1, half + 0.1]) (wide ? hard : cloth).box(x - tape, x + tape, foot, under, mid + dz - 0.05, mid + dz + 0.05, 0);
   }
-  hard.rod([x0 + 5, under + 0.5, z + 3.2], [x0 + 5, under - Math.min(60, fullDrop * 0.5), z + 3.4], 0.35, 6);
+  const wand = mid + half + (wide ? 1.4 : 0.9);
+  hard.rod([x0 + 5, under + 0.5, wand], [x0 + 5, under - Math.min(60, fullDrop * 0.5), wand + 0.2], wide ? 0.5 : 0.35, 6);
 }
 
 /** What closes off the edges of a blackout blind: a channel down each side that its fabric runs in, and a box round the top. */

@@ -762,19 +762,21 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   // as text, so moving something elsewhere in the room doesn't make the fabric again
   const boxes = JSON.stringify(room ? drapedByPiece(room, p) : []);
   const depth = r * 2.4;
+  const heading = p.params.curtainHeading ?? "pinch";
   const mid = w / 2 - panelW / 2;
   const geos = React.useMemo(() => {
     const hang: Hang = { z: z + d / 2, foldCm: depth * FOLD_REACH, top: h - 4, bottom: 0 };
     const over = touching(JSON.parse(boxes) as DrapedBox[], hang);
     // the two sides are the same shape unless something is in the way
-    if (!over.length) return [pleatGeometry(panelW, h - 4, folds, depth)];
-    return [-mid, mid].map((x) => pleatGeometry(panelW, h - 4, folds, depth, { boxes: over, hang, x }));
-  }, [boxes, h, d, z, depth, panelW, folds, mid]);
+    if (!over.length) return [pleatGeometry(panelW, h - 4, folds, depth, undefined, heading)];
+    return [-mid, mid].map((x) => pleatGeometry(panelW, h - 4, folds, depth, { boxes: over, hang, x }, heading));
+  }, [heading, boxes, h, d, z, depth, panelW, folds, mid]);
   React.useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
   return (
     <group>
       <CurtainRail
-        hanging={p.params.curtainRail ?? "pole"}
+        hanging={heading === "eyelet" ? "pole" : (p.params.curtainRail ?? "pole")}
+        heading={heading}
         x0={-w / 2}
         x1={w / 2}
         min={-w / 2}
