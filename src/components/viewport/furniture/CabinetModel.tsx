@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import * as THREE from "three";
+import { setGrain } from "./board";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
 import { CURVED_TOP, archRise, cabinetLayout, type CabinetDoor, type CabinetLayout } from "@/lib/furniture/cabinets";
@@ -200,8 +201,8 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
   const fluted = lay.doorStyle === "fluted";
   const geos = React.useMemo(() => {
     const up = (s: THREE.Shape, y0: number, y1: number) => new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2).translate(0, y0, 0);
-    const out: THREE.BufferGeometry[] = [up(curvedOutline(w, d, r), h - CURVED_TOP, h)];
-    if (plinth) out.push(up(curvedOutline(w - 5, d - 5, Math.max(1, r - 2.5)), 0, baseH));
+    const out: THREE.BufferGeometry[] = [setGrain(up(curvedOutline(w, d, r), h - CURVED_TOP, h), "x")];
+    if (plinth) out.push(setGrain(up(curvedOutline(w - 5, d - 5, Math.max(1, r - 2.5)), 0, baseH), "x"));
     const flute = fluted ? 0.7 : 0;
     const top = h - CURVED_TOP;
     for (const s of [-1, 1]) {
@@ -212,7 +213,7 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
       e.absarc(s * cx, -d / 2 + r, r - flute, -Math.PI / 2, s > 0 ? 0 : -Math.PI, s < 0);
       e.lineTo(s * (w / 2 - flute), d / 2);
       e.lineTo(s * cx, d / 2);
-      out.push(up(e, baseH, top));
+      out.push(setGrain(up(e, baseH, top), "y"));
       if (!fluted) continue;
       // the doors' flutes carry on round the curve and along the side
       const arc = (Math.PI / 2) * r;
@@ -225,7 +226,7 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
         const g = new THREE.CylinderGeometry(run / n / 2, run / n / 2, top - baseH - 0.4, 10);
         g.scale(1, 1, 0.5).rotateY(s * a);
         g.translate(s * (cx + Math.sin(a) * (r - flute)), (baseH + top) / 2, d / 2 - r + Math.cos(a) * (r - flute) - back);
-        out.push(g);
+        out.push(setGrain(g, "y", i * 3.1, i * 1.7));
       }
     }
     const merged = mergeGeometries(out.map((g) => (g.index ? g.toNonIndexed() : g)))!;
@@ -342,7 +343,7 @@ function ArchLeaf({ w, h, rise, tallSide, lay, handleY, m, x }: { w: number; h: 
     const opts = { bevelEnabled: false, curveSegments: 24 };
     const g = [new THREE.ExtrudeGeometry(outer, { ...opts, depth: DOOR_T }), new THREE.ExtrudeGeometry(inner, { ...opts, depth: glass ? 0.4 : DOOR_T - 0.7 })];
     if (glass) g[1].translate(0, 0, DOOR_T / 2 - 0.2);
-    for (const q of g) q.translate(-w / 2, 0, 0);
+    for (const q of g) setGrain(q.translate(-w / 2, 0, 0), "y");
     return g;
   }, [w, h, rise, glass]);
   React.useEffect(() => () => [frame, pane].forEach((g) => g.dispose()), [frame, pane]);
@@ -377,7 +378,7 @@ function Arch({ w, h, rise, t, z0, z1, m }: { w: number; h: number; rise: number
     const b = new THREE.ExtrudeGeometry(inner, { depth: t, bevelEnabled: false, curveSegments: 32 });
     a.translate(0, 0, z0);
     b.translate(0, 0, z0);
-    return [a, b];
+    return [setGrain(a, "y"), setGrain(b, "y")];
   }, [w, h, rise, t, z0, z1]);
   React.useEffect(() => () => [hoop, back].forEach((g) => g.dispose()), [hoop, back]);
   return (
