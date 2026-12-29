@@ -10,6 +10,7 @@ import { PersonBody } from "../people/Person";
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { DoorHandle, DoorStyle, FurniturePlacement, PartId, SurfaceFinishId } from "@/lib/types";
 import { HEADBOARD_OAK } from "@/lib/furniture/parts";
 import { mulberry32 } from "@/lib/materials/patterns";
@@ -54,7 +55,8 @@ import { inView } from "./screens";
 import { useGlide } from "../motion";
 import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { surfaceMaterial } from "../surfaceMaterials";
-import { useHouseRoom } from "../houseContext";
+import { SceneRoomContext, useHouseRoom } from "../houseContext";
+import { drapeAt, drapeRows, drapedByPiece, touching, type DrapedBox, type Hang } from "@/lib/drape";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CANDELA_TO_SCENE, TV_NITS, TV_PEAK_NITS, tvScreenIntensity, lightOf } from "@/lib/lighting";
 
@@ -788,6 +790,40 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   // the same folds however far they are drawn
   const folds = Math.max(3, Math.round((w * DRAWN.closed) / 9));
   const r = Math.min(d * 0.35, panelW / folds / 1.6);
+  const z = -d / 2 + 4 + r;
+  const room = React.useContext(SceneRoomContext);
+  // as text, so moving something elsewhere in the room doesn't make the fabric again
+  const boxes = JSON.stringify(room ? drapedByPiece(room, p) : []);
+  // over a radiator or anything else in the way, all the folds of a curtain are one shape that bends over it
+  const draped = React.useMemo(() => {
+    const hang: Hang = { z: 4 + r, foldCm: r * 1.75, top: h - 4, bottom: 0 };
+    const over = touching(JSON.parse(boxes) as DrapedBox[], hang);
+    if (!over.length) return null;
+    const rows = drapeRows(over, hang);
+    return [-1, 1].map((side) => {
+      const mid = side * (w / 2 - panelW / 2);
+      const parts = Array.from({ length: folds }, (_, i) => {
+        const g = new THREE.CylinderGeometry(r, r * 1.15, h - 4, 10, rows.length - 1, true);
+        const x = mid - panelW / 2 + (i + 0.5) * (panelW / folds);
+        const pos = g.attributes.position;
+        const perRow = pos.count / rows.length;
+        for (let j = 0; j < pos.count; j++) {
+          const y = rows[Math.floor(j / perRow)];
+          const wide = (r * (1 + 0.15 * (1 - y / (h - 4)))) / Math.hypot(pos.getX(j), pos.getZ(j));
+          const px = x + pos.getX(j) * wide;
+          const lie = drapeAt(over, hang, px, y);
+          pos.setXYZ(j, px, y, z + (pos.getZ(j) * wide + (i % 2) * r * 0.6) * lie.folds + lie.out);
+          g.attributes.uv.setY(j, y / (h - 4));
+        }
+        return g;
+      });
+      const all = mergeGeometries(parts);
+      parts.forEach((g) => g.dispose());
+      all.computeVertexNormals();
+      return all;
+    });
+  }, [boxes, w, h, r, z, panelW, folds]);
+  React.useEffect(() => () => draped?.forEach((g) => g.dispose()), [draped]);
   return (
     <group>
       <CurtainRail
@@ -797,15 +833,16 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
         min={-w / 2}
         max={w / 2}
         y={h - 2}
-        z={-d / 2 + 4 + r}
+        z={z}
         wallZ={-d / 2}
         panels={[-w / 2, w / 2 - panelW]}
         panelW={panelW}
         folds={folds}
         material={p.params.curtainRail === "track" ? m.accent : m.metal}
       />
-      {[-1, 1].map((side) => (
-        <group key={side} position={[side * (w / 2 - panelW / 2), 0, -d / 2 + 4 + r]}>
+      {draped?.map((g, i) => <mesh key={i} geometry={g} material={fabric} castShadow={!p.params.sheer} receiveShadow />)}
+      {!draped && [-1, 1].map((side) => (
+        <group key={side} position={[side * (w / 2 - panelW / 2), 0, z]}>
           {Array.from({ length: folds }, (_, i) => (
             <mesh key={i} position={[-panelW / 2 + (i + 0.5) * (panelW / folds), (h - 4) / 2, (i % 2) * r * 0.6]} material={fabric} castShadow={!p.params.sheer} receiveShadow>
               <cylinderGeometry args={[r, r * 1.15, h - 4, 10, 1, true]} />

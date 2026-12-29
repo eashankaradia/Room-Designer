@@ -8,6 +8,7 @@ import { mulberry32 } from "@/lib/materials/patterns";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { CurtainRail, FABRIC_BELOW } from "../CurtainRail";
 import { curtainSpan, curtainWidth, hangingOf } from "@/lib/curtains";
+import { drapeAt, drapeRows, drapedBoxes, touching, type DrapedBox, type Hang } from "@/lib/drape";
 import { wallLength } from "@/lib/geometry/room";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useGlide } from "../motion";
@@ -103,10 +104,21 @@ function Shutters({ d, x0, x1, top, sill }: { d: WindowDressing; x0: number; x1:
 /**
  * A gathered curtain panel: a strip of fabric folded into soft pleats. The pleats
  * are held evenly at the rail and fall more loosely lower down, no two the same.
+ * With `over`, it falls over those things; x is where the panel's middle is on the wall.
  */
-export function pleatGeometry(width: number, height: number, folds: number, depth: number) {
-  const g = new THREE.PlaneGeometry(width, height, Math.max(16, Math.round(folds * 12)), 14);
+export function pleatGeometry(width: number, height: number, folds: number, depth: number, over?: { boxes: DrapedBox[]; hang: Hang; x: number }) {
+  const rows = over ? drapeRows(over.boxes, over.hang) : null;
+  const g = new THREE.PlaneGeometry(width, height, Math.max(16, Math.round(folds * 12)), rows ? rows.length - 1 : 14);
   const pos = g.attributes.position;
+  if (over && rows) {
+    const { top, bottom } = over.hang;
+    const perRow = pos.count / rows.length;
+    for (let i = 0; i < pos.count; i++) {
+      const y = rows[Math.floor(i / perRow)];
+      pos.setY(i, y - (top + bottom) / 2);
+      g.attributes.uv.setY(i, (y - bottom) / (top - bottom));
+    }
+  }
   const rand = mulberry32(Math.round(folds * 131 + height));
   const own = Array.from({ length: Math.ceil(folds) + 2 }, () => ({ deep: 0.7 + rand() * 0.5, lean: rand() - 0.5, soft: rand() }));
   for (let i = 0; i < pos.count; i++) {
@@ -127,12 +139,18 @@ export function pleatGeometry(width: number, height: number, folds: number, dept
     const t = n * Math.PI * 2 + wander;
     // rounder at the front of a fold than a plain wave
     const wave = Math.sin(t) + 0.16 * Math.sin(2 * t + f.soft) * loose;
-    pos.setZ(i, (wave * deep * depth * (0.72 + 0.28 * loose)) / 2);
-    pos.setX(i, x + Math.cos(t) * depth * 0.09 * loose * free);
+    const z = (wave * deep * depth * (0.72 + 0.28 * loose)) / 2;
+    const sway = x + Math.cos(t) * depth * 0.09 * loose * free;
+    const lie = over ? drapeAt(over.boxes, over.hang, over.x + sway, pos.getY(i) + (over.hang.top + over.hang.bottom) / 2) : null;
+    pos.setZ(i, lie ? z * lie.folds + lie.out : z);
+    pos.setX(i, sway);
   }
   g.computeVertexNormals();
   return g;
 }
+
+/** The most a fold reaches from the middle of the fabric, as a share of the pleats' depth. */
+const FOLD_REACH = 0.68;
 
 function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wall: WallId; x0: number; x1: number; top: number; sill: number; room: Room }) {
   const sheer = d.kind === "sheers";
@@ -155,8 +173,19 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
     return m;
   }, [d.color, sheer]);
   React.useEffect(() => () => fabric.dispose(), [fabric]);
-  const geo = React.useMemo(() => pleatGeometry(panelW, drop, folds, depth), [panelW, drop, folds, depth]);
-  React.useEffect(() => () => geo.dispose(), [geo]);
+  const fabricTop = bottom + drop;
+  const left = span.x0 + panelW / 2;
+  const right = span.x1 - panelW / 2;
+  // as text, so moving something elsewhere in the room doesn't make the fabric again
+  const boxes = JSON.stringify(drapedBoxes(room, wall, fabricTop));
+  const geos = React.useMemo(() => {
+    const hang: Hang = { z, foldCm: depth * FOLD_REACH, top: fabricTop, bottom };
+    const over = touching(JSON.parse(boxes) as DrapedBox[], hang);
+    // the two sides are the same shape unless something is in the way
+    if (!over.length) return [pleatGeometry(panelW, drop, folds, depth)];
+    return [left, right].map((x) => pleatGeometry(panelW, drop, folds, depth, { boxes: over, hang, x }));
+  }, [boxes, panelW, drop, folds, depth, fabricTop, bottom, left, right]);
+  React.useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
   // a pole is metal, a track is painted
   const hw = useStandardMaterial({ color: d.hardwareColor, roughness: 0.35, metalness: hanging === "track" ? 0.05 : 0.6 }, `${hanging} ${d.hardwareColor}`);
   const y = bottom + drop / 2;
@@ -175,8 +204,9 @@ function Curtains({ d, wall, x0, x1, top, sill, room }: { d: WindowDressing; wal
         folds={folds}
         material={hw}
       />
-      <mesh geometry={geo} material={fabric} position={[span.x0 + panelW / 2, y, z]} castShadow={!sheer} receiveShadow />
-      <mesh geometry={geo} material={fabric} position={[span.x1 - panelW / 2, y, z]} castShadow={!sheer} receiveShadow />
+      {[left, right].map((x, i) => (
+        <mesh key={i} geometry={geos[i] ?? geos[0]} material={fabric} position={[x, y, z]} castShadow={!sheer} receiveShadow />
+      ))}
     </group>
   );
 }
