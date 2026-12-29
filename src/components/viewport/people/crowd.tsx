@@ -6,6 +6,7 @@ import type { Room } from "@/lib/types";
 import { Crowd } from "@/lib/people/life";
 import { DayCrowd, type Whereabouts } from "@/lib/people/day";
 import { useLive } from "@/lib/live/liveStore";
+import { BedWatch } from "@/lib/people/inBed";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useHouseRoom } from "../houseContext";
 import { touchShadows } from "../redraw";
@@ -104,6 +105,11 @@ export function CrowdLife({ room, show, children }: { room: Room; show: boolean;
     }
   }, [room.furniture, held, live]);
 
+  const beds = React.useRef(new BedWatch());
+  React.useEffect(() => {
+    const watch = beds.current;
+    return () => watch.look([]);
+  }, []);
   const swinging = React.useRef(new Set<string>());
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pace = React.useRef({ due: 0, late: 0 });
@@ -125,8 +131,9 @@ export function CrowdLife({ room, show, children }: { room: Room; show: boolean;
         swinging.current.delete(id);
         touchShadows();
       }
-    if (!c?.lively) return;
+    if (!c?.lively) return beds.current.look([]);
     c.step(Math.min(seconds, 0.1));
+    beds.current.look(c.people);
     for (const [id, d] of c.doors) {
       setLiveOpen(id, d.now);
       swinging.current.add(id);

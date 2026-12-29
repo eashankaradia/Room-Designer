@@ -48,6 +48,8 @@ export interface Agent {
   knees: number;
   /** Under the covers. */
   covered: boolean;
+  /** The seat, or place to lie, that they have. */
+  seat?: string | null;
   /** Not in this room just now. */
   gone: boolean;
   act: Act;

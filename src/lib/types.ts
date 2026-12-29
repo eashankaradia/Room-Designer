@@ -173,6 +173,8 @@ export type SurfaceFinishId =
   | "tweed"
   | "suede"
   | "quilted"
+  | "knit"
+  | "waffle"
   // more woods
   | "pine"
   | "teak"
@@ -551,10 +553,38 @@ export interface SpaceContents {
 
 /** Shape options for the procedural generators. Every field is optional. */
 /** Parts of a piece that can have a colour and material of their own (see lib/furniture/parts.ts for which pieces have which). */
-export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin" | "inside" | "feature";
+export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin" | "inside" | "feature" | "duvet" | "reverse" | "sheet" | "euros" | "frontCushion" | "valance" | "trim";
 export interface PartLook {
   color: string;
   finish?: SurfaceFinishId;
+  /** Bedding: a printed or woven pattern, and its colour. */
+  print?: BedPrint;
+  printColor?: string;
+}
+
+/** Patterns bedding comes in (drawn in viewport/furniture/bedding/prints.ts). */
+export type BedPrint = "stripe" | "ticking" | "gingham" | "windowpane" | "spots" | "stars" | "floral" | "leaves" | "scallops" | "lattice";
+
+/** How a bed is made up (see lib/furniture/bedding.ts). Every field is optional; colours and fabrics are in `parts`. */
+export interface BedLinen {
+  /** What lies on top: a duvet, a stitched quilt, or a blanket with the sheet turned down over it. */
+  cover?: "duvet" | "quilt" | "blanket" | "none";
+  /** Pulled up smooth, turned down at the top, one corner folded back, folded at the foot, casual, or just got out of. */
+  made?: "neat" | "turned" | "corner" | "folded" | "relaxed" | "unmade";
+  fill?: "light" | "medium" | "plump";
+  /** How the sides end: tucked in, just over the mattress, or hanging down over the frame. */
+  drop?: "tucked" | "short" | "long";
+  crease?: "pressed" | "soft" | "rumpled";
+  pillows?: "flat" | "stacked" | "propped";
+  /** The edges of the pillowcases and the duvet cover. */
+  edge?: "plain" | "oxford" | "piped" | "frill";
+  /** Big square pillows at the back. */
+  euros?: boolean;
+  cushions?: "none" | "one" | "pair" | "trio" | "five";
+  throw?: "none" | "foot" | "half" | "corner";
+  tassels?: boolean;
+  /** A pleated skirt round the base, down to the floor. */
+  valance?: boolean;
 }
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
@@ -576,7 +606,8 @@ export interface ProceduralParams {
   lowerShelf?: boolean;
   /** Storage: how the top sits on the body. */
   topStyle?: "flush" | "overhang" | "thick" | "cornice";
-  /** Beds: how many pillows, and cushions and a throw on top. */
+  /** Beds: how it is made up, and how many pillows. `bedCushions` and `bedThrow` are from before `linen` said which. */
+  linen?: BedLinen;
   pillowCount?: number;
   bedCushions?: boolean;
   bedThrow?: boolean;
