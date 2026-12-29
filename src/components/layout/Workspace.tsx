@@ -36,6 +36,7 @@ import { Fence, Check,
   Layers2,
   Magnet,
   Move,
+  Minus,
   Plus,
   RotateCw,
   Scaling,
@@ -105,6 +106,7 @@ import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import { newLight } from "@/lib/furniture/catalog";
 import { isOn, powerOf, switched } from "@/lib/furniture/switches";
+import { projectionOf, stepInches } from "@/lib/furniture/projection";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { PhotoButton, PhotoLayer } from "../photo/PhotoButton";
 import { LiveBar, PlayButton } from "../live/LiveBar";
@@ -1184,6 +1186,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
   return (
     <>
       <PowerButton item={item} />
+      <PictureSize item={item} />
       <PieceToggles item={item} />
     </>
   );
@@ -1211,6 +1214,31 @@ function PowerButton({ item }: { item: FurniturePlacement }) {
         </button>
       )}
     </>
+  );
+}
+
+/** A projector's picture: smaller, its size, bigger. */
+function PictureSize({ item }: { item: FurniturePlacement }) {
+  const room = useActiveRoom()!;
+  const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const t = projectionOf(room, item);
+  if (!t || isViewOnly()) return null;
+  const step = (way: 1 | -1) => {
+    const to = stepInches(t, way);
+    return (
+      <IconButton label={way > 0 ? "Bigger picture" : "Smaller picture"} disabled={!!item.locked || to === t.inches} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, pictureInches: to } })} data-testid={way > 0 ? "picture-bigger" : "picture-smaller"}>
+        {way > 0 ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+      </IconButton>
+    );
+  };
+  return (
+    <span className="inline-flex items-center" role="group" aria-label="Size of the picture">
+      {step(-1)}
+      <span className="min-w-[2.4rem] text-center text-[12px] font-medium tabular-nums text-ink" title="Corner to corner" data-testid="picture-inches">
+        {Math.round(t.inches)}&quot;
+      </span>
+      {step(1)}
+    </span>
   );
 }
 
