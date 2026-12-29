@@ -36,7 +36,7 @@ import { ProductLibraryPanel } from "../products/ProductLibraryPanel";
 import { OwnerTag, WhoseToggle, useHousehold } from "../household/Whose";
 import { useFold } from "@/lib/store/foldStore";
 import { FloorMenu } from "../house/FloorPicker";
-import { isOutside, storeyName, storeyOf, type Storey } from "@/lib/house";
+import { roomsByFloor } from "@/lib/house";
 import { openHome } from "../home/HomePage";
 
 type NavItem =
@@ -328,8 +328,7 @@ function RoomsPanel() {
   const allRooms = useProjectStore((s) => s.rooms);
   const rooms = allRooms.filter((r) => r.projectId === activeProjectId);
   // listed floor by floor, top floor first, once the home has more than one
-  const floors: Storey[] = [...new Set(rooms.filter((r) => !isOutside(r)).map((r) => r.house.level))].sort((a, b) => b - a);
-  if (rooms.some(isOutside)) floors.push("outside");
+  const floors = roomsByFloor(rooms);
   const activeRoomId = useProjectStore((s) => s.activeRoomId);
   const { setActiveRoom, duplicateRoom, deleteRoom } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
@@ -354,11 +353,10 @@ function RoomsPanel() {
         </p>
       ) : (
         <div className="space-y-4">
-          {floors.map((level) => {
-            const onFloor = rooms.filter((r) => storeyOf(r) === level);
+          {floors.map(({ storey, name: floor, rooms: onFloor }) => {
             return (
-              <section key={level} aria-label={storeyName(level)}>
-                {floors.length > 1 && <h3 className="mb-1 px-3 text-[11.5px] font-medium text-muted">{storeyName(level)}</h3>}
+              <section key={storey} aria-label={floor}>
+                {floors.length > 1 && <h3 className="mb-1 px-3 text-[11.5px] font-medium text-muted">{floor}</h3>}
                 <ul className="space-y-1.5">
                   {onFloor.map((r) => {
                     const active = r.id === activeRoomId;

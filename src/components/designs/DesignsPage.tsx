@@ -92,7 +92,7 @@ export function DesignsPage() {
 
         {groups.length === 0 && (
           <p className="mt-8 text-[13px] text-muted" data-testid="no-designs">
-            {who} has no designs {only ? `in ${only.name}` : "here"} yet. Tap the names under a design to make it {who}&apos;s.
+            {who} has no designs {only ? `in ${only.name}` : "here"} yet. Tap the names, or the person icon, beside a design to make it {who}&apos;s.
           </p>
         )}
         {groups.map(({ room, cards: own }) => (
@@ -117,21 +117,22 @@ export function DesignsPage() {
                           </>
                         )}
                       </span>
-                      <span className="block px-2.5 pt-2">
-                        <span className="flex items-center gap-1.5">
-                          <span className="min-w-0 truncate text-[13.5px] font-medium text-ink">{c.design.name}</span>
-                          {c.design.lockedBy && <Lock className="h-3 w-3 shrink-0 text-muted" aria-label="Locked" />}
-                          {c.design.isBase && c.design.name !== "Starter room" && <Badge tone="accent">Starter</Badge>}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11.5px] text-muted">
-                          {active && <span className="font-medium text-accent">Current · </span>}
-                          {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
-                          {!c.design.isBase && summary.totals.length > 0 && ` · ${moneyAll(summary.totals)} new`}
-                        </span>
-                      </span>
                     </button>
-                    <div className="px-2.5 pb-2 pt-1">
-                      <DesignOwners room={room} design={c.design} />
+                    {/* the picture is the button; this is the same tap for a finger */}
+                    <div className="flex-1 cursor-pointer px-2.5 pb-2 pt-1.5" onClick={() => open(c)}>
+                      <span className="flex min-h-7 items-center gap-1.5">
+                        <span className="line-clamp-2 min-w-0 break-words leading-snug text-[13.5px] font-medium text-ink">{c.design.name}</span>
+                        <span className="flex max-w-[55%] shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <DesignOwners room={room} design={c.design} />
+                        </span>
+                        {c.design.lockedBy && <Lock className="h-3 w-3 shrink-0 text-muted" aria-label="Locked" />}
+                        {c.design.isBase && c.design.name !== "Starter room" && <Badge tone="accent">Starter</Badge>}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[11.5px] text-muted">
+                        {active && <span className="font-medium text-accent">Current · </span>}
+                        {summary.pieces} {summary.pieces === 1 ? "piece" : "pieces"}
+                        {!c.design.isBase && summary.totals.length > 0 && ` · ${moneyAll(summary.totals)} new`}
+                      </span>
                     </div>
                   </li>
                 );

@@ -13,7 +13,7 @@ import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
 import { isBuyable, shoppingList, shoppingTotal } from "@/lib/shopping";
 import { ShoppingListButton } from "../shopping/ShoppingListDialog";
 import { designOwners } from "@/lib/cloud/household";
-import { DesignOwnerFilter, DesignOwners, useDesignOwnerFilter, useHousehold } from "../household/Whose";
+import { DesignOwnerFilter, DesignOwners, DesignOwnerTags, useDesignOwnerFilter, useHousehold } from "../household/Whose";
 
 /** Pieces, how many are new, and what the new ones cost (where the product's price is known). New means on the shopping list. */
 export function designSummary(room: Room, designId: string, products: Product[]) {
@@ -163,7 +163,7 @@ export function DesignsPanel() {
             <li key={d.id}>
               <div className={cx("group rounded-xl border p-2 transition-colors", active ? "border-accent bg-accent-soft/40 ring-2 ring-accent/15" : "border-line hover:border-line-strong")}>
                 <div className="flex gap-2.5">
-                  <button className="w-[88px] shrink-0 overflow-hidden rounded-md" onClick={() => switchTo(d.id)} aria-label={`Open ${d.name}`}>
+                  <button className="w-[72px] shrink-0 overflow-hidden rounded-md" onClick={() => switchTo(d.id)} aria-label={`Open ${d.name}`}>
                     <DesignThumb room={room} content={content} />
                   </button>
                   <div className="min-w-0 flex-1">
@@ -182,16 +182,24 @@ export function DesignsPanel() {
                         }}
                       />
                     ) : (
-                      <button className="block w-full text-left" onClick={() => switchTo(d.id)}>
-                        <span className="flex items-center gap-1.5">
-                          <span className="truncate text-[13px] font-medium text-ink">{d.name}</span>
-                          {d.isBase && <Badge tone="accent">Starter</Badge>}
-                          {d.lockedBy && (
-                            <Tooltip content={theirs ? `${household.nameOf(d.lockedBy)} locked it. Copy it to make changes.` : "Locked: only you can change it"}>
-                              <Lock className="h-3.5 w-3.5 shrink-0 text-accent" aria-label={theirs ? `Locked by ${household.nameOf(d.lockedBy)}` : "Locked by you"} data-testid="design-locked" />
-                            </Tooltip>
-                          )}
+                      // the picture beside it is the button; this is the same tap for a finger
+                      <div className="cursor-pointer" onClick={() => switchTo(d.id)}>
+                        <span className="flex min-h-7 items-center gap-1.5">
+                          <span className="line-clamp-2 min-w-0 break-words leading-snug text-[13px] font-medium text-ink">{d.name}</span>
+                          <span className="flex max-w-[55%] shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <DesignOwners room={room} design={d} />
+                          </span>
                         </span>
+                        {(d.isBase || d.lockedBy) && (
+                          <span className="my-0.5 flex items-center gap-1.5">
+                            {d.isBase && <Badge tone="accent">Starter</Badge>}
+                            {d.lockedBy && (
+                              <Tooltip content={theirs ? `${household.nameOf(d.lockedBy)} locked it. Copy it to make changes.` : "Locked: only you can change it"}>
+                                <Lock className="h-3.5 w-3.5 shrink-0 text-accent" aria-label={theirs ? `Locked by ${household.nameOf(d.lockedBy)}` : "Locked by you"} data-testid="design-locked" />
+                              </Tooltip>
+                            )}
+                          </span>
+                        )}
                         <span className="block text-[11.5px] text-muted">
                           {sum.pieces} {sum.pieces === 1 ? "piece" : "pieces"}
                           {sum.owned > 0 && ` · ${sum.owned} owned`}
@@ -204,9 +212,8 @@ export function DesignsPanel() {
                             {sum.priced < sum.fresh && <span className="text-muted"> ({sum.priced} of {sum.fresh} priced)</span>}
                           </span>
                         )}
-                      </button>
+                      </div>
                     )}
-                    <DesignOwners room={room} design={d} className="mt-0.5" />
                     {sum.fresh > 0 && <ShoppingListButton roomId={room.id} designId={d.id} />}
                     <div className="mt-1 flex opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       {theirs ? (
@@ -352,8 +359,9 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
           const names = c.furniture.filter((f) => f.category !== "lighting").map((f) => f.name);
           return (
             <div key={d.id} className="rounded-xl border border-line p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="mb-2 flex items-center gap-1.5">
                 <span className="truncate text-[13.5px] font-medium text-ink">{d.name}</span>
+                <DesignOwnerTags room={room} design={d} className="shrink-0" />
                 {d.isBase && <Badge tone="accent">Starter</Badge>}
               </div>
               {d.description && <p className="mb-2 text-[12px] italic text-ink-soft">{d.description}</p>}

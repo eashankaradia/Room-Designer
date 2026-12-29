@@ -243,6 +243,16 @@ const eOpen = await eashan.evaluate(() => {
 });
 check(eOpen, "Neelam opening her design doesn't switch Eashan's screen away from the one he had open");
 await eashan.screenshot({ path: `${out}/05-eashan-designs-everyone.png` });
+// her name is beside the design's in the switcher at the top and on the design arrows too
+await eashan.getByRole("button", { name: "Switch design" }).click();
+const inMenu = eashan.getByRole("menuitem").filter({ hasText: "copy" });
+check((await inMenu.getByTestId("design-owner").allTextContents()).join() === "Neelam", "the design switcher shows whose design it is");
+await eashan.screenshot({ path: `${out}/05b-design-switcher.png` });
+await eashan.keyboard.press("Escape");
+const cycler = eashan.getByTestId("design-cycler").first();
+await cycler.getByRole("button", { name: /^Next design/ }).click();
+check((await cycler.getByTestId("design-owner").allTextContents()).join() === "Neelam", "and so do the design arrows");
+await cycler.getByRole("button", { name: /^Next design/ }).click();
 // only one person's designs
 const whose = (p, name) => p.getByTestId("design-owner-filter").last().getByRole("radio", { name }).click();
 await whose(eashan, "Eashan");
@@ -274,12 +284,30 @@ await whose(eashan, "Everyone");
 await pics.getByRole("button", { name: "Add an owner to Starter room", exact: true }).click();
 await eashan.getByRole("menuitemcheckbox", { name: "Eashan" }).click();
 await eashan.keyboard.press("Escape");
-await eashan.waitForTimeout(2500);
-const owned = tables.rd_rooms.find((r) => r.data.name === "Living room").data.designs.map((d) => (d.owners ?? []).join());
-check(owned.join("|") === "u-eashan|u-neelam", "the owners are saved with the designs");
+// drawing the pictures slows the page down, so give the save as long as it needs
+const ownersSaved = () => tables.rd_rooms.find((r) => r.data.name === "Living room").data.designs.map((d) => (d.owners ?? []).join()).join("|");
+for (let i = 0; i < 60 && ownersSaved() !== "u-eashan|u-neelam"; i++) await eashan.waitForTimeout(500);
+check(ownersSaved() === "u-eashan|u-neelam", `the owners are saved with the designs (${ownersSaved()})`);
 await pics.getByTestId("design-snapshot").nth(1).waitFor({ timeout: 90000 });
 await eashan.screenshot({ path: `${out}/06b-designs-page.png` });
+await eashan.setViewportSize({ width: 390, height: 844 });
+await eashan.waitForTimeout(500);
+await eashan.screenshot({ path: `${out}/06c-designs-page-phone.png` });
 await pics.getByRole("button", { name: "Back" }).click();
+await eashan.waitForTimeout(500);
+await eashan.getByRole("button", { name: "Switch design" }).click();
+await eashan.waitForTimeout(300);
+await eashan.screenshot({ path: `${out}/06d-design-switcher-phone.png` });
+await eashan.keyboard.press("Escape");
+await eashan.setViewportSize({ width: 1440, height: 900 });
+await nav(eashan).getByRole("button", { name: "Home", exact: true }).click();
+await eashan.setViewportSize({ width: 390, height: 844 });
+await eashan.waitForTimeout(800);
+await eashan.getByTestId("design-cycler").last().scrollIntoViewIfNeeded();
+await eashan.waitForTimeout(500);
+await eashan.screenshot({ path: `${out}/06e-home-phone.png` });
+await eashan.setViewportSize({ width: 1440, height: 900 });
+await eashan.getByTestId("home-room").first().click();
 await openPanel(eashan, "designs");
 
 /* ------------------------------ locked designs ------------------------------ */
