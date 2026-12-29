@@ -139,6 +139,10 @@ export interface WindowDressing {
   openWidthCm?: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
+  /** Fabric that lets no light through (see lib/blackout for which kinds come in it). */
+  blackout?: boolean;
+  /** Blackout only: the edges closed off too, by curtains that wrap to the wall or a blind in side channels. */
+  sealed?: boolean;
   /** Curtains only: a blind hung inside them, behind the fabric. */
   blind?: WindowDressing;
 }
@@ -590,7 +594,10 @@ export interface BedLinen {
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
 /** The moulding of a mirror's, picture's or photo's frame (see lib/furniture/frames.ts). */
-export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "stepped" | "gallery" | "reeded" | "beaded" | "rope" | "ornate" | "scalloped" | "bamboo" | "rustic" | "panes" | "sunburst" | "floating";
+export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "stepped" | "gallery" | "reeded" | "beaded" | "rope" | "ornate" | "scalloped" | "bamboo" | "rustic" | "sculptural" | "panes" | "sunburst" | "floating";
+
+/** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
+export type ShelfGlow = "below" | "above" | "both";
 
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
@@ -622,9 +629,15 @@ export interface ProceduralParams {
   frameDepthCm?: number;
   /** Mirrors: glass with a sloping polished edge. */
   bevelledGlass?: boolean;
-  /** Pictures: how wide the mount is, and no glass in front. */
+  /** Frames: how far the corners are rounded off, and how two sides meet (left out, mitred). */
+  cornerCm?: number;
+  frameJoint?: "straight" | "blocks";
+  /** Pictures: how wide the mount is, a thin border inside the frame, and what is in front (left out, clear glass). */
   mountCm?: number;
-  noGlass?: boolean;
+  innerBorder?: string;
+  pictureGlass?: "soft" | "none";
+  /** Pictures hung together as one gallery wall share this. */
+  gallery?: string;
   /** Rugs: tassels at the short ends, and a deep pile. */
   fringe?: boolean;
   shaggy?: boolean;
@@ -674,7 +687,7 @@ export interface ProceduralParams {
   /** Overall depth of a seating run with its recliners open. */
   openDepthCm?: number;
   /** Tables, rugs, mirrors. Only mirrors can be arched. */
-  shape?: "rect" | "round" | "oval" | "arch";
+  shape?: "rect" | "round" | "oval" | "arch" | "organic";
   /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
   fronts?: "doors" | "drawers" | "mixed" | "open";
   /** Number of doors or drawer columns. */
@@ -759,6 +772,8 @@ export interface ProceduralParams {
   led?: boolean;
   /** The colour of those lights, or of the ones over the shelves of a shelf, bookcase or cabinet (which are off unless `led`). */
   ledColor?: string;
+  /** Which side of each shelf those lights glow from (left out, below it). */
+  ledGlow?: ShelfGlow;
   /** TV panels: the style, which way its strips run, wider strips, and light glowing round the edge. */
   panelStyle?: PanelStyle;
   panelAcross?: boolean;
