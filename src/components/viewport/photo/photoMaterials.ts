@@ -22,6 +22,8 @@ export interface PhotoHints {
   grain?: 0 | 1 | 2;
   /** Its vertex colours are shade in the folds, which real light makes by itself. */
   foldShade?: boolean;
+  /** A candle flame, drawn by a shader of its own. */
+  flame?: boolean;
   /** A lit screen: its white, in nits. */
   nits?: number;
 }
@@ -114,4 +116,6 @@ export const mirrorMaterial = () => new THREE.MeshPhysicalMaterial({ color: new 
 /** Window glass once it is dark out: it shows the room, over the deep blue of the evening (as a camera set for lamplight sees it, which turns this grey blue). `dusk` is 1 soon after sunset and 0 at night. */
 export const nightGlass = (dusk: number) =>
   new THREE.MeshPhysicalMaterial({ color: "#05070b", roughness: 0.01, metalness: 0, side: THREE.DoubleSide, emissive: new THREE.Color(0.0048, 0.0042, 0.0032), emissiveIntensity: 0.05 + 0.95 * dusk });
+/** A still candle flame: about 12 lumens from something the size of a fingertip. */
+export const flameInPhoto = () => new THREE.MeshPhysicalMaterial({ color: "#000000", roughness: 1, emissive: "#ffb765", emissiveIntensity: 8000 * CANDELA_TO_SCENE });
 export const nextRoom = () => new THREE.MeshPhysicalMaterial({ color: "#6f675e", roughness: 1, side: THREE.DoubleSide });

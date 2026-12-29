@@ -47,6 +47,7 @@ import { FurnitureInspector } from "../furniture/FurnitureInspector";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { isOutside } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
+import { useDesignLock } from "../household/Whose";
 import { FloorSelect } from "../house/FloorPicker";
 import { FurnitureIcon } from "../furniture/FurnitureIcon";
 import { activeIssues, activeWarnings, roomNotices, withRestored, type Notice } from "@/lib/geometry/notices";
@@ -298,6 +299,7 @@ export function FurnitureSummary({ room }: { room: Room }) {
   const sev = new Map<string, Notice["severity"]>();
   const rank = { error: 3, warning: 2, info: 1 } as const;
   for (const i of issues) for (const id of i.ids) if (!sev.has(id) || rank[sev.get(id)!] < rank[i.severity]) sev.set(id, i.severity);
+  const readOnly = useDesignLock(room).locked;
   const allLocked = room.furniture.length > 0 && room.furniture.every((f) => f.locked);
   return (
     <>
@@ -305,7 +307,7 @@ export function FurnitureSummary({ room }: { room: Room }) {
         title={isOutside(room) ? `In the ${placeNoun(room)}` : "Furniture"}
         action={
           <span className="flex items-center gap-1.5">
-            {room.furniture.length > 0 && (
+            {room.furniture.length > 0 && !readOnly && (
               <button
                 className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-ink-soft hover:bg-panel hover:text-ink"
                 onClick={() => useProjectStore.getState().setAllFurnitureLocked(room.id, !allLocked)}
@@ -325,8 +327,8 @@ export function FurnitureSummary({ room }: { room: Room }) {
         ) : (
           <ul className="space-y-1">
             {room.furniture.map((f) => (
-              <li key={f.id}>
-                <button onClick={() => select({ kind: "furniture", id: f.id })} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-panel">
+              <li key={f.id} className="flex items-center gap-0.5">
+                <button onClick={() => select({ kind: "furniture", id: f.id })} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-panel">
                   <span className="flex h-6 w-6 items-center justify-center rounded-md bg-panel text-ink-soft">
                     <FurnitureIcon category={f.category} params={f.params} className="h-3.5 w-3.5" />
                   </span>
@@ -336,9 +338,19 @@ export function FurnitureSummary({ room }: { room: Room }) {
                       {f.widthCm} × {f.depthCm} × {f.heightCm} cm
                     </span>
                   </span>
-                  {f.locked && <Lock className="h-3 w-3 text-muted" />}
+                  {readOnly && f.locked && <Lock className="h-3 w-3 text-muted" />}
                   {sev.get(f.id) && sev.get(f.id) !== "info" && <AlertTriangle className={cx("h-3.5 w-3.5", sev.get(f.id) === "error" ? "text-danger" : "text-warn")} />}
                 </button>
+                {!readOnly && (
+                  <IconButton
+                    label={f.locked ? `Unlock ${f.name}` : `Lock ${f.name} in place`}
+                    aria-pressed={!!f.locked}
+                    onClick={() => useProjectStore.getState().updateFurniture(room.id, f.id, { locked: !f.locked })}
+                    className={cx("shrink-0", f.locked ? "bg-accent-soft text-ink" : "text-muted")}
+                  >
+                    {f.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                  </IconButton>
+                )}
               </li>
             ))}
           </ul>
