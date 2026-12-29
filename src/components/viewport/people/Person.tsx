@@ -37,12 +37,12 @@ export function PersonBody({ p }: { p: FurniturePlacement }) {
   const figure = useFigure(figureOf(p));
   const crowd = React.useContext(CrowdContext);
   const get = useThree((s) => s.get);
-  const body = React.useMemo(() => (figure ? new Body(figure, { skin: p.params.skin, hair: p.params.hair, top: p.color, bottom: p.accentColor }, seedOf(p.id)) : null), [figure, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const body = React.useMemo(() => (figure ? new Body(figure, { skin: p.params.skin, hair: p.params.hair, top: p.color, bottom: p.accentColor, plain: p.params.plain }, seedOf(p.id)) : null), [figure, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => body?.dispose(), [body]);
   React.useEffect(() => {
-    body?.recolour({ skin: p.params.skin, hair: p.params.hair, top: p.color, bottom: p.accentColor });
+    body?.recolour({ skin: p.params.skin, hair: p.params.hair, top: p.color, bottom: p.accentColor, plain: p.params.plain });
     drawFrames(get(), 2);
-  }, [body, p.params.skin, p.params.hair, p.color, p.accentColor, get]);
+  }, [body, p.params.skin, p.params.hair, p.params.plain, p.color, p.accentColor, get]);
 
   const posed = React.useRef<Body | null>(null);
   useFrame((_, seconds) => {

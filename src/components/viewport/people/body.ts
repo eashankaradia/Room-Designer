@@ -20,6 +20,8 @@ interface FigureFile {
   joints: Record<string, V3>;
   parts: string[];
   scale: number;
+  /** The pictures hold colours as shares of this much of a part's own colour. */
+  room: number;
   arrays: Record<string, [number, number]>;
 }
 
@@ -28,6 +30,11 @@ export interface Figure {
   geometry: THREE.BufferGeometry;
   part: Uint8Array;
   shade: Uint8Array;
+  /** Where the hair starts in the index: it comes last. */
+  hairFrom: number;
+  colour: THREE.Texture;
+  relief: THREE.Texture;
+  rough: THREE.Texture;
 }
 
 /* --------------------------------- Loading -------------------------------- */
@@ -35,7 +42,7 @@ export interface Figure {
 const loaded = new Map<FigureName, Figure>();
 const loading = new Map<FigureName, Promise<Figure>>();
 
-function unpack(buffer: ArrayBuffer): Figure {
+function unpack(buffer: ArrayBuffer, [colour, relief, rough]: THREE.Texture[]): Figure {
   const length = new DataView(buffer).getUint32(0, true);
   const file: FigureFile = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)));
   const from = (k: string) => 4 + length + file.arrays[k][0];
@@ -43,11 +50,25 @@ function unpack(buffer: ArrayBuffer): Figure {
   const geometry = new THREE.BufferGeometry();
   const k = file.scale / 32767;
   geometry.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(new Int16Array(buffer, from("position"), size("position")), (v) => v * k), 3));
-  geometry.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(new Int8Array(buffer, from("normal"), size("normal")), (v) => v / 127), 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(new Int16Array(buffer, from("normal"), size("normal")), (v) => v / 32767), 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(buffer, from("uv"), size("uv")), 2, true));
   geometry.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(buffer, from("skinIndex"), size("skinIndex")), 4));
   geometry.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(buffer, from("skinWeight"), size("skinWeight")), 4, true));
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, from("index"), size("index")), 1));
-  return { file, geometry, part: new Uint8Array(buffer, from("part"), size("part")), shade: new Uint8Array(buffer, from("shade"), size("shade")) };
+  const part = new Uint8Array(buffer, from("part"), size("part"));
+  const index = geometry.getIndex()!;
+  const hair = file.parts.indexOf("hair");
+  let hairFrom = 0;
+  while (hairFrom < index.count && part[index.getX(hairFrom)] !== hair) hairFrom += 3;
+  return { file, geometry, part, shade: new Uint8Array(buffer, from("shade"), size("shade")), hairFrom, colour, relief, rough };
+}
+
+async function picture(url: string, colours = false): Promise<THREE.Texture> {
+  const t = await new THREE.TextureLoader().loadAsync(url);
+  t.flipY = false;
+  t.anisotropy = 4;
+  if (colours) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 export const figureNow = (name: FigureName) => loaded.get(name) ?? null;
@@ -56,13 +77,13 @@ export const figureNow = (name: FigureName) => loaded.get(name) ?? null;
 export function loadFigure(name: FigureName): Promise<Figure> {
   let p = loading.get(name);
   if (!p) {
-    p = fetch(`/people/${name}.bin`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`${name}: ${r.status}`);
-        return r.arrayBuffer();
-      })
-      .then((b) => {
-        const f = unpack(b);
+    const shape = fetch(`/people/${name}.bin`).then((r) => {
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      return r.arrayBuffer();
+    });
+    p = Promise.all([shape, Promise.all([picture(`/people/${name}-colour.webp`, true), picture(`/people/${name}-relief.webp`), picture(`/people/${name}-rough.webp`)])])
+      .then(([b, pictures]) => {
+        const f = unpack(b, pictures);
         loaded.set(name, f);
         return f;
       });
@@ -79,29 +100,24 @@ export interface Looks {
   hair?: string;
   top: string;
   bottom: string;
+  /** A plain grey figure, to judge sizes by. */
+  plain?: boolean;
 }
+
+const PLAIN = "#a9a7a2";
 
 function colours(f: Figure, l: Looks): Float32Array {
   const skin = new THREE.Color(l.skin ?? DEFAULT_SKIN);
   const hair = new THREE.Color(l.hair ?? DEFAULT_HAIR);
-  const of: Record<string, THREE.Color> = {
-    skin,
-    lips: skin.clone().lerp(new THREE.Color("#a3463f"), 0.42),
-    top: new THREE.Color(l.top),
-    bottom: new THREE.Color(l.bottom),
-    shoe: new THREE.Color("#d9d4cb"),
-    sole: new THREE.Color("#f3f1ec"),
-    hair,
-    brow: hair.clone().lerp(skin, 0.22),
-    white: new THREE.Color("#efebe5"),
-    iris: new THREE.Color("#53351f"),
-    pupil: new THREE.Color("#0d0b0a"),
-  };
-  const list = f.file.parts.map((p) => of[p] ?? skin);
+  const plain = new THREE.Color(PLAIN);
+  // shoes and eyes have their colours in the picture
+  const white = new THREE.Color("#ffffff");
+  const of: Record<string, THREE.Color> = { skin, hair, top: new THREE.Color(l.top), bottom: new THREE.Color(l.bottom), shoe: white, eye: white };
+  const list = f.file.parts.map((p) => (l.plain ? plain : (of[p] ?? skin)));
   const out = new Float32Array(f.part.length * 3);
   f.part.forEach((p, i) => {
     const c = list[p];
-    const s = f.shade[i] / 255;
+    const s = l.plain ? 1 : f.shade[i] / 200;
     out[i * 3] = c.r * s;
     out[i * 3 + 1] = c.g * s;
     out[i * 3 + 2] = c.b * s;
@@ -171,6 +187,7 @@ export class Body {
   private readonly bones: Record<string, THREE.Bone> = {};
   private readonly at: Record<string, THREE.Vector3> = {};
   private readonly material: THREE.MeshStandardMaterial;
+  private readonly geometry: THREE.BufferGeometry;
   private readonly now: Partial<Stance> = {};
   private clock: number;
 
@@ -193,11 +210,12 @@ export class Body {
       }
     });
     // the shape is shared between people; the colours are their own
-    const g = new THREE.BufferGeometry();
-    for (const k of ["position", "normal", "skinIndex", "skinWeight"]) g.setAttribute(k, figure.geometry.getAttribute(k));
+    const g = (this.geometry = new THREE.BufferGeometry());
+    for (const k of ["position", "normal", "uv", "skinIndex", "skinWeight"]) g.setAttribute(k, figure.geometry.getAttribute(k));
     g.setIndex(figure.geometry.getIndex());
     g.setAttribute("color", new THREE.BufferAttribute(colours(figure, looks), 3));
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide });
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5 });
+    this.dress(looks);
     this.mesh = new THREE.SkinnedMesh(g, this.material);
     this.mesh.add(list[0]);
     this.mesh.updateMatrixWorld(true);
@@ -213,7 +231,21 @@ export class Body {
     this.mesh.add(this.phone, this.book, ...Object.values(this.kit));
   }
 
+  /** The figure's pictures, or none for a plain one, which goes without hair too. */
+  private dress(looks: Looks) {
+    const { figure, material: m, geometry: g } = this;
+    const plain = !!looks.plain;
+    m.map = plain ? null : figure.colour;
+    m.normalMap = plain ? null : figure.relief;
+    m.roughnessMap = plain ? null : figure.rough;
+    m.color.setScalar(plain ? 1 : figure.file.room);
+    m.roughness = plain ? 0.85 : 1;
+    m.needsUpdate = true;
+    g.setDrawRange(0, plain ? figure.hairFrom : Infinity);
+  }
+
   recolour(looks: Looks) {
+    if (!!looks.plain !== !this.material.map) this.dress(looks);
     const c = this.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
     (c.array as Float32Array).set(colours(this.figure, looks));
     c.needsUpdate = true;

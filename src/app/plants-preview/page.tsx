@@ -51,9 +51,11 @@ export default function Page() {
   // &zoom=2 comes in closer on the middle
   const zoom = Number(typeof window !== "undefined" && new URLSearchParams(location.search).get("zoom")) || 1;
   const rows = Math.ceil(list.length / cols);
+  // &from=0,1.6,0.8&at=0,1.5,0 stands the camera there (metres), for a close look
+  const [view] = React.useState(() => ["from", "at"].map((k) => (typeof window !== "undefined" ? new URLSearchParams(location.search).get(k) : null)?.split(",").map(Number) as [number, number, number] | undefined));
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#eee" }}>
-      <Canvas shadows camera={{ position: facing ? [0, 1.5, 1.7 * cols * k + 1] : [0, (3.2 + rows * 0.4) * k * near, (2 + rows * 1.6) * k * near], fov: 40, zoom }} onCreated={({ camera }) => camera.lookAt(0, facing ? 0.9 : outdoors ? 0.5 : cat === "garageStorage" ? 0.8 : 0.4 * k * k, -0.2 * k)}>
+      <Canvas shadows camera={{ near: view[0] ? 0.02 : 0.1, position: view[0] ?? (facing ? [0, 1.5, 1.7 * cols * k + 1] : [0, (3.2 + rows * 0.4) * k * near, (2 + rows * 1.6) * k * near]), fov: 40, zoom }} onCreated={({ camera }) => view[1] ? camera.lookAt(...view[1]) : camera.lookAt(0, facing ? 0.9 : outdoors ? 0.5 : cat === "garageStorage" ? 0.8 : 0.4 * k * k, -0.2 * k)}>
         {outdoors ? (
           <OutdoorLighting room={PREVIEW_GARDEN} sky="sunny" spanM={(cols * gap) / 100} />
         ) : (

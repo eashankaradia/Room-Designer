@@ -641,6 +641,8 @@ export interface ProceduralParams {
   sitCm?: number;
   /** People: a girl or a guy (left out, a guy), and the colours of their skin and hair. Their clothes take the piece's two colours. */
   figure?: "girl" | "guy";
+  /** A plain grey figure, to judge sizes by. */
+  plain?: boolean;
   skin?: string;
   hair?: string;
   /** Sofa / armchair arms. */
