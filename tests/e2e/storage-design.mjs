@@ -86,6 +86,10 @@ try {
   await pause(150);
   f = await last();
   check(f.params.topStyle === "cornice" && f.params.legs === "hairpin" && f.params.led === true && f.params.ledColor === "#ffb03b", "a cornice, legs and coloured lights go on");
+  await radio("Shelves glow", "Above");
+  check((await last()).params.ledGlow === "above", "its lights glow above each shelf");
+  await radio("Shelves glow", "Below");
+  check((await last()).params.ledGlow === undefined, "and below again");
 
   // filling it: a kitchen's things in a kitchen
   const fill = page.getByTestId("fill-for-me").first();

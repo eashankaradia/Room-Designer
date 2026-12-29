@@ -593,6 +593,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
+export type ShelfGlow = "below" | "above" | "both";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -751,6 +754,8 @@ export interface ProceduralParams {
   led?: boolean;
   /** The colour of those lights, or of the ones over the shelves of a shelf, bookcase or cabinet (which are off unless `led`). */
   ledColor?: string;
+  /** Which side of each shelf those lights glow from (left out, below it). */
+  ledGlow?: ShelfGlow;
   /** TV panels: the style, which way its strips run, wider strips, and light glowing round the edge. */
   panelStyle?: PanelStyle;
   panelAcross?: boolean;
