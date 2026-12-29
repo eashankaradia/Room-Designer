@@ -83,7 +83,7 @@ export interface ProjectState {
   pushWall: (roomId: string, wall: WallId, deltaCm: number) => void;
   redrawRoom: (roomId: string, corners: Array<{ xCm: number; zCm: number }>) => void;
   /** Switch a light (or every light, id null) on or off; switching on makes sure it shines. */
-  switchLights: (roomId: string, id: string | null, on: boolean) => void;
+  switchLights: (roomId: string, id: string | null, on: boolean, alone?: boolean) => void;
   /** Open or close several doors, curtains and blinds, and switch several screens, in one undo step. */
   controlRoom: (roomId: string, change: RoomChange) => void;
   addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
@@ -391,8 +391,8 @@ export const useProjectStore = create<ProjectState>()(
             }),
           })),
         setLighting: (roomId, lighting) => viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
-        switchLights: (roomId, id, on) =>
-          viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on) })) })),
+        switchLights: (roomId, id, on, alone) =>
+          viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on, alone) })) })),
         controlRoom: (roomId, change) =>
           viewerMayIf(true, set, (s) => {
             const was = s.rooms.find((r) => r.id === roomId);

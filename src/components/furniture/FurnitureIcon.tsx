@@ -152,6 +152,7 @@ const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.
   router: Router,
   smartDisplay: Tablet,
   projector: Projector,
+  portableProjector: Projector,
   robotVacuum: Bot,
   airPurifier: AirVent,
   towerFan: Fan,
