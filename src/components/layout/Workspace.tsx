@@ -36,6 +36,7 @@ import { Fence, Check,
   Layers2,
   Magnet,
   Move,
+  Minus,
   Plus,
   RotateCw,
   Scaling,
@@ -105,6 +106,7 @@ import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import { newLight } from "@/lib/furniture/catalog";
 import { isOn, powerOf, switched } from "@/lib/furniture/switches";
+import { projectionOf, stepInches } from "@/lib/furniture/projection";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { PhotoButton, PhotoLayer } from "../photo/PhotoButton";
 import { LiveBar, PlayButton } from "../live/LiveBar";
@@ -1084,6 +1086,7 @@ function FurnitureTools() {
       >
         {CATEGORY_META[item.category].label}
       </span>
+      <LockPiece locked={!!item.locked} onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })} />
       <QuickToggles item={item} />
       <PutHereMenu room={room} target={item} />
       <OptionCycler room={room} item={item} />
@@ -1093,7 +1096,6 @@ function FurnitureTools() {
       <PieceMoreMenu
         locked={!!item.locked}
         snapping={snapping}
-        onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })}
         onTurn={() => updateFurniture(room.id, item.id, turnRound(item))}
         onDuplicate={() => {
           const id = duplicateFurniture(room.id, item.id);
@@ -1141,23 +1143,28 @@ function FurnitureTools() {
   );
 }
 
+/** Keeps one piece where it is. First on the toolbar, so on a phone it shows without scrolling along. */
+function LockPiece({ locked, onLock }: { locked: boolean; onLock: () => void }) {
+  return (
+    <IconButton label={locked ? "Locked in place: tap to let it move" : "Lock in place"} active={locked} onClick={onLock} data-testid="lock-piece">
+      {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+    </IconButton>
+  );
+}
+
 /** The less used things to do with a piece, with words, so the toolbar keeps only the everyday ones. */
-function PieceMoreMenu({ locked, snapping, onLock, onTurn, onDuplicate, onSnap }: { locked: boolean; snapping: boolean; onLock: () => void; onTurn: () => void; onDuplicate: () => void; onSnap: () => void }) {
+function PieceMoreMenu({ locked, snapping, onTurn, onDuplicate, onSnap }: { locked: boolean; snapping: boolean; onTurn: () => void; onDuplicate: () => void; onSnap: () => void }) {
   const item = "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-ink outline-none data-[highlighted]:bg-panel data-[disabled]:cursor-default data-[disabled]:opacity-40";
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button aria-label="More for this piece" className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium hover:bg-panel hover:text-ink", locked ? "text-accent" : "text-ink-soft")} data-testid="piece-more">
-          {locked ? <Lock className="h-4 w-4" /> : <MoreHorizontal className="h-4 w-4" />}
+        <button aria-label="More for this piece" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink" data-testid="piece-more">
+          <MoreHorizontal className="h-4 w-4" />
           <span className="hidden sm:inline">More</span>
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content sideOffset={6} align="end" className="z-50 min-w-[220px] rounded-xl border border-line bg-surface p-1 shadow-float">
-          <DropdownMenu.Item className={item} onSelect={onLock}>
-            {locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-            <span className="flex-1">{locked ? "Let it move again" : "Keep it in place"}</span>
-          </DropdownMenu.Item>
           <DropdownMenu.Item className={item} disabled={locked} onSelect={onTurn}>
             <ArrowDownUp className="h-4 w-4" />
             <span className="flex-1">Face the other way</span>
@@ -1184,6 +1191,7 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
   return (
     <>
       <PowerButton item={item} />
+      <PictureSize item={item} />
       <PieceToggles item={item} />
     </>
   );
@@ -1211,6 +1219,31 @@ function PowerButton({ item }: { item: FurniturePlacement }) {
         </button>
       )}
     </>
+  );
+}
+
+/** A projector's picture: smaller, its size, bigger. */
+function PictureSize({ item }: { item: FurniturePlacement }) {
+  const room = useActiveRoom()!;
+  const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const t = projectionOf(room, item);
+  if (!t || isViewOnly()) return null;
+  const step = (way: 1 | -1) => {
+    const to = stepInches(t, way);
+    return (
+      <IconButton label={way > 0 ? "Bigger picture" : "Smaller picture"} disabled={!!item.locked || to === t.inches} onClick={() => updateFurniture(room.id, item.id, { params: { ...item.params, pictureInches: to } })} data-testid={way > 0 ? "picture-bigger" : "picture-smaller"}>
+        {way > 0 ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+      </IconButton>
+    );
+  };
+  return (
+    <span className="inline-flex items-center" role="group" aria-label="Size of the picture">
+      {step(-1)}
+      <span className="min-w-[2.4rem] text-center text-[12px] font-medium tabular-nums text-ink" title="Corner to corner" data-testid="picture-inches">
+        {Math.round(t.inches)}&quot;
+      </span>
+      {step(1)}
+    </span>
   );
 }
 

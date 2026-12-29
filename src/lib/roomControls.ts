@@ -1,5 +1,6 @@
 import { OPEN_VALUE, doorsOf, isOpen } from "./doorways";
 import { isOn, switched } from "./furniture/switches";
+import { isProjector } from "./furniture/projection";
 import { isLight, lightOf } from "./lighting";
 import type { ArchitecturalFeature, FurniturePlacement, Room, WindowDressing } from "./types";
 
@@ -22,7 +23,7 @@ export const drawnTo = (d: WindowDressing, closedPct: number): WindowDressing =>
 export const isDrawn = (d: WindowDressing) => d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50);
 
 const SCREENS = new Set<FurniturePlacement["category"]>(["tv", "monitor", "laptop"]);
-export const isScreen = (p: Pick<FurniturePlacement, "category">) => SCREENS.has(p.category);
+export const isScreen = (p: Pick<FurniturePlacement, "category" | "params" | "modelKind">) => SCREENS.has(p.category) || isProjector(p);
 
 export interface ControlState {
   count: number;
