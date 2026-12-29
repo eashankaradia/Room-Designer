@@ -5,9 +5,10 @@ import { FieldLabel, NumberField, Section, Segmented, Select, Switch, cx } from 
 import { cabinetKind, cabinetLayout, canHaveDrawersOnTop, canHaveTiers } from "@/lib/furniture/cabinets";
 import { mediaSide, mediaWallLayout } from "@/lib/furniture/mediaWall";
 import { backOf, bookcaseKind, columnsOf, gapsNow, hasCells, hasShelfFronts, shelfKind, shelvingLayout, spaceKey, withGap } from "@/lib/furniture/shelving";
+import { glowWay } from "@/lib/furniture/shelfGlow";
 import { DOOR_STYLES, HANDLES } from "@/lib/furniture/wardrobe";
 import { standingIn } from "@/lib/geometry/shelves";
-import type { CellFront, DoorStyle, FurnitureCategory, FurniturePlacement, LegStyle, MediaSide, ProceduralParams, Room } from "@/lib/types";
+import type { CellFront, DoorStyle, FurnitureCategory, FurniturePlacement, LegStyle, MediaSide, ProceduralParams, Room, ShelfGlow } from "@/lib/types";
 import { Row } from "../layout/RightPanel";
 import { LEGS } from "./designRows";
 
@@ -64,7 +65,16 @@ function LightRows({ f, setParams, locked }: Props) {
   const now = f.params.ledColor;
   return (
     <div className="space-y-2">
-      <Switch label={wall ? "Strip lights" : "Lights over the shelves"} description={wall ? undefined : "Slim strips that glow down the back."} checked={on} disabled={locked} onChange={(led) => setParams({ led })} />
+      <Switch label={wall ? "Strip lights" : "Shelf lights"} description={wall ? undefined : "Slim strips that glow over the back."} checked={on} disabled={locked} onChange={(led) => setParams({ led })} />
+      {on && (!wall || mediaWallLayout(f).shelves.length > 0) && (
+        <Pick<ShelfGlow>
+          label="Shelves glow"
+          value={glowWay(f.params)}
+          locked={locked}
+          options={[{ value: "below", label: "Below" }, { value: "above", label: "Above" }, { value: "both", label: "Both" }]}
+          onPick={(way) => setParams({ ledGlow: way === "below" ? undefined : way })}
+        />
+      )}
       {on && (
         <div role="group" aria-label="Light colour" className="flex flex-wrap gap-1.5">
           {LIGHTS.map(({ color, label }, i) => {

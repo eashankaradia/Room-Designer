@@ -139,6 +139,10 @@ export interface WindowDressing {
   openWidthCm?: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
+  /** Fabric that lets no light through (see lib/blackout for which kinds come in it). */
+  blackout?: boolean;
+  /** Blackout only: the edges closed off too, by curtains that wrap to the wall or a blind in side channels. */
+  sealed?: boolean;
   /** Curtains only: a blind hung inside them, behind the fabric. */
   blind?: WindowDressing;
 }
@@ -589,6 +593,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
+export type ShelfGlow = "below" | "above" | "both";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -747,6 +754,8 @@ export interface ProceduralParams {
   led?: boolean;
   /** The colour of those lights, or of the ones over the shelves of a shelf, bookcase or cabinet (which are off unless `led`). */
   ledColor?: string;
+  /** Which side of each shelf those lights glow from (left out, below it). */
+  ledGlow?: ShelfGlow;
   /** TV panels: the style, which way its strips run, wider strips, and light glowing round the edge. */
   panelStyle?: PanelStyle;
   panelAcross?: boolean;
