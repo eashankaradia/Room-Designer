@@ -16,7 +16,7 @@ import { useFrame } from "@react-three/fiber";
 import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
 import { cornerPostQuads, outerCorners, outline, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
-import { decomposeWall, floorRuns, runsAtHeight, splitRects } from "@/lib/geometry/walls";
+import { decomposeWall, floorRuns, runsAtHeight, finishParts, uprightRuns } from "@/lib/geometry/walls";
 import { useFloorPicture } from "./surfaceMaterials";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
@@ -24,7 +24,7 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
-import { useRoomMaterials, type RoomMaterials } from "./materials";
+import { END_STRIP, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
@@ -300,7 +300,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <group>
       {posts.map((p, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, (p.above && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, ((p.above || (mats.walls[p.walls[1]].span?.[0] ?? 0) > 0) && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -352,15 +352,23 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
   }, []);
 
   const wm = mats.walls[side];
-  const parts = React.useMemo(() => {
-    if (wm.split === null) return solids.map((r) => ({ r, m: wm.lower }));
-    const { below, above } = splitRects(solids, wm.split);
-    return [...below.map((r) => ({ r, m: wm.lower })), ...above.map((r) => ({ r, m: wm.upper ?? wm.lower }))];
-  }, [solids, wm]);
+  // where the finish starts and stops along the wall, and how high it goes
+  const [from, to] = wm.span ?? [0, frame.length];
+  const top = wm.split ?? H;
+  const [parts, stubParts] = React.useMemo(() => {
+    const paint = (rects: Rect[]) => (wm.upper ? finishParts(rects, { x0: from, x1: to, y1: top }).map(({ r, covered }) => ({ r, m: covered ? wm.lower : wm.upper! })) : rects.map((r) => ({ r, m: wm.lower })));
+    return [paint(solids), paint(stub)];
+  }, [solids, stub, wm, from, to, top]);
   const railRuns = React.useMemo(
-    () => (wm.split === null ? [] : runsAtHeight(0, frame.length, openings, wm.split)),
-    [wm.split, frame.length, openingKey], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (wm.split === null ? [] : runsAtHeight(from, to, openings, wm.split)),
+    [wm.split, from, to, openingKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // an upright strip at each end of the panelling, unless it ends in the room's corner
+  const ends = React.useMemo(() => {
+    if (!wm.span) return [];
+    const strips = [from > 0.5 && [from, from + END_STRIP.wide], to < frame.length - 0.5 && [to - END_STRIP.wide, to]].filter((s): s is number[] => !!s);
+    return strips.flatMap(([x0, x1]) => uprightRuns(x0, x1, top, openings).map(([y0, y1]) => ({ x0, x1, y0, y1 })));
+  }, [wm.span, from, to, top, frame.length, openingKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const solidMaterial = (r: Rect, face: THREE.Material) => [
     // the ends meet the next wall: the same finish, so no brick shows in the corner
     face,
@@ -394,6 +402,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
               ))}
             </group>
           ))}
+        {wm.rail && ends.map((r, i) => <Box key={`end${i}`} {...r} z0={0} z1={END_STRIP.out} material={wm.rail!} castShadow={false} />)}
         {room.skirtingHeightCm > 0 &&
           runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
         {features.map((f) => (
@@ -405,8 +414,8 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
       </group>
       {/* What's left of a cut-away wall: not clickable, so clicks reach the room behind it. */}
       <group ref={stubRef} visible={false}>
-        {stub.map((r, i) => (
-          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[wm.lower, wm.lower, mats.section, wm.lower, wm.lower, mats.exterior]} />
+        {stubParts.map(({ r, m }, i) => (
+          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[m, m, mats.section, m, m, mats.exterior]} />
         ))}
       </group>
     </group>

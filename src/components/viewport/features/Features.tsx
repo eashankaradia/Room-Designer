@@ -16,7 +16,7 @@ import type {
   StructuralFeature,
   WindowFeature,
 } from "@/lib/types";
-import { decomposeWall } from "@/lib/geometry/walls";
+import { decomposeWall, finishParts } from "@/lib/geometry/walls";
 import { alcoveOf, BOX_CM, FRAME_CM, SILL_PROUD_CM, SILL_THICK_CM, wallBackAt } from "@/lib/windowAlcove";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, useStandardMaterial } from "../primitives";
@@ -25,7 +25,7 @@ import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
 import { useDoorMotion } from "./doorMotion";
 import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
-import type { RoomMaterials, WallMaterials } from "../materials";
+import { END_STRIP, type RoomMaterials, type WallMaterials } from "../materials";
 
 /**
  * All feature components render in their wall's local frame, in centimetres:
@@ -311,8 +311,8 @@ function AlcoveWindow({ f, t, frameMat, mats }: { f: WindowFeature; t: number; f
           {[x0, x1 - skim].map((x) => (
             <WallBox key={x} wall={wall} x0={x} x1={x + skim} y0={y0} y1={y1} z0={-back} z1={0} faces={(paint) => [paint, paint, paint, paint, paint, paint]} />
           ))}
-          <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y1} y1={y1 + BOX_CM} z0={-back} z1={-t} material={[out, out, out, finishAt(wall, y1), out, out]} />
-          <Box uvCm x0={x0} x1={x1} y0={y1 - skim} y1={y1} z0={-back} z1={0} material={finishAt(wall, y1)} castShadow={false} />
+          <WallBox wall={wall} x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y1} y1={y1 + BOX_CM} z0={-back} z1={-t} faces={(paint) => [out, out, out, paint, out, out]} />
+          <WallBox wall={wall} x0={x0} x1={x1} y0={y1 - skim} y1={y1} z0={-back} z1={0} faces={(paint) => [paint, paint, paint, paint, paint, paint]} castShadow={false} />
           <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y0 - BOX_CM} y1={y0} z0={-back} z1={-t} material={out} />
         </>
       )}
@@ -529,7 +529,7 @@ function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
         return (
           <group key={i} position={[a[0], 0, a[1]]} rotation={[0, rot, 0]}>
             {/* knee wall below the sill: wall-coloured inside */}
-            <WallBox wall={mats.walls[f.wall]} x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} faces={(paint) => [mats.exterior, mats.exterior, mats.skirting, mats.exterior, paint, mats.exterior]} />
+            <WallBox wall={mats.walls[f.wall]} at={f.offsetCm + f.widthCm / 2} x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} faces={(paint) => [mats.exterior, mats.exterior, mats.skirting, mats.exterior, paint, mats.exterior]} />
             <Box x0={-1} x1={len + 1} y0={sill} y1={sill + 2.5} z0={-tb} z1={4} material={mats.skirting} />
             <GlazedFrame x0={0} x1={len} y0={sill + 2.5} y1={top} zCentre={-tb / 2} depth={7} frameMat={frameMat} glassMat={mats.glass} columns={len > 110 ? 2 : 1} rows={1} />
           </group>
@@ -626,38 +626,55 @@ function Cupboard({ feature: f, mats }: FeatureProps<CupboardFeature>) {
 
 /* ------------------------ Parts in the wall's finish ----------------------- */
 
-/** A box in its wall's finish, changing to the paint above where a part-height finish stops. `base` is the height of the parent's origin. */
-function WallBox({ wall, base = 0, y0, y1, faces, ...box }: { wall: WallMaterials; base?: number; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; faces: (paint: THREE.Material) => THREE.Material[] }) {
-  const split = wall.split === null ? Infinity : wall.split - base;
-  const upper = wall.upper ?? wall.lower;
+/**
+ * A box in its wall's finish, changing to the paint above or beside where the finish stops.
+ * `base` is the height of the parent's origin. x is measured along the wall, unless `at` gives
+ * the one place on the wall that the whole box takes its finish from.
+ */
+function WallBox({ wall, base = 0, at, x0, x1, y0, y1, faces, ...box }: { wall: WallMaterials; base?: number; at?: number; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; faces: (paint: THREE.Material) => THREE.Material[]; castShadow?: boolean }) {
+  const [a, b] = wall.span ?? [-Infinity, Infinity];
+  const y = wall.split === null ? Infinity : wall.split - base;
+  const area = at === undefined ? { x0: a, x1: b, y1: y } : { x0: -Infinity, x1: Infinity, y1: at >= a && at <= b ? y : -Infinity };
   return (
     <>
-      {y0 < split && <Box uvCm {...box} y0={y0} y1={Math.min(y1, split)} material={faces(wall.lower)} />}
-      {y1 > split && <Box uvCm {...box} y0={Math.max(y0, split)} y1={y1} material={faces(upper)} />}
+      {finishParts([{ x0, x1, y0, y1 }], area).map(({ r, covered }, i) => (
+        <Box key={i} uvCm {...box} {...r} material={faces(covered ? wall.lower : (wall.upper ?? wall.lower))} />
+      ))}
     </>
   );
 }
 
-/** The wall's material at a height. */
-const finishAt = (wall: WallMaterials, y: number) => (wall.split !== null && wall.upper && y > wall.split ? wall.upper : wall.lower);
-
-/** The wall's edging carried round the front and sides of something that stands out from it. `gap` leaves out part of the front. */
-function RailRound({ wall, x0, x1, y0, y1, depth, gap }: { wall: WallMaterials; x0: number; x1: number; y0: number; y1: number; depth: number; gap?: [number, number] }) {
+/** The finish's edging carried round the front and sides of something that stands out from the wall. `hole` is a fireplace and its surround, which edging stops either side of. */
+function RailRound({ wall, x0, x1, y0, y1, depth, hole }: { wall: WallMaterials; x0: number; x1: number; y0: number; y1: number; depth: number; hole?: { x0: number; x1: number; y1: number } }) {
   const { rail, split } = wall;
-  if (!rail || split === null || split <= y0 || split >= y1) return null;
+  const [a, b] = wall.span ?? [-Infinity, Infinity];
+  if (!rail || b <= x0 || a >= x1) return null;
+  const onLeft = a <= x0 + 0.5;
+  const onRight = b >= x1 - 0.5;
+  const top = Math.min(y1, split ?? Infinity);
+  const ends = [!onLeft && [a, a + END_STRIP.wide], !onRight && [b - END_STRIP.wide, b]].filter((s): s is number[] => !!s);
   return (
     <>
-      {wall.railBars.map((bar, i) => {
-        const at = { y0: split - bar.below, y1: split + bar.above, material: rail, castShadow: bar.out > 2 };
-        const front = gap ? [[x0 - bar.out, gap[0]], [gap[1], x1 + bar.out]] : [[x0 - bar.out, x1 + bar.out]];
-        return (
-          <group key={i}>
-            <Box {...at} x0={x0 - bar.out} x1={x0} z0={0} z1={depth} />
-            <Box {...at} x0={x1} x1={x1 + bar.out} z0={0} z1={depth} />
-            {front.map(([a, b], k) => b > a && <Box key={k} {...at} x0={a} x1={b} z0={depth} z1={depth + bar.out} />)}
-          </group>
-        );
+      {ends.map(([ax, bx]) => {
+        const from = hole && bx > hole.x0 && ax < hole.x1 ? Math.max(y0, hole.y1) : y0;
+        return top > from && <Box key={ax} x0={ax} x1={bx} y0={from} y1={top} z0={depth} z1={depth + END_STRIP.out} material={rail} castShadow={false} />;
       })}
+      {split !== null &&
+        split > y0 &&
+        split < y1 &&
+        wall.railBars.map((bar, i) => {
+          const at = { y0: split - bar.below, y1: split + bar.above, material: rail, castShadow: bar.out > 2 };
+          const l = onLeft ? x0 - bar.out : a;
+          const r = onRight ? x1 + bar.out : b;
+          const front = hole && split < hole.y1 ? [[l, Math.min(r, hole.x0)], [Math.max(l, hole.x1), r]] : [[l, r]];
+          return (
+            <group key={i}>
+              {onLeft && <Box {...at} x0={x0 - bar.out} x1={x0} z0={0} z1={depth} />}
+              {onRight && <Box {...at} x0={x1} x1={x1 + bar.out} z0={0} z1={depth} />}
+              {front.map(([p, q], k) => q > p && <Box key={k} {...at} x0={p} x1={q} z0={depth} z1={depth + bar.out} />)}
+            </group>
+          );
+        })}
     </>
   );
 }
@@ -677,23 +694,25 @@ function ChimneyBreast({ feature: f, room, mats }: FeatureProps<ChimneyBreastFea
   const H = room.ceilingHeightCm;
   return (
     <group position={[x0, y0, 0]}>
-      {solids.map((r, i) => (
-        <WallBox
-          wall={wall}
-          base={y0}
-          key={i}
-          x0={r.x0}
-          x1={r.x1}
-          y0={r.y0}
-          y1={r.y1}
-          z0={0}
-          z1={d}
-          faces={(paint) => [paint, paint, y0 + r.y1 >= H - 0.01 ? mats.section : paint, paint, paint, paint]}
-        />
-      ))}
-      <group position={[0, -y0, 0]}>
-        {/* the edging stops either side of a fireplace it would cross */}
-        <RailRound wall={wall} x0={0} x1={w} y0={y0} y1={y0 + f.heightCm} depth={d} gap={fire && wall.split !== null && wall.split - y0 < f.fireplaceHeightCm + 18 ? [fx0 - 22, fx1 + 22] : undefined} />
+      {/* a pattern starts at the breast's own edge, except part-width panelling, which is set out along the wall */}
+      <group position={[wall.span ? -x0 : 0, 0, 0]}>
+        {solids.map((r, i) => (
+          <WallBox
+            wall={wall}
+            base={y0}
+            key={i}
+            x0={r.x0 + (wall.span ? x0 : 0)}
+            x1={r.x1 + (wall.span ? x0 : 0)}
+            y0={r.y0}
+            y1={r.y1}
+            z0={0}
+            z1={d}
+            faces={(paint) => [paint, paint, y0 + r.y1 >= H - 0.01 ? mats.section : paint, paint, paint, paint]}
+          />
+        ))}
+      </group>
+      <group position={[-x0, -y0, 0]}>
+        <RailRound wall={wall} x0={x0} x1={x0 + w} y0={y0} y1={y0 + f.heightCm} depth={d} hole={fire ? { x0: x0 + fx0 - 22, x1: x0 + fx1 + 22, y1: y0 + f.fireplaceHeightCm + 18 } : undefined} />
       </group>
       {fire && (
         <>
@@ -745,8 +764,8 @@ function Alcove({ feature: f, room, mats }: FeatureProps<AlcoveFeature>) {
           <WallBox wall={wall} x0={x0 - shell} x1={x0} y0={y0} y1={y1} z0={-d} z1={-t} faces={(paint) => [paint, out, out, out, out, out]} />
           <WallBox wall={wall} x0={x1} x1={x1 + shell} y0={y0} y1={y1} z0={-d} z1={-t} faces={(paint) => [out, paint, out, out, out, out]} />
           {/* the head and base each show one level face, so they take the finish at that height */}
-          <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} material={[out, out, out, finishAt(wall, y1), out, out]} />
-          {y0 > 0 && <Box uvCm x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} material={[out, out, finishAt(wall, y0), out, out, out]} />}
+          <WallBox wall={wall} x0={x0 - shell} x1={x1 + shell} y0={y1} y1={y1 + shell} z0={-d} z1={-t} faces={(paint) => [out, out, out, paint, out, out]} />
+          {y0 > 0 && <WallBox wall={wall} x0={x0 - shell} x1={x1 + shell} y0={y0 - shell} y1={y0} z0={-d} z1={-t} faces={(paint) => [out, out, paint, out, out, out]} />}
         </>
       )}
       {y0 === 0 && <Box x0={x0} x1={x1} y0={-2} y1={0} z0={-d} z1={0} material={mats.oak} castShadow={false} />}

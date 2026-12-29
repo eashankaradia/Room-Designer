@@ -121,6 +121,35 @@ export function runsAtHeight(x0: number, x1: number, openings: Rect[], y: number
   return runs;
 }
 
+/** The part of a wall its finish covers: from the floor up to y1, between x0 and x1. */
+export interface FinishArea {
+  x0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Cut wall rectangles where a finish stops, saying which pieces it covers. */
+export function finishParts(rects: Rect[], area: FinishArea): Array<{ r: Rect; covered: boolean }> {
+  return rects.flatMap((r) => {
+    const a = Math.min(r.x1, Math.max(r.x0, area.x0));
+    const b = Math.max(a, Math.min(r.x1, area.x1));
+    const parts: Array<{ r: Rect; covered: boolean }> = [];
+    // the paint either side stays in one piece from floor to ceiling, so no joint shows in it
+    if (a > r.x0) parts.push({ r: { ...r, x1: a }, covered: false });
+    if (b > a) {
+      const { below, above } = splitRects([{ ...r, x0: a, x1: b }], area.y1);
+      parts.push(...below.map((q) => ({ r: q, covered: true })), ...above.map((q) => ({ r: q, covered: false })));
+    }
+    if (r.x1 > b) parts.push({ r: { ...r, x0: b }, covered: false });
+    return parts;
+  });
+}
+
+/** Heights along an upright strip of wall not interrupted by an opening (the ends of part-width panelling). */
+export function uprightRuns(x0: number, x1: number, top: number, openings: Rect[]): Array<[number, number]> {
+  return runsAtHeight(0, top, openings.map((o) => ({ x0: o.y0, x1: o.y1, y0: o.x0, y1: o.x1 })), (x0 + x1) / 2, (x1 - x0) / 2);
+}
+
 /** Split wall rectangles at a height, returning the parts below and above it. */
 export function splitRects(rects: Rect[], y: number): { below: Rect[]; above: Rect[] } {
   const below: Rect[] = [];
