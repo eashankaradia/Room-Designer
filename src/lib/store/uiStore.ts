@@ -126,6 +126,9 @@ interface UIState {
   /** The design whose shopping list is open. */
   shoppingList: { roomId: string; designId: string } | null;
   selection: Selection;
+  /** Several pieces chosen together (the selected one among them), and whether tapping adds more. */
+  picked: string[];
+  picking: boolean;
   sidebarSection: SidebarSection;
   /** The piece panel's "Position and more" fold is open. */
   pieceDetails: boolean;
@@ -193,6 +196,11 @@ interface UIState {
   setProductDialog: (d: UIState["productDialog"]) => void;
   setShoppingList: (l: UIState["shoppingList"]) => void;
   select: (s: Selection) => void;
+  /** Start or stop choosing several pieces. */
+  setPicking: (on: boolean) => void;
+  /** Add a piece to the ones chosen together, or leave it out again. */
+  pick: (id: string) => void;
+  setPicked: (ids: string[]) => void;
   /** Select a clicked wall and offer the flat view of it. */
   offerWallView: (wall: WallId) => void;
   dismissWallOffer: () => void;
@@ -254,6 +262,8 @@ export const useUIStore = create<UIState>()(
       productDialog: null,
       shoppingList: null,
       selection: null,
+      picked: [],
+      picking: false,
       sidebarSection: "rooms",
       sidebarOpen: false,
       pieceDetails: false,
@@ -345,7 +355,23 @@ export const useUIStore = create<UIState>()(
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       setProductDialog: (productDialog) => set({ productDialog }),
       setShoppingList: (shoppingList) => set({ shoppingList }),
-      select: (selection) => set((s) => (s.live && selection ? s : { selection, askWall: null, storageSpace: null })),
+      select: (selection) =>
+        set((s) => {
+          if (s.live && selection) return s;
+          const piece = selection?.kind === "furniture" ? selection.id : null;
+          // choosing several: another piece joins them; anything else ends it
+          const picked = piece && s.picking ? [...new Set([...s.picked, piece])] : piece && s.picked.includes(piece) ? s.picked : [];
+          return { selection, askWall: null, storageSpace: null, ...(picked.length || s.picked.length ? { picked } : {}), ...(s.picking && !piece ? { picking: false } : {}) };
+        }),
+      setPicking: (picking) => set((s) => ({ picking, picked: picking && s.selection?.kind === "furniture" ? [...new Set([...s.picked, s.selection.id])] : s.picked })),
+      pick: (id) =>
+        set((s) => {
+          const now = s.picked.length ? s.picked : s.selection?.kind === "furniture" ? [s.selection.id] : [];
+          const picked = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+          const at = picked.includes(id) ? id : picked[picked.length - 1];
+          return { picked, selection: at ? { kind: "furniture", id: at } : s.selection, askWall: null, storageSpace: null };
+        }),
+      setPicked: (picked) => set({ picked }),
       offerWallView: (wall) => set((s) => (s.live ? s : { selection: { kind: "wall", wall }, askWall: wall })),
       dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),

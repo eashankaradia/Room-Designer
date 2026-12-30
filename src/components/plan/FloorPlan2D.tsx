@@ -29,6 +29,7 @@ import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece, PlanProjections, PlanTurnRing } from "./PlanFurniture";
 import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
+import { together } from "@/lib/furniture/groups";
 import { commitTurn, previewTurn } from "@/lib/furniture/turning";
 import { activeLockedForMe } from "@/lib/designs";
 import type { AreaOutline } from "@/lib/types";
@@ -289,10 +290,12 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const closedTyping = React.useRef(false);
 
   /** What the pointer went down on: with pointer capture, the click's own target is the whole plan. */
+  const dropPick = React.useRef<string | null>(null);
   const downTarget = React.useRef<Element | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     downTarget.current = e.target as Element;
+    dropPick.current = null;
     closedTyping.current = !!edit;
     if (edit) return (document.activeElement as HTMLElement | null)?.blur();
     if (planTool === "shape") {
@@ -325,7 +328,12 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const id = target.slice("furniture:".length);
       const item = docRoom.furniture.find((f) => f.id === id);
       if (item) {
-        select({ kind: "furniture", id });
+        const ui = useUIStore.getState();
+        // choosing several: a tap on one already chosen leaves it out again, but not a drag
+        const again = (ui.picking || e.shiftKey) && (ui.picked.includes(id) || (ui.selection?.kind === "furniture" && ui.selection.id === id));
+        if (again) dropPick.current = id;
+        else if (e.shiftKey) ui.pick(id);
+        else select({ kind: "furniture", id });
         if (!item.locked && !activeLockedForMe(docRoom)) {
           const c = toCm(e.clientX, e.clientY);
           pieceDrag.current = { id, dx: item.xCm - c.x, dz: item.zCm - c.z, moved: false };
@@ -513,9 +521,16 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     if (kind === "room") select({ kind: "room" });
     else if (kind === "wall") select({ kind: "wall", wall: value });
     else if (kind === "feature") select({ kind: "feature", id: value });
-    else if (kind === "furniture") select({ kind: "furniture", id: value });
+    else if (kind === "furniture") {
+      const drop = dropPick.current === value;
+      dropPick.current = null;
+      if (drop) useUIStore.getState().pick(value);
+      else select({ kind: "furniture", id: value });
+    }
   };
   const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  const picked = useUIStore((s) => s.picked);
+  const mates = React.useMemo(() => new Set(selectedPiece ? together(docRoom.furniture, selectedPiece.id, picked).map((f) => f.id) : []), [docRoom.furniture, selectedPiece, picked]);
   const labelFits = (f: Room["furniture"][number]) => f.category !== "worktop" && f.params.appliance !== "hob" && f.params.appliance !== "sink" && f.category !== "kitchenWall" && Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
   const showPeople = useUIStore((s) => s.showPeople);
   const visible = showFurniture ? room.furniture.filter((f) => (showPeople || f.category !== "person") && (!sitsOnAPiece(f) || f.id === selectedPiece?.id)) : [];
@@ -580,7 +595,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
 
       {/* rugs lie under everything else */}
       {rugs.map((f) => (
-        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f) && f.id === selectedPiece?.id} />
+        <PlanPiece key={f.id} p={f} selected={mates.has(f.id)} severity={severity.get(f.id)} px={px} showLabel={labelFits(f) && f.id === selectedPiece?.id} />
       ))}
 
       {/* features that sit in the room (drawn under walls) */}
@@ -627,7 +642,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       <PlanProjections room={room} pieces={pieces} px={px} />
       {pieces.map((f) => (
         // a plant's leaves fold back from the walls, so they stop at them here too
-        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} within={foldPlanes(room, f).length ? `url(#${planId}-room)` : undefined} />
+        <PlanPiece key={f.id} p={f} selected={mates.has(f.id)} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} within={foldPlanes(room, f).length ? `url(#${planId}-room)` : undefined} />
       ))}
       {selectedPiece && showFurniture && <PlanMeasurements room={room} item={selectedPiece} px={px} />}
       {selectedPiece && showFurniture && planTool === "select" && !selectedPiece.locked && swivels(selectedPiece) && !activeLockedForMe(docRoom) && <PlanTurnRing p={selectedPiece} px={px} />}

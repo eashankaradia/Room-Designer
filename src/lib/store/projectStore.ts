@@ -10,6 +10,7 @@ import { changeRoom, type RoomChange } from "../roomControls";
 import * as D from "../designs";
 import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
+import { followed } from "../furniture/groups";
 import { nanoid } from "nanoid";
 import { isGarden } from "../garden/boundaries";
 import * as SE from "../geometry/shapeEdit";
@@ -29,6 +30,7 @@ import { moveResting, removeResting } from "../geometry/rest";
 
 /** Settings > Furniture > Let things float: off means moved pieces always come to rest on something. */
 const floating = () => useUIStore.getState().settings.floating;
+const picked = () => useUIStore.getState().picked;
 
 /**
  * Persistent design data (projects, rooms, architecture).
@@ -141,6 +143,12 @@ export interface ProjectState {
   setAllFurnitureLocked: (roomId: string, locked: boolean) => void;
   duplicateFurniture: (roomId: string, id: string) => string | null;
   deleteFurniture: (roomId: string, id: string) => void;
+  /** Copy several pieces at once, as a group of their own. Returns the copies' ids. One undo step. */
+  duplicateMany: (roomId: string, ids: string[]) => string[];
+  /** Delete several at once; what is locked stays. One undo step. */
+  deleteMany: (roomId: string, ids: string[]) => void;
+  /** Keep pieces together from now on, or stop doing so. */
+  groupFurniture: (roomId: string, ids: string[], grouped: boolean) => void;
 
   addProduct: (product: Product) => void;
   updateProduct: (id: string, patch: Partial<Product>) => void;
@@ -535,10 +543,12 @@ export const useProjectStore = create<ProjectState>()(
           viewerMayIf(!also && onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
             rooms: mapRoom(s.rooms, roomId, (was) => {
               const r = also ? { ...was, furniture: withAlso(was.furniture, also) } : was;
+              const moves = "xCm" in patch || "zCm" in patch || "rotationDeg" in patch;
+              const group = (after: FurniturePlacement[]) => (moves ? followed(r.furniture, after, id, picked(), floating()) : after);
               return {
               ...r,
               // moving a TV panel takes the TV along; resizing or refitting it leaves the TV where it is
-              furniture: settled(r, turnSitters(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : onSills(r, r.furniture, (all) => moveResting(all, id, patch)), id), "widthCm" in patch || "heightCm" in patch ? undefined : id),
+              furniture: group(settled(r, turnSitters(r.furniture, floating() ? r.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)) : onSills(r, r.furniture, (all) => moveResting(all, id, patch)), id), "widthCm" in patch || "heightCm" in patch ? undefined : id)),
               };
             }),
           })),
@@ -555,9 +565,29 @@ export const useProjectStore = create<ProjectState>()(
           const source = room?.furniture.find((f) => f.id === id);
           if (!room || !source) return null;
           // offset the copy diagonally so it is visible; nothing is auto-fitted
-          const copy: FurniturePlacement = { ...structuredClone(source), id: nanoid(), name: `${source.name} (copy)`, xCm: source.xCm + 20, zCm: source.zCm + 20, locked: false };
+          const copy: FurniturePlacement = { ...structuredClone(source), id: nanoid(), groupId: undefined, name: `${source.name} (copy)`, xCm: source.xCm + 20, zCm: source.zCm + 20, locked: false };
           get().addFurniture(roomId, copy);
           return copy.id;
+        },
+        duplicateMany: (roomId, ids) => {
+          const room = get().rooms.find((r) => r.id === roomId);
+          const from = room?.furniture.filter((f) => ids.includes(f.id)) ?? [];
+          if (!from.length) return [];
+          const groupId = from.length > 1 ? nanoid() : undefined;
+          const copies = from.map((f): FurniturePlacement => ({ ...structuredClone(f), id: nanoid(), groupId, xCm: f.xCm + 20, zCm: f.zCm + 20, locked: false }));
+          get().addFurnitureMany(roomId, copies);
+          return copies.map((f) => f.id);
+        },
+        deleteMany: (roomId, ids) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => ({
+              ...r,
+              furniture: settled(r, ids.reduce((all, id) => (all.find((f) => f.id === id)?.locked ? all : floating() ? all.filter((f) => f.id !== id) : onSills(r, all, (x) => removeResting(x, id))), r.furniture)),
+            })),
+          })),
+        groupFurniture: (roomId, ids, grouped) => {
+          const groupId = grouped ? nanoid() : undefined;
+          get().updateFurnitureMany(roomId, Object.fromEntries(ids.map((id) => [id, { groupId }])));
         },
         deleteFurniture: (roomId, id) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r, floating() ? r.furniture.filter((f) => f.id !== id) : onSills(r, r.furniture, (all) => removeResting(all, id))) })) })),

@@ -56,6 +56,12 @@ export type FloorMaterialId =
   | "deck-composite-dark"
   | "decorative-stone";
 
+/** Show plants as the season has them, and as they are when planted or full grown. For looking only: nothing about them changes. */
+export interface PlantView {
+  seasons?: boolean;
+  growth?: "young" | "mature";
+}
+
 export type LayPattern = "straight" | "staggered" | "herringbone" | "mixed" | "random";
 export type LayFinish = "polished" | "smooth" | "textured" | "riven" | "grooved" | "oiled";
 export type AreaEdge = "plain" | "bullnose" | "border";
@@ -952,6 +958,10 @@ export interface ProceduralParams {
   /** A piece of fence or wall: what it's made of, and its height at the far end. */
   boundaryFinish?: BoundaryFinish;
   endHeightCm?: number;
+  /** Garden items: what has been chosen about it (see lib/garden/options.ts). */
+  look?: Record<string, string | number | boolean>;
+  /** Garden plants planted many at once: which of a few shapes this one grows in, instead of one all its own. */
+  seed?: number;
   /** Garden areas drawn to a shape of their own. Without one, `shape` says whether it is straight or round. */
   outline?: AreaOutline;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
@@ -1113,16 +1123,23 @@ export type GardenKind =
   | "gardenBench"
   | "parasol"
   | "swingSeat"
+  | "gardenSofa"
+  | "gardenTable"
+  | "gardenDiningChair"
+  | "gardenCoffeeTable"
   // buildings
   | "shed"
   | "greenhouse"
   | "summerHouse"
   | "pergola"
   | "arch"
+  | "gazebo"
+  | "classicSummerHouse"
   // cooking and warmth
   | "bbq"
   | "kettleBbq"
   | "pizzaOven"
+  | "outdoorKitchen"
   // play and water
   | "hotTub"
   | "trampoline"
@@ -1131,12 +1148,15 @@ export type GardenKind =
   | "sandpit"
   | "birdBath"
   | "fountain"
+  | "waterWall"
   // useful things
   | "washingLine"
   | "waterButt"
   | "wheelieBin"
   | "compostBin"
   | "bicycle"
+  | "storageBox"
+  | "logStore"
   // tech
   | "robotMower"
   | "gardenSpeaker"
@@ -1576,6 +1596,8 @@ export interface FurniturePlacement {
   finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId };
   /** Light fittings only. */
   light?: LightSettings;
+  /** Pieces with the same one are a group: they are moved, copied and deleted together. */
+  groupId?: string;
   locked?: boolean;
   /** Already bought: kept in the starter room and carried into new designs. */
   owned?: boolean;
@@ -1677,6 +1699,8 @@ export interface Room {
   outside?: OutsidePlace;
   /** The road and pavement past a front garden or driveway. */
   street?: Street;
+  /** A garden: how its plants are shown. */
+  plantView?: PlantView;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are

@@ -16,6 +16,7 @@ import { borderGeometry, sweep } from "./edgeForms";
 import { groundAs } from "./groundMaterial";
 import { matFor } from "./gardenMaterials";
 import { Kit } from "./kit";
+import { BED_SEASON, seasonFor } from "@/lib/garden/seasons";
 import { KitModel } from "./KitModel";
 import { planting, tint } from "./plantForms";
 
@@ -186,6 +187,8 @@ function Laid({ p }: { p: FurniturePlacement }) {
 function FlowerBed({ p }: { p: FurniturePlacement }) {
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const round = p.params.shape === "round";
+  const room = React.useContext(SceneRoomContext);
+  const season = seasonFor(room?.plantView, room?.lighting.sunTime?.season);
   const own = useOwnShape(p);
   const ground = p.params.ground ?? "soil";
   const edge = p.params.bedEdge;
@@ -194,6 +197,7 @@ function FlowerBed({ p }: { p: FurniturePlacement }) {
   React.useEffect(() => () => top.dispose(), [top]);
   const build = () => {
     const k = new Kit(11);
+    if (season) k.growing = { ...BED_SEASON[season], density: 1 };
     if (edge) {
       const pts = areaPolygon(p);
       edging(k, pts, p, h);
@@ -226,7 +230,7 @@ function FlowerBed({ p }: { p: FurniturePlacement }) {
   return (
     <>
       <mesh geometry={top} position={[0, h - 1.5, 0]} material={groundAs(ground, p.params.laying)} receiveShadow />
-      <KitModel id={JSON.stringify([w, d, h, round, p.accentColor, own.key, edge, p.params.bedEdgeColor])} build={build} />
+      <KitModel id={JSON.stringify([w, d, h, round, p.accentColor, own.key, edge, p.params.bedEdgeColor, season])} build={build} />
     </>
   );
 }

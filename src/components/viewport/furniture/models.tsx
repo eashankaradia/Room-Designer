@@ -3,6 +3,8 @@
 import { AreaModel } from "../garden/AreaModel";
 import { buildBoundary } from "../garden/buildBoundary";
 import { buildItem } from "../garden/buildItem";
+import { gardenItemOf, hangsOnFence } from "@/lib/garden/items";
+import { growthFactor, seasonFor } from "@/lib/garden/seasons";
 import { KitModel } from "../garden/KitModel";
 import { OutdoorLamp } from "../garden/OutdoorLamp";
 import { PersonBody } from "../people/Person";
@@ -1259,15 +1261,29 @@ function Plant({ p, m }: { p: FurniturePlacement; m: Mats }) {
 /** A garden piece. Shrubs and flowers against a wall or fence fold back from it. */
 function GardenPiece({ p }: { p: FurniturePlacement }) {
   const planes = useFoldPlanes();
-  return (
+  const room = React.useContext(SceneRoomContext);
+  const view = room?.plantView;
+  const plant = !!gardenItemOf(p)?.heading;
+  const season = plant ? seasonFor(view, room?.lighting.sunTime?.season) : undefined;
+  // seen as it will be: the model itself grows, whatever its size is set to
+  const k = plant && view?.growth ? growthFactor(p, view.growth) : 1;
+  const wall = hangsOnFence(p);
+  const model = (
     <KitModel
-      id={JSON.stringify([p.params.garden, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, planes])}
+      // planted many at once, those that look alike share one model
+      shared={p.params.seed !== undefined && !planes.length}
+      id={JSON.stringify([p.params.garden, p.params.seed, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, p.params.look, season, planes])}
       build={() => {
-        const parts = buildItem(p);
+        const parts = buildItem(p, season);
         if (planes.length) for (const part of parts) foldGeometry(part.geometry, planes, p.heightCm, !!part.leaves);
         return parts;
       }}
     />
+  );
+  if (k === 1) return model;
+  // what grows on a wall spreads out over it, but stays on it
+  return (
+    <group scale={[k, k, wall ? 1 : k]}>{model}</group>
   );
 }
 

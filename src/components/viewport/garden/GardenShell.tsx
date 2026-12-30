@@ -14,7 +14,7 @@ import { mulberry32 } from "@/lib/materials/patterns";
 import { clickHandler } from "../primitives";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { hideButKeepShadow } from "../cutaway";
-import { boardDoor } from "./buildItem";
+import { boardDoor } from "./woodwork";
 import { tint } from "./plantForms";
 import { buildBoundary, runsBetween } from "./buildBoundary";
 import { cardsGeometry } from "./foliage";

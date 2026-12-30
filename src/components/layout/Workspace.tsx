@@ -67,6 +67,8 @@ import { freeMediaWall } from "@/lib/furniture/mediaWallTv";
 import { tvOnArm } from "@/lib/furniture/tvArm";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { together } from "@/lib/furniture/groups";
+import { deleteTogether, duplicateTogether } from "../furniture/together";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { turnRound } from "@/lib/furniture/flip";
@@ -1075,16 +1077,17 @@ function FurnitureTools() {
       ? room.furniture.find((f) => f.id === selection.id)
       : undefined;
   const select = useUIStore((s) => s.select);
-  const { updateFurniture, duplicateFurniture, deleteFurniture } =
-    useProjectStore.getState();
+  const { updateFurniture } = useProjectStore.getState();
+  const picked = useUIStore((s) => s.picked);
   if (!item) return null;
+  const many = together(room.furniture, item.id, picked).length;
   return (
     <Floating className="no-scrollbar flex max-w-[calc(100vw-1.5rem)] flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="piece-toolbar">
       <span
         className="max-w-[9rem] shrink-0 truncate px-2 text-[12px] font-semibold text-ink"
         title={item.name}
       >
-        {CATEGORY_META[item.category].label}
+        {many > 1 ? `${many} together` : CATEGORY_META[item.category].label}
       </span>
       <LockPiece locked={!!item.locked} onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })} />
       <QuickToggles item={item} />
@@ -1097,17 +1100,14 @@ function FurnitureTools() {
         locked={!!item.locked}
         snapping={snapping}
         onTurn={() => updateFurniture(room.id, item.id, turnRound(item))}
-        onDuplicate={() => {
-          const id = duplicateFurniture(room.id, item.id);
-          if (id) select({ kind: "furniture", id });
-        }}
+        onDuplicate={() => duplicateTogether(room.id, item.id)}
         onSnap={() => updateSettings({ snapping: !snapping })}
       />
       <IconButton
         label={item.locked ? "Unlock to delete" : "Delete (Del)"}
         disabled={item.locked}
         onClick={() => {
-          deleteFurniture(room.id, item.id);
+          deleteTogether(room.id, item.id);
           select(null);
         }}
         className="text-danger"

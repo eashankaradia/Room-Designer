@@ -21,6 +21,7 @@ import { DRAWN_AREAS, drawNew, metres, sqm } from "../plan/ShapeDetails";
 import { useDesignLock } from "../household/Whose";
 import { BoundaryPicker } from "./BoundaryPicker";
 import { groundOptions } from "./GardenForm";
+import { PlantViewSection } from "./PlantSections";
 import { LayingFields } from "./LayingSection";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -46,6 +47,7 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
           </Button>
         </div>
       </Section>
+      <PlantViewSection room={room} />
       <Section title="Ground">
         <Select<FloorMaterialId> ariaLabel="Ground" value={room.floorMaterial} onChange={(floorMaterial) => set({ floorMaterial, floorLaying: undefined })} options={groundOptions} />
         <div className="mt-3">

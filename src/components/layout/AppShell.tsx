@@ -4,6 +4,7 @@ import { startCloudSync } from "@/lib/cloud/sync";
 import * as React from "react";
 import { TooltipProvider } from "@/components/ui";
 import { useProjectStore, undo, redo } from "@/lib/store/projectStore";
+import { deleteTogether, duplicateTogether } from "../furniture/together";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { useLive, useLiveClock } from "@/lib/live/liveStore";
 import { TopBar } from "./TopBar";
@@ -191,7 +192,7 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 /** Shortcuts that act on the selected piece of furniture. Returns true when handled. */
 function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.getState>): boolean {
   if (ui.selection?.kind !== "furniture" || ui.viewMode === "walk" || ui.viewMode === "house") return false;
-  const { activeRoomId, rooms, updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  const { activeRoomId, rooms, updateFurniture } = useProjectStore.getState();
   const id = ui.selection.id;
   const room = rooms.find((r) => r.id === activeRoomId);
   const item = room?.furniture.find((f) => f.id === id);
@@ -201,15 +202,14 @@ function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.ge
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "d") {
     e.preventDefault();
-    const copy = duplicateFurniture(activeRoomId, id);
-    if (copy) ui.select({ kind: "furniture", id: copy });
+    duplicateTogether(activeRoomId, id);
     return true;
   }
   if (mod || e.altKey) return false;
   if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault();
     if (!item.locked) {
-      deleteFurniture(activeRoomId, id);
+      deleteTogether(activeRoomId, id);
       ui.select(null);
     }
     return true;

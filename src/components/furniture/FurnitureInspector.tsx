@@ -67,6 +67,8 @@ import { gardenItemOf } from "@/lib/garden/items";
 import type { ColourPick } from "@/lib/garden/plants";
 import { ColourChips } from "../garden/BoundaryPicker";
 import { groundOptions } from "../garden/GardenForm";
+import { GardenLookSection, GrowthSection, PlantMoreSection, TogetherSection } from "../garden/PlantSections";
+import { deleteTogether, duplicateTogether } from "./together";
 import { EdgingFields, LayingFields } from "../garden/LayingSection";
 import { isLaid } from "@/lib/garden/laying";
 import type { BoundaryFinish, BoundaryStyle, FloorMaterialId } from "@/lib/types";
@@ -81,7 +83,7 @@ import { useDesignLock } from "../household/Whose";
 const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
 
 export function FurnitureInspector({ room, item: f }: { room: Room; item: FurniturePlacement }) {
-  const { updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  const { updateFurniture } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, f.id, patch);
   const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => {
@@ -223,6 +225,14 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
       )}
 
+      {f.category === "garden" && f.modelKind !== "manufacturer" && (
+        <>
+          <GrowthSection f={f} set={set} locked={locked} />
+          <GardenLookSection f={f} set={set} locked={locked} />
+          <PlantMoreSection room={room} f={f} locked={designLock.locked} />
+        </>
+      )}
+      <TogetherSection room={room} f={f} />
       {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
@@ -355,10 +365,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       <div className="flex gap-2 px-4 py-4">
         <Button
           size="sm"
-          onClick={() => {
-            const id = duplicateFurniture(room.id, f.id);
-            if (id) select({ kind: "furniture", id });
-          }}
+          onClick={() => duplicateTogether(room.id, f.id)}
         >
           <Copy className="h-3.5 w-3.5" /> Duplicate
         </Button>
@@ -367,7 +374,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           variant="danger"
           disabled={locked}
           onClick={() => {
-            deleteFurniture(room.id, f.id);
+            deleteTogether(room.id, f.id);
             select({ kind: "room" });
           }}
         >
