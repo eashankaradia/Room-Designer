@@ -50,6 +50,7 @@ export const DECOR: DecorPreset[] = [
   { kind: "router", name: "Wi-Fi router", group: "tech", widthCm: 24, depthCm: 7, heightCm: 17, color: "#f1f0ec", accentColor: "#2f9e5f" },
   { kind: "smartDisplay", name: "Smart display", group: "tech", widthCm: 21, depthCm: 11, heightCm: 14, color: "#3f4144", accentColor: "#9db8c9" },
   { kind: "projector", name: "Projector", group: "tech", widthCm: 30, depthCm: 24, heightCm: 11, color: "#efeeea", accentColor: "#26272a" },
+  { kind: "portableProjector", name: "Portable projector", group: "tech", widthCm: 17, depthCm: 13, heightCm: 19, color: "#f1f0ec", accentColor: "#2b2c2f" },
   { kind: "robotVacuum", name: "Robot vacuum on its dock", group: "tech", widthCm: 38, depthCm: 48, heightCm: 42, color: "#f0efeb", accentColor: "#26272a" },
   { kind: "airPurifier", name: "Air purifier", group: "tech", widthCm: 27, depthCm: 27, heightCm: 54, color: "#f1f0ec", accentColor: "#c7c4bc", round: true },
   { kind: "towerFan", name: "Tower fan", group: "tech", widthCm: 28, depthCm: 28, heightCm: 100, color: "#e9e8e4", accentColor: "#6f7276", round: true },
@@ -160,7 +161,7 @@ export const DECOR_BY_KIND = Object.fromEntries(DECOR.map((d) => [d.kind, d])) a
 /** Presets for the catalogue. The plain vase keeps its old id so saved designs and tests still find it. */
 export function decorPresets() {
   return DECOR.map((d) => {
-    const params: ProceduralParams = { decor: d.kind, ...(d.round ? { shape: "round" as const } : {}) };
+    const params: ProceduralParams = { decor: d.kind, ...(d.round ? { shape: "round" as const } : {}), ...(d.kind === "portableProjector" ? { on: true } : {}) };
     return {
       id: d.kind === "vase" ? "vase" : `decor-${d.kind}`,
       name: d.name,
@@ -250,6 +251,7 @@ const NAME_HINTS: Array<[RegExp, DecorKind]> = [
   [/sound ?bar/i, "soundbar"],
   [/router|mesh wi-?fi/i, "router"],
   [/echo show|nest hub|smart display/i, "smartDisplay"],
+  [/(portable|mini|pocket) projector|freestyle|nebula capsule/i, "portableProjector"],
   [/projector/i, "projector"],
   [/robot vac|roomba|robot hoover/i, "robotVacuum"],
   [/air purifier/i, "airPurifier"],

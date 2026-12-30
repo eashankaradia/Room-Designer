@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { BowlFill, CandleKind, FlowerKind, OrnamentKind, VaseShape } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import type { DecorMats, Extras } from "./DecorModel";
+import { CandleFlame } from "./CandleFlame";
 import { usePieceOn } from "./Powered";
 import { Shape, drum, joined, moulded, smooth, tube, turned, type P2, type P3 } from "./shaping";
 
@@ -357,16 +358,13 @@ function CandleBody({ r, h, seed, m, drips = 2 }: { r: number; h: number; seed: 
   );
 }
 
-/** A candle's flame, 3 cm high. */
-const CANDLE_FLAME = new THREE.LatheGeometry([[0, 0], [0.42, 0.35], [0.52, 0.8], [0.4, 1.4], [0.18, 2.2], [0, 3]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
-
 /** One candle: its wax from `y` up, its wick, and the flame when lit. */
 function Candle({ cx, y, r, h, seed, m, x, lit, drips }: { cx: number; y: number; r: number; h: number; seed: number; m: DecorMats; x: Extras; lit: boolean; drips?: number }) {
   return (
     <group>
       <group position={[cx, y, 0]}><CandleBody r={r} h={h} seed={seed} m={m.main} drips={drips} /></group>
       <Shape id={`wick${r},${h}`} make={() => tube([[cx, y + h - 0.7, 0], [cx, y + h + 0.6, 0], [cx + 0.18, y + h + 1.2, 0]], 0.1, { seg: 6, n: 8 })} m={x.wick} shadow={false} />
-      {lit && <mesh position={[cx, y + h + 0.6, 0]} geometry={CANDLE_FLAME} material={x.flame} />}
+      <CandleFlame x={cx} y={y + h} r={r} waxCm={h} lit={lit} />
     </group>
   );
 }
@@ -419,7 +417,7 @@ export function Candles({ w, d, h, m, x, kind = "pillars" }: Props & { kind?: Ca
               ) : (
                 <Shape id={`label${r},${H},${cx}`} make={() => new THREE.CylinderGeometry(r + 0.03, r + 0.03, H * 0.34, 20, 1, true, -0.62, 1.24).translate(cx, H * 0.4, 0)} m={x.pages} shadow={false} />
               )}
-              <Candle cx={cx} y={base} r={tea ? 1.8 : r - t - 0.04} h={fillH} seed={i + 5} m={m} x={x} lit={lit} drips={0} />
+              <Candle cx={cx} y={base} r={tea ? 1.6 : r - t - 0.12} h={fillH} seed={i + 5} m={m} x={x} lit={lit} drips={0} />
               <Shape
                 id={`glass${tea},${r},${H},${cx}`}
                 make={() => turned(tea ? [[0, 0], ...e(r * 0.72, 0), ...smooth([[r * 0.76, H * 0.05], [r * 0.98, H * 0.5], [r - t * 0.3, H]], 14), ...e(r - t, H), ...smooth([[r * 0.98 - t, H * 0.5], [r * 0.7, base], [0, base - 0.1]], 12)] : [[0, 0], ...e(r - 0.4, 0), [r, 0.4], ...e(r, H - 0.15), [r - t * 0.5, H], ...e(r - t, H - 0.15), [r - t, base + 0.3], [r - t - 0.4, base], [0, base]], 48, [cx, 0, 0])}
