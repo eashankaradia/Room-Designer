@@ -97,6 +97,8 @@ await sees(await look("Standing in the garden", "gh-3-garden"), 0.41, 0.44, bric
 const over = await look("Over the fence", "gh-4-over");
 // nothing round the garden but what has been designed: the edge of the picture is the plain backdrop, not grass
 await sees(over, 0.29, 0.85, plain, "there's empty space round the garden, not grass");
+// with everything outside shown the house stays whole; with just the garden it makes way
+await page.getByRole("radio", { name: "Just the garden" }).click();
 await sees(await look("From behind", "gh-5-behind"), 0.49, 0.58, green, "from behind the house, it steps aside so the garden stays in view");
 
 await page.getByRole("button", { name: "House", exact: true }).first().click();

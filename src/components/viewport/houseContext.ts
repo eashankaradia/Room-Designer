@@ -3,6 +3,7 @@
 import * as React from "react";
 import type * as THREE from "three";
 import type { WallBack } from "@/lib/outsideWalls";
+import type { Selection } from "@/lib/store/uiStore";
 import type { Room, WallId } from "@/lib/types";
 
 /**
@@ -11,6 +12,10 @@ import type { Room, WallId } from "@/lib/types";
  */
 export interface HouseRoomContextValue {
   onOpen: () => void;
+  /** Take what was tapped in the room, instead of only opening it. */
+  onPick?: (what: Selection) => void;
+  /** With `cutaway`: everything outside is drawn as one place (see lib/garden/wholeOutside), the house whole. */
+  wholeOutside?: boolean;
   /** The room next door seen through a doorway: drawn with its own realistic daylight. */
   lit?: boolean;
   /** With `lit`: the room you're looking from, whose own doorway needs no backing. */
@@ -42,6 +47,8 @@ export interface HouseRoomContextValue {
   still?: boolean;
 }
 export const HouseRoomContext = React.createContext<HouseRoomContextValue | null>(null);
+/** Something in a room of the house was tapped. */
+export const openFrom = (house: HouseRoomContextValue, what: Selection) => (house.onPick ? house.onPick(what) : house.onOpen());
 export const useHouseRoom = () => React.useContext(HouseRoomContext);
 
 /** The room's root group, used to put the camera into room coordinates for the wall cut-away. */

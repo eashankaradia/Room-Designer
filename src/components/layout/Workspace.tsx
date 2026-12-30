@@ -57,7 +57,7 @@ import { Fence, Check,
 } from "lucide-react";
 import { StairRailMenu } from "@/components/furniture/StairRail";
 import { openHome } from "../home/HomePage";
-import { Button, IconButton, MinimiseButton, MinimisedChip, Slider, Tooltip, cx } from "@/components/ui";
+import { Button, IconButton, MinimiseButton, MinimisedChip, Segmented, Slider, Tooltip, cx } from "@/components/ui";
 import { showOption } from "@/lib/designs";
 import { useDesignLock } from "../household/Whose";
 import { HouseView } from "../house/HouseView";
@@ -119,6 +119,8 @@ import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
 import { SideVisionBox, WalkBar } from "../viewport/WalkBar";
 import { SafeBoundary } from "../ui/SafeBoundary";
+import { OutsidePanel } from "../exterior/OutsidePanel";
+import { useCanShowOutside, useWholeOutside } from "../viewport/useWholeOutside";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -185,6 +187,7 @@ export function Workspace() {
   const setKitchenOpen = useUIStore((s) => s.setKitchenDialog);
   const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
+  const houseTapped = useUIStore((s) => !!s.outsidePick);
   const live = useUIStore((s) => s.live);
   const presenting = useUIStore((s) => s.presenting);
   const looking = live || !!presenting;
@@ -201,11 +204,13 @@ export function Workspace() {
   if (!room || !shown) return <EmptyState />;
 
   const away = viewMode === "plan" || viewMode === "house" || onHome;
+  // the picture makes room for what opens under it on a phone
+  const sheet = houseTapped && isGarden(room) && !away && !controlsHidden && !looking;
   return (
     <div className="absolute inset-0 overflow-hidden">
       {/* The 3D canvas stays mounted (and paused) while the plan or house view is shown, so switching views is instant. */}
       <div
-        className={cx("absolute inset-0", away && "invisible")}
+        className={cx("absolute inset-0", away && "invisible", sheet && "max-lg:bottom-[46%]")}
         aria-hidden={away}
       >
         <SafeBoundary name="3D view" resetKey={room.id}>
@@ -282,6 +287,7 @@ export function Workspace() {
             <MoreTools />
             <div className="flex flex-col items-start gap-2">
               <LockedDesignBar room={room} />
+              <OutsideScope room={room} />
               <FlatWallBar room={room} />
               <WallViewPrompt room={room} />
               {!designLocked && <FurnitureTools />}
@@ -291,6 +297,7 @@ export function Workspace() {
             </div>
           </div>
           {viewMode !== "walk" && <BottomBar />}
+          <OutsideSheet room={room} />
           <PhotoReference />
           <CommentsPanel room={room} />
           {!designLocked && <StoragePanel room={room} />}
@@ -358,6 +365,27 @@ function LockedDesignBar({ room }: { room: Room }) {
       </Floating>
     </div>
   );
+}
+
+/** In the 3D view of a garden or drive: everything outside together, or only this place. */
+function OutsideScope({ room }: { room: Room }) {
+  const can = useCanShowOutside(room);
+  const shown = useUIStore((s) => s.viewMode === "orbit" && !s.wallFlat);
+  const whole = useUIStore((s) => s.wholeOutside);
+  const setWhole = useUIStore((s) => s.setWholeOutside);
+  if (!can || !shown) return null;
+  return (
+    <Floating data-testid="outside-scope">
+      <Segmented<"all" | "one"> ariaLabel="How much of the outside" value={whole ? "all" : "one"} onChange={(v) => setWhole(v === "all")} options={[{ value: "all", label: "Everything outside" }, { value: "one", label: `Just the ${placeNoun(room)}` }]} />
+    </Floating>
+  );
+}
+
+/** On a phone the properties are put away, so what was tapped on the house opens along the bottom. */
+function OutsideSheet({ room }: { room: Room }) {
+  const on = useUIStore((s) => !!s.outsidePick) && isGarden(room);
+  if (!on) return null;
+  return <OutsidePanel place={room} className="absolute inset-x-0 bottom-0 z-20 h-[46%] overflow-y-auto border-t border-line bg-surface shadow-float lg:hidden" />;
 }
 
 /** Looking at a wall flat: which wall, step to the next one, and back to the 3D view. */
@@ -1445,6 +1473,7 @@ function BottomBar() {
   const setHintDismissed = useUIStore((s) => s.setHintDismissed);
   const viewMode = useUIStore((s) => s.viewMode);
   const flatWall = useUIStore((s) => !!s.wallFlat);
+  const everything = useWholeOutside(room);
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-36">
       {hintDismissed ? <span /> : (
@@ -1459,6 +1488,11 @@ function BottomBar() {
           <span>
             <span className="hidden md:inline">View only · drag to look round · scroll to zoom · click a light or screen to switch it</span>
             <span className="md:hidden">View only · drag to look round · tap a light or screen to switch it</span>
+          </span>
+        ) : everything ? (
+          <span>
+            <span className="hidden md:inline">Drag to orbit · scroll to zoom · click a wall, window, roof, fence, plant or anything else outside to change it</span>
+            <span className="md:hidden">Drag to orbit · tap the house, a fence, a plant or anything else outside to change it</span>
           </span>
         ) : viewMode === "plan" ? (
           <span>

@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
 import type { PresentMoment } from "../garden/present";
+import type { ExteriorPick } from "../exterior/pick";
+import type { WallReach } from "../exterior/design";
 import type { ProceduralParams, SavedView, WallId } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
@@ -143,6 +145,14 @@ interface UIState {
   /** The design whose shopping list is open. */
   shoppingList: { roomId: string; designId: string } | null;
   selection: Selection;
+  /** In the 3D view of an outdoor place: the house and every other place outside are there too, all to be changed. Off: just the one place. */
+  wholeOutside: boolean;
+  setWholeOutside: (v: boolean) => void;
+  /** What of the house was tapped from outdoors, instead of anything in `selection`, and how far a change to a wall reaches. */
+  outsidePick: ExteriorPick | null;
+  setOutsidePick: (p: ExteriorPick) => void;
+  outsideReach: WallReach;
+  setOutsideReach: (r: WallReach) => void;
   /** Several pieces chosen together (the selected one among them), and whether tapping adds more. */
   picked: string[];
   picking: boolean;
@@ -285,6 +295,12 @@ export const useUIStore = create<UIState>()(
       productDialog: null,
       shoppingList: null,
       selection: null,
+      wholeOutside: true,
+      setWholeOutside: (wholeOutside) => set((s) => ({ wholeOutside, outsidePick: null, frameRequest: s.frameRequest + 1 })),
+      outsidePick: null,
+      setOutsidePick: (outsidePick) => set((s) => (onlyLooking(s) ? s : { outsidePick, selection: null, askWall: null, picked: [], picking: false, storageSpace: null })),
+      outsideReach: "side",
+      setOutsideReach: (outsideReach) => set({ outsideReach }),
       picked: [],
       picking: false,
       sidebarSection: "rooms",
@@ -325,7 +341,7 @@ export const useUIStore = create<UIState>()(
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, ...(viewMode === "plan" ? {} : { planTool: "select", areaEdit: null }) })),
+        set((s) => ({ viewMode, outsidePick: null, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, ...(viewMode === "plan" ? {} : { planTool: "select", areaEdit: null }) })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setBrowse: (b) => set((s) => ({ browse: b && { section: null, query: "", piece: null, ...s.browse, ...b } })),
@@ -367,8 +383,8 @@ export const useUIStore = create<UIState>()(
       nudgeLock: () => set((s) => ({ lockNudge: s.lockNudge + 1 })),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
       present: (presenting, house) =>
-        set((s) => (presenting && !s.presenting ? { presenting, presentingHouse: !!house, ...(house ? { viewMode: "house" as const } : { viewMode: "walk" as const, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode }), wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
-      askToDraw: (drawOutside) => set(drawOutside ? { drawOutside, page: "editor", viewMode: "house", wallFlat: null, askWall: null, planTool: "select", areaEdit: null, sidebarOpen: false } : { drawOutside }),
+        set((s) => (presenting && !s.presenting ? { presenting, presentingHouse: !!house, ...(house ? { viewMode: "house" as const } : { viewMode: "walk" as const, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode }), wallFlat: null, selection: null, outsidePick: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
+      askToDraw: (drawOutside) => set(drawOutside ? { drawOutside, page: "editor", viewMode: "house", wallFlat: null, outsidePick: null, askWall: null, planTool: "select", areaEdit: null, sidebarOpen: false } : { drawOutside }),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
@@ -389,7 +405,7 @@ export const useUIStore = create<UIState>()(
           const piece = selection?.kind === "furniture" ? selection.id : null;
           // choosing several: another piece joins them; anything else ends it
           const picked = piece && s.picking ? [...new Set([...s.picked, piece])] : piece && s.picked.includes(piece) ? s.picked : [];
-          return { selection, askWall: null, storageSpace: null, ...(picked.length || s.picked.length ? { picked } : {}), ...(s.picking && !piece ? { picking: false } : {}) };
+          return { selection, outsidePick: null, askWall: null, storageSpace: null, ...(picked.length || s.picked.length ? { picked } : {}), ...(s.picking && !piece ? { picking: false } : {}) };
         }),
       setPicking: (picking) => set((s) => ({ picking, picked: picking && s.selection?.kind === "furniture" ? [...new Set([...s.picked, s.selection.id])] : s.picked })),
       pick: (id) =>
@@ -400,7 +416,7 @@ export const useUIStore = create<UIState>()(
           return { picked, selection: at ? { kind: "furniture", id: at } : s.selection, askWall: null, storageSpace: null };
         }),
       setPicked: (picked) => set({ picked }),
-      offerWallView: (wall) => set((s) => (onlyLooking(s) ? s : { selection: { kind: "wall", wall }, askWall: wall })),
+      offerWallView: (wall) => set((s) => (onlyLooking(s) ? s : { selection: { kind: "wall", wall }, outsidePick: null, askWall: wall })),
       dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
@@ -463,6 +479,7 @@ export const useUIStore = create<UIState>()(
         viewMode: s.viewMode === "walk" ? "dollhouse" : s.viewMode,
         projection: s.projection,
         cutaway: s.cutaway,
+        wholeOutside: s.wholeOutside,
         settings: s.settings,
         showFurniture: s.showFurniture,
         showPeople: s.showPeople,

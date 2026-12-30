@@ -12,6 +12,9 @@ import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { isCandle } from "@/lib/roomControls";
 import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
+import { useProjectStore } from "@/lib/store/projectStore";
+import { wholeView } from "@/lib/garden/wholeOutside";
+import { useWholeOutside } from "./useWholeOutside";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, ViewOutside } from "./garden/OutdoorLight";
@@ -89,6 +92,9 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const lighting = React.useMemo(() => ({ room: room.lighting, shadowIds }), [room.lighting, shadowIds]);
   const garden = isGarden(room);
   const walking = useUIStore((s) => s.viewMode === "walk");
+  const whole = useWholeOutside(room);
+  const rooms = useProjectStore((s) => s.rooms);
+  const everything = React.useMemo(() => (whole ? wholeView(room, rooms) : null), [whole, room, rooms]);
   const live = useUIStore((s) => s.live);
   // showing a garden off: as sharp as the screen, except on phones and tablets, which have the least to spare
   const sharp = useUIStore((s) => !!s.presenting) && !window.matchMedia?.("(pointer: coarse)").matches;
@@ -123,13 +129,17 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       <EaseLights />
       <Screens />
       {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
-      <Cameras room={room} />
-      {garden ? <OutdoorLighting room={room} sky={settings.sky} open={walking} trees={walking} /> : <Lighting room={room} realistic={settings.realisticLighting} />}
+      <Cameras room={room} everything={everything} />
+      {garden ? (
+        <group position={everything ? [everything.target[0], 0, everything.target[2]] : [0, 0, 0]}>
+          <OutdoorLighting room={room} sky={settings.sky} open={walking} trees={walking} spanM={everything?.radius} />
+        </group>
+      ) : <Lighting room={room} realistic={settings.realisticLighting} />}
       {/* standing in a room, the windows look out on a real sky; from above, a plain backdrop keeps the plan clear */}
       {!garden && walking && <ViewOutside room={room} sky={settings.sky} />}
       <LightingContext.Provider value={lighting}>
-        <RoomScene room={room} />
-        {garden && <GardenSurroundings garden={room} />}
+        <RoomScene room={room} wholeOutside={whole} />
+        {garden && <GardenSurroundings garden={room} whole={whole} />}
       </LightingContext.Provider>
       {!garden && !walking && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow={!settings.realisticLighting}>
         <circleGeometry args={[80, 64]} />
@@ -460,7 +470,7 @@ function useShadowIds(room: Room, quality: "balanced" | "high") {
 
 /* --------------------------------- Cameras --------------------------------- */
 
-function Cameras({ room }: { room: Room }) {
+function Cameras({ room, everything }: { room: Room; everything: Everything }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const projection = useUIStore((s) => s.projection);
   const flat = useUIStore((s) => !!s.wallFlat);
@@ -491,13 +501,15 @@ function Cameras({ room }: { room: Room }) {
           maxDistance={80}
         />
       )}
-      <Framer room={room} ortho={ortho} />
+      <Framer room={room} ortho={ortho} everything={everything} />
     </>
   );
 }
 
+type Everything = ReturnType<typeof wholeView> | null;
+
 /** Positions the camera for the current view whenever the view, projection or room changes. */
-function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
+function Framer({ room, ortho, everything }: { room: Room; ortho: boolean; everything: Everything }) {
   const { camera, controls, size } = useThree();
   const viewMode = useUIStore((s) => s.viewMode);
   const frameRequest = useUIStore((s) => s.frameRequest);
@@ -530,15 +542,17 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
       useUIStore.getState().clearPendingView();
       return;
     }
-    const target = new THREE.Vector3(0, viewMode === "orbit" ? H * 0.35 : 0, 0);
-    const dir =
-      viewMode === "top"
+    const target = everything ? new THREE.Vector3(...everything.target) : new THREE.Vector3(0, viewMode === "orbit" ? H * 0.35 : 0, 0);
+    const dir = everything
+      ? new THREE.Vector3(...everything.dir)
+      : viewMode === "top"
         ? new THREE.Vector3(0, 1, 0.0001)
         : viewMode === "dollhouse"
           ? new THREE.Vector3(0.55, 1.05, 0.85)
           : new THREE.Vector3(0.62, 0.45, 0.85);
     dir.normalize();
-    const radius = 0.5 * Math.sqrt((L + t) ** 2 + (W + t) ** 2 + H ** 2);
+    // at a slant from above, all of the outside is flatter than a ball round it
+    const radius = everything ? everything.radius * 0.85 : 0.5 * Math.sqrt((L + t) ** 2 + (W + t) ** 2 + H ** 2);
 
     if (camera instanceof THREE.OrthographicCamera) {
       camera.position.copy(target).addScaledVector(dir, 40);
@@ -559,6 +573,6 @@ function Framer({ room, ortho }: { room: Room; ortho: boolean }) {
       orbit.update();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameRequest, room.id, L, W, H, ortho, camera, controls, viewMode]);
+  }, [frameRequest, room.id, L, W, H, ortho, camera, controls, viewMode, !!everything]);
   return null;
 }
