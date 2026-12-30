@@ -64,6 +64,12 @@ describe("books", () => {
 });
 
 describe("turned and moulded shapes", () => {
+  it("does not fold a level inside out when it is drawn in past nothing", () => {
+    const g = moulded([{ y: 0, rx: 9, rz: 5 }, { y: 0, rx: 4, rz: -20 }]);
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.z).toBeCloseTo(5);
+    expect(g.boundingBox!.min.z).toBeCloseTo(-5);
+  });
   const shapes = {
     block: () => block(-10, 10, 0, 6, -4, 4, 1),
     drum: () => drum(5, 0, 3),

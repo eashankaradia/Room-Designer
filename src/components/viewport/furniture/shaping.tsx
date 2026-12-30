@@ -73,7 +73,9 @@ export function moulded(levels: Level[], o: { seg?: number; bottom?: boolean; to
   const pos: number[] = [];
   const idx: number[] = [];
   const row = 4 * (per + 1);
-  for (const l of levels) {
+  for (const given of levels) {
+    // drawn in past nothing, a level would turn inside out and fold over the one before
+    const l = { ...given, rx: Math.max(0.01, given.rx), rz: Math.max(0.01, given.rz) };
     const cx = Math.min(l.rx, l.cx ?? l.rx);
     const [x, z] = [l.x ?? 0, l.z ?? 0];
     for (let k = 0; k < 4; k++) {
