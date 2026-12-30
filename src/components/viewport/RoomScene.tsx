@@ -408,7 +408,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {room.skirtingHeightCm > 0 &&
           runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
         {features.map((f) => (
-          <group key={f.id} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
+          <group key={f.id} name={`feature-${f.id}`} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
             {f.id.startsWith(SEEN_WINDOW) && <DarkInside f={f} t={t} />}
             <FeatureMesh feature={f} room={room} mats={mats} />
           </group>

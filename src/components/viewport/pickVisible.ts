@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { events as createPointerEvents } from "@react-three/fiber";
 import type { RootStore } from "@react-three/fiber";
+import { walker } from "@/lib/store/walkStore";
 
 /** Is the object drawn right now: it and every parent visible? */
 export function drawn(object: THREE.Object3D | null) {
@@ -21,9 +22,16 @@ export function visiblePointerEvents(store: RootStore) {
     // the view nothing needs it: only a hovering mouse does, or a piece being dragged (which holds the pointer).
     onPointerMove: (event: Event) => {
       const e = event as PointerEvent;
+      // on a walk WalkHands looks out for what is under the mouse
+      if (walker.tap && !store.getState().internal.capturedMap.has(e.pointerId)) return;
       const turning = e.pointerType === "touch" || e.buttons !== 0;
       if (turning && !store.getState().internal.capturedMap.has(e.pointerId)) return;
       base.handlers!.onPointerMove(event);
+    },
+    // and works the lights, doors and curtains; anything else is picked out as usual
+    onClick: (event: Event) => {
+      if (walker.tap?.(event as MouseEvent)) return;
+      base.handlers!.onClick(event);
     },
   };
   return { ...base, handlers, filter: (hits: THREE.Intersection[]) => hits.filter((h) => drawn(h.object)) };

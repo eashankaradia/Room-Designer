@@ -36,7 +36,7 @@ import { TakenRows } from "./dressing/DressingModel";
 import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "../people/Person";
-import { myChair } from "@/lib/store/walkStore";
+import { myChair, walker } from "@/lib/store/walkStore";
 import { CrowdContext, CrowdLife } from "../people/crowd";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
@@ -141,7 +141,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const easy = React.useMemo(() => {
     if (house || !switchAt(p)) return undefined;
     return function (this: THREE.Object3D, raycaster: THREE.Raycaster, hits: THREE.Intersection[]) {
-      if (justLooking()) easyRaycast(this as THREE.Group, p, size.height, (at) => cmPerPixel(raycaster.camera, at, size.height), raycaster, hits);
+      if (justLooking() || walker.tap) easyRaycast(this as THREE.Group, p, size.height, (at) => cmPerPixel(raycaster.camera, at, size.height), raycaster, hits);
     };
   }, [house, p, size.height]);
   /** A tap while only looking round. True if it worked a switch and there is nothing else to do with it. */

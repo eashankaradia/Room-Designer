@@ -380,7 +380,7 @@ export interface WindowFeature extends FeatureBase {
   leaves?: number;
   /** French doors: which way the leaves open. */
   swing?: "inward" | "outward";
-  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. */
+  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. Windows: see lib/doorSwing.ts. */
   openAngleDeg?: number;
   /** Plain windows: how they open. Missing means on hinges. */
   opens?: WindowOpening;
@@ -406,6 +406,8 @@ export interface BayWindowFeature extends FeatureBase {
   /** How far the bay projects outward beyond the wall's interior face. */
   projectionCm: number;
   opens?: WindowOpening;
+  /** How far the windows at its sides are open (see lib/doorSwing.ts). */
+  openAngleDeg?: number;
   finish?: SurfaceFinishId;
   handleFinish?: FittingFinish;
   frameColor: string;

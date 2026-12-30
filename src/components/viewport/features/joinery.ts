@@ -315,53 +315,109 @@ export interface WindowShape {
 }
 
 /** A whole window. On hinges: sashes that stand a little proud of a fixed frame, with a handle each. Sliding: two sashes one behind the other. Fixed: only the frame. */
-export function windowParts(o: WindowShape) {
+export function windowParts(o: WindowShape, only: WindowPart = "all") {
   const shape = { ...o, columns: Math.max(1, Math.round(o.columns)), rows: Math.max(1, Math.round(o.rows)) };
-  return withGrain(!!o.wood, kits("up", "across", "seal", "metal"), (k) => (o.opens === "fixed" ? fixedWindow : o.opens === "sash" ? sashWindow : casement)(k, shape));
+  return withGrain(!!o.wood, kits("up", "across", "seal", "metal"), (k) => (o.opens === "fixed" ? fixedWindow : o.opens === "sash" ? sashWindow : casement)(k, shape, only));
 }
 
-type WindowKits = Record<"up" | "across" | "seal" | "metal", Kit>;
-const smallness = (o: WindowShape) => Math.min(1, (o.x1 - o.x0) / 50, (o.y1 - o.y0) / 50);
+/** All of a window, only what stays put when it opens, or one of the sashes that move (by its place in `movingSashes`). */
+export type WindowPart = "all" | "still" | number;
 
-function fixedWindow(k: WindowKits, o: WindowShape) {
-  const fw = 5 * smallness(o);
-  const cell = (o.x1 - o.x0 - fw) / o.columns;
-  for (let i = 0; i < o.columns; i++) sash(k, o.x0 + i * cell, o.x0 + (i + 1) * cell + fw, o.y0, o.y1, o.z - i * 0.02, o.depth, { columns: 1, rows: o.rows }, fw);
+export interface PaneRect {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  z: number;
+}
+export interface MovingSash extends PaneRect {
+  /** The side it is hinged on, swinging outwards about its outer edge at `z`; null for one that slides up by `lift`. */
+  hinge: "left" | "right" | null;
+  lift: number;
+  glass: PaneRect;
 }
 
-function casement(k: WindowKits, { x0, x1, y0, y1, z, depth, columns, rows, ...o }: WindowShape) {
-  const small = smallness({ x0, x1, y0, y1, z, depth, columns, rows, ...o });
+/** Where the sashes of a casement window are, left to right. The ones at the ends open; any between them are fixed. */
+function casementSashes({ x0, x1, y0, y1, z, depth, columns, ...o }: WindowShape) {
+  const small = smallness({ x0, x1, y0, y1, z, depth, columns, ...o });
   const fw = 3.6 * small;
-  const h = depth / 2;
-  k.up.round(x0, x1, y0, y1, [[0, -h], [0, h - 0.8], [fw - 0.2, h - 0.8], [fw, h - 1], [fw, -h]], { z, across: k.across });
   const per = panesPerSash(x1 - x0, columns);
   const n = columns / per;
   const mullion = 3 * small;
   const cell = (x1 - x0 - 2 * fw - mullion * (n - 1)) / n;
   // the sash laps over the frame it closes against
   const lap = Math.min(0.9, mullion / 2 - 0.15);
-  for (let i = 0; i < n; i++) {
+  return Array.from({ length: n }, (_, i) => {
     const a = x0 + fw + i * (cell + mullion);
-    if (i) k.up.box(a - mullion, a, y0 + fw - 0.2, y1 - fw + 0.2, z - h, z + h - 0.8);
-    sash(k, a - lap, a + cell + lap, y0 + fw - lap, y1 - fw + lap, z + 0.5, depth - 0.6, { columns: per, rows });
-    const hingedLeft = n === 1 || i < n / 2;
-    const w = Math.min(SASH_CM, cell * 0.2);
-    windowHandle(k.metal, hingedLeft ? a + cell + lap - w / 2 + 0.2 : a - lap + w / 2 - 0.2, y0 + (y1 - y0) * 0.44, z + h + 0.2, small);
+    return { i, a, cell, lap, per, hinge: (n === 1 || i < n / 2 ? "left" : "right") as "left" | "right", moves: i === 0 || i === n - 1, x0: a - lap, x1: a + cell + lap, y0: y0 + fw - lap, y1: y1 - fw + lap };
+  });
+}
+
+/** The sashes that move when a window opens, and the glass that doesn't. */
+export function movingSashes(shape: WindowShape): { moving: MovingSash[]; still: PaneRect[] } {
+  const o = { ...shape, columns: Math.max(1, Math.round(shape.columns)), rows: Math.max(1, Math.round(shape.rows)) };
+  const { x0, x1, y0, y1, z, depth } = o;
+  const glazed = (r: Omit<PaneRect, "z">, wide: number, at: number): PaneRect => ({ x0: r.x0 + wide * 0.8, x1: r.x1 - wide * 0.8, y0: r.y0 + wide * 0.8, y1: r.y1 - wide * 0.8, z: at });
+  if (o.opens === "fixed") return { moving: [], still: [{ x0: x0 + 4, x1: x1 - 4, y0: y0 + 4, y1: y1 - 4, z }] };
+  if (o.opens === "sash") {
+    const { a, b, mid, wide, fw, thin } = sashSizes(o);
+    const lower = { x0: a, x1: b, y0: y0 + fw - 0.6, y1: mid + wide / 2 };
+    const upper = { x0: a, x1: b, y0: mid - wide / 2, y1: y1 - fw + 0.6 };
+    const at = z + thin / 2 - 0.1;
+    return { moving: [{ ...lower, z: at, hinge: null, lift: Math.max(0, upper.y1 - lower.y1 - 3), glass: glazed(lower, wide, at) }], still: [glazed(upper, wide, z - thin / 2 - 0.3)] };
+  }
+  const all = casementSashes(o);
+  const wide = (s: (typeof all)[number]) => Math.min(SASH_CM, (s.x1 - s.x0) * 0.2, (s.y1 - s.y0) * 0.2);
+  return {
+    moving: all.filter((s) => s.moves).map((s) => ({ x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1, z: z + 0.5 - (depth - 0.6) / 2, hinge: s.hinge, lift: 0, glass: glazed(s, wide(s), z + 0.5) })),
+    still: all.filter((s) => !s.moves).map((s) => glazed(s, wide(s), z + 0.5)),
+  };
+}
+
+type WindowKits = Record<"up" | "across" | "seal" | "metal", Kit>;
+const smallness = (o: WindowShape) => Math.min(1, (o.x1 - o.x0) / 50, (o.y1 - o.y0) / 50);
+
+function fixedWindow(k: WindowKits, o: WindowShape, only: WindowPart) {
+  if (typeof only === "number") return;
+  const fw = 5 * smallness(o);
+  const cell = (o.x1 - o.x0 - fw) / o.columns;
+  for (let i = 0; i < o.columns; i++) sash(k, o.x0 + i * cell, o.x0 + (i + 1) * cell + fw, o.y0, o.y1, o.z - i * 0.02, o.depth, { columns: 1, rows: o.rows }, fw);
+}
+
+function casement(k: WindowKits, o: WindowShape, only: WindowPart) {
+  const { x0, x1, y0, y1, z, depth, rows } = o;
+  const small = smallness(o);
+  const fw = 3.6 * small;
+  const h = depth / 2;
+  if (typeof only !== "number") k.up.round(x0, x1, y0, y1, [[0, -h], [0, h - 0.8], [fw - 0.2, h - 0.8], [fw, h - 1], [fw, -h]], { z, across: k.across });
+  const mullion = 3 * small;
+  let nth = 0;
+  for (const s of casementSashes(o)) {
+    if (s.i && typeof only !== "number") k.up.box(s.a - mullion, s.a, y0 + fw - 0.2, y1 - fw + 0.2, z - h, z + h - 0.8);
+    const mine = s.moves ? nth++ : null;
+    if (only !== "all" && only !== (mine ?? "still")) continue;
+    sash(k, s.x0, s.x1, s.y0, s.y1, z + 0.5, depth - 0.6, { columns: s.per, rows });
+    const w = Math.min(SASH_CM, s.cell * 0.2);
+    windowHandle(k.metal, s.hinge === "left" ? s.x1 - w / 2 + 0.2 : s.x0 + w / 2 - 0.2, y0 + (y1 - y0) * 0.44, z + h + 0.2, small);
   }
 }
 
-/** Two halves that slide up and down past each other, the lower one on the room's side. */
-function sashWindow(k: WindowKits, { x0, x1, y0, y1, z, depth, columns, rows, ...o }: WindowShape) {
-  const small = smallness({ x0, x1, y0, y1, z, depth, columns, rows, ...o });
+function sashSizes(o: WindowShape) {
+  const small = smallness(o);
   const fw = 4.5 * small;
+  return { small, fw, mid: (o.y0 + o.y1) / 2, a: o.x0 + fw - 0.6, b: o.x1 - fw + 0.6, thin: o.depth * 0.42, wide: 4.6 * small };
+}
+
+/** Two halves that slide up and down past each other, the lower one on the room's side. */
+function sashWindow(k: WindowKits, o: WindowShape, only: WindowPart) {
+  const { x0, x1, y0, y1, z, depth, columns, rows } = o;
+  const { small, fw, mid, a, b, thin, wide } = sashSizes(o);
   const h = depth / 2;
-  k.up.round(x0, x1, y0, y1, [[0, -h], [0, h], [fw - 0.6, h], [fw, h - 0.5], [fw, h - 1], [fw - 0.8, h - 1], [fw - 0.8, -h]], { z, across: k.across });
-  const mid = (y0 + y1) / 2;
-  const [a, b] = [x0 + fw - 0.6, x1 - fw + 0.6];
-  const thin = depth * 0.42;
-  const wide = 4.6 * small;
+  const still = typeof only !== "number";
+  if (still) k.up.round(x0, x1, y0, y1, [[0, -h], [0, h], [fw - 0.6, h], [fw, h - 0.5], [fw, h - 1], [fw - 0.8, h - 1], [fw - 0.8, -h]], { z, across: k.across });
   const grid = { columns, rows: Math.max(1, Math.round(rows / 2)) };
-  sash(k, a, b, mid - wide / 2, y1 - fw + 0.6, z - thin / 2 - 0.3, thin, grid, wide);
+  if (still) sash(k, a, b, mid - wide / 2, y1 - fw + 0.6, z - thin / 2 - 0.3, thin, grid, wide);
+  if (only === "still") return;
   sash(k, a, b, y0 + fw - 0.6, mid + wide / 2, z + thin / 2 - 0.1, thin, grid, wide);
   const front = z + thin - 0.1;
   // the catch where they meet, and two lifts to raise the lower one by

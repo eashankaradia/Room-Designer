@@ -25,9 +25,10 @@ import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
 import { useDoorMotion } from "./doorMotion";
 import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
-import { architraveSection, boardedLeaf, doorLeaf, hinge, hingeHeights, kits, knob, lever, nosed, plateLever, pull, sash, useParts, windowParts, withGrain, type LeafHole } from "./joinery";
+import { architraveSection, boardedLeaf, doorLeaf, hinge, hingeHeights, kits, knob, lever, movingSashes, nosed, plateLever, pull, sash, useParts, windowParts, withGrain, type LeafHole, type MovingSash, type WindowShape } from "./joinery";
 import { useFittings, useTimber } from "./timber";
 import { DOOR_PANELS, FLAT_PANELS } from "@/lib/joineryChoices";
+import { WINDOW_OPEN, windowOpenness, windowOpens } from "@/lib/doorSwing";
 import { DOOR_GLASS } from "@/lib/realisticLight";
 import { END_STRIP, type RoomMaterials, type WallMaterials } from "../materials";
 
@@ -52,14 +53,14 @@ export function FeatureMesh(props: FeatureProps<ArchitecturalFeature>) {
     case "window":
       return (
         <>
-          <Window {...(props as FeatureProps<WindowFeature>)} />
+          <group name={`pane-${feature.id}`}><Window {...(props as FeatureProps<WindowFeature>)} /></group>
           <WindowDressingMesh feature={feature} room={props.room} />
         </>
       );
     case "bayWindow":
       return (
         <>
-          <BayWindow {...(props as FeatureProps<BayWindowFeature>)} />
+          <group name={`pane-${feature.id}`}><BayWindow {...(props as FeatureProps<BayWindowFeature>)} /></group>
           <WindowDressingMesh feature={feature} room={props.room} />
         </>
       );
@@ -225,18 +226,72 @@ function useWindowMats(f: Pick<WindowFeature, "frameColor" | "finish" | "handleF
   return { frame, metal, seal: mats.slot, glass: mats.glass };
 }
 
-/** A window from edge to edge of its opening: frame, sashes, seals, handles and one sheet of glass. */
-function WindowUnit({ x0, x1, y0, y1, z, depth, m, wood, columns, rows, opens = "casement" }: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; m: WindowMats; wood: boolean; columns: number; rows: number; opens?: WindowOpening }) {
-  const parts = useParts(() => windowParts({ x0, x1, y0, y1, z, depth, columns, rows, opens, wood }), [x0, x1, y0, y1, z, depth, columns, rows, opens, wood]);
+/** A window from edge to edge of its opening: frame, sashes, seals, handles and glass. `f`: whose sashes these are, when they can open. */
+function WindowUnit({ m, wood, opens = "casement", f, ...size }: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; m: WindowMats; wood: boolean; columns: number; rows: number; opens?: WindowOpening; f?: WindowFeature | BayWindowFeature }) {
+  const shape: WindowShape = { ...size, opens, wood };
+  const sizes = [...Object.values(size), opens, wood];
+  const how = f ? windowOpens(f) : null;
+  const parts = useParts(() => windowParts(shape, how ? "still" : "all"), [...sizes, how ?? "shut"]);
+  const key = sizes.join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { moving, still } = React.useMemo(() => movingSashes(shape), [key]);
   return (
     <group>
+      <WindowParts parts={parts} m={m} />
+      {how ? (
+        <>
+          {still.map((g, i) => <Glass key={i} {...g} m={m.glass} />)}
+          <Sashes f={f!} shape={shape} sizes={sizes} moving={moving} m={m} />
+        </>
+      ) : (
+        <Glass x0={size.x0 + 4} x1={size.x1 - 4} y0={size.y0 + 4} y1={size.y1 - 4} z={size.z} m={m.glass} />
+      )}
+    </group>
+  );
+}
+
+function WindowParts({ parts, m }: { parts: Record<"up" | "across" | "seal" | "metal", THREE.BufferGeometry | null>; m: WindowMats }) {
+  return (
+    <>
       <Part g={parts.up} m={m.frame.up} />
       <Part g={parts.across} m={m.frame.across} />
       <Part g={parts.seal} m={m.seal} cast={false} />
       <Part g={parts.metal} m={m.metal} />
-      <Glass x0={x0 + 4} x1={x1 - 4} y0={y0 + 4} y1={y1 - 4} z={z} m={m.glass} />
-    </group>
+    </>
   );
+}
+
+/** The sashes that open: out on their hinges, or up. */
+function Sashes({ f, shape, sizes, moving, m }: { f: WindowFeature | BayWindowFeature; shape: WindowShape; sizes: Array<string | number | boolean>; moving: MovingSash[]; m: WindowMats }) {
+  const groups = React.useRef<Array<THREE.Group | null>>([]);
+  useDoorMotion(f, windowOpenness(f), (open) => {
+    moving.forEach((s, i) => {
+      const g = groups.current[i];
+      if (!g) return;
+      if (s.hinge) g.rotation.y = ((s.hinge === "left" ? 1 : -1) * open * WINDOW_OPEN.casement * Math.PI) / 180;
+      else g.position.y = open * s.lift;
+    });
+  });
+  return (
+    <>
+      {moving.map((s, i) => {
+        // it turns about its outer edge, so it clears the frame it closes against
+        const at: [number, number, number] = s.hinge ? [s.hinge === "left" ? s.x0 : s.x1, 0, s.z] : [0, 0, 0];
+        return (
+          <group key={i} ref={(g) => { groups.current[i] = g; }} position={at}>
+            <group position={[-at[0], 0, -at[2]]}>
+              <SashParts shape={shape} sizes={sizes} nth={i} m={m} />
+              <Glass {...s.glass} m={m.glass} />
+            </group>
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
+function SashParts({ shape, sizes, nth, m }: { shape: WindowShape; sizes: Array<string | number | boolean>; nth: number; m: WindowMats }) {
+  return <WindowParts parts={useParts(() => windowParts(shape, nth), [...sizes, nth])} m={m} />;
 }
 
 function Glass({ x0, x1, y0, y1, z, m }: { x0: number; x1: number; y0: number; y1: number; z: number; m: THREE.Material }) {
@@ -279,7 +334,7 @@ function Window({ feature: f, room, mats }: FeatureProps<WindowFeature>) {
   if (alcoveOf(f)) return <AlcoveWindow f={f} t={t} m={m} mats={mats} />;
   return (
     <group>
-      <WindowUnit x0={x0} x1={x1} y0={y0} y1={y1} z={-t * 0.6} depth={7} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} opens={f.style === "glassWall" ? "fixed" : f.opens} />
+      <WindowUnit x0={x0} x1={x1} y0={y0} y1={y1} z={-t * 0.6} depth={7} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} opens={f.style === "glassWall" ? "fixed" : f.opens} f={f} />
       {/* interior window board */}
       {f.sillDepthCm > 0 && y0 > 3 && (
         <Sill x0={x0 - 4} x1={x1 + 4} y0={y0 - 2.5} y1={y0} z0={-t * 0.6 + 3.5} z1={f.sillDepthCm} m={mats.skirting} />
@@ -319,7 +374,7 @@ function AlcoveWindow({ f, t, m, mats }: { f: WindowFeature; t: number; m: Windo
           <Box uvCm x0={x0 - BOX_CM} x1={x1 + BOX_CM} y0={y0 - BOX_CM} y1={y0} z0={-back} z1={-t} material={out} />
         </>
       )}
-      <WindowUnit x0={x0} x1={x1} y0={y0} y1={y1} z={-a - FRAME_CM / 2} depth={FRAME_CM} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} opens={f.opens} />
+      <WindowUnit x0={x0} x1={x1} y0={y0} y1={y1} z={-a - FRAME_CM / 2} depth={FRAME_CM} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} opens={f.opens} f={f} />
       {/* the windowsill: across the alcove, then out over the wall with a little either side */}
       <Box x0={x0} x1={x1} {...sillY} z0={-a} z1={0} material={sill} />
       {f.sillDepthCm > 0 && <Sill x0={x0 - 4} x1={x1 + 4} {...sillY} z0={0} z1={f.sillDepthCm} m={sill} />}
@@ -533,7 +588,7 @@ function BayWindow({ feature: f, room, mats }: FeatureProps<BayWindowFeature>) {
             {/* knee wall below the sill: wall-coloured inside */}
             <WallBox wall={mats.walls[f.wall]} at={f.offsetCm + f.widthCm / 2} x0={0} x1={len} y0={0} y1={sill} z0={-tb} z1={0} faces={(paint) => [mats.exterior, mats.exterior, mats.skirting, mats.exterior, paint, mats.exterior]} />
             <Sill x0={-1} x1={len + 1} y0={sill} y1={sill + 2.5} z0={-tb} z1={4} m={mats.skirting} />
-            <WindowUnit x0={0} x1={len} y0={sill + 2.5} y1={top} z={-tb / 2} depth={7} m={m} wood={!!f.finish} columns={len > 110 ? 2 : 1} rows={f.opens === "sash" ? 2 : 1} opens={f.opens} />
+            <WindowUnit x0={0} x1={len} y0={sill + 2.5} y1={top} z={-tb / 2} depth={7} m={m} wood={!!f.finish} columns={len > 110 ? 2 : 1} rows={f.opens === "sash" ? 2 : 1} opens={f.opens} f={i === 1 ? undefined : f} />
           </group>
         );
       })}

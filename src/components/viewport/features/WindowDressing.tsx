@@ -32,16 +32,18 @@ export function WindowDressingMesh({ feature: f, room }: { feature: WindowFeatur
   // curtains hang in front of the wall; a blind or shutters go back into an alcove, against the window
   const set = alcoveOf(f);
   const inside = set >= 10;
+  // named for what a tap on them works (see lib/interactions.ts): a blind behind curtains is worked on its own
+  const main = `dressing-${f.id}`;
   const blindIn = (b: WindowDressing) => (inside ? <group position={[0, 0, -set]}><Blind d={b} x0={x0 + 5} x1={x1 - 5} top={top - 8} sill={blindSill + SILL_PROUD_CM + 0.2} room={room} /></group> : <Blind d={b} x0={x0} x1={x1} top={top} sill={blindSill} room={room} />);
   if (d.kind === "curtains" || d.kind === "sheers")
     return (
       <group>
-        <Curtains d={d} wall={f.wall} x0={x0} x1={x1} top={top} sill={sill} room={room} />
-        {d.blind && d.blind.kind !== "none" && blindIn(d.blind)}
+        <group name={main}><Curtains d={d} wall={f.wall} x0={x0} x1={x1} top={top} sill={sill} room={room} /></group>
+        {d.blind && d.blind.kind !== "none" && <group name={`blind-${f.id}`}>{blindIn(d.blind)}</group>}
       </group>
     );
-  if (d.kind === "shutters") return <group position={[0, 0, inside ? -set : 0]}><Shutters d={d} x0={x0} x1={x1} top={top} sill={inside ? blindSill + SILL_PROUD_CM + 0.2 : blindSill} /></group>;
-  return blindIn(d);
+  if (d.kind === "shutters") return <group name={main} position={[0, 0, inside ? -set : 0]}><Shutters d={d} x0={x0} x1={x1} top={top} sill={inside ? blindSill + SILL_PROUD_CM + 0.2 : blindSill} /></group>;
+  return <group name={main}>{blindIn(d)}</group>;
 }
 
 const DRAW_SECONDS = 1.6;
