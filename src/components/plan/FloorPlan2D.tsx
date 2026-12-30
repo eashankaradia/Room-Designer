@@ -28,6 +28,7 @@ import { foldPlanes } from "@/lib/geometry/plantWalls";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece, PlanProjections, PlanTurnRing } from "./PlanFurniture";
+import { PlanRail } from "./PlanRail";
 import { PlanGaps, PlanWells } from "./PlanWells";
 import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
 import { together } from "@/lib/furniture/groups";
@@ -180,7 +181,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       t,
       ...room.features
         .filter((f) => f.wall === side)
-        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : alcoveOf(f) ? wallBackAt(f, t) : 0)),
+        .map((f) => (f.type === "bayWindow" ? f.projectionCm + 10 : f.type === "alcove" ? f.depthCm + 8 : f.type === "balcony" ? t + f.depthCm : alcoveOf(f) ? wallBackAt(f, t) : 0)),
     );
 
   /* Typing a wall's length on the plan, with the walls following as you type. */
@@ -857,6 +858,13 @@ function FeaturePlan({ f, room, selected, px }: { f: ArchitecturalFeature; room:
         </g>
       );
     }
+    case "railing":
+    case "balcony":
+      return (
+        <g className="cursor-pointer">
+          <PlanRail room={room} f={f} stroke={stroke} line={sw} />
+        </g>
+      );
     case "socket": {
       const c = P(o + w / 2, 0);
       return (

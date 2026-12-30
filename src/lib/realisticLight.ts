@@ -69,11 +69,13 @@ function closesFrom(d: WindowDressing | undefined): Aperture["closesFrom"] {
 const letIn = (uncovered: number, glass: GlassKind | undefined) => (glass ? { openness: uncovered * glassLets(glass), uncovered } : { openness: uncovered });
 
 /** Every pane of glass in the room that lets daylight in. */
-export function apertures(room: Pick<Room, "features">): Aperture[] {
+export function apertures(room: Pick<Room, "features"> & Partial<Pick<Room, "ceilingHeightCm">>): Aperture[] {
   const out: Aperture[] = [];
   for (const f of room.features as ArchitecturalFeature[]) {
     if (f.type === "window") {
       out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, ...letIn(dressingOpenness(f.dressing), f.glass), closesFrom: closesFrom(f.dressing), ...(alcoveOf(f) ? { setBackCm: alcoveOf(f) } : {}) });
+    } else if (f.type === "railing" && f.outside) {
+      out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: 0, y1: room.ceilingHeightCm ?? 240 }, openness: 1, closesFrom: null });
     } else if (f.type === "bayWindow") {
       out.push({ featureId: f.id, kind: "bay", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, ...letIn(dressingOpenness(f.dressing), f.glass), closesFrom: closesFrom(f.dressing) });
     } else if (f.type === "door" && ((f.leadsOutside && !f.sharedId) || f.toGarden) && f.glazing && f.glazing !== "none") {

@@ -30,6 +30,7 @@ import { FittingsField, FrameWidthField, GlassField, MaterialField, WindowStyleF
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
+import { WallRailSection } from "../room/WallRailSection";
 import { type ArchitecturalFeature, type DoorDesign, type DoorHandleKind, type FeatureType, type BayWindowFeature, type DoorFeature, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature, type WindowOpening } from "@/lib/types";
 import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
 import { viewAspect, wallView } from "@/lib/views";
@@ -438,10 +439,11 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
   const select = useUIStore((s) => s.select);
   const { add } = useAddFeature();
   const features = room.features.filter((f) => f.wall === wall).sort((a, b) => a.offsetCm - b.offsetCm);
+  const rails = features.filter((f) => f.type === "railing");
   const warn = new Map<string, FeatureWarning["severity"]>();
   for (const w of warnings) if (features.some((f) => f.id === w.featureId) && warn.get(w.featureId) !== "error") warn.set(w.featureId, w.severity);
   const len = wallLength(room, wall);
-  const quick: FeatureType[] = ["door", "window", "bayWindow", "radiator", "socket", "cupboard", "chimneyBreast", "alcove", "structural"];
+  const quick: FeatureType[] = ["door", "window", "bayWindow", "radiator", "socket", "cupboard", "chimneyBreast", "alcove", "structural", "balcony"];
 
   return (
     <div>
@@ -467,6 +469,23 @@ function WallInspector({ room, wall, warnings }: { room: Room; wall: WallId; war
           See this wall flat and arrange it
         </Button>
       </div>
+      {!isGarden(room) && (
+        <Section title="Handrail instead of wall">
+          <p className="mb-2 text-[11.5px] text-muted">
+            {rails.length ? "Part or all of this wall is open, with a handrail." : "Take the wall away and leave a handrail, as on a landing over the stairs. You can do part of the wall too."}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {rails.length ? (
+              <>
+                <Button size="sm" onClick={() => select({ kind: "feature", id: rails[0].id })}>Change the handrail</Button>
+                <Button size="sm" disabled={rails.some((f) => f.locked)} onClick={() => rails.forEach((f) => store.deleteFeature(room.id, f.id))}>Put the wall back</Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => add("railing", wall)}>Swap for a handrail</Button>
+            )}
+          </div>
+        </Section>
+      )}
       <Section title="Name">
         <NameInput key={wall} value={room.wallNames?.[wall] ?? ""} placeholder={defaultWallNames(room)[wall]} onCommit={(name) => store.setWallName(room.id, wall, name)} ariaLabel="Wall name" />
         <p className="mt-1.5 text-[11px] text-muted">Leave empty to name it by the way it faces.</p>
@@ -548,6 +567,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
   const H = room.ceilingHeightCm;
   const positive = (v: number) => (v <= 0 ? "Must be more than 0" : null);
   const meta = FEATURE_META[f.type];
+  const onlyRail = f.type === "railing" || f.type === "balcony";
   const glazedDoor = f.type === "window" && !!f.style && f.style !== "window";
   const elevationLabel = (f.type === "window" && !glazedDoor) || f.type === "bayWindow" ? "Sill height" : "Height from floor";
   const gate = f.type === "door" && isFenceSide(room, f.wall);
@@ -600,11 +620,11 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
       <Section title="Size">
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Width" value={f.widthCm} disabled={locked} min={0.5} max={5000} step={1} validate={positive} onCommit={(widthCm) => set({ widthCm })} />
-          <NumberField label="Height" value={f.heightCm} disabled={locked} min={0.5} max={1000} validate={positive} onCommit={(heightCm) => set({ heightCm })} />
+          <NumberField label={onlyRail ? "Rail height" : "Height"} value={f.heightCm} disabled={locked} min={0.5} max={1000} validate={positive} onCommit={(heightCm) => set({ heightCm })} />
           {"depthCm" in f && (
             <NumberField
               label={f.type === "alcove" ? "Recess depth" : "Depth"}
-              hint={f.type === "alcove" ? "into the wall" : "into the room"}
+              hint={f.type === "alcove" ? "into the wall" : f.type === "balcony" ? "out from the wall" : "into the room"}
               value={f.depthCm}
               disabled={locked}
               min={0.5}
@@ -630,10 +650,10 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
             max={5000}
             onCommit={(right) => set({ offsetCm: Math.round((len - right - f.widthCm) * 100) / 100 })}
           />
-          {f.type !== "door" && (
+          {f.type !== "door" && !onlyRail && (
             <NumberField label={elevationLabel} hint="from floor" value={f.elevationCm} disabled={locked} min={0} max={H} onCommit={(elevationCm) => set({ elevationCm })} />
           )}
-          {f.type !== "door" && (
+          {f.type !== "door" && !onlyRail && (
             <NumberField
               label="Below ceiling"
               hint="gap above"
@@ -645,9 +665,9 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
             />
           )}
         </div>
-        <p className="mt-2 text-[11.5px] text-muted">
+        {!onlyRail && <p className="mt-2 text-[11.5px] text-muted">
           Top at <b className="font-semibold tabular-nums text-ink">{f.elevationCm + f.heightCm} cm</b> · wall is <span className="tabular-nums">{len} cm</span> long and <span className="tabular-nums">{H} cm</span> high. Changing a gap moves the {meta.label.toLowerCase()}; its size stays the same.
-        </p>
+        </p>}
         <div className="mt-3 flex gap-1.5">
           <Button size="sm" variant="ghost" disabled={locked} onClick={() => set({ offsetCm: Math.round(((len - f.widthCm) / 2) * 100) / 100 })}>
             Centre on wall
@@ -683,7 +703,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
             select({ kind: "wall", wall: f.wall });
           }}
         >
-          <Trash2 className="h-3.5 w-3.5" /> {nextDoor ? "Delete from both rooms" : "Delete"}
+          <Trash2 className="h-3.5 w-3.5" /> {nextDoor ? "Delete from both rooms" : f.type === "railing" ? "Put the wall back" : "Delete"}
         </Button>
       </div>
     </div>
@@ -883,6 +903,9 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
         </>
       );
     }
+    case "railing":
+    case "balcony":
+      return <WallRailSection f={f} room={room} locked={locked} set={s} />;
     case "bayWindow":
       return (
         <Section title="Bay window">

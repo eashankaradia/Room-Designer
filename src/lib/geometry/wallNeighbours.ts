@@ -129,7 +129,7 @@ export function wallContext(room: RoomLike, p: FurniturePlacement, prefer?: Wall
   const half = turnsFree(p) ? Math.max(...footprintParts(p).flat().map((q) => Math.abs(along(wall, q.x, q.z) - mid))) : p.widthCm / 2;
   const self = { x0: mid - half, x1: mid + half, y0: p.elevationCm, y1: p.elevationCm + p.heightCm };
 
-  const things: WallThing[] = room.features.filter((f) => f.wall === wall.id).map(featureThing);
+  const things: WallThing[] = room.features.filter((f) => f.wall === wall.id && f.type !== "balcony").map(featureThing);
   const pieces: (WallThing & { type: string })[] = [];
   for (const o of room.furniture) {
     if (o.id === p.id || SKIP.has(o.category) || CATEGORY_META[o.category].underlay) continue;

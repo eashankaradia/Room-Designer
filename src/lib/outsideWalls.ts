@@ -97,7 +97,7 @@ function closedInBy(edges: Pt[][]): (p: Pt) => boolean | null {
 /** Does this stretch of wall have a window, or a door marked as leading out? */
 const looksOut = (room: Room, wall: WallId, x0: number, x1: number) =>
   room.features.some((f) => {
-    if (f.wall !== wall || (f.type !== "window" && f.type !== "bayWindow" && !(f.type === "door" && (f.leadsOutside || f.toGarden || f.garage)))) return false;
+    if (f.wall !== wall || (f.type !== "window" && f.type !== "bayWindow" && f.type !== "balcony" && !(f.type === "railing" && f.outside) && !(f.type === "door" && (f.leadsOutside || f.toGarden || f.garage)))) return false;
     if ("sharedId" in f && f.sharedId && !(f.type === "door" && f.toGarden)) return false;
     const mid = f.offsetCm + f.widthCm / 2;
     return mid > x0 && mid < x1;
@@ -198,7 +198,7 @@ let last: { key: string; backs: ReturnType<typeof outsideWalls> } | null = null;
 /** `outsideWalls`, worked out again only when a room's shape, place or openings change: moving furniture or switching a lamp doesn't. */
 export function outsideWallsOf(rooms: Room[]): ReturnType<typeof outsideWalls> {
   const key = JSON.stringify(rooms.map((r) => [r.id, r.kind, r.outside, r.house, outline(r), r.lengthCm, r.widthCm, r.wallThicknessCm, r.ceilingHeightCm, r.wells?.gaps,
-    r.features.map((f) => [f.type, f.wall, openingRect(f), "sharedId" in f && f.sharedId, f.type === "door" && [f.leadsOutside, f.toGarden, !!f.garage]])]));
+    r.features.map((f) => [f.type, f.wall, openingRect(f), "sharedId" in f && f.sharedId, f.type === "door" && [f.leadsOutside, f.toGarden, !!f.garage], f.type === "railing" && f.outside])]));
   if (last?.key !== key) last = { key, backs: outsideWalls(rooms) };
   return last.backs;
 }

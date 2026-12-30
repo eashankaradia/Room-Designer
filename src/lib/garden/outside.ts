@@ -1,4 +1,4 @@
-import type { BayWindowFeature, DoorFeature, ExteriorWall, Room, WallId, WindowFeature } from "../types";
+import type { BalconyFeature, RailingFeature, BayWindowFeature, DoorFeature, ExteriorWall, Room, WallId, WindowFeature } from "../types";
 import { fromWallFinish } from "../exterior/walls";
 import { alignFloors } from "../alignFloors";
 import { houseRect, roomToHouse, SLAB_CM, storeyHeights } from "../house";
@@ -51,6 +51,8 @@ export function gardensTogether(garden: Room, rooms: Room[]): Room[] {
 /* ----------------------------- Looking out ----------------------------- */
 
 export type OutsideOpening = DoorFeature | WindowFeature | BayWindowFeature;
+/** Somewhere to see out from: also where there is only a handrail. */
+export type WayOut = OutsideOpening | RailingFeature;
 
 const blocked = (a: Pt, b: Pt, walls: Pt[][]) => {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 15);
@@ -78,7 +80,7 @@ function lookFor(garden: Room): Pt[] {
  * house in the way. Upstairs windows look down on it. `closing` are doors (by
  * shared id) on their way shut, which can still be seen under.
  */
-export function openingsOntoGardens(room: Room, rooms: Room[], closing: string[] = []): { opening: OutsideOpening; gardens: Room[] }[] {
+export function openingsOntoGardens(room: Room, rooms: Room[], closing: string[] = []): { opening: WayOut; gardens: Room[] }[] {
   if (isGarden(room)) return [];
   const home = rooms.filter((r) => r.projectId === room.projectId);
   const gardens = home.filter((r) => isGarden(r) && r.house.level <= room.house.level);
@@ -86,9 +88,9 @@ export function openingsOntoGardens(room: Room, rooms: Room[], closing: string[]
   const targets = gardens.map((g) => ({ g, pts: lookFor(g) }));
   const house = home.filter((r) => !isGarden(r) && r.house.level === room.house.level).map((r) => housePts(r, outline(r)));
   const walls = houseWalls(room);
-  const out: { opening: OutsideOpening; gardens: Room[] }[] = [];
+  const out: { opening: WayOut; gardens: Room[] }[] = [];
   for (const f of room.features) {
-    if (f.type !== "window" && f.type !== "bayWindow" && f.type !== "door") continue;
+    if (f.type !== "window" && f.type !== "bayWindow" && f.type !== "door" && !(f.type === "railing" && f.outside)) continue;
     if (f.type === "door" && !((seeThrough(f) || closing.includes(f.sharedId ?? f.id)) && (f.toGarden || f.leadsOutside))) continue;
     const w = walls.find((x) => x.id === f.wall);
     if (!w) continue;
@@ -109,7 +111,7 @@ export function openingsOntoGardens(room: Room, rooms: Room[], closing: string[]
 }
 
 /** The see-through part of an opening on its wall, wall-local cm. */
-export const outsideRect = (f: Exclude<OutsideOpening, BayWindowFeature>): Rect => openingOf(f);
+export const outsideRect = (f: Exclude<WayOut, BayWindowFeature>, ceilingCm: number): Rect => (f.type === "railing" ? { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: 0, y1: ceilingCm } : openingOf(f));
 
 /* ---------------------------- Looking back ---------------------------- */
 
@@ -129,6 +131,8 @@ export interface OutsideWall {
   gaps: Rect[];
   /** Windows, doors and bays to draw in it. */
   features: OutsideOpening[];
+  /** Where there is only a handrail, open to the outdoors, and balconies. */
+  rails: (RailingFeature | BalconyFeature)[];
 }
 
 export interface OutsideRoom {
@@ -200,7 +204,11 @@ export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false):
         const r = openingRect(f)!;
         return !gaps.some((g) => mid > g.x0 && mid < g.x1 && r.y0 < g.y1);
       });
-      return { room, wall, thick: thicker[wall.id] ?? t, x0: dot(sub(corners[i], wall.a), wall.dir), x1: dot(sub(corners[(i + 1) % corners.length], wall.a), wall.dir), y0, y1: top, gaps, features };
+      const rails = room.features.filter((f): f is RailingFeature | BalconyFeature => {
+        const mid = f.offsetCm + f.widthCm / 2;
+        return f.wall === wall.id && ((f.type === "railing" && !!f.outside) || f.type === "balcony") && !gaps.some((g) => mid > g.x0 && mid < g.x1);
+      });
+      return { room, wall, thick: thicker[wall.id] ?? t, x0: dot(sub(corners[i], wall.a), wall.dir), x1: dot(sub(corners[(i + 1) % corners.length], wall.a), wall.dir), y0, y1: top, gaps, features, rails };
     });
     return { room, floor, top, edge: corners, over, under, walls };
   });

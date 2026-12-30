@@ -1,6 +1,6 @@
 import type { ArchitecturalFeature, Room } from "../types";
 import { FEATURE_META } from "../defaults";
-import { featureDepth, openingRect, rectsOverlap, wallLength, type Rect } from "./room";
+import { OPEN_TOP_CM, featureDepth, openingRect, rectsOverlap, wallLength, type Rect } from "./room";
 
 export interface FeatureWarning {
   featureId: string;
@@ -16,7 +16,8 @@ const footprint = (f: ArchitecturalFeature): Rect => ({
   x0: f.offsetCm,
   x1: f.offsetCm + f.widthCm,
   y0: f.type === "bayWindow" ? 0 : f.elevationCm,
-  y1: f.elevationCm + f.heightCm,
+  // nothing can hang where the wall is gone
+  y1: f.type === "railing" ? OPEN_TOP_CM : f.elevationCm + f.heightCm,
 });
 
 /**
@@ -73,6 +74,8 @@ export function validateFeatures(room: Room): FeatureWarning[] {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
         const b = list[j];
+        // a balcony is on the other side of the wall, and its doors belong there
+        if (a.type === "balcony" || b.type === "balcony") continue;
         if (!rectsOverlap(footprint(a), footprint(b))) continue;
         const aOpen = openingRect(a) !== null;
         const bOpen = openingRect(b) !== null;

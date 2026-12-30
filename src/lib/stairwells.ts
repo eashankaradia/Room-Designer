@@ -3,8 +3,8 @@ import { nanoid } from "nanoid";
 import { alignFloors } from "./alignFloors";
 import { POST_CM, rightOf, type RailLayout } from "./furniture/stairRail";
 import { stairLayout, stairOpening } from "./furniture/stairs";
-import { areaOf, intersect, rectsOutline } from "./geometry/cut";
-import { distToSegment, outline, pointInPolygon, pointInRoom, wallsOf, type Pt, type ShapeRoom } from "./geometry/shape";
+import { areaOf, intersect, rectsOutline, subtract } from "./geometry/cut";
+import { distToSegment, outerCorners, outline, pointInPolygon, pointInRoom, wallsOf, type Pt, type ShapeRoom } from "./geometry/shape";
 import { createRoom } from "./defaults";
 import { houseToRoom, isOutside, overlappingRooms, roomToHouse, storeyHeights } from "./house";
 import type { FurniturePlacement, HousePlacement, Room, RoomWells, Stairwell } from "./types";
@@ -74,6 +74,64 @@ function crossings(room: ShapeRoom, p: Pt, d: Pt, max: number) {
   });
 }
 
+/** How far from a railing the stairs can be and still be what it looks down on. */
+const OVERLOOK_CM = 200;
+/** How far past the ends of the opening a railing still looks into the space over it. */
+const BESIDE_CM = 60;
+
+/** The part of a room's railings that looks down on an opening: just the other side of the wall, with no other room between. */
+function overlooking(u: Placed, edge: Pt[], above: Placed[]) {
+  return wallsOf(u).flatMap((w) => {
+    const s = edge.map((p) => ({ u: (p.x - w.a.x) * w.dir.x + (p.z - w.a.z) * w.dir.z, out: -((p.x - w.a.x) * w.normal.x + (p.z - w.a.z) * w.normal.z) }));
+    const near = Math.min(...s.map((q) => q.out));
+    if (near < -5 || near > OVERLOOK_CM) return [];
+    const [a0, a1] = [Math.min(...s.map((q) => q.u)), Math.max(...s.map((q) => q.u))];
+    return u.features.flatMap((f) => {
+      if (f.type !== "railing" || f.wall !== w.id || f.outside) return [];
+      const [x0, x1] = [Math.max(0, f.offsetCm, a0 - BESIDE_CM), Math.min(w.length, f.offsetCm + f.widthCm, a1 + BESIDE_CM)];
+      const [m0, m1] = [Math.max(x0, a0), Math.min(x1, a1)];
+      if (m1 - m0 < 20) return [];
+      const between_ = along(along(w.a, w.dir, (m0 + m1) / 2), w.normal, -Math.max(u.wallThicknessCm, near) - 1);
+      const h = roomToHouse(u, between_.x, between_.z);
+      if (above.some((o) => o !== u && pointInRoom(o, houseToRoom(o, h.x, h.z)))) return [];
+      const back = (x: number) => along(along(w.a, w.dir, x), w.normal, -u.wallThicknessCm);
+      return [{ featureId: f.id, wall: w.id, x0, x1, a: back(x0), b: back(x1) }];
+    });
+  });
+}
+
+/**
+ * The space over stairs that railings look into: the smallest box round the
+ * opening and the railings, walled where nothing opens onto it, with floor
+ * round the opening where no room has any. In the plan of the stairs' room.
+ */
+function hallOver(edge: Pt[], parts: Pt[][], open: [Pt, Pt][], rooms: Pt[][]) {
+  const all = [...edge, ...open.flat()];
+  const [x0, x1] = [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x))];
+  const [z0, z1] = [Math.min(...all.map((p) => p.z)), Math.max(...all.map((p) => p.z))];
+  const lid = [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
+  const walls = lid.flatMap((p, i): [Pt, Pt][] => {
+    const q = lid[(i + 1) % 4];
+    const len = Math.hypot(q.x - p.x, q.z - p.z);
+    const dir = { x: (q.x - p.x) / len, z: (q.z - p.z) / len };
+    // a hair behind the backs of the rooms' own walls, which are in the same plane
+    const out = { x: dir.z * 0.3, z: -dir.x * 0.3 };
+    const holes = open.flatMap(([a, b]) => {
+      const at = [a, b].map((v) => ({ s: (v.x - p.x) * dir.x + (v.z - p.z) * dir.z, d: Math.abs((v.x - p.x) * dir.z - (v.z - p.z) * dir.x) }));
+      return at.every((v) => v.d <= STEP_OFF_CM) && Math.abs(at[0].s - at[1].s) > 5 ? [[Math.min(at[0].s, at[1].s), Math.max(at[0].s, at[1].s)]] : [];
+    }).sort((a, b) => a[0] - b[0]);
+    const runs: [Pt, Pt][] = [];
+    let from = -0.3;
+    for (const [a, b] of [...holes, [len + 0.3, len + 0.3]]) {
+      if (a > from + 0.5) runs.push([along(p, dir, a), along(p, dir, from)].map((v) => ({ x: v.x + out.x, z: v.z + out.z })) as [Pt, Pt]);
+      from = Math.max(from, b);
+    }
+    return runs;
+  });
+  const under = [{ x: x0 - 0.4, z: z0 - 0.4 }, { x: x1 + 0.4, z: z0 - 0.4 }, { x: x1 + 0.4, z: z1 + 0.4 }, { x: x0 - 0.4, z: z1 + 0.4 }];
+  return { walls, lid: under, ledge: subtract([under], [...parts, ...rooms.flatMap((r) => trianglesOf(r))]) };
+}
+
 /** Does a wall of this room run through the opening, not just along its edge? */
 function wallCrosses(room: ShapeRoom, parts: Pt[][], edge: Pt[]): boolean {
   let n = 0;
@@ -85,7 +143,7 @@ function wallCrosses(room: ShapeRoom, parts: Pt[][], edge: Pt[]): boolean {
   return n > 20;
 }
 
-const noWells = (): RoomWells => ({ up: [], down: [], gaps: [] });
+const noWells = (): RoomWells => ({ up: [], down: [], gaps: [], over: [] });
 
 /** Every room of one home that stairs join, with its stairs at their full height. */
 function wellsOf(home: Room[]): Map<string, RoomWells> {
@@ -119,7 +177,7 @@ function wellsOf(home: Room[]): Map<string, RoomWells> {
         return areaOf(cutsIn(u, parts.map((p) => p.map(pt)))) > 100;
       });
       const landing = above.find((u) => pointInRoom(u, between(room, u).pt(along(off, arrival.dir, STEP_OFF_CM))));
-      const joined = landing && !covering.includes(landing) ? [...covering, landing] : covering;
+      const joined = landing && !covering.includes(landing) ? [...covering, landing] : [...covering];
       const crossed = above.find((u) => {
         const { pt } = between(room, u);
         return wallCrosses(u, parts.map((p) => p.map(pt)), edge.map(pt));
@@ -144,6 +202,17 @@ function wellsOf(home: Room[]): Map<string, RoomWells> {
         }
       }
 
+      // railings upstairs that look down on them, from rooms that aren't over them
+      const views = covering.length ? [] : above.flatMap((u) => overlooking(u, edge.map(between(room, u).pt), above).map((v) => ({ ...v, u })));
+      for (const v of views) of(v.u.id).over.push({ stairId: f.id, featureId: v.featureId, wall: v.wall, x0: v.x0, x1: v.x1 });
+      for (const v of views) if (!joined.includes(v.u)) joined.push(v.u);
+      const hall = views.length
+        ? {
+            ...hallOver(edge, parts, [...views.map((v) => [v.a, v.b].map(between(v.u, room).pt) as [Pt, Pt]), ...(landing ? [[arrival.a, arrival.b] as [Pt, Pt]] : [])], above.map((u) => outerCorners(u, u.wallThicknessCm).map(between(u, room).pt))),
+            floorOf: views[0].u.id,
+          }
+        : undefined;
+
       const common = { roomId: own.id, riseCm, ceilingCm: own.ceilingHeightCm, gapCm, uncovered: !covering.length, ...(landing ? { arrivesIn: landing.id } : {}), ...(crossed ? { crossedBy: crossed.name } : {}) };
       const seenFrom = (r: Placed, others: Placed[]): Stairwell => {
         const { pt, dir, turnDeg } = between(room, r);
@@ -154,6 +223,7 @@ function wellsOf(home: Room[]): Map<string, RoomWells> {
           parts: parts.map((p) => p.map(pt)),
           outline: edge.map(pt),
           arrival: { a: pt(arrival.a), b: pt(arrival.b), dir: dir(arrival.dir) },
+          ...(hall ? { hall: { walls: hall.walls.map(([p, q]): [Pt, Pt] => [pt(p), pt(q)]), lid: hall.lid.map(pt), ledge: hall.ledge.map((p) => p.map(pt)), floorOf: hall.floorOf } } : {}),
           others: others.map((o) => {
             const to = between(o, r);
             return { roomId: o.id, ...to.pt({ x: o.lengthCm / 2, z: o.widthCm / 2 }), y: (o.house.level - r.house.level) * riseCm, turnDeg: to.turnDeg };

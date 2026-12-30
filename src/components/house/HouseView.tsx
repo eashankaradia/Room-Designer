@@ -18,6 +18,7 @@ import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { PlanGaps, PlanWells } from "../plan/PlanWells";
+import { PlanRail } from "../plan/PlanRail";
 import { GardenSymbol } from "../plan/GardenSymbol";
 import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
@@ -576,6 +577,7 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -back / 2);
           return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={back * 0.8} />;
         })}
+      {room.features.map((f) => (f.type === "railing" || f.type === "balcony") && <PlanRail key={f.id} room={room} f={f} stroke="#5b524a" line={1.2} />)}
       {items.map((f) => OUTDOOR_CATEGORIES.has(f.category) ? (
           <g key={f.id} transform={`translate(${f.xCm} ${f.zCm}) rotate(${f.rotationDeg})`}>
             <GardenSymbol p={f} stroke="#6f6152" sw={1.5} thin={1} />
