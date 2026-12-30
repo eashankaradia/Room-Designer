@@ -102,6 +102,8 @@ const clothPart = (id: string, category: FurniturePlacement["category"]) => ["cu
 function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
   const mainId = p.finish?.main;
   const accentId = p.finish?.accent;
+  const mainPolish = p.finish?.mainPolish;
+  const accentPolish = p.finish?.accentPolish;
   const own = p.params.parts;
   const { category } = p;
   // with no finish chosen, seats and storage look like what they are most likely made of
@@ -110,7 +112,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
     const out: Partial<Record<PartId, THREE.MeshStandardMaterial>> = {};
     for (const [id, look] of Object.entries(own ?? {})) {
       const plain = { roughness: id === "handles" ? 0.35 : clothPart(id, category) ? 0.95 : 0.7, metalness: id === "handles" ? 0.8 : 0 };
-      const made = likely && !look.finish ? naturalMaterial(look.color, plain, id === "throw" ? "wool" : undefined) : surfaceMaterial(look.color, look.finish, plain);
+      const made = likely && !look.finish ? naturalMaterial(look.color, plain, id === "throw" ? "wool" : undefined, look.polish) : surfaceMaterial(look.color, look.finish, plain, look.polish);
       if (id === "throw") made.side = THREE.DoubleSide;
       out[id as PartId] = made;
     }
@@ -119,7 +121,8 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
   React.useEffect(() => () => Object.values(parts).forEach((x) => x.dispose()), [parts]);
   const mats = React.useMemo<Omit<Mats, "part">>(() => {
     const main = new THREE.Color(p.color);
-    const make = (color: string, id: SurfaceFinishId | undefined, look: { roughness: number; metalness?: number }) => (likely && !id ? naturalMaterial(color, look) : surfaceMaterial(color, id, look));
+    const make = (color: string, id: SurfaceFinishId | undefined, look: { roughness: number; metalness?: number }, polish = mainPolish) =>
+      likely && !id ? naturalMaterial(color, look, undefined, polish) : surfaceMaterial(color, id, look, polish);
     const throwCloth = naturalMaterial(LINEN_WHITE, { roughness: 0.95 }, "wool");
     throwCloth.side = THREE.DoubleSide;
     const fabric = photo
@@ -130,14 +133,14 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
     const accentPlain = { roughness: 0.45, metalness: isDark(p.accentColor) ? 0.3 : 0.05 };
     return {
       main: make(p.color, mainId, { roughness: 0.6 }),
-      accent: make(p.accentColor, accentId, accentPlain),
+      accent: make(p.accentColor, accentId, accentPlain, accentPolish),
       fabric,
       soft: photo ? fabric : make(softColor, mainId, { roughness: 0.95 }),
       accentFabric: make(darker, mainId, { roughness: 0.95 }),
       throwCloth,
-      accentCloth: make(p.accentColor, accentId, { roughness: 0.95 }),
+      accentCloth: make(p.accentColor, accentId, { roughness: 0.95 }, accentPolish),
       wood: make(p.color, mainId, { roughness: 0.55 }),
-      metal: make(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }),
+      metal: make(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }, accentPolish),
       white: new THREE.MeshStandardMaterial({ color: "#f3f0ea", roughness: 0.85 }),
       glow: shadeMaterial(p.color, mainId, { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, side: THREE.DoubleSide }),
       bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0, userData: { bulb: true } }),
@@ -145,7 +148,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor, photo, mainId, accentId, likely]);
+  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely]);
   React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
   // handles are drawn in `metal` by every model, so theirs is swapped here
   return React.useMemo(() => ({ ...mats, metal: parts.handles ?? mats.metal, part: (id, fallback) => parts[id] ?? fallback }), [mats, parts]);

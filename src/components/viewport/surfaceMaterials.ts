@@ -338,9 +338,10 @@ export function sharedSurface(color: string, id: SurfaceFinishId, polish?: Polis
  * as cloth, wood where it is the colour of wood, paint otherwise. The weave or
  * grain is laid under the exact colour picked, which on average stays as it is.
  */
-export function naturalMaterial(color: string, look: { roughness: number; metalness?: number }, cloth: SurfaceFinishId = "linen"): THREE.MeshStandardMaterial {
+export function naturalMaterial(color: string, look: { roughness: number; metalness?: number }, cloth: SurfaceFinishId = "linen", polish?: Polish): THREE.MeshStandardMaterial {
   const guess = likelyFinish(new THREE.Color(color), look.roughness, look.metalness ?? 0);
-  if (!guess || guess === "brushmarks") return surfaceMaterial(color, undefined, look);
+  if (!guess || guess === "brushmarks") return surfaceMaterial(color, undefined, look, polish);
+  if (polish && takesPolish(guess)) return surfaceMaterial(color, guess, look, polish);
   const id = guess === "linen" ? cloth : guess;
   const map = surfaceTexture(surfaceFinish(id));
   if (!map) return surfaceMaterial(color, undefined, look);

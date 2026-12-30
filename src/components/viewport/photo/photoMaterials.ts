@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { CANDELA_TO_SCENE } from "@/lib/lighting";
 import { likelyFinish } from "@/lib/materials/likely";
+import { takesPolish } from "@/lib/materials/surfaces";
+import type { SurfaceFinishId } from "@/lib/types";
 import type { RugMade } from "@/lib/types";
 import type { Surface } from "./photoTextures";
 
@@ -24,6 +26,8 @@ export interface PhotoHints {
   weave?: RugMade | "shaggy";
   /** A candle flame, drawn by a shader of its own. */
   flame?: boolean;
+  /** Matt, satin or gloss, when it was chosen. */
+  polish?: string;
   /** A lit screen: its white, in nits. */
   nits?: number;
 }
@@ -93,6 +97,7 @@ export function finishOf(m: THREE.Material): string | null {
 
 /** Lays a surface on: its own colours with the chosen one as their average, its relief, and where it shines. */
 export function dress(out: THREE.MeshPhysicalMaterial, s: Surface, finish: string) {
+  const own = { roughness: out.roughness, clearcoat: out.clearcoat };
   out.map = s.map;
   if (s.map) out.color.multiplyScalar(s.gain);
   out.bumpMap = s.bump;
@@ -109,6 +114,12 @@ export function dress(out: THREE.MeshPhysicalMaterial, s: Surface, finish: strin
   if (finish.toLowerCase().includes("marble") || finish === "granite" || finish === "terrazzo") {
     out.clearcoat = 0;
     out.roughness = 1;
+  }
+  // finished matt, satin or gloss: that shine, rather than the material's own
+  if (hintsOf(out).polish && takesPolish(finish as SurfaceFinishId)) {
+    out.roughnessMap = null;
+    out.roughness = own.roughness;
+    out.clearcoat = own.clearcoat;
   }
 }
 
