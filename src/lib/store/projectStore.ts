@@ -19,6 +19,8 @@ import * as SE from "../geometry/shapeEdit";
 import type { LightSettings, RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
+import { featureFootprint } from "../geometry/room";
+import { BESIDE_CM, clearSpot, evenSpacing, windowsOn } from "../geometry/wallSpace";
 import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
@@ -148,6 +150,8 @@ export interface ProjectState {
   addFeature: (roomId: string, feature: ArchitecturalFeature) => void;
   updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
   duplicateFeature: (roomId: string, featureId: string) => string | null;
+  /** Move the windows on a wall so the gaps between them are the same. */
+  spaceWindows: (roomId: string, wall: WallId) => void;
   deleteFeature: (roomId: string, featureId: string) => void;
 
   addFurniture: (roomId: string, item: FurniturePlacement, also?: Also) => void;
@@ -207,6 +211,10 @@ const withFeatures = (r: Room, featureId: string, features: ArchitecturalFeature
   });
   return { ...next, furniture: move(r.furniture), designs: designs.some((d, i) => d !== r.designs[i]) ? designs : r.designs };
 };
+
+/** Features moved along their walls, one at a time so what stands on each windowsill goes with it. */
+const moveAlong = (room: Room, to: Map<string, number>): Room =>
+  [...to].reduce((r, [id, offsetCm]) => withFeatures(r, id, r.features.map((f) => (f.id === id ? { ...f, offsetCm } : f))), room);
 
 const mapRoom = (rooms: Room[], id: string, fn: (r: Room) => Room) =>
   rooms.map((r) => (r.id === id ? { ...fn(r), updatedAt: stamp() } : r));
@@ -612,10 +620,29 @@ export const useProjectStore = create<ProjectState>()(
           const room = get().rooms.find((r) => r.id === roomId);
           const source = room?.features.find((f) => f.id === featureId);
           if (!room || !source) return null;
-          // Place the copy immediately to the right; the user can adjust. Nothing is auto-fitted.
-          const copy = { ...withoutShare(source), id: nanoid(), label: `${source.label} (copy)`, offsetCm: source.offsetCm + source.widthCm + 10, locked: false };
-          get().addFeature(roomId, copy as ArchitecturalFeature);
+          // Beside it on the right if that's clear. A window otherwise goes wherever there is room; anything else is left for the user to move.
+          const beside = { offsetCm: source.offsetCm + source.widthCm + BESIDE_CM, widthCm: source.widthCm };
+          const { y0, y1 } = featureFootprint(source);
+          const windows = windowsOn(room, source.wall);
+          const spot = (windows.some((f) => f.id === featureId) && clearSpot(room, source.wall, beside, { y0, y1 })) || beside;
+          const copy = { ...withoutShare(source), id: nanoid(), label: `${source.label} (copy)`, ...spot, locked: false } as ArchitecturalFeature;
+          if (spot.widthCm < source.widthCm) {
+            // no gap is wide enough, but there may be room for one the same size if the windows move up
+            const same = { ...copy, widthCm: source.widthCm, offsetCm: source.offsetCm + 0.5 } as ArchitecturalFeature;
+            const to = evenSpacing({ ...room, features: [...room.features, same] }, source.wall);
+            if (to && Math.min(...to.values()) >= BESIDE_CM) {
+              set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => moveAlong({ ...r, features: [...r.features, same] }, to)) }));
+              return copy.id;
+            }
+          }
+          get().addFeature(roomId, copy);
           return copy.id;
+        },
+        spaceWindows: (roomId, wall) => {
+          const room = get().rooms.find((r) => r.id === roomId);
+          const to = room && evenSpacing(room, wall);
+          if (!to) return;
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => moveAlong(r, to)) }));
         },
         deleteFeature: (roomId, featureId) =>
           set((s) => {

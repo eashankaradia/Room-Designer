@@ -4,7 +4,7 @@ import { isFenceSide, isGarden, placeName, placeNoun } from "@/lib/garden/bounda
 import { GardenInspector, GardenSideInspector } from "../garden/GardenPanel";
 import { openWallFlat } from "../viewport/openWallFlat";
 import * as React from "react";
-import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, ScanEye, Trash2, Unlock, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, Plus, ScanEye, Trash2, Unlock, X } from "lucide-react";
 import {
   Badge,
   Button,
@@ -40,6 +40,7 @@ import { floorOptions } from "../room/RoomForm";
 import { ConfirmDialog } from "./LeftSidebar";
 import { FeatureIcon } from "../room/FeatureIcon";
 import { useAddFeature } from "./Workspace";
+import { evenSpacing, windowsOn } from "@/lib/geometry/wallSpace";
 import { wallColor } from "../viewport/materials";
 import { finishLabel } from "@/lib/materials/walls";
 import { WallFinishEditor } from "../room/WallFinishEditor";
@@ -676,6 +677,8 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
         <p className="mt-2 text-[11.5px] text-muted">Measured along the {wallName(room, f.wall).toLowerCase()} from its left corner as you face it from inside the room.</p>
       </Section>
 
+      <WindowsOnWall room={room} f={f} />
+
       <TypeSpecific f={f} set={set} locked={locked} room={room} />
 
       {(f.type === "window" || f.type === "bayWindow") && (
@@ -707,6 +710,41 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
         </Button>
       </div>
     </div>
+  );
+}
+
+/** More windows on the same wall: add another like this one, and even out the gaps. */
+function WindowsOnWall({ room, f }: { room: Room; f: ArchitecturalFeature }) {
+  const { duplicateFeature, spaceWindows } = useProjectStore.getState();
+  const select = useUIStore((s) => s.select);
+  const windows = windowsOn(room, f.wall);
+  if (!windows.some((w) => w.id === f.id)) return null;
+  const many = windows.length > 1;
+  const even = many ? evenSpacing(room, f.wall) : null;
+  return (
+    <Section title="Windows on this wall" action={<Badge>{windows.length}</Badge>}>
+      <div className="flex flex-wrap gap-1.5" data-testid="windows-on-wall">
+        <Button
+          size="sm"
+          onClick={() => {
+            const id = duplicateFeature(room.id, f.id);
+            if (id) select({ kind: "feature", id });
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" /> Add another like this
+        </Button>
+        {many && (
+          <Button size="sm" disabled={!even} onClick={() => spaceWindows(room.id, f.wall)}>
+            Space them evenly
+          </Button>
+        )}
+      </div>
+      {many && !even && (
+        <p className="mt-2 text-[11.5px] text-muted">
+          {windows.some((w) => w.locked) ? "Unlock the windows on this wall to space them evenly." : "They can't be spaced evenly here: something else is in the way, or they're too wide for the wall."}
+        </p>
+      )}
+    </Section>
   );
 }
 

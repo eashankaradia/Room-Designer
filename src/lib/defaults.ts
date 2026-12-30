@@ -18,6 +18,7 @@ import type {
   WindowFeature,
 } from "./types";
 import { wallLength } from "./geometry/room";
+import { clearSpot } from "./geometry/wallSpace";
 import { defaultRoomLighting } from "./lighting";
 
 export interface RoomInput {
@@ -188,6 +189,8 @@ export function createFeature(
   const len = wallLength(room, wall);
   const H = room.ceilingHeightCm;
   const centred = (w: number) => Math.max(0, Math.round((len - w) / 2));
+  /** In the middle of the wall, or beside what is there already. On a full wall it overlaps, and the layout check says so. */
+  const beside = (w: number, y0: number, h: number) => clearSpot(room, wall, { offsetCm: centred(w), widthCm: w }, { y0, y1: y0 + h }) ?? { offsetCm: centred(w), widthCm: w };
   const count = room.features.filter((f) => f.type === type).length + 1;
   const label = `${FEATURE_META[type].label} ${count}`;
   const id = nanoid();
@@ -214,15 +217,17 @@ export function createFeature(
       const w = Math.min(120, len);
       const h = Math.min(120, H - 100);
       return {
-        id, type, label, wall, widthCm: w, heightCm: h, offsetCm: centred(w), elevationCm: 90,
+        id, type, label, wall, heightCm: h, ...beside(w, 90, h), elevationCm: 90,
         paneColumns: 2, paneRows: 1, sillDepthCm: 4, frameColor: "#f6f4ef",
       };
     }
     case "bayWindow": {
-      const w = Math.min(240, len);
+      const h = Math.min(150, H - 70);
+      // it takes the wall below it too
+      const at = beside(Math.min(240, len), 0, 50 + h);
       return {
-        id, type, label, wall, widthCm: w, heightCm: Math.min(150, H - 70), offsetCm: centred(w), elevationCm: 50,
-        projectionCm: Math.min(70, Math.floor(w / 3)), frameColor: "#f6f4ef",
+        id, type, label, wall, heightCm: h, ...at, elevationCm: 50,
+        projectionCm: Math.min(70, Math.floor(at.widthCm / 3)), frameColor: "#f6f4ef",
       };
     }
     case "radiator": {
