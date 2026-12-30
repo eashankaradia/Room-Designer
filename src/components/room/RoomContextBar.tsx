@@ -5,6 +5,8 @@ import { Select } from "@/components/ui";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { activeDesign } from "@/lib/designs";
+import { roomOptions } from "@/lib/house";
+import { DesignOwnerTags } from "../household/Whose";
 
 /**
  * Says which room (and which of its designs) a panel is changing, and lets you
@@ -22,7 +24,7 @@ export function RoomContextBar({ what }: { what: string }) {
         {what} for <strong className="font-semibold text-ink">{room.name}</strong>
         {room.designs.length > 1 && design && (
           <>
-            {" "}in the design <strong className="font-semibold text-ink">{design.name}</strong>
+            {" "}in the design <strong className="font-semibold text-ink">{design.name}</strong> <DesignOwnerTags room={room} design={design} className="align-middle" />
           </>
         )}
       </p>
@@ -35,7 +37,7 @@ export function RoomContextBar({ what }: { what: string }) {
               useUIStore.getState().select(null);
               useProjectStore.getState().setActiveRoom(id);
             }}
-            options={rooms.map((r) => ({ value: r.id, label: r.name }))}
+            options={roomOptions(rooms)}
           />
         </div>
       )}

@@ -82,6 +82,7 @@ export function StairRailSection({ stairs, set, locked, nearby }: { stairs: Furn
           <Segmented ariaLabel="Stair rail side" value={p.banister ?? "right"} onChange={(banister) => setParams({ banister })} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "both", label: "Both" }, { value: "none", label: "None" }]} />
         </Row>
         <p className="text-[11px] text-muted">Left and right are as you go up.</p>
+        <Switch label="Rail round the opening upstairs" description="In the same look, wherever there is a drop." checked={!p.noLandingRail} disabled={locked} onChange={(on) => setParams({ noLandingRail: !on || undefined })} />
         {p.banister !== "both" && <Switch label="Handrail on the wall" description={has ? "On the side with no stair rail." : "On both sides."} checked={!!p.wallHandrail} disabled={locked} onChange={(wallHandrail) => setParams({ wallHandrail })} />}
         {has && (
           <>

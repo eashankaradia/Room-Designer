@@ -4,11 +4,12 @@ import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
 import { GLASS_T, apertures, daylightSetup, windowLuminance, type SkyKind } from "@/lib/realisticLight";
 import { floorMaterial } from "@/lib/materials/floors";
 import { wallFrame } from "@/lib/geometry/room";
+import { STAIR_PANE, insideOf } from "../portals";
 import { withCutawayShown } from "../cutaway";
 import { OUTDOOR_GROUND } from "../lightingContext";
 import { longestAxis, shiftAt, softenedBox, unitCm, withSizedUv } from "./photoGeometry";
 import { SurfaceStore, drawnRelief } from "./photoTextures";
-import { dress, finishOf, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
+import { dress, finishOf, flameInPhoto, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
 import { outsideTexture } from "./outside";
 
 /** Below this much sky (lux) the windows are dark and show the room instead of the view. */
@@ -45,6 +46,12 @@ function seen(root: THREE.Object3D, visit: (o: THREE.Object3D) => void) {
   const walk = (o: THREE.Object3D) => {
     if (o.name === "ceiling") return visit(o);
     if (!o.visible || o.name === OUTDOOR_GROUND || o.name === "realistic-daylight") return;
+    // the floor the stairs lead to is right there, not a picture on a pane
+    const beyond = o.name === STAIR_PANE ? insideOf(o) : undefined;
+    if (beyond) {
+      beyond.updateMatrixWorld(true);
+      return beyond.children.forEach(walk);
+    }
     visit(o);
     o.children.forEach(walk);
   };
@@ -139,6 +146,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
     const structure = o.name.startsWith("wall-") || o.name === "floor" || o.name === "ceiling";
     let material: THREE.Material | THREE.Material[];
     if ((o as { isReflector?: boolean }).isReflector) material = keep(mirrorMaterial());
+    else if (hintsOf(first).flame) material = keep(flameInPhoto());
     else if ((first as THREE.ShaderMaterial).isShaderMaterial) {
       // a doorway into the next room; nothing else drawn this way belongs in a photo
       if (!(first as { blur?: number } & THREE.Material).type?.includes("Portal") && (first as unknown as { resolution?: unknown }).resolution === undefined) return;

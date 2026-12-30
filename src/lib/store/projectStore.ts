@@ -7,6 +7,7 @@ import { turnSitters } from "../furniture/swivel";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import { changeRoom, type RoomChange } from "../roomControls";
+import { connected, withRisenStairs } from "../stairwells";
 import * as D from "../designs";
 import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
@@ -83,7 +84,7 @@ export interface ProjectState {
   pushWall: (roomId: string, wall: WallId, deltaCm: number) => void;
   redrawRoom: (roomId: string, corners: Array<{ xCm: number; zCm: number }>) => void;
   /** Switch a light (or every light, id null) on or off; switching on makes sure it shines. */
-  switchLights: (roomId: string, id: string | null, on: boolean) => void;
+  switchLights: (roomId: string, id: string | null, on: boolean, alone?: boolean) => void;
   /** Open or close several doors, curtains and blinds, and switch several screens, in one undo step. */
   controlRoom: (roomId: string, change: RoomChange) => void;
   addView: (roomId: string, view: Omit<SavedView, "id" | "createdAt">) => string;
@@ -389,8 +390,8 @@ export const useProjectStore = create<ProjectState>()(
             }),
           })),
         setLighting: (roomId, lighting) => viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, lighting })) })),
-        switchLights: (roomId, id, on) =>
-          viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on) })) })),
+        switchLights: (roomId, id, on, alone) =>
+          viewerMayIf(true, set, (s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, ...switchLights(r.furniture, r.lighting, id, on, alone) })) })),
         controlRoom: (roomId, change) =>
           viewerMayIf(true, set, (s) => {
             const was = s.rooms.find((r) => r.id === roomId);
@@ -532,7 +533,9 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
         updateFurniture: (roomId, id, patch, also) =>
           viewerMayIf(!also && onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
-            rooms: mapRoom(s.rooms, roomId, (was) => {
+            rooms: mapRoom(s.rooms, roomId, (saved) => {
+              // things on the stairs stand on the steps as they are drawn
+              const was = withRisenStairs(saved, s.rooms);
               const r = also ? { ...was, furniture: withAlso(was.furniture, also) } : was;
               return {
               ...r,
@@ -654,8 +657,9 @@ export function migrateRoomV4(r: Room): Room {
   };
 }
 
+/** The room that is open, with its stairs joined to the floors above and below. */
 export const useActiveRoom = () =>
-  useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId) ?? null);
+  useProjectStore((s) => connected(s.rooms).find((r) => r.id === s.activeRoomId) ?? null);
 
 /**
  * Live edits (dragging, gizmo transforms) update the 3D objects directly and are

@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { FurniturePlacement } from "@/lib/types";
 import { glowIds, glowOf, isOn, powerOf, type GlowSource } from "@/lib/furniture/switches";
 import { shutIn } from "@/lib/geometry/shelves";
 import { CANDELA_TO_SCENE, areaLuminance, kelvinToHex, pointCandela, spotCandela } from "@/lib/lighting";
+import { flicker } from "@/lib/furniture/flicker";
+import { lessMotion } from "../motion";
 import { useUIStore } from "@/lib/store/uiStore";
 import { SceneRoomContext, useHouseRoom } from "../houseContext";
 
@@ -47,6 +49,7 @@ function Glow({ p, source: g, on }: { p: FurniturePlacement; source: GlowSource;
   const room = React.useContext(SceneRoomContext);
   const house = useHouseRoom();
   const live = useUIStore((s) => s.live);
+  const realistic = useUIStore((s) => s.settings.realisticLighting);
   const furniture = room?.furniture;
   const cast = React.useMemo(() => !furniture || glowIds(furniture).has(p.id), [furniture, p.id]);
   const shut = useShutIn(p);
@@ -63,6 +66,7 @@ function Glow({ p, source: g, on }: { p: FurniturePlacement; source: GlowSource;
     const [w, h] = [g.widthCm / 100, g.heightCm / 100];
     return <rectAreaLight position={g.at} quaternion={new THREE.Quaternion().setFromUnitVectors(FORWARD, new THREE.Vector3(...g.dir))} width={w} height={h} color={color} intensity={level * areaLuminance(g.lumens, w * h)} />;
   }
+  if (p.params.decor === "candles") return <CandleLight at={g.at} color={color} intensity={level * pointCandela(g.lumens) * (realistic ? 1 : PLAIN_CANDLE)} />;
   if (g.kind === "point") return <pointLight position={g.at} color={color} intensity={level * pointCandela(g.lumens)} distance={0} decay={2} />;
   const beam = g.beamDeg ?? 40;
   return (
@@ -71,4 +75,23 @@ function Glow({ p, source: g, on }: { p: FurniturePlacement; source: GlowSource;
       <spotLight ref={spot} position={g.at} color={color} intensity={level * spotCandela(g.lumens, beam)} angle={(beam * Math.PI) / 360} penumbra={0.2} distance={0} decay={2} />
     </>
   );
+}
+
+/** Sets its own brightness from picture to picture, so the easing between hours leaves it alone. */
+const FLICKERS = { noEase: true };
+/** The plain view isn't exposed for the dark, so there a candle shines this much brighter to light what is round it. */
+const PLAIN_CANDLE = 2.5;
+/** How much a candle's light comes and goes. */
+const WAVER = 0.16;
+
+/** Candlelight wavers with the flame (see CandleFlame). */
+function CandleLight({ at, color, intensity }: { at: [number, number, number]; color: string; intensity: number }) {
+  const ref = React.useRef<THREE.PointLight>(null);
+  useFrame(() => {
+    const l = ref.current;
+    if (!l) return;
+    const e = l.matrixWorld.elements;
+    l.intensity = intensity && !lessMotion() ? intensity * (1 + WAVER * flicker((performance.now() / 1000) % 3600, 37 * e[12] + 11 * e[13] + 23 * e[14])) : intensity;
+  });
+  return <pointLight ref={ref} userData={FLICKERS} position={at} color={color} intensity={intensity} distance={0} decay={2} />;
 }

@@ -1436,8 +1436,8 @@ function BottomBar() {
           </span>
         ) : isViewOnly() ? (
           <span>
-            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · the bulb switches lights and curtains</span>
-            <span className="md:hidden">View only · drag to look round · pinch to zoom</span>
+            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · click a light or screen to switch it</span>
+            <span className="md:hidden">View only · drag to look round · tap a light or screen to switch it</span>
           </span>
         ) : viewMode === "plan" ? (
           <span>
