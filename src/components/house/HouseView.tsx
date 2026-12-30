@@ -119,7 +119,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
         <div className="flex flex-wrap items-start gap-2">
           {!drawing && switcher}
           {!live && !drawing && <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
-            <Segmented<"plan" | "3d" | "outside"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }, { value: "outside", label: "Outside" }]} />
+            <Segmented<"plan" | "3d" | "outside"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }, { value: "outside", label: "Exterior" }]} />
           </div>}
           {mode === "plan" && (
             <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
@@ -145,7 +145,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
               />
             </div>
           )}
-          {!live && !drawing && <div className="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
+          {!live && !drawing && mode !== "outside" && <div className="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
             {rooms.length > 0 && <PlayButton />}
             {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
             {!viewOnly && <AddOutside />}
@@ -164,7 +164,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
         </div>
       </div>
       {!live && !drawing && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
-        <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur", canCheck && checking && "max-sm:hidden")}>
+        <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur", canCheck && checking && "max-sm:hidden", designing && "hidden")}>
           <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {onShow === null ? "" : `${levelName(onShow)} · `}{shownCount} {shownCount === 1 ? "room" : "rooms"}
           {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : mode === "outside" ? (viewOnly ? " · drag to look round it" : " · tap a wall, window or door to change it") : " · click a room to open it"}
         </div>
@@ -194,7 +194,7 @@ function useOutdoors(rooms: Room[], projectId: string | null) {
   const [reach, onReach] = React.useState<WallReach>("side");
   const [shot, setShot] = React.useState<ExteriorShot>({ from: "corner" });
   const lit = React.useMemo(() => (picked?.kind === "wall" ? wallsWithin(outside, picked, reach, frontOf(rooms, design.front)) : []), [picked, reach, outside, rooms, design.front]);
-  return { setShot, view: { picked, lit, onPick, shot }, panel: { outside, picked, reach, onReach, onPick } };
+  return { setShot, view: { picked, lit, onPick, shot }, panel: { outside, picked, reach, onReach } };
 }
 
 /** Stand in front of each side of the house, at its corner, or back far enough for everything round it. */

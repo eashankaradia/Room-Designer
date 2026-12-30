@@ -8,7 +8,7 @@ import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
 import { SLAB_CM } from "@/lib/house";
 import type { Pt } from "@/lib/geometry/shape";
-import { openingRect } from "@/lib/geometry/room";
+import { openingRect, type Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { DOOR_GLASS } from "@/lib/realisticLight";
 import { alcoveOf, BOX_CM, wallBackAt } from "@/lib/windowAlcove";
@@ -24,6 +24,7 @@ import { Kit } from "./kit";
 
 /** How deep the bricks go in at windows and doors. */
 const SKIN = 24;
+const LAP = 0.2;
 const DARK = "#1b2024";
 const STONE = "#cfc6b8";
 const WHITE = "#eeece6";
@@ -180,14 +181,64 @@ function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string]) {
   k.add("felt", "#5f6266", flat([{ x: x0 - e, z: -t * 0.5 }, { x: x0 + d - e * 0.41, z: -d - e }, { x: x1 - d + e * 0.41, z: -d - e }, { x: x1 + e, z: -t * 0.5 }], top, top + 14));
 }
 
-function wallKit(w: OutsideWall, look: [MatName, string]): Kit | null {
+/**
+ * The face of a wall in one piece, with its openings cut out. Everything meets edge to edge, so no thread of shadow shows between
+ * the parts, and bricks carry on from one room to the next and up from floor to floor.
+ */
+function skin(w: OutsideWall, holes: Rect[], face: number, floor: number): THREE.BufferGeometry {
+  const height = w.y1 - w.y0;
+  const cuts = (from: number, to: number, at: number[]) => [from, ...[...new Set(at)].filter((v) => v > from + 0.05 && v < to - 0.05).sort((a, b) => a - b), to].filter((v, i, all) => !i || v - all[i - 1] > 0.05 || v === to);
+  const xs = cuts(w.x0, w.x1, holes.flatMap((h) => [h.x0, h.x1]));
+  const ys = cuts(0, height, holes.flatMap((h) => [h.y0, h.y1]));
+  const solid = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1) return false;
+    const [x, y] = [(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2];
+    return !holes.some((h) => x > h.x0 && x < h.x1 && y > h.y0 && y < h.y1);
+  };
+  const { a, dir } = w.wall;
+  const along = a.x * dir.x + a.z * dir.z;
+  const at: number[] = [];
+  const uv: number[] = [];
+  const quad = (c: [number, number, number][], u: [number, number][]) => {
+    for (const n of [0, 1, 2, 0, 2, 3]) {
+      at.push(c[n][0], c[n][1] + w.y0, c[n][2]);
+      uv.push(u[n][0] + along, u[n][1] + w.y0 + floor);
+    }
+  };
+  const back = face + SKIN;
+  for (let i = 0; i < xs.length - 1; i++)
+    for (let j = 0; j < ys.length - 1; j++) {
+      if (!solid(i, j)) continue;
+      const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]];
+      // a hair past the wall's own edges, over the next wall's: no pinholes along the join
+      const [f0, f1, g0, g1] = [i ? x0 : x0 - LAP, i < xs.length - 2 ? x1 : x1 + LAP, j ? y0 : y0 - LAP, j < ys.length - 2 ? y1 : y1 + LAP];
+      quad([[f1, g0, face], [f0, g0, face], [f0, g1, face], [f1, g1, face]], [[f1, g0], [f0, g0], [f0, g1], [f1, g1]]);
+      // the back stops short of the wall round the corner, or its edge would shade that wall's face in a thin line
+      const [b0, b1] = [i ? x0 : x0 + 7, i < xs.length - 2 ? x1 : x1 - 7];
+      quad([[b0, y0, back], [b1, y0, back], [b1, y1, back], [b0, y1, back]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+      // no face on the wall's own ends: the next wall is there, and it would lie in the face of one round a corner
+      if (i && !solid(i - 1, j)) quad([[x0, y0, face], [x0, y0, back], [x0, y1, back], [x0, y1, face]], [[x0, y0], [x0 + SKIN, y0], [x0 + SKIN, y1], [x0, y1]]);
+      if (i < xs.length - 2 && !solid(i + 1, j)) quad([[x1, y0, back], [x1, y0, face], [x1, y1, face], [x1, y1, back]], [[x1 + SKIN, y0], [x1, y0], [x1, y1], [x1 + SKIN, y1]]);
+      // under and over the wall, just behind its face, or its edge would glint along the join between floors
+      const [low, top] = [j ? face : face + 7, j < ys.length - 2 ? face : face + 7];
+      if (!solid(i, j - 1)) quad([[x0, y0, low], [x1, y0, low], [x1, y0, back], [x0, y0, back]], [[x0, y0], [x1, y0], [x1, y0 + SKIN], [x0, y0 + SKIN]]);
+      if (!solid(i, j + 1)) quad([[x1, y1, top], [x0, y1, top], [x0, y1, back], [x1, y1, back]], [[x1, y1], [x0, y1], [x0, y1 + SKIN], [x1, y1 + SKIN]]);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+function wallKit(w: OutsideWall, look: [MatName, string], floor: number): Kit | null {
   const t = w.thick;
   const face = -t;
   const holes = [...w.gaps, ...w.features.map((f) => openingRect(f)!)].map((r) => ({ ...r, y0: r.y0 - w.y0, y1: r.y1 - w.y0 }));
   const solids = decomposeWall(w.x0 + 0.4, w.x1 - 0.4, w.y1 - w.y0, holes);
   if (!solids.length && !w.features.length) return null;
   const k = new Kit(3);
-  for (const r of solids) k.box(look[0], look[1], r.x0, r.x1, r.y0 + w.y0, r.y1 + w.y0, face, face + SKIN, { vary: 0 });
+  if (solids.length) k.add(look[0], look[1], skin(w, holes, face, floor), 0);
   for (const f of w.features) {
     if (f.type === "bayWindow") bay(k, f, t, look);
     else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look);
@@ -214,7 +265,7 @@ export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign): { mesh
   };
   for (const room of rooms) {
     for (const wall of room.walls) {
-      const k = wallKit(wall, wallLook(wallOf(design, room.room.id, wall.wall.id)));
+      const k = wallKit(wall, wallLook(wallOf(design, room.room.id, wall.wall.id)), room.floor);
       if (!k) continue;
       const placed = new Kit(1);
       const { a, dir } = wall.wall;

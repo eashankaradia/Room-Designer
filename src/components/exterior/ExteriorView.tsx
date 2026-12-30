@@ -18,7 +18,8 @@ import { FACING_DIR, facingOf, frontOf, wallKey, type HouseSide } from "@/lib/ex
 import { RoomScene } from "../viewport/RoomScene";
 import { HouseRoomContext, type HouseRoomContextValue } from "../viewport/houseContext";
 import { LightingContext } from "../viewport/lightingContext";
-import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
+import { OutdoorLighting, outdoorState } from "../viewport/garden/OutdoorLight";
+import type { SkyKind } from "@/lib/realisticLight";
 import { buildHouse, showParts } from "../viewport/garden/buildHouse";
 import { useExterior } from "../viewport/garden/useExterior";
 import { DrawOnChange, SmoothRender, SteadyCoast, touchShadows } from "../viewport/redraw";
@@ -48,7 +49,11 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
   const design = useExterior(rooms[0]?.projectId ?? null);
   const front = frontOf(rooms, design.front);
   const gardens = rooms.filter(isGarden);
-  const daylight = React.useMemo(() => gardens[0]?.lighting ?? defaultRoomLighting(), [gardens[0]?.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the garden's own time of day, but never so golden that a colour can't be judged
+  const daylight = React.useMemo(() => {
+    const l = gardens[0]?.lighting ?? defaultRoomLighting();
+    return { ...l, sunKelvin: Math.max(l.sunKelvin, 5900) };
+  }, [gardens[0]?.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
   const b = houseBounds(rooms);
   const [cx, cz] = [(b.x0 + b.x1) / 200, (b.z0 + b.z1) / 200];
   const oriented = rooms.find((r) => r.compass);
@@ -77,7 +82,8 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
       <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2 - 0.02} minDistance={0.6} maxDistance={120} />
       <Shots outside={outside} rooms={rooms} front={front} shot={shot} />
       <group position={[cx, 0, cz]}>
-        <OutdoorLighting room={sunRoom} sky={sky} open={false} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
+        <Judging room={sunRoom} sky={sky} />
+        <OutdoorLighting room={sunRoom} sky={sky} open={false} expose={false} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
       <House outside={outside} projectId={rooms[0]?.projectId ?? null} onPick={onPick} />
       <Outline outside={outside} picked={picked} lit={lit} />
@@ -86,6 +92,24 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
       ))}
     </Canvas>
   );
+}
+
+/** Light bounced back off the ground and everything round the house, which keeps the shaded sides' colours true, and a little less glare than a garden in full sun. */
+function Judging({ room, sky }: { room: Room; sky: SkyKind }) {
+  const get = useThree((s) => s.get);
+  const exposure = outdoorState(room, sky).exposure * 0.72;
+  React.useLayoutEffect(() => {
+    const { gl, invalidate } = get();
+    const before = { t: gl.toneMapping, e: gl.toneMappingExposure };
+    gl.toneMapping = THREE.NeutralToneMapping;
+    gl.toneMappingExposure = exposure;
+    invalidate();
+    return () => {
+      gl.toneMapping = before.t;
+      gl.toneMappingExposure = before.e;
+    };
+  }, [get, exposure]);
+  return <hemisphereLight args={["#fff6ea", "#e8dccb"]} intensity={0.75 / exposure} />;
 }
 
 /** The outside walls and roofs of a home, for the picture and for working out which walls a change reaches. */
@@ -189,7 +213,7 @@ function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: Ext
   if (!geometry) return null;
   return (
     <lineSegments scale={1 / CM_PER_UNIT} geometry={geometry} renderOrder={10} raycast={() => null}>
-      <lineBasicMaterial color="#d98a35" toneMapped={false} depthTest={false} transparent opacity={0.95} />
+      <lineBasicMaterial color="#d98a35" toneMapped={false} transparent opacity={0.95} />
     </lineSegments>
   );
 }
@@ -199,7 +223,7 @@ function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: Ext
 const MOVE_MS = 900;
 
 /** Where the camera stands for a shot, and what it looks at, in metres. `aspect` is the picture's width over its height. */
-export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFacing, from: ExteriorShot["from"], aspect: number) {
+export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFacing, from: ExteriorShot["from"], aspect: number, /** How much of the top of the picture the buttons cover, 0 to 1. */ covered = 0) {
   const seen = outside.length ? outside.map((r) => r.edge).flat() : [{ x: 0, z: 0 }, { x: 500, z: 500 }];
   let b = { x0: Math.min(...seen.map((p) => p.x)), x1: Math.max(...seen.map((p) => p.x)), z0: Math.min(...seen.map((p) => p.z)), z1: Math.max(...seen.map((p) => p.z)) };
   if (from === "property") b = houseBounds(rooms);
@@ -207,21 +231,25 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
   const c = new THREE.Vector3((b.x0 + b.x1) / 200, 0, (b.z0 + b.z1) / 200);
   const [w, d] = [(b.x1 - b.x0) / 100, (b.z1 - b.z0) / 100];
   const halfV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-  const fit = (wide: number, tall: number) => Math.max(tall / 2 / halfV, wide / 2 / (halfV * aspect)) * 1.18;
+  const fit = (wide: number, tall: number) => Math.max(tall / 2 / halfV / (1 - covered), wide / 2 / (halfV * aspect)) * 1.24;
+  // the middle of what is seen sits below the buttons
+  const lift = (far: number) => far * halfV * covered * 0.8;
   if (from === "property" || from === "corner") {
     const f = FACING_DIR[front];
     const r = FACING_DIR[facingOf("right", front)];
     const high = from === "property" ? 0.75 : 0.26;
     const dir = new THREE.Vector3(f.x + r.x * 0.72, high, f.z + r.z * 0.72).normalize();
     const reach = fit(Math.hypot(w, d), top + (from === "property" ? Math.min(w, d) * 0.6 : 0));
-    const target = c.clone().setY(from === "property" ? 0 : top * 0.42);
-    return { target, position: target.clone().addScaledVector(dir, reach + (from === "corner" ? Math.min(w, d) * 0.25 : 0)) };
+    const far = reach + Math.min(w, d) * 0.3;
+    const target = c.clone().setY((from === "property" ? 0 : top * 0.42) + lift(far));
+    return { target, position: target.clone().addScaledVector(dir, far) };
   }
   const n = FACING_DIR[facingOf(from, front)];
   const [wide, deep] = n.x ? [d, w] : [w, d];
-  const target = c.clone().setY(top / 2);
   // from the near wall of the house, a little above eye level
-  const far = deep / 2 + fit(wide, top);
+  const back = fit(wide, top);
+  const far = deep / 2 + back;
+  const target = c.clone().setY(top / 2 + lift(back));
   return { target, position: new THREE.Vector3(c.x + n.x * far, Math.max(1.7, top * 0.42), c.z + n.z * far) };
 }
 
@@ -236,7 +264,7 @@ function Shots({ outside, rooms, front, shot }: { outside: OutsideRoom[]; rooms:
   React.useEffect(() => {
     const { camera, size, invalidate } = get();
     const l = latest.current;
-    const to = shotFrom(l.outside, l.rooms, l.front, shot.from, size.width / Math.max(1, size.height));
+    const to = shotFrom(l.outside, l.rooms, l.front, shot.from, size.width / Math.max(1, size.height), Math.min(0.4, (size.width < 640 ? 140 : 90) / Math.max(1, size.height)));
     const controls = get().controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     if (first.current || !controls) {
       camera.position.copy(to.position);

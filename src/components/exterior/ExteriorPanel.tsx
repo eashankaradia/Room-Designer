@@ -14,7 +14,7 @@ import { useExterior } from "../viewport/garden/useExterior";
 import type { ExteriorPick } from "./ExteriorView";
 
 /** Everything about how the outside looks: what was tapped first, then the schemes for the whole house. */
-export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReach, onPick }: { projectId: string; rooms: Room[]; outside: OutsideRoom[]; picked: ExteriorPick | null; reach: WallReach; onReach: (r: WallReach) => void; onPick: (p: ExteriorPick | null) => void }) {
+export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReach }: { projectId: string; rooms: Room[]; outside: OutsideRoom[]; picked: ExteriorPick | null; reach: WallReach; onReach: (r: WallReach) => void }) {
   return (
     <div className="z-10 max-h-[46%] w-full shrink-0 overflow-y-auto border-t border-line bg-surface sm:max-h-none sm:w-[320px] sm:border-l sm:border-t-0" data-testid="exterior-panel">
       {picked?.kind === "wall" ? (
