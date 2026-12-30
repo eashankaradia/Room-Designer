@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
 import { turnSitters } from "../furniture/swivel";
+import { combinedRooms } from "../garden/combine";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import { changeRoom, type RoomChange } from "../roomControls";
@@ -79,9 +80,10 @@ export interface ProjectState {
 
   addRoom: (input: RoomInput) => string;
   /** Add a room drawn on the house plan, already in its place, with its doors joined to the rooms next to it. */
-  addDrawnRoom: (room: Room) => void;
+  /** `changed`: rooms cut back to make space for it, in the same undo step. */
+  addDrawnRoom: (room: Room, changed?: Room[]) => void;
   /** Keep a room as it was changed on the house plan (see lib/reshapeRoom.ts). */
-  saveReshaped: (room: Room) => void;
+  saveReshaped: (room: Room, changed?: Room[]) => void;
   /** Add a garden beside the house, with its fences and its door to the house joined up. */
   addGarden: (input: GardenInput) => string;
   /** A garage beside the house, with its door onto the driveway if there is one. */
@@ -90,6 +92,8 @@ export interface ProjectState {
   setBoundary: (roomId: string, wall: WallId | null, boundary: Boundary) => void;
   updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
   duplicateRoom: (id: string) => string | null;
+  /** Make a front garden and a driveway one place, the driveway being one already there or one just drawn. False when they don't meet. */
+  combineOutside: (gardenId: string, drive: Room) => boolean;
   deleteRoom: (id: string) => void;
   setActiveRoom: (id: string | null) => void;
   /** Set the default finish (wall = null) or one wall's override (finish = null removes the override). */
@@ -218,6 +222,9 @@ const moveAlong = (room: Room, to: Map<string, number>): Room =>
 
 const mapRoom = (rooms: Room[], id: string, fn: (r: Room) => Room) =>
   rooms.map((r) => (r.id === id ? { ...fn(r), updatedAt: stamp() } : r));
+
+/** The rooms with these ones as they are now. */
+const withChanged = (rooms: Room[], changed: Room[]) => changed.reduce((all, c) => mapRoom(all, c.id, () => c), rooms);
 
 /** Keep doors between rooms in step after a change to `roomId` (see lib/sharedDoors.ts). */
 const shareDoors = (rooms: Room[], roomId: string, opts: ReconcileOptions = {}) => {
@@ -399,8 +406,8 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: [...s.rooms, room], activeRoomId: room.id }));
           return room.id;
         },
-        addDrawnRoom: (room) => set((s) => ({ rooms: shareDoors([...s.rooms, room], room.id), activeRoomId: room.id })),
-        saveReshaped: (room) => set((s) => ({ rooms: moved(mapRoom(s.rooms, room.id, () => room), room.id) })),
+        addDrawnRoom: (room, changed = []) => set((s) => ({ rooms: shareDoors([...withChanged(s.rooms, changed), room], room.id), activeRoomId: room.id })),
+        saveReshaped: (room, changed = []) => set((s) => ({ rooms: moved(withChanged(s.rooms, [room, ...changed]), room.id) })),
         addGarden: (input) => {
           const projectId = get().ensureProject();
           const home = get().rooms.filter((r) => r.projectId === projectId);
@@ -472,6 +479,14 @@ export const useProjectStore = create<ProjectState>()(
           };
           set((s) => ({ rooms: [...s.rooms, copy], activeRoomId: copy.id }));
           return copy.id;
+        },
+        combineOutside: (gardenId, drive) => {
+          const { rooms } = get();
+          const there = rooms.some((r) => r.id === drive.id);
+          const next = combinedRooms(there ? rooms : [...rooms, drive], gardenId, drive.id, !there);
+          if (!next) return false;
+          set((s) => ({ rooms: next, activeRoomId: gardenId, inspiration: s.inspiration.map((p) => (p.roomId === drive.id ? { ...p, roomId: gardenId } : p)) }));
+          return true;
         },
         deleteRoom: (id) =>
           set((s) => {

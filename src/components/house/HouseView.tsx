@@ -25,6 +25,7 @@ import { activeDesign } from "@/lib/designs";
 import { CM_PER_UNIT } from "@/lib/units";
 import { outdoorColours } from "../viewport/Viewport3D";
 import type { FurniturePlacement, HousePlacement, Room } from "@/lib/types";
+import { CombineButton } from "../garden/CombineOutside";
 import { PlayButton } from "../live/LiveBar";
 import { HouseClock, HouseLamps, houseLights } from "../live/HouseLife";
 import { useShownRooms } from "@/lib/live/liveStore";
@@ -56,6 +57,7 @@ import { HouseRoomContext } from "../viewport/houseContext";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { AddOutside } from "../garden/AddOutside";
 import { PLAN_BEYOND_CM, streetCorners, streetLeaders } from "@/lib/garden/street";
+import type { OutsideKind } from "@/lib/garden/drawOutside";
 import { StreetPlan } from "../plan/StreetPlan";
 import { floorMaterial } from "@/lib/materials/floors";
 import { boundaryThickness, boundaryOf, isGarden } from "@/lib/garden/boundaries";
@@ -93,13 +95,26 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const locked = viewOnly || !!project?.houseLocked;
   const onShow = mode === "3d" ? floor : null;
   const plan = mode === "plan";
-  // rooms are drawn on a floor of the house; places outside have their own forms
   const floorShown = level === "outside" ? 0 : level;
   const [wantsToDraw, setDrawing] = React.useState(false);
-  const drawing = plan && wantsToDraw && level !== "outside" && !viewOnly;
-  const drawn = useRoomDrawing(rooms, floorShown, locked);
-  const connections = useConnections(rooms, floorShown);
+  const drawing = plan && wantsToDraw && !viewOnly;
+  const drawn = useRoomDrawing(rooms, level, locked);
   const [checking, setChecking] = React.useState(false);
+  // asked for from the Outside menu: straight to drawing it, wherever you were
+  const asked = useUIStore((s) => s.drawOutside);
+  const start = React.useEffectEvent((kind: OutsideKind) => {
+    useUIStore.getState().askToDraw(null);
+    drawn.clear();
+    drawn.setKind(kind);
+    setMode("plan");
+    setLevel("outside");
+    setChecking(false);
+    setDrawing(true);
+  });
+  React.useEffect(() => {
+    if (asked) start(asked);
+  }, [asked]);
+  const connections = useConnections(rooms, floorShown);
   const canCheck = plan && !viewOnly && level !== "outside" && !measuring && !drawing && rooms.some((r) => storeyOf(r) === level);
   const showLevel = (l: Storey) => {
     drawn.clear();
@@ -174,9 +189,9 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
             {rooms.length > 0 && <PlayButton />}
             {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
             {!viewOnly && <AddOutside />}
-            {!viewOnly && plan && !measuring && level !== "outside" && (
+            {!viewOnly && plan && !measuring && (
               <Button onClick={() => (drawn.clear(), setChecking(false), setDrawing(true))}>
-                <PenLine className="h-4 w-4" /> Draw rooms
+                <PenLine className="h-4 w-4" /> {level === "outside" ? "Draw outside" : "Draw rooms"}
               </Button>
             )}
             {canCheck && <ConnectionsButton connections={connections} open={checking} onClick={() => setChecking(!checking)} />}
@@ -203,7 +218,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       {mode === "plan" && !measuring && !drawing && !(canCheck && checking) && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
       </div>
       {designing && projectId && <ExteriorPanel projectId={projectId} rooms={rooms} {...outdoors.panel} />}
-      {drawing && <DrawPanel drawing={drawn} rooms={rooms} onDone={() => (drawn.clear(), setDrawing(false), setChecking(true))} />}
+      {drawing && <DrawPanel drawing={drawn} rooms={rooms} onDone={() => (drawn.clear(), setDrawing(false), setChecking(level !== "outside"))} />}
       {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={setCreating} />}
     </div>
   );
@@ -305,7 +320,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
     b.z1 = Math.max(b.z1, d.z1);
   }
   // clear ground all round to draw on
-  const pad = drawing ? (drawing.kept ? 150 : 300) : Math.max(padding > 0.05 ? 150 : 40, Math.max(b.x1 - b.x0, b.z1 - b.z0) * padding);
+  const pad = drawing ? (drawing.kept ? 150 : outside ? 600 : 300) : Math.max(padding > 0.05 ? 150 : 40, Math.max(b.x1 - b.x0, b.z1 - b.z0) * padding);
   const view = { x: b.x0 - pad, z: b.z0 - pad, w: b.x1 - b.x0 + 2 * pad, h: b.z1 - b.z0 + 2 * pad };
 
   const { camera, size, shown, zoomedIn, hold, zoomBy, fit } = usePlanCamera(svgRef, view, inPage);
@@ -441,7 +456,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
   };
 
   // a room being changed is drawn as it will be, with everything in it
-  const placed = (r: Room): Room => (drawing?.target?.id === r.id && drawing.draft ? { ...drawing.draft.room, name: r.name } : drag?.id === r.id ? { ...r, house: { ...r.house, xCm: drag.x, zCm: drag.z } } : r);
+  const placed = (r: Room): Room => drawing?.draft?.cut.find((g) => g.id === r.id) ?? (drawing?.target?.id === r.id && drawing.draft ? { ...drawing.draft.room, name: r.name } : drag?.id === r.id ? { ...r, house: { ...r.house, xCm: drag.x, zCm: drag.z } } : r);
 
   return (
     <div className="relative h-full w-full">
@@ -635,6 +650,7 @@ function RoomCard({ rooms, level, onOpen, onLevel, locked }: { rooms: Room[]; le
         </div>
       </div>
       <DesignCycler room={r} className="mb-2" />
+      <CombineButton room={r} className="mb-2 w-full" />
       <div className="grid grid-cols-2 gap-2">
         <NumberField label="From west" hint="cm" value={r.house.xCm} disabled={locked} min={-100000} max={100000} onCommit={(xCm) => set({ xCm })} />
         <NumberField label="From north" hint="cm" value={r.house.zCm} disabled={locked} min={-100000} max={100000} onCommit={(zCm) => set({ zCm })} />

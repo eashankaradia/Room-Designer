@@ -3,23 +3,30 @@
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { Check, DoorOpen, FlipVertical2, Plus, RotateCw, Trash2, TriangleAlert, Undo2, Unlock, X } from "lucide-react";
-import { Button, FieldLabel, NumberField, Switch, TextInput } from "@/components/ui";
+import { Button, FieldLabel, NumberField, Segmented, Switch, TextInput } from "@/components/ui";
 import { bestNeighbour, doorBetween, floorConnections, linksBetween, sharedWalls } from "@/lib/connections";
-import { boxCorners, freeName, likeRoom, namesFor, roomFromCorners, settleOutline, snapBox, snapNextCorner, stopsFor, type Corner, type Guide } from "@/lib/drawRoom";
+import { boxCorners, freeName, likeRoom, namesFor, OUTDOORS, roomFromCorners, settleOutline, snapBox, snapNextCorner, stopsFor, wallRound, type Corner, type Guide } from "@/lib/drawRoom";
 import { addCorner, boundsOf, DRAW_SHAPES, fitAround, inOrder, isBox, isRoomOutline, minSizeOf, mirrored, pullCorner, pullSide, setSide, shapeInBox, slideRoom, turned, type DrawShape } from "@/lib/drawShapes";
 import { lockedForMe } from "@/lib/designs";
 import { currentUserId } from "@/lib/cloud/me";
 import { keepWalls, leftOutside, outlineInHouse, reshapeRoom, wellInside } from "@/lib/reshapeRoom";
 import { featuresOffWalls } from "@/lib/geometry/shapeEdit";
 import { DEFAULT_ROOM_INPUT, ROOM_LIMITS } from "@/lib/defaults";
-import { isGarden } from "@/lib/garden/boundaries";
+import { boundaryOf, boundaryThickness, isGarden, placeNoun } from "@/lib/garden/boundaries";
+import { canCombine, combineLocked } from "@/lib/garden/combine";
+import { hasDrive } from "@/lib/garden/drives";
+import { GARAGE_WALL_CM, makeRoomIn, MIN_OUTSIDE_CM, OUTSIDE_NAMES, outsideFromCorners, reshapeOutside, sidesOf, wallFor, type OutsideChoices, type OutsideKind } from "@/lib/garden/drawOutside";
+import { PLAN_BEYOND_CM } from "@/lib/garden/street";
+import { floorMaterial } from "@/lib/materials/floors";
 import { areaCm2, isValidOutline, outerCorners, outline, setDrawnLength, wallsOf } from "@/lib/geometry/shape";
-import { levelName, overlappingRooms, storeyOf, svgTransform } from "@/lib/house";
+import { levelName, overlappingRooms, storeyOf, svgTransform, type Storey } from "@/lib/house";
 import { reconcileSharedDoors } from "@/lib/sharedDoors";
 import { useProjectStore } from "@/lib/store/projectStore";
 import type { PlanFrame } from "@/lib/planView";
-import type { Room } from "@/lib/types";
+import type { Room, WallSide } from "@/lib/types";
+import { SIDES } from "../garden/GardenForm";
 import { drawnSpot } from "../plan/ShapeEditor";
+import { StreetPlan } from "../plan/StreetPlan";
 import { MAX_WALL_CM, MeasurePill, MIN_WALL_CM, WallLengthInput } from "../plan/WallMeasure";
 
 /** Walls catch from this far away on screen, but never from further than this on the plan. */
@@ -53,8 +60,19 @@ interface Typing {
   from: Corner[];
 }
 
-/** Everything about the room being drawn on one floor of the plan. */
-export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
+const NO_CHOICES: OutsideChoices = { street: true };
+
+/** Everything about the room being drawn on one floor of the plan, or the driveway or garage drawn outside. */
+export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
+  const outdoors = storey === "outside";
+  const level = outdoors ? 0 : storey;
+  /** What is being drawn, outside. */
+  const [kind, setKind] = React.useState<OutsideKind>("driveway");
+  const [choices, setChoices] = React.useState<OutsideChoices>(NO_CHOICES);
+  /** Gardens it may be cut out of, where it's drawn over them. */
+  const [goRound, setGoRound] = React.useState<string[]>([]);
+  /** A driveway by the front garden becomes part of it, unless it's to be a place of its own. */
+  const [apartFrom, setApart] = React.useState(false);
   /** A room already on the plan that's being changed, rather than a new one drawn. */
   const [editing, setEditing] = React.useState<string | null>(null);
   const target = all.find((r) => r.id === editing);
@@ -63,6 +81,7 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
   const projectId = useProjectStore((s) => s.activeProjectId);
   const saveReshaped = useProjectStore((s) => s.saveReshaped);
   const addDrawnRoom = useProjectStore((s) => s.addDrawnRoom);
+  const combineOutside = useProjectStore((s) => s.combineOutside);
   /** Corners tapped so far, going round. */
   const [points, setPoints] = React.useState<Corner[]>([]);
   /** Where the wall or room being drawn has got to. */
@@ -83,8 +102,10 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
   const [doors, setDoors] = React.useState<Record<string, boolean>>({});
   const [note, setNote] = React.useState<{ text: string; bad?: boolean } | null>(null);
 
-  const thick = target?.wallThicknessCm ?? likeRoom(rooms, level)?.wallThicknessCm ?? DEFAULT_ROOM_INPUT.wallThicknessCm;
-  const stops = React.useMemo(() => stopsFor(rooms, level, thick), [rooms, level, thick]);
+  const indoorThick = target?.wallThicknessCm ?? likeRoom(rooms, level)?.wallThicknessCm ?? DEFAULT_ROOM_INPUT.wallThicknessCm;
+  const thick = !outdoors ? indoorThick : target ? wallRound(target) : wallFor(kind);
+  const page = outdoors ? OUTDOORS : level;
+  const stops = React.useMemo(() => stopsFor(rooms, page, thick), [rooms, page, thick]);
   const tol = (p: Pointer) => (p.free ? 0 : Math.min(CATCH_CM, Math.max(10, CATCH_PX / p.pxPerCm)));
 
   const clear = () => {
@@ -96,6 +117,8 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
     setTyping(null);
     setDoors({});
     setCarried(STILL);
+    setChoices(NO_CHOICES);
+    setGoRound([]);
     if (editing) setName("");
     setEditing(null);
   };
@@ -156,7 +179,7 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
   };
   const close = () => {
     if (!isValidOutline(points, 10)) return setNote({ text: CROSSED, bad: true });
-    const settled = settleOutline(points, stops, thick);
+    const settled = settleOutline(points, stops, outdoors ? GARAGE_WALL_CM : thick);
     if (!isRoomOutline(settled)) return setNote({ text: CROSSED, bad: true });
     finish(settled);
   };
@@ -165,18 +188,26 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
   const draft = React.useMemo(() => {
     if (!corners || !projectId) return null;
     const by = pulled?.carried ?? carried;
-    const bare = target
-      ? reshapeRoom({ ...target, house: { ...target.house, xCm: target.house.xCm + by.xCm, zCm: target.house.zCm + by.zCm } }, corners)
-      : roomFromCorners(projectId, "", corners, level, rooms);
-    const floor = rooms.filter((r) => !isGarden(r) && r.house.level === level);
+    const from = target && { ...target, house: { ...target.house, xCm: target.house.xCm + by.xCm, zCm: target.house.zCm + by.zCm } };
+    const made = outdoors && !from ? outsideFromCorners(kind, projectId, corners, rooms, choices) : null;
+    const bare = made?.room ?? (from ? (outdoors ? reshapeOutside(from, corners, rooms) : reshapeRoom(from, corners)) : roomFromCorners(projectId, "", corners, level, rooms));
+    // gardens it's drawn over, as they would be going round it
+    const ground = rooms.filter((r) => r.house.level === level && (outdoors || !isGarden(r)));
+    // a front garden it can be part of
+    const host = made && kind === "driveway" && !locked ? ground.find((g) => canCombine(g, bare) && !combineLocked([g], currentUserId())) : undefined;
+    const partOf = apartFrom ? undefined : host;
+    const over = overlappingRooms([...ground, bare]).filter((pair) => pair.includes(bare)).map(([a, b]) => (a === bare ? b : a)).filter((r) => r !== partOf);
+    const giveWay = !outdoors || locked ? [] : over.flatMap((g) => (g.designs.some((d) => lockedForMe(d, currentUserId())) ? [] : (makeRoomIn(g, bare, rooms) ?? [])));
+    const cut = giveWay.filter((g) => goRound.includes(g.id));
+    const floor = ground.map((r) => cut.find((g) => g.id === r.id) ?? r);
     // a door already in the wall it's drawn against becomes its door too
     const joinedTo = (room: Room) =>
       new Set(linksBetween(reconcileSharedDoors([...floor, room], projectId, { movedRoomId: target?.id })).filter((l) => l.a === room.id || l.b === room.id).map((l) => (l.a === room.id ? l.b : l.a)));
     const already = joinedTo(bare);
     const before = target && joinedTo(target);
-    const beside = floor.filter((r) => sharedWalls(bare, r).some((s) => s.to - s.from > 20));
+    const beside = isGarden(bare) ? [] : floor.filter((r) => !isGarden(r) && sharedWalls(bare, r).some((s) => s.to - s.from > 20));
     const possible = beside.filter((r) => !already.has(r.id) && doorBetween(bare, r));
-    const suggested = target || already.size ? undefined : bestNeighbour(bare, possible)?.id;
+    const suggested = target || outdoors || already.size ? undefined : bestNeighbour(bare, possible)?.id;
     let room = bare;
     const neighbours = beside.map((other) => {
       const on = doors[other.id] ?? other.id === suggested;
@@ -184,29 +215,45 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
       if (door) room = { ...room, features: [...room.features, door] };
       return { room: other, joined: already.has(other.id), possible: possible.includes(other), door: !!door };
     });
-    const overlaps = overlappingRooms([...floor, bare]).filter((pair) => pair.includes(bare)).map(([a, b]) => (a === bare ? b : a));
+    const overlaps = over.filter((r) => !cut.some((g) => g.id === r.id));
     // rooms it nearly touches, if it touches none
-    const near = beside.length || !floor.length ? undefined : floorConnections([...floor, bare], level).cutOff.find((c) => c.gap && [c.gap.room.id, c.gap.other.id].includes(bare.id))?.gap;
+    const near = outdoors || beside.length || !floor.length ? undefined : floorConnections([...floor, bare], level).cutOff.find((c) => c.gap && [c.gap.room.id, c.gap.other.id].includes(bare.id))?.gap;
     // what changing a room's walls has upset
     const upset = target && before && {
       doors: floor.filter((r) => before.has(r.id) && !already.has(r.id)).map((r) => r.name),
       tooWide: featuresOffWalls(bare).length,
       outside: leftOutside(target, bare),
     };
-    return { room, neighbours, overlaps, near, upset };
-  }, [corners, projectId, level, rooms, doors, target, carried, pulled]);
+    // does the garage's big door come out on a driveway?
+    const drives = floor.filter(hasDrive);
+    const opensOnto = bare.outside !== "garage" || !drives.length ? undefined : (drives.find((r) => already.has(r.id))?.name ?? null);
+    const items = cut.reduce((n, g) => n + leftOutside(rooms.find((r) => r.id === g.id)!, g), 0);
+    return { room, neighbours, overlaps, near, upset, side: made?.side, giveWay, cut, items, opensOnto, host, partOf };
+  }, [corners, projectId, level, rooms, doors, target, carried, pulled, outdoors, kind, choices, goRound, apartFrom, locked]);
   /** The outline cut back to go round the rooms it runs over. */
   const fitted = React.useMemo(() => {
-    const round = kept && draft?.overlaps.length ? fitAround(kept, rooms, level, thick) : null;
+    const round = kept && draft?.overlaps.length ? fitAround(kept, rooms.map((r) => draft.cut.find((g) => g.id === r.id) ?? r), page, thick) : null;
     return round && keepWalls(kept!, round);
-  }, [kept, draft, rooms, level, thick]);
+  }, [kept, draft, rooms, page, thick]);
 
   return {
     level,
+    outdoors,
+    kind,
+    setKind,
+    /** What it's called in a sentence. */
+    noun: target ? placeNoun(target) : outdoors ? kind : "room",
+    choices,
+    choose: (patch: Partial<OutsideChoices>) => setChoices({ ...choices, ...patch }),
+    /** Cut a garden back to go round it, or put it back as it was. */
+    setGoRound: (id: string, on: boolean) => setGoRound(on ? [...goRound, id] : goRound.filter((x) => x !== id)),
+    setPartOf: (on: boolean) => setApart(!on),
     /** The room being changed, as it was. */
     target,
+    /** Everything round it. */
+    around: rooms,
     /** Rooms on this floor that can be changed. */
-    editable: rooms.filter((r) => storeyOf(r) === level),
+    editable: rooms.filter((r) => storeyOf(r) === storey),
     locked,
     edit,
     points,
@@ -267,8 +314,8 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
         setNote(null);
         return apart(d.corners[0], d.corners[1]) < 10 ? undefined : setPoints(d.corners);
       }
-      const least = minSizeOf(shape);
-      if (d.box.x1 - d.box.x0 < least || d.box.z1 - d.box.z0 < least) return setNote({ text: `That's too small for ${shape === "box" ? "a room" : "this shape"}. Drag out at least ${least} × ${least} cm.`, bad: true });
+      const least = Math.max(minSizeOf(shape), outdoors ? MIN_OUTSIDE_CM[kind] : 0);
+      if (d.box.x1 - d.box.x0 < least || d.box.z1 - d.box.z0 < least) return setNote({ text: `That's too small for ${shape !== "box" ? "this shape" : outdoors ? `a ${kind}` : "a room"}. Drag out at least ${least} × ${least} cm.`, bad: true });
       finish(d.corners);
     },
     /** A tap puts a corner down, or acts on what it lands on: a measurement to type, or a + to add a corner. */
@@ -276,7 +323,7 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
       const { kind, i } = partOf(part ?? "");
       if (!kept) {
         // well inside a room already there means that room; nearer its walls is a corner of a new one
-        const on = points.length ? undefined : rooms.find((r) => storeyOf(r) === level && wellInside(r, p.at, CATCH_PX / p.pxPerCm));
+        const on = points.length ? undefined : rooms.find((r) => storeyOf(r) === storey && wellInside(r, p.at, CATCH_PX / p.pxPerCm));
         return on ? edit(on) : place(p);
       }
       // straight away, inside the tap, or an iPhone doesn't bring up its keyboard
@@ -329,15 +376,21 @@ export function useRoomDrawing(all: Room[], level: number, locked: boolean) {
       if (target) {
         const { room } = draft;
         const called = name.trim() || target.name;
-        if (room !== target || called !== target.name) saveReshaped({ ...room, name: called });
+        if (room !== target || called !== target.name || draft.cut.length) saveReshaped({ ...room, name: called }, draft.cut);
         clear();
         return setNote({ text: `${called} saved.` });
       }
-      const called = name.trim() || freeName("New room", rooms);
-      addDrawnRoom({ ...draft.room, name: called });
+      const called = name.trim() || freeName(outdoors ? OUTSIDE_NAMES[kind] : "New room", rooms);
+      if (draft.partOf && combineOutside(draft.partOf.id, { ...draft.room, name: called })) {
+        clear();
+        setName("");
+        return setNote({ text: `${called} added to ${draft.partOf.name}.` });
+      }
+      addDrawnRoom({ ...draft.room, name: called }, draft.cut);
       const joined = draft.neighbours.filter((n) => n.joined || n.door).map((n) => n.room.name);
       clear();
       setName("");
+      if (outdoors) return setNote({ text: `${called} added${draft.opensOnto ? `, with its door onto ${draft.opensOnto}` : ""}.` });
       setNote({ text: `${called} added${joined.length ? `, with a door to ${joined.join(" and ")}` : ""}.` });
     },
   };
@@ -404,7 +457,7 @@ export function DrawnRoom({ drawing, pxPerCm, shown }: { drawing: RoomDrawing; p
         <circle key={i} cx={p.xCm} cy={p.zCm} r={px(i === 0 ? 8 : 5)} fill={i === 0 ? "#b07a3e" : "#fff"} stroke="#b07a3e" strokeWidth={px(2)} />
       ))}
       {pillsThatFit(pills, px).map(({ key, ...pill }) => <MeasurePill key={key} {...pill} px={px} />)}
-      {draft && !drawing.target && <DraftRoom room={draft.room} px={px} clash={draft.overlaps.length > 0} />}
+      {draft && !drawing.target && (isGarden(draft.room) ? <DraftGround room={draft.room} rooms={drawing.around} px={px} clash={draft.overlaps.length > 0} /> : <DraftRoom room={draft.room} px={px} clash={draft.overlaps.length > 0} />)}
       {corners && <DraftHandles corners={corners} px={px} typing={typing?.i} />}
     </g>
   );
@@ -504,11 +557,25 @@ function DraftRoom({ room, px, clash }: { room: Room; px: (n: number) => number;
   );
 }
 
+/** A drawn driveway before it's added: its ground, the house wall along it and the road past it. */
+function DraftGround({ room, rooms, px, clash }: { room: Room; rooms: Room[]; px: (n: number) => number; clash: boolean }) {
+  return (
+    <g transform={svgTransform(room)} data-testid="room-draft">
+      {room.street && <StreetPlan room={room} rooms={[...rooms, room]} beyond={PLAN_BEYOND_CM} />}
+      <polygon points={outline(room).map((p) => `${p.x},${p.z}`).join(" ")} fill={floorMaterial(room.floorMaterial).swatch} stroke={clash ? "#b4532a" : "#b07a3e"} strokeWidth={px(3)} />
+      {wallsOf(room).map((w) => {
+        const b = boundaryOf(room, w.id);
+        return b.style === "house" && <line key={w.id} x1={w.a.x} y1={w.a.z} x2={w.b.x} y2={w.b.z} stroke="#5b524a" strokeWidth={Math.max(boundaryThickness(b) / 2, px(5))} />;
+      })}
+    </g>
+  );
+}
+
 /** The shapes to drag out, each with a small outline of itself. */
 function ShapePicker({ drawing }: { drawing: RoomDrawing }) {
   return (
-    <div className="mb-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Shape of the room" data-testid="draw-shapes">
-      {DRAW_SHAPES.map(({ id, label }) => (
+    <div className="mb-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={`Shape of the ${drawing.noun}`} data-testid="draw-shapes">
+      {DRAW_SHAPES.filter((s) => !drawing.outdoors || s.id !== "bay").map(({ id, label }) => (
         <button
           key={id}
           type="button"
@@ -539,6 +606,14 @@ export function DrawPanel({ drawing, rooms, onDone }: { drawing: RoomDrawing; ro
   const { points, draft, corners, level, note } = drawing;
   const { clear, undo } = drawing;
   const busy = !!corners || points.length > 0;
+  // on a phone the plan gets what the panel leaves, so a warning coming up mid-drag would move the plan under the finger
+  const box = React.useRef<HTMLDivElement>(null);
+  const height = React.useRef(0);
+  React.useLayoutEffect(() => {
+    const el = box.current!;
+    el.style.height = drawing.pulling ? `${height.current}px` : "";
+    if (!drawing.pulling) height.current = el.getBoundingClientRect().height;
+  });
   // Escape backs out a step at a time; other keys here would switch the view and lose the drawing
   const onKey = React.useEffectEvent((e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null;
@@ -566,9 +641,9 @@ export function DrawPanel({ drawing, rooms, onDone }: { drawing: RoomDrawing; ro
   }, []);
 
   return (
-    <div className="z-10 max-h-[55%] w-full shrink-0 overflow-y-auto border-t border-line bg-surface p-3 sm:max-h-none sm:w-[300px] sm:border-r sm:border-t-0 sm:p-4" data-testid="draw-panel">
+    <div ref={box} className="z-10 max-h-[55%] w-full shrink-0 overflow-y-auto border-t border-line bg-surface p-3 sm:max-h-none sm:w-[300px] sm:border-r sm:border-t-0 sm:p-4" data-testid="draw-panel">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-[14px] font-semibold text-ink">{draft ? (drawing.target ? `Change ${drawing.target.name}` : "New room") : `Draw on the ${levelName(level).toLowerCase()}`}</h2>
+        <h2 className="text-[14px] font-semibold text-ink">{draft ? (drawing.target ? `Change ${drawing.target.name}` : `New ${drawing.noun}`) : drawing.outdoors ? "Draw outside" : `Draw on the ${levelName(level).toLowerCase()}`}</h2>
         {!draft && (
           <Button size="sm" variant={busy ? "secondary" : "primary"} onClick={onDone}>
             <Check className="h-3.5 w-3.5" /> Done
@@ -584,7 +659,7 @@ export function DrawPanel({ drawing, rooms, onDone }: { drawing: RoomDrawing; ro
         <DraftForm key={drawing.target?.id ?? "new"} drawing={drawing} draft={draft} corners={corners} rooms={rooms} />
       ) : points.length ? (
         <>
-          <p className="text-[12.5px] leading-snug text-ink-soft">Tap each corner in turn, then tap the first one to close the room.</p>
+          <p className="text-[12.5px] leading-snug text-ink-soft">Tap each corner in turn, then tap the first one to close the {drawing.noun}.</p>
           {points.length > 1 && (
             <div className="mt-2 max-w-40">
               <NumberField label="Last wall" value={Math.round(apart(points[points.length - 2], points[points.length - 1]) * 10) / 10} min={MIN_WALL_CM} max={MAX_WALL_CM} onCommit={drawing.setLastWall} />
@@ -595,24 +670,29 @@ export function DrawPanel({ drawing, rooms, onDone }: { drawing: RoomDrawing; ro
               <Undo2 className="h-3.5 w-3.5" /> Undo corner
             </Button>
             <Button size="sm" variant="primary" className="ml-auto" disabled={points.length < 3} onClick={drawing.close}>
-              <Check className="h-3.5 w-3.5" /> Close the room
+              <Check className="h-3.5 w-3.5" /> Close the {drawing.noun}
             </Button>
           </div>
         </>
       ) : (
         <>
+          {drawing.outdoors && (
+            <div className="mb-2">
+              <Segmented<OutsideKind> ariaLabel="What to draw" value={drawing.kind} onChange={drawing.setKind} options={[{ value: "driveway", label: "Driveway" }, { value: "garage", label: "Garage" }]} />
+            </div>
+          )}
           <ShapePicker drawing={drawing} />
           <p className="text-[12.5px] leading-snug text-ink-soft">
             {drawing.shape === "corners" ? (
               <>
-                <b className="font-semibold text-ink">Tap</b> each corner of the room in turn. Walls can go at any angle.
+                <b className="font-semibold text-ink">Tap</b> each corner of the {drawing.noun} in turn. Sides can go at any angle.
               </>
             ) : (
               <>
-                <b className="font-semibold text-ink">Drag</b> from one corner of the room to the opposite one. You can pull its walls about before you add it.
+                <b className="font-semibold text-ink">Drag</b> from one corner of the {drawing.noun} to the opposite one. You can pull its sides about before you add it.
               </>
             )}{" "}
-            Walls catch on the rooms next to them.
+            {drawing.outdoors ? "Its sides catch on the house and what's round it." : "Walls catch on the rooms next to them."}
             <span className="pointer-fine:hidden"> Use two fingers to zoom and move around.</span>
           </p>
           <EditPicker drawing={drawing} projectId={rooms[0]?.projectId} />
@@ -628,10 +708,10 @@ function EditPicker({ drawing, projectId }: { drawing: RoomDrawing; projectId?: 
   if (!drawing.editable.length) return null;
   return (
     <div className="mt-3 border-t border-line pt-2.5" data-testid="edit-rooms">
-      <p className="text-[12.5px] font-semibold text-ink">Change a room</p>
+      <p className="text-[12.5px] font-semibold text-ink">{drawing.outdoors ? "Change what's there" : "Change a room"}</p>
       {drawing.locked ? (
         <div className="mt-1 flex items-center justify-between gap-2">
-          <p className="text-[12px] text-ink-soft">Rooms are locked in place.</p>
+          <p className="text-[12px] text-ink-soft">{drawing.outdoors ? "Everything is" : "Rooms are"} locked in place.</p>
           <Button size="sm" onClick={() => projectId && setHouseLocked(projectId, false)}>
             <Unlock className="h-3.5 w-3.5" /> Unlock
           </Button>
@@ -671,11 +751,48 @@ function Upset({ upset, name }: { upset: { doors: string[]; tooWide: number; out
   );
 }
 
+/** Which way a drawn garage's door faces or where a driveway's road is, and what gives way to it. */
+function OutsideFields({ drawing, draft }: { drawing: RoomDrawing; draft: NonNullable<RoomDrawing["draft"]> }) {
+  const { room, side, cut, items, opensOnto, host, partOf } = draft;
+  const garage = room.outside === "garage";
+  const sides = sidesOf(room);
+  return (
+    <div className="space-y-2.5" data-testid="outside-fields">
+      {host && <Switch label={`Part of ${host.name}`} description={partOf ? "One place, with the driveway laid in it" : "A place of its own"} checked={!!partOf} onChange={drawing.setPartOf} />}
+      {!drawing.target && !garage && <Switch label="Road and pavement" checked={drawing.choices.street} onChange={(street) => drawing.choose({ street })} />}
+      {side && (garage || drawing.choices.street) && (
+        <div>
+          <p className="mb-1.5 text-[12px] text-ink-soft">{garage ? "Side its door is on" : "Side the road is on"}</p>
+          <Segmented<WallSide> ariaLabel={garage ? "Side its door is on" : "Side the road is on"} value={side} onChange={(s) => drawing.choose({ side: s })} options={SIDES.filter((s) => sides.includes(s.value))} />
+        </div>
+      )}
+      {opensOnto !== undefined && (
+        <p className={opensOnto ? "text-[12.5px] text-[#3f7a4b]" : "text-[12.5px] text-ink-soft"} data-testid="opens-onto">
+          {opensOnto ? `Its door opens onto ${opensOnto}.` : "Its door doesn't open onto the driveway."}
+        </p>
+      )}
+      {cut.map((g) => (
+        <div key={g.id} className="flex items-center justify-between gap-2" data-testid="goes-round">
+          <p className="text-[12.5px] text-ink-soft">{g.name} goes round it.</p>
+          <Button type="button" size="sm" onClick={() => drawing.setGoRound(g.id, false)}>
+            Put it back
+          </Button>
+        </div>
+      ))}
+      {items > 0 && (
+        <p className="flex gap-1.5 text-[12.5px] text-[#8a5a1f]">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {items === 1 ? "1 thing" : `${items} things`} in {cut.map((g) => g.name).join(" and ")} will be outside its edge.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DraftForm({ drawing, draft, corners, rooms }: { drawing: RoomDrawing; draft: NonNullable<RoomDrawing["draft"]>; corners: Corner[]; rooms: Room[] }) {
-  const { room, neighbours, overlaps, near, upset } = draft;
+  const { room, neighbours, overlaps, near, upset, giveWay } = draft;
   const { target } = drawing;
   const size = boundsOf(corners);
-  const names = namesFor(drawing.level).map((n) => freeName(n, rooms));
+  const names = drawing.outdoors ? [] : namesFor(drawing.level).map((n) => freeName(n, rooms));
   return (
     <form
       className="space-y-3"
@@ -685,10 +802,10 @@ function DraftForm({ drawing, draft, corners, rooms }: { drawing: RoomDrawing; d
       }}
     >
       <div>
-        <FieldLabel htmlFor="drawn-name">Room name</FieldLabel>
+        <FieldLabel htmlFor="drawn-name">{drawing.outdoors ? "Name" : "Room name"}</FieldLabel>
         {/* 16px on a phone, or an iPhone zooms the page in on the box */}
-        <TextInput id="drawn-name" value={drawing.name} onChange={(e) => drawing.setName(e.target.value)} placeholder="e.g. Bedroom" autoComplete="off" className="text-[16px] sm:text-[13px]" />
-        {!target && <div className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5 sm:flex-wrap" role="group" aria-label="Common names">
+        <TextInput id="drawn-name" value={drawing.name} onChange={(e) => drawing.setName(e.target.value)} placeholder={drawing.outdoors ? freeName(OUTSIDE_NAMES[drawing.kind], rooms) : "e.g. Bedroom"} autoComplete="off" className="text-[16px] sm:text-[13px]" />
+        {names.length > 0 && !target && <div className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5 sm:flex-wrap" role="group" aria-label="Common names">
           {names.map((n) => (
             <button key={n} type="button" aria-pressed={drawing.name === n} onClick={() => drawing.setName(n)} className="min-h-7 shrink-0 rounded-full border border-line px-2.5 text-[12px] text-ink-soft hover:border-line-strong aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas">
               {n}
@@ -709,7 +826,7 @@ function DraftForm({ drawing, draft, corners, rooms }: { drawing: RoomDrawing; d
       )}
       <div className="space-y-1.5">
         <p className="text-[12px] leading-snug text-ink-soft">
-          Drag a wall, a corner or the whole room to move it. Tap <b className="font-semibold text-ink">+</b> to add a corner, or a measurement to type it.
+          Drag a {drawing.outdoors ? "side" : "wall"}, a corner or the whole {drawing.noun} to move it. Tap <b className="font-semibold text-ink">+</b> to add a corner, or a measurement to type it.
           <span className="pointer-fine:hidden"> Zoom in to see them all.</span>
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -730,14 +847,20 @@ function DraftForm({ drawing, draft, corners, rooms }: { drawing: RoomDrawing; d
           )}
         </div>
       </div>
+      {drawing.outdoors && <OutsideFields drawing={drawing} draft={draft} />}
       {upset && <Upset upset={upset} name={room.name} />}
       {overlaps.length > 0 && (
         <div className="space-y-1.5">
           <p className="flex gap-1.5 text-[12.5px] text-danger">
-            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Overlaps {overlaps.map((r) => r.name).join(" and ")}.{drawing.fitted ? "" : target ? " Pull its walls clear." : " Pull its walls clear, or draw it again."}
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Overlaps {overlaps.map((r) => r.name).join(" and ")}.{drawing.fitted ? "" : target ? " Pull its sides clear." : " Pull its sides clear, or draw it again."}
           </p>
+          {giveWay.filter((g) => overlaps.some((r) => r.id === g.id)).map((g) => (
+            <Button key={g.id} type="button" size="sm" variant="primary" onClick={() => drawing.setGoRound(g.id, true)}>
+              Cut it out of {g.name}
+            </Button>
+          ))}
           {drawing.fitted && (
-            <Button type="button" size="sm" variant="primary" onClick={drawing.fitRound}>
+            <Button type="button" size="sm" variant={giveWay.length ? "secondary" : "primary"} onClick={drawing.fitRound}>
               Fit it round {overlaps.map((r) => r.name).join(" and ")}
             </Button>
           )}
@@ -764,7 +887,7 @@ function DraftForm({ drawing, draft, corners, rooms }: { drawing: RoomDrawing; d
           ))}
         </div>
       ) : (
-        !overlaps.length && rooms.some((r) => !isGarden(r) && r.house.level === drawing.level) && (
+        !drawing.outdoors && !overlaps.length && rooms.some((r) => !isGarden(r) && r.house.level === drawing.level) && (
           <p className="text-[12.5px] text-ink-soft" data-testid="draft-apart">
             {near ? `Not touching another room. ${near.room.id === room.id ? near.other.name : near.room.name} is ${near.cm} cm away.` : "Not touching another room yet."}
           </p>
@@ -775,7 +898,7 @@ function DraftForm({ drawing, draft, corners, rooms }: { drawing: RoomDrawing; d
           {target ? <X className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />} {target ? "Cancel" : "Draw again"}
         </Button>
         <Button type="submit" size="sm" variant="primary" className="ml-auto">
-          {target ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {target ? "Save changes" : "Add this room"}
+          {target ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {target ? "Save changes" : `Add this ${drawing.noun}`}
         </Button>
       </div>
     </form>

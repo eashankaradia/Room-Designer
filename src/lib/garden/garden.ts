@@ -6,6 +6,7 @@ import { houseBounds, isOutside } from "../house";
 import { editLighting, defaultRoomLighting } from "../lighting";
 import type { Boundary, FloorMaterialId, GarageDoor, HousePlacement, Room, RoomCompass, WallId, WallSide } from "../types";
 import { boundaryIn, isGarden } from "./boundaries";
+import { driveways } from "./drives";
 import { defaultStreet } from "./street";
 
 /**
@@ -76,7 +77,7 @@ const isOutsideDoor = (f: Room["features"][number]) =>
 const OPPOSITE: Record<WallSide, WallSide> = { north: "south", south: "north", east: "west", west: "east" };
 
 /** The side of the house a place outside is on: the way its road is, otherwise by where its middle is. */
-function sideOfHouse(r: Room, rooms: Room[]): WallSide {
+export function sideOfHouse(r: Room, rooms: Room[]): WallSide {
   const b = houseBounds(indoors(rooms));
   const q = rect(r);
   // off a corner of the house it could be either: the road says which way it faces
@@ -89,7 +90,7 @@ function sideOfHouse(r: Room, rooms: Room[]): WallSide {
 }
 
 /** The ground floor rooms people live in. */
-const indoors = (rooms: Room[]) => rooms.filter((r) => !isOutside(r) && r.house.level === 0);
+export const indoors = (rooms: Room[]) => rooms.filter((r) => !isOutside(r) && r.house.level === 0);
 
 /** The best guess at the front of the house: where the front garden or drive already is, across from the back garden, or where the front door is. */
 export function frontSide(rooms: Room[]): WallSide {
@@ -212,13 +213,13 @@ export function placeOutdoors(rooms: Room[], g: GardenInput): Spot {
 }
 
 /** The way a wall of a room looks out, in the house plan. */
-function facing(r: Room, wall: WallId): WallSide | null {
+export function facing(r: Room, wall: WallId): WallSide | null {
   const base = { north: 0, east: 1, south: 2, west: 3 }[wall];
   return base === undefined ? null : (["north", "east", "south", "west"] as const)[(base + r.house.rotationDeg / 90) % 4];
 }
 
 /** Is there house or garage right behind most of this side of a place? */
-function backed(room: Room, side: WallSide, rooms: Room[]): boolean {
+export function backed(room: Room, side: WallSide, rooms: Room[]): boolean {
   const q = rect(room);
   const alongX = side === "north" || side === "south";
   const [a0, a1] = alongX ? [q.x0, q.x1] : [q.z0, q.z1];
@@ -298,7 +299,7 @@ const FORECOURT_CM = 100;
  */
 function placeGarage(rooms: Room[], g: GarageInput, size: { w: number; d: number }, wall: number): Spot {
   const house = indoors(rooms);
-  const drive = rooms.find((r) => r.outside === "driveway");
+  const drive = driveways(rooms)[0];
   if (!house.length && !drive) return { xCm: 0, zCm: 0 };
   const b = houseBounds(house.length ? house : [drive!]);
   const alongX = g.side === "north" || g.side === "south";
