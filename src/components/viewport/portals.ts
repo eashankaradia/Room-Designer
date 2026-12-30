@@ -6,6 +6,9 @@ import * as THREE from "three";
  * from another angle needs that picture drawn again from there.
  */
 
+/** Name of the panes in the openings stairs go through. */
+export const STAIR_PANE = "stair-pane";
+
 /** drei's portal material: the picture, and the size of what it is shown on. */
 type PaneMaterial = THREE.ShaderMaterial & { map: THREE.Texture | null; resolution: THREE.Vector2 };
 
@@ -32,6 +35,9 @@ const within = (o: THREE.Object3D, root: THREE.Object3D) => {
   for (; top.parent; top = top.parent) shown &&= top.visible;
   return shown && top === root;
 };
+
+/** The scene seen through a pane, if it is one. */
+export const insideOf = (pane: THREE.Object3D): THREE.Scene | undefined => [...portals].find((p) => p.pane.current === pane)?.inside;
 
 /** Pictures through the panes of a scene, for a camera beside the main one. */
 export class PortalPictures {
