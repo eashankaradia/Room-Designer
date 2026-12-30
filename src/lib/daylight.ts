@@ -1,4 +1,5 @@
 import type { ArchitecturalFeature, Room, RoomCompass, Season, WallId, WindowDressing, WindowDressingKind } from "./types";
+import { glassLets } from "./joineryChoices";
 import { blackedOut, blackoutStops } from "./blackout";
 import { surfaceM2, wallById, type ShapeRoom } from "./geometry/shape";
 
@@ -78,14 +79,16 @@ export function glazing(room: Pick<Room, "features">) {
   let glass = 0;
   let open = 0;
   let black = 0;
+  let lit = 0;
   for (const f of room.features) {
     if (!isGlazed(f)) continue;
     const a = (f.widthCm * f.heightCm) / 10000;
     glass += a;
     open += a * windowOpenness(f);
+    lit += a * windowOpenness(f) * glassLets(f.glass);
     black += a * blackedOut(f.dressing);
   }
-  return { glassM2: glass, openM2: open, openness: glass > 0 ? open / glass : 0, blackout: glass > 0 ? black / glass : 0 };
+  return { glassM2: glass, openM2: open, /** as much clear glass as would let in the same light */ litM2: lit, openness: glass > 0 ? open / glass : 0, blackout: glass > 0 ? black / glass : 0 };
 }
 
 /**
@@ -96,8 +99,8 @@ export function glazing(room: Pick<Room, "features">) {
  */
 export function daylightLux(room: ShapeRoom & Pick<Room, "features" | "ceilingHeightCm">, daylight: number): { lux: number; dfPct: number } {
   const A = surfaceM2(room);
-  const { openM2 } = glazing(room);
-  const df = (0.7 * openM2 * 65) / (A * (1 - 0.25));
+  const { litM2 } = glazing(room);
+  const df = (0.7 * litM2 * 65) / (A * (1 - 0.25));
   return { lux: (df / 100) * 10000 * Math.min(1.5, Math.max(0, daylight)), dfPct: df };
 }
 

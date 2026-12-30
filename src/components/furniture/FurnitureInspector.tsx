@@ -24,6 +24,7 @@ import { tvSize, typeName } from "@/lib/furniture/catalog";
 import { TvPanelSection, TvBackboardSection } from "./TvPanelDesigner";
 import { OptionsSection } from "./OptionsSection";
 import { BedSection } from "./BedSection";
+import { FrameSection } from "./FrameSection";
 import { PutOnSelect } from "./PutOn";
 import { StorageDesignSection } from "./StorageDesign";
 import { StorageSection } from "./StorageSection";
@@ -40,6 +41,7 @@ import { hangingColor } from "@/lib/curtains";
 import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { carDef } from "@/lib/furniture/cars";
+import { hasFrame, usualFinish } from "@/lib/furniture/frames";
 import { householdDef } from "@/lib/furniture/household";
 import { CLOCKS, CLOCK_FACES, clockDef, clockFace, clockPatch } from "@/lib/furniture/clocks";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
@@ -233,6 +235,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       )}
 
       {design && <Section title="Design">{design}</Section>}
+      {hasFrame(f) && f.modelKind !== "manufacturer" && <FrameSection room={room} f={f} set={set} locked={locked} />}
 
       <TerrainSection f={f} set={set} locked={locked} />
       {f.category === "garden" && f.modelKind !== "manufacturer" && (
@@ -252,7 +255,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       <Section title="Materials & colours" fold="Colours & finishes">
         {madeOf ? (
-          <MaterialsEditor key={f.id} f={f} set={set} setParams={setParams} locked={locked} nearby={roomColours} labels={labels} plainMain={cordOnly} hideAccent={f.category === "bed"} />
+          <MaterialsEditor key={f.id} f={usualFinish(f) ? { ...f, finish: { main: usualFinish(f), ...f.finish } } : f} set={set} setParams={setParams} locked={locked} nearby={roomColours} labels={labels} plainMain={cordOnly} hideAccent={f.category === "bed"} />
         ) : (
           <div className="space-y-4">
             {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
@@ -670,9 +673,10 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
   }
   if (f.category === "coffeeTable" || f.category === "diningTable" || f.category === "sideTable" || f.category === "rug" || f.category === "mirror") {
     rows.push(
-      <Row key="shape" label="Shape">
-        <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }, ...(f.category === "mirror" ? [{ value: "arch" as const, label: "Arched" }] : [])]} />
-      </Row>,
+      <div key="shape" className={cx(f.category === "mirror" ? "space-y-1.5 [&_button]:px-2" : "flex items-center justify-between gap-3")}>
+        <span className="block text-[12.5px] text-ink-soft">Shape</span>
+        <Segmented ariaLabel="Shape" value={p.shape ?? "rect"} onChange={guard((shape) => setParams({ shape }))} options={[{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }, { value: "oval", label: "Oval" }, ...(f.category === "mirror" ? [{ value: "arch" as const, label: "Arched" }, { value: "organic" as const, label: "Organic" }] : [])]} />
+      </div>,
     );
   }
   if (f.category === "wardrobe") rows.push(...wardrobeRows(f, setParams, locked));
@@ -1026,19 +1030,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
       );
   }
   if (f.category === "wallArt") {
-    const style = p.artFrame ?? "thin";
-    rows.push(
-      <ArtPicker key="art" params={p} setParams={(patch) => !locked && setParams(patch)} locked={locked} />,
-      <Row key="artFrame" label="Frame">
-        <Segmented
-          ariaLabel="Frame"
-          value={style}
-          onChange={guard((artFrame: "thin" | "box" | "canvas") => setParams({ artFrame }, { depthCm: artFrame === "box" ? 4 : artFrame === "canvas" ? 4 : 3 }))}
-          options={[{ value: "thin", label: "Thin" }, { value: "box", label: "Box" }, { value: "canvas", label: "Canvas" }]}
-        />
-      </Row>,
-    );
-    if (style !== "canvas") rows.push(<Switch key="artMount" label="White mount" description="A card border around the picture" checked={!!p.artMount} disabled={locked} onChange={(artMount) => setParams({ artMount })} />);
+    rows.push(<ArtPicker key="art" params={p} setParams={(patch) => !locked && setParams(patch)} locked={locked} />);
     rows.push(<Switch key="pictureLight" label="Light above it" description="A picture light fixed over the frame" checked={!!p.pictureLight} disabled={locked} onChange={(pictureLight) => {
       setParams({ pictureLight }, pictureLight && !f.light ? { light: newLight({ pictureLight }) } : {});
       if (pictureLight) onNewLight?.();
@@ -1337,8 +1329,13 @@ function PersonSection({ room, person, set, locked }: { room: Room; person: Furn
             {formatFeetInches(person.heightCm)} tall, or {Math.round(person.heightCm)} cm.{isChild(person) ? " Under 4 ft 7 they have a child's build." : ""}
           </p>
         </div>
-        <Swatches label="Skin" colours={SKIN_TONES} value={person.params.skin ?? DEFAULT_SKIN} disabled={locked} onPick={(skin) => param({ skin })} />
-        <Swatches label="Hair" colours={HAIR_COLOURS} value={person.params.hair ?? DEFAULT_HAIR} disabled={locked} onPick={(hair) => param({ hair })} />
+        <Switch label="Plain figure, for scale" description="All one grey, to judge sizes by." checked={!!person.params.plain} onChange={(plain) => param({ plain: plain || undefined })} />
+        {!person.params.plain && (
+          <>
+            <Swatches label="Skin" colours={SKIN_TONES} value={person.params.skin ?? DEFAULT_SKIN} disabled={locked} onPick={(skin) => param({ skin })} />
+            <Swatches label="Hair" colours={HAIR_COLOURS} value={person.params.hair ?? DEFAULT_HAIR} disabled={locked} onPick={(hair) => param({ hair })} />
+          </>
+        )}
         <Segmented<"stand" | "sit" | "walk">
           ariaLabel="Pose"
           value={pose}

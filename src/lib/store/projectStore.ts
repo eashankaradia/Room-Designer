@@ -19,7 +19,7 @@ import * as SE from "../geometry/shapeEdit";
 import type { LightSettings, RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
-import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
@@ -71,7 +71,7 @@ export interface ProjectState {
   /** Use another scheme. The one put away keeps its windows and doors. */
   switchExterior: (projectId: string, id: string) => void;
   /** Give every window of the home the same look, in one step. */
-  setOpenings: (projectId: string, look: Pick<OpeningLook, "frameColor">) => void;
+  setOpenings: (projectId: string, look: Pick<WindowFeature, "frameColor" | "finish" | "metal" | "frame">) => void;
   renameExterior: (projectId: string, id: string, name: string) => void;
   deleteExterior: (projectId: string, id: string) => void;
 
@@ -158,6 +158,8 @@ export interface ProjectState {
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>, also?: Also) => void;
   /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
   updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
+  /** Pictures arranged as a gallery wall: the room's furniture as it should be, in one undo step. */
+  arrangeFurniture: (roomId: string, arrange: (room: Room) => FurniturePlacement[]) => void;
   /** Give every light in a garden this timer, or none. One undo step. */
   timeLights: (roomId: string, timer: LightSettings["timer"]) => void;
   /** Lock (or unlock) every piece in the room at once, as one undo step. */
@@ -653,6 +655,13 @@ export const useProjectStore = create<ProjectState>()(
         updateFurnitureMany: (roomId, patches) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (patches[f.id] ? { ...f, ...patches[f.id] } : f)) })),
+          })),
+        arrangeFurniture: (roomId, arrange) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => {
+              const had = new Set(r.furniture.map((f) => f.id));
+              return { ...r, furniture: arrange(r).map((f) => (had.has(f.id) ? f : D.asAdded(r, f))) };
+            }),
           })),
         timeLights: (roomId, timer) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (isLight(f) ? { ...f, light: { ...lightOf(f), timer } } : f)) })) })),

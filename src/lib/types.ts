@@ -321,7 +321,7 @@ export interface ExteriorWall {
 export type HouseFacing = "north" | "east" | "south" | "west";
 
 /** Colours a window or door had in a scheme, by the feature's id. */
-export type OpeningLook = { frameColor?: string; color?: string };
+export type OpeningLook = { frameColor?: string; color?: string; /** null: painted, not wood. */ finish?: SurfaceFinishId | null; metal?: boolean | null; frame?: FrameWeight | null };
 
 /** What a roof is covered with (see lib/exterior/roof.ts). */
 export type RoofCoveringId = "clayTile" | "pantile" | "concreteTile" | "slate" | "shingle" | "seamedMetal" | "membrane" | "sedum";
@@ -512,6 +512,8 @@ export interface DoorFeature extends FeatureBase {
   handleFinish?: FittingFinish;
   /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
   glazing?: DoorGlazing;
+  /** What that glass is like. Missing means clear. */
+  glass?: GlassKind;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
@@ -546,7 +548,24 @@ export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWal
 
 export type SillFinish = "painted" | "oak" | "stone";
 
-export interface WindowFeature extends FeatureBase {
+/** How wide the frame of a window is. */
+export type FrameWeight = "slim" | "wide";
+/** What the glass is like: darkened, blurred for privacy, or in small diamonds held by lead. */
+export type GlassKind = "tinted" | "frosted" | "leaded";
+/** Choices a window has whatever its kind. */
+interface Glazed {
+  /** The wood the frame is made of. Missing means painted. */
+  finish?: SurfaceFinishId;
+  /** The frame is aluminium, in any colour. */
+  metal?: boolean;
+  /** Missing means the usual width. */
+  frame?: FrameWeight;
+  /** Missing means clear. */
+  glass?: GlassKind;
+  handleFinish?: FittingFinish;
+}
+
+export interface WindowFeature extends FeatureBase, Glazed {
   type: "window";
   /** Missing means a plain window. */
   style?: GlazingStyle;
@@ -558,9 +577,6 @@ export interface WindowFeature extends FeatureBase {
   openAngleDeg?: number;
   /** Plain windows: how they open. Missing means on hinges. */
   opens?: WindowOpening;
-  /** The wood the frame is made of. Missing means painted. */
-  finish?: SurfaceFinishId;
-  handleFinish?: FittingFinish;
   /** Vertical glazing bars. */
   paneColumns: number;
   /** Horizontal glazing bars. */
@@ -575,15 +591,13 @@ export interface WindowFeature extends FeatureBase {
   dressing?: WindowDressing;
 }
 
-export interface BayWindowFeature extends FeatureBase {
+export interface BayWindowFeature extends FeatureBase, Glazed {
   type: "bayWindow";
   /** How far the bay projects outward beyond the wall's interior face. */
   projectionCm: number;
   opens?: WindowOpening;
   /** How far the windows at its sides are open (see lib/doorSwing.ts). */
   openAngleDeg?: number;
-  finish?: SurfaceFinishId;
-  handleFinish?: FittingFinish;
   frameColor: string;
   dressing?: WindowDressing;
 }
@@ -804,6 +818,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** The moulding of a mirror's, picture's or photo's frame (see lib/furniture/frames.ts). */
+export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "stepped" | "gallery" | "reeded" | "beaded" | "rope" | "ornate" | "scalloped" | "bamboo" | "rustic" | "sculptural" | "panes" | "sunburst" | "floating";
+
 /** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
 export type ShelfGlow = "below" | "above" | "both";
 
@@ -840,6 +857,21 @@ export interface ProceduralParams {
   bedThrow?: boolean;
   /** Mirrors: how wide the frame is. Pictures: the same, with "standard" as each frame's own width. */
   frameWidth?: "none" | "slim" | "standard" | "wide";
+  /** Frames: the design (left out, a plain one), an exact thickness (over `frameWidth`), and how deep it is on pieces that lean or stand. */
+  frameDesign?: FrameDesign;
+  frameCm?: number;
+  frameDepthCm?: number;
+  /** Mirrors: glass with a sloping polished edge. */
+  bevelledGlass?: boolean;
+  /** Frames: how far the corners are rounded off, and how two sides meet (left out, mitred). */
+  cornerCm?: number;
+  frameJoint?: "straight" | "blocks";
+  /** Pictures: how wide the mount is, a thin border inside the frame, and what is in front (left out, clear glass). */
+  mountCm?: number;
+  innerBorder?: string;
+  pictureGlass?: "soft" | "none";
+  /** Pictures hung together as one gallery wall share this. */
+  gallery?: string;
   /** Rugs: tassels at the short ends, and a deep pile. */
   fringe?: boolean;
   shaggy?: boolean;
@@ -861,6 +893,8 @@ export interface ProceduralParams {
   sitCm?: number;
   /** People: a girl or a guy (left out, a guy), and the colours of their skin and hair. Their clothes take the piece's two colours. */
   figure?: "girl" | "guy";
+  /** A plain grey figure, to judge sizes by. */
+  plain?: boolean;
   skin?: string;
   hair?: string;
   /** Sofa / armchair arms. */
@@ -889,7 +923,7 @@ export interface ProceduralParams {
   /** Overall depth of a seating run with its recliners open. */
   openDepthCm?: number;
   /** Tables, rugs, mirrors. Only mirrors can be arched. */
-  shape?: "rect" | "round" | "oval" | "arch";
+  shape?: "rect" | "round" | "oval" | "arch" | "organic";
   /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
   fronts?: "doors" | "drawers" | "mixed" | "open";
   /** Number of doors or drawer columns. */
@@ -1694,7 +1728,7 @@ export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
 /** A row of books: all upright, leaning here and there, or with a few lying flat among them. */
 export type BookLay = "upright" | "leaning" | "mixed";
 /** Ready-made wall art pictures. */
-export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
+export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork" | "mistyHills" | "sunsetSea" | "dunes" | "moon";
 
 export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
 

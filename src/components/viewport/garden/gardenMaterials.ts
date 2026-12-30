@@ -12,7 +12,7 @@ import { exteriorWallMaterial, roofMaterial } from "./exteriorMaterial";
  * picture of the grain or surface at real size.
  */
 
-export type MatName = "wood" | "paint" | "metal" | "chrome" | "plastic" | "rubber" | "stone" | "render" | "brick" | "fabric" | "wicker" | "felt" | "soil" | "glass" | "screen" | "water" | "glow" | "skin" | "roofing";
+export type MatName = "wood" | "paint" | "metal" | "chrome" | "plastic" | "rubber" | "stone" | "render" | "brick" | "fabric" | "wicker" | "felt" | "soil" | "glass" | "screen" | "water" | "glow" | "skin" | "roofing" | "pane" | "paneTinted" | "paneFrosted" | "coated";
 
 const texCache = new Map<string, THREE.CanvasTexture>();
 
@@ -227,6 +227,15 @@ function make(name: MatName, color?: string): THREE.Material {
       return std({ map: renderTexture(), roughness: 1, side: THREE.DoubleSide });
     case "soil":
       return std({ map: soilTexture(), roughness: 1 });
+    case "pane":
+      // the house's own windows, over a dark room: double glazing sends back more of the sky than one sheet
+      return new THREE.MeshPhysicalMaterial({ color: "#161d20", transparent: true, opacity: 0.6, roughness: 0.03, metalness: 0, ior: 2.1, envMapIntensity: 1.3, depthWrite: false });
+    case "paneTinted":
+      return new THREE.MeshPhysicalMaterial({ color: "#07090a", transparent: true, opacity: 0.72, roughness: 0.03, metalness: 0, ior: 2.1, envMapIntensity: 1.1, depthWrite: false });
+    case "paneFrosted":
+      return new THREE.MeshPhysicalMaterial({ color: "#c3cfd1", transparent: true, opacity: 0.72, roughness: 0.5, metalness: 0, envMapIntensity: 1, depthWrite: false });
+    case "coated":
+      return std({ roughness: 0.42, metalness: 0.45 });
     case "glass":
       return new THREE.MeshPhysicalMaterial({ color: "#eaf3f2", transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
     case "screen":

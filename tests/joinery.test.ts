@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { Kit, doorLeaf, hingeHeights, kits, panesPerSash, windowParts } from "@/components/viewport/features/joinery";
+import { Kit, doorLeaf, hingeHeights, kits, leads, panesPerSash, windowParts } from "@/components/viewport/features/joinery";
 import { SHADOW_SIDE, clothMaterial } from "@/components/viewport/features/cloth";
 import { pleatGeometry } from "@/components/viewport/features/WindowDressing";
 import { DOOR_DESIGNS, DOOR_PANELS, WINDOW_STYLES, windowStyleOf } from "@/lib/joineryChoices";
@@ -51,6 +51,21 @@ describe("windows", () => {
       expect([b.min.x, b.max.x, b.min.y, b.max.y].map((v) => Math.round(v * 100) / 100)).toEqual([40, 40 + w, 90, 90 + h]);
       expect(facesOut(k.up)).toBe(true);
     }
+  });
+  it.each([0.62, 1.4])("still fill it with frames %f as wide, and lead stays on the glass", (heft) => {
+    for (const opens of ["casement", "sash", "fixed"] as WindowOpening[]) {
+      const o = { x0: 40, x1: 150, y0: 90, y1: 210, z: 0, depth: 7, columns: 2, rows: 2, opens, heft, leaded: true };
+      const k = windowParts(o);
+      const b = boxOf(k.up, k.across, k.seal, k.lead);
+      expect([b.min.x, b.max.x, b.min.y, b.max.y].map((v) => Math.round(v * 100) / 100)).toEqual([40, 150, 90, 210]);
+      expect(facesOut(k.up) && facesOut(k.lead)).toBe(true);
+    }
+    const lead = new Kit();
+    leads(lead, 0, 40, 0, 100, 0);
+    const b = boxOf(lead);
+    expect(b.min.y).toBeGreaterThan(-1.5);
+    expect(b.max.y).toBeLessThan(101.5);
+    expect(facesOut(lead)).toBe(true);
   });
   it("puts narrow panes together in one sash", () => {
     expect(panesPerSash(110, 2)).toBe(1);
