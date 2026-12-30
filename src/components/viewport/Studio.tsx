@@ -29,7 +29,7 @@ const NEXT_ROOM = (
 /** How bright the walls stand in what shiny things reflect, where a white one is 1. */
 const SHELL = 0.16;
 /** What the walls in the reflections add to the light on everything, as a hemisphere light would count it: take this off that light. */
-export const SHELL_FILL = SHELL * 0.72 * Math.PI;
+export const SHELL_FILL = SHELL * 0.42 * Math.PI;
 
 /** The room's own colours, for metal and glazes to reflect instead of darkness. */
 export interface RoomColours {
@@ -47,7 +47,7 @@ function shell({ wall, floor, ceiling }: RoomColours) {
     return c.multiplyScalar(1 / lum).lerp(new THREE.Color(1, 1, 1), 0.45).multiplyScalar(bright * SHELL);
   };
   const side = shade(wall, 0.72);
-  const faces = [side, side, shade(ceiling, 1.0), shade(floor, 0.44), side, side];
+  const faces = [side, side, shade(ceiling, 1.3), shade(floor, 0.44), side, side];
   return (
     <mesh scale={[24, 10, 24]} position={[0, 2, 0]}>
       <boxGeometry />

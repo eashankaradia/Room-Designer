@@ -184,6 +184,13 @@ const waiting = new Set<THREE.BufferGeometry>();
  * that two legs don't match. Done once the picture it was first seen in is
  * finished, for the next one.
  */
+/** The body of a cupboard, drawn as one block: made of upright boards, unless it is much wider than it is tall. */
+function isCarcass(geometry: THREE.BufferGeometry) {
+  geometry.computeBoundingBox();
+  const { x, y, z } = geometry.boundingBox!.getSize(new THREE.Vector3());
+  return Math.min(x, y, z) > 18 && y > Math.max(x, z) * 0.6;
+}
+
 function grainLater(this: THREE.Material, _r: unknown, _s: unknown, _c: unknown, geometry: THREE.BufferGeometry, object: THREE.Object3D) {
   if (geometry.attributes.grain || waiting.has(geometry) || !geometry.attributes.position) return;
   // the material knows better, for parts merged into one shape
@@ -193,7 +200,7 @@ function grainLater(this: THREE.Material, _r: unknown, _s: unknown, _c: unknown,
   const place = Math.abs(Math.sin(p.x * 12.99 + p.y * 78.23 + p.z * 37.72)) * 43.7;
   queueMicrotask(() => {
     waiting.delete(geometry);
-    const run = longestRun(geometry);
+    const run = isCarcass(geometry) ? "y" : longestRun(geometry);
     setGrain(geometry, run, (place % 1) * 90, ((place * 7) % 1) * 90);
     invalidate();
   });
