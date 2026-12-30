@@ -5,6 +5,7 @@ import { ExternalLink, ImagePlus, Link2, Loader2, Maximize2, Trash2 } from "luci
 import { Badge, Button, Dialog, Section, Segmented, Subsection, Select, TextInput, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { deleteImage, saveImage } from "@/lib/images";
+import { roomOptions } from "@/lib/house";
 import { proxiedImage } from "@/lib/products/library";
 import type { LinkPreview } from "@/lib/inspiration/preview";
 import type { InspirationPin } from "@/lib/types";
@@ -312,7 +313,7 @@ function PinDialog({ pin, onClose }: { pin: InspirationPin; onClose: () => void 
           label="Room"
           value={pin.roomId ?? "home"}
           onChange={(v) => updatePin(pin.id, { roomId: v === "home" ? null : v })}
-          options={[{ value: "home", label: "Whole home" }, ...rooms.map((r) => ({ value: r.id, label: r.name }))]}
+          options={[{ value: "home", label: "Whole home" }, ...roomOptions(rooms)]}
         />
         <label className="block">
           <span className="mb-1 block text-[12px] font-medium text-ink-soft">Note</span>
