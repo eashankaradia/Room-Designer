@@ -26,6 +26,7 @@ import { OptionsSection } from "./OptionsSection";
 import { BedSection } from "./BedSection";
 import { FrameSection } from "./FrameSection";
 import { PutOnSelect } from "./PutOn";
+import { WalkInSection } from "./WalkInSection";
 import { StorageDesignSection } from "./StorageDesign";
 import { StorageSection } from "./StorageSection";
 import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, plantSizeLabel } from "@/lib/furniture/plants";
@@ -247,6 +248,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       )}
       <TogetherSection room={room} f={f} />
       {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
+      {f.category === "shower" && f.params.shower === "walkIn" && f.modelKind !== "manufacturer" && <WalkInSection f={f} set={set} locked={locked} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
       {isLight(f) && <LightSection f={f} set={set} roomId={room.id} />}
@@ -859,7 +861,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
     if (cat === "bath" && kind === "builtIn")
       rows.push(<Switch key="screen" label="Shower over the bath" description="A glass screen and a shower at the tap end" checked={!!p.showerScreen} disabled={locked} onChange={(showerScreen) => setParams({ showerScreen })} />);
     if (cat === "bath" || cat === "shower") {
-      const label = cat === "bath" ? "Taps at" : kind === "walkIn" ? "Glass at" : kind === "quadrant" ? "Door at" : "Glass side";
+      const label = cat === "bath" ? "Taps at" : kind === "walkIn" ? "Closed end" : kind === "quadrant" ? "Door at" : "Glass side";
       rows.push(
         <Row key="side" label={label}>
           <Segmented<"left" | "right"> ariaLabel={label} value={p.fittingSide ?? (bathroomType(cat, p).params.fittingSide as "left" | "right")} onChange={guard((fittingSide: "left" | "right") => setParams({ fittingSide }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />

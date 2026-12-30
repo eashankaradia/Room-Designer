@@ -143,6 +143,8 @@ export function copyLook(from: FurniturePlacement, to: FurniturePlacement): Part
   const keep: Partial<ProceduralParams> = {};
   // left and right, what is inside, how open it is and what it holds stay each piece's own
   for (const k of OWN_KEYS) if (to.params[k] !== undefined) Object.assign(keep, { [k]: to.params[k] });
+  // a walk-in shower keeps its own make-up when the other shower is of another type
+  if (to.params.walkIn && from.params.shower !== to.params.shower) keep.walkIn = to.params.walkIn;
   const params: ProceduralParams = { ...from.params };
   for (const k of OWN_KEYS) delete params[k];
   return { color: from.color, accentColor: from.accentColor, finish: from.finish ? { ...from.finish } : undefined, params: { ...params, ...keep } };

@@ -815,7 +815,7 @@ export interface SpaceContents {
 
 /** Shape options for the procedural generators. Every field is optional. */
 /** Parts of a piece that can have a colour and material of their own (see lib/furniture/parts.ts for which pieces have which). */
-export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin" | "inside" | "feature" | "duvet" | "reverse" | "sheet" | "euros" | "frontCushion" | "valance" | "trim";
+export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions" | "scatter" | "throw" | "headboard" | "pillows" | "back" | "basin" | "inside" | "feature" | "duvet" | "reverse" | "sheet" | "euros" | "frontCushion" | "valance" | "trim" | "lining" | "grout" | "seat";
 export interface PartLook {
   color: string;
   finish?: SurfaceFinishId;
@@ -1153,6 +1153,8 @@ export interface ProceduralParams {
   toilet?: ToiletKind;
   bath?: BathKind;
   shower?: ShowerKind;
+  /** Walk-in showers: everything chosen about them (see lib/furniture/walkIn.ts). */
+  walkIn?: WalkIn;
   /** Baths: a glass shower screen and shower over the bath. */
   showerScreen?: boolean;
   /** Baths and showers: the end with the taps and shower, or the side with the glass, as you face it. */
@@ -1473,6 +1475,37 @@ export type BasinKind = "pedestal" | "vanity" | "wallVanity" | "cloakroom";
 export type ToiletKind = "closeCoupled" | "backToWall" | "wallHung";
 export type BathKind = "builtIn" | "freestanding";
 export type ShowerKind = "enclosure" | "quadrant" | "walkIn";
+
+/** How a walk-in shower is made up. Anything left out is as it was before there was a choice. */
+export interface WalkIn {
+  /** Where the glass is: one panel in front, one with a short turned end, front and end, one each side of the way in, or none (a wet room). */
+  layout?: "panel" | "turned" | "corner" | "pair" | "open";
+  /** Length of the front glass (of each, in a pair). Left out, it fits the shower. */
+  panelCm?: number;
+  glass?: "clear" | "band" | "frosted" | "fluted" | "smoked" | "bronze";
+  /** Nothing but clips, a slim channel along the floor, a frame all round, or a frame with bars like a steel window. */
+  frame?: "none" | "slim" | "full" | "grid";
+  /** What steadies the free edge of the glass. */
+  brace?: "wall" | "ceiling" | "none";
+  /** A towel rail on the outside of the glass. */
+  towelRail?: boolean;
+  tray?: "low" | "level" | "step";
+  drain?: "back" | "end" | "square" | "round";
+  /** Timber slats to stand on. */
+  slats?: boolean;
+  /** Which walls have panels or tiles of the shower's own. */
+  lining?: "none" | "back" | "both";
+  tiles?: "slab" | "large" | "metro" | "upright" | "square";
+  store?: "none" | "niche" | "corner" | "ledge";
+  bottles?: boolean;
+  seat?: "none" | "bench" | "fold" | "stool";
+  /** The shower itself: valve on the wall, controls set into the wall, water from the ceiling, a hand shower on a rail, or a column with jets. */
+  set?: "bar" | "hidden" | "ceiling" | "hand" | "column";
+  head?: "round" | "square";
+  headCm?: number;
+  /** The wall it is on: the long one behind, or the closed end. */
+  at?: "back" | "end";
+}
 
 /** Small things that fill a home: see lib/furniture/decor.ts. */
 export type DecorKind =

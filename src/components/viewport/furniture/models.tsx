@@ -939,7 +939,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "toilet":
     case "bath":
     case "shower":
-      return <BathroomModel p={p} m={m} />;
+      return <BathroomModel p={p} m={m} ceilingCm={ceilingCm} />;
     case "kitchenBase":
     case "kitchenWall":
     case "kitchenTall":

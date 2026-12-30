@@ -67,6 +67,7 @@ Each kind of thing is one list. Add an entry and the Add menu, search, propertie
 | A frame design (mirrors, pictures, photo frames) | `FrameDesign` in `src/lib/types.ts` and `FRAMES` in `src/lib/furniture/frames.ts` (its shape across and along, used for the model and for its little picture in the panel) | nothing, unless it needs loose parts: `src/components/viewport/furniture/frame/Frame.tsx` |
 | A gallery wall layout | `GALLERY_LAYOUTS` in `src/lib/furniture/gallery.ts` | nothing |
 | A ready-made look | `src/lib/furniture/looks.ts` (`LOOKS`; what each kind of piece is made of is `MADE_OF`) | nothing |
+| A choice, or a ready-made design, for walk-in showers | `src/lib/furniture/walkIn.ts` (`WALK_IN_OPTIONS`, `WALK_IN_DESIGNS`; `walkInLayout` says where everything is, for the model and the plan) and `WalkIn` in `src/lib/types.ts` | `src/components/viewport/furniture/WalkInShower.tsx`; the controls are in `src/components/furniture/WalkInSection.tsx` |
 | A choice of design for a kind of piece | `src/components/furniture/designRows.tsx`, stored in `ProceduralParams` | the piece's model |
 | A dressing table design | `src/lib/furniture/dressingTable.ts` (`TABLE_DESIGNS`, `dressingTablePresets`; its mirror, side shelves and outline from above are there too) | `src/components/viewport/furniture/dressing/buildDressingTable.ts` |
 | A light fitting | `src/lib/furniture/lights.ts` (`LIGHT_STYLES`, and where its light comes from in `styledSources`) | `src/components/viewport/furniture/StyledLamp.tsx` |
