@@ -45,8 +45,30 @@ export const MIN_ROOM_CM = 50;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const to5 = (n: number) => Math.round(n / 5) * 5;
 
+/** In place of a floor's number: drawing outside, on the ground, round the house and everything else out there. */
+export const OUTDOORS = -100;
+/** How much wall a place has round it: gardens and driveways are bare ground right to their edge. */
+export const wallRound = (r: Room) => (isGarden(r) ? 0 : r.wallThicknessCm);
+
+/** Outside, places meet the house and each other edge to edge, and line up with the outside faces of walls. */
+function outdoorStops(rooms: Room[], thick: number): Stop[] {
+  const stops = rooms.filter((r) => r.house.level === 0).flatMap((r) =>
+    wallLines(r).flatMap((l): Stop[] => {
+      const where = { axis: l.axis, from: l.from, to: l.to };
+      const wall = wallRound(r);
+      return [
+        { ...where, kind: "back", out: l.out === 1 ? -1 : 1, at: r1(l.face + l.out * Math.max(thick, wall)) },
+        { ...where, kind: "level", out: l.out, at: r1(l.face + l.out * (wall - thick)) },
+      ];
+    }),
+  );
+  // where lining up is only a wall's thickness from sharing that wall, sharing it is what's meant
+  return stops.filter((s) => s.kind === "back" || !stops.some((b) => b.kind === "back" && b.axis === s.axis && b.out === s.out && b.at !== s.at && Math.abs(b.at - s.at) <= 15));
+}
+
 /** Everything a room `thick` cm of wall can catch on, on this floor and over the walls of the floors next to it. */
 export function stopsFor(rooms: Room[], level: number, thick: number): Stop[] {
+  if (level === OUTDOORS) return outdoorStops(rooms, thick);
   return rooms.filter((r) => !isGarden(r) && Math.abs(r.house.level - level) <= 1).flatMap((r) =>
     wallLines(r).flatMap((l): Stop[] => {
       const where = { axis: l.axis, from: l.from, to: l.to };

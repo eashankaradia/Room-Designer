@@ -1,4 +1,4 @@
-import { boxCorners, catchOn, MIN_ROOM_CM, type Axis, type Box, type Corner, type Guide, type Stop } from "./drawRoom";
+import { boxCorners, catchOn, MIN_ROOM_CM, OUTDOORS, wallRound, type Axis, type Box, type Corner, type Guide, type Stop } from "./drawRoom";
 import { isGarden } from "./garden/boundaries";
 import { distToSegment, isValidOutline, outerCorners, pointInPolygon, setWallLength, signedArea2, templateShape, type Pt } from "./geometry/shape";
 import { roomToHouse } from "./house";
@@ -228,8 +228,8 @@ export function turned(corners: Corner[]): Corner[] {
 export function fitAround(corners: Corner[], rooms: Room[], level: number, thick: number): Corner[] | null {
   const b = boundsOf(corners);
   const blocks = rooms
-    .filter((r) => !isGarden(r) && r.house.level === level)
-    .map((r) => outerCorners(r, Math.max(thick, r.wallThicknessCm)).map((p) => roomToHouse(r, p.x, p.z)))
+    .filter((r) => (level === OUTDOORS ? r.house.level === 0 : !isGarden(r) && r.house.level === level))
+    .map((r) => outerCorners(r, Math.max(thick, wallRound(r))).map((p) => roomToHouse(r, p.x, p.z)))
     .filter((ps) => ps.some((p) => p.x > b.x0) && ps.some((p) => p.x < b.x1) && ps.some((p) => p.z > b.z0) && ps.some((p) => p.z < b.z1));
   const here = corners.map(pt);
   const square = (ps: Pt[]) => ps.every((p, i) => Math.abs(p.x - ps[(i + 1) % ps.length].x) < 0.1 || Math.abs(p.z - ps[(i + 1) % ps.length].z) < 0.1);
