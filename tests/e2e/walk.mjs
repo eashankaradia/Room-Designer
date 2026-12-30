@@ -138,6 +138,24 @@ if (!which || which === "doors") {
     await page.waitForTimeout(6000);
     await page.screenshot({ path: `${shots}/${name.replace(/ /g, "-").toLowerCase()}.png` });
   }
+  // through the open door, into the room behind it
+  await page.getByTestId("side-vision-size").click();
+  await openPanel(page, "settings");
+  await page.getByRole("button", { name: "Saved views" }).click();
+  await page.getByRole("menuitem", { name: "At the door" }).first().click();
+  await page.waitForTimeout(3000);
+  const active = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.activeRoomId);
+  const from = await active();
+  const box = await page.locator("canvas").first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.getByTestId("walk-panel").screenshot({ path: `${shots}/door-panel.png` });
+  await page.getByTestId("walk-panel").getByRole("button", { name: /^Go to the/ }).click();
+  await page.waitForTimeout(5000);
+  await page.screenshot({ path: `${shots}/next-room.png` });
+  check((await active()) !== from, "goes through the door into the next room");
+  check((await me(page)).y === 160, "standing up, at eye level");
+  {
+  }
   await page.close();
 }
 

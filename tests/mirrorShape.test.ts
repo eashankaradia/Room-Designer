@@ -27,7 +27,7 @@ describe("arched mirrors", () => {
   it("knows each mirror's shape", () => {
     expect(mirrorShape({ params: {} })).toBe("rect");
     expect(mirrorShape({ params: { shape: "oval" } })).toBe("round");
-    expect(PRESETS.filter((p) => p.category === "mirror" && mirrorShape(p) === "arch").map((p) => p.id)).toEqual(["mirror-arch", "mirror-arch-leaning"]);
+    expect(PRESETS.filter((p) => p.category === "mirror" && mirrorShape(p) === "arch").map((p) => p.id)).toEqual(["mirror-arch", "mirror-arch-leaning", "mirror-panes", "mirror-scalloped"]);
   });
   it("gives a product called an arched mirror an arched top", () => {
     const draft = (name: string) => draftFromExtraction(extractFromHtml(`<html><head><meta property="og:type" content="product"><meta property="og:title" content="${name}"></head><body></body></html>`, "https://shop.example.com/m"));

@@ -1,3 +1,4 @@
+import { gardenLampPresets } from "../garden/lamps";
 import { mediaWallPresets } from "./mediaWallDesigns";
 import { monitorSize } from "./screens";
 import { tvSize } from "./tvSize";
@@ -195,9 +196,17 @@ export const PRESETS: FurniturePreset[] = [
   { id: "mirror", name: "Wall mirror", category: "mirror", widthCm: 70, depthCm: 3, heightCm: 110, elevationCm: 100, color: "#c9b48d", accentColor: "#c9b48d", params: { shape: "rect" } },
   { id: "mirror-arch", name: "Arched mirror", category: "mirror", widthCm: 60, depthCm: 3, heightCm: 90, elevationCm: 110, color: "#b8934f", accentColor: "#b8934f", params: { shape: "arch" } },
   { id: "mirror-arch-leaning", name: "Arched floor mirror", category: "mirror", widthCm: 80, depthCm: 25, heightCm: 180, color: "#2b2826", accentColor: "#2b2826", params: { shape: "arch", mount: "leaning" } },
+  { id: "mirror-ornate", name: "Ornate gold mirror", category: "mirror", widthCm: 80, depthCm: 6, heightCm: 110, elevationCm: 100, color: "#d9b25a", accentColor: "#d9b25a", finish: { main: "gold" }, params: { shape: "rect", frameDesign: "ornate", bevelledGlass: true } },
+  { id: "mirror-panes", name: "Window pane mirror", category: "mirror", widthCm: 80, depthCm: 3, heightCm: 120, elevationCm: 90, color: "#262422", accentColor: "#262422", finish: { main: "blackMetal" }, params: { shape: "arch", frameDesign: "panes" } },
+  { id: "mirror-sunburst", name: "Sunburst mirror", category: "mirror", widthCm: 80, depthCm: 3, heightCm: 80, elevationCm: 120, color: "#d9b25a", accentColor: "#d9b25a", finish: { main: "gold" }, params: { shape: "round", frameDesign: "sunburst" } },
+  { id: "mirror-scalloped", name: "Scalloped mirror", category: "mirror", widthCm: 60, depthCm: 3.5, heightCm: 80, elevationCm: 110, color: "#b7c4b1", accentColor: "#b7c4b1", params: { shape: "arch", frameDesign: "scalloped" } },
+  { id: "mirror-organic", name: "Organic mirror", category: "mirror", widthCm: 70, depthCm: 3.5, heightCm: 100, elevationCm: 100, color: "#b8934f", accentColor: "#b8934f", params: { shape: "organic", frameDesign: "rounded", frameCm: 1.5 } },
+  { id: "mirror-sculptural", name: "Sculptural mirror", category: "mirror", widthCm: 90, depthCm: 6, heightCm: 90, elevationCm: 110, color: "#f4f1ea", accentColor: "#f4f1ea", params: { shape: "organic", frameDesign: "sculptural" } },
   { id: "art-print", name: "Framed print (50 × 70)", category: "wallArt", widthCm: 52, depthCm: 3, heightCm: 72, elevationCm: 120, color: "#1f1d1b", accentColor: "#f7f5f0", params: { artDesign: "abstract", artFrame: "thin", artMount: true } },
   { id: "art-landscape", name: "Landscape print (70 × 50)", category: "wallArt", widthCm: 72, depthCm: 3, heightCm: 52, elevationCm: 130, color: "#c9a77c", accentColor: "#f7f5f0", params: { artDesign: "landscape", artFrame: "thin", artMount: false } },
   { id: "art-canvas", name: "Large canvas (120 × 80)", category: "wallArt", widthCm: 120, depthCm: 4, heightCm: 80, elevationCm: 115, color: "#f2efe9", accentColor: "#f7f5f0", params: { artDesign: "coastal", artFrame: "canvas" } },
+  { id: "art-gallery", name: "Gallery-framed photo (70 × 50)", category: "wallArt", widthCm: 76, depthCm: 5, heightCm: 56, elevationCm: 130, color: "#d9b25a", accentColor: "#f7f5f0", finish: { main: "gold" }, params: { artDesign: "mistyHills", artFrame: "thin", artMount: true, frameDesign: "gallery" } },
+  { id: "art-floating", name: "Canvas in a floating frame (100 × 70)", category: "wallArt", widthCm: 104, depthCm: 5, heightCm: 74, elevationCm: 120, color: "#5d3d29", accentColor: "#f7f5f0", finish: { main: "walnut" }, params: { artDesign: "sunsetSea", artFrame: "canvas", frameDesign: "floating" } },
   { id: "art-photo", name: "Your photo, framed (40 × 50)", category: "wallArt", widthCm: 42, depthCm: 4, heightCm: 52, elevationCm: 135, color: "#ffffff", accentColor: "#f7f5f0", params: { artDesign: "botanical", artFrame: "box", artMount: true } },
   ...litPicturePresets(),
   { id: "curtains", name: "Pair of curtains", category: "curtains", widthCm: 180, depthCm: 12, heightCm: 220, elevationCm: 2, color: "#d9cfbf", accentColor: BLACK, params: {} },
@@ -275,6 +284,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "garden-light-lantern", name: "Lantern", category: "lighting", widthCm: 20, depthCm: 20, heightCm: 38, color: "#2b2c2d", accentColor: "#ffd9a0", params: { lamp: "lantern" } },
   { id: "garden-light-wall", name: "Outdoor wall light", category: "lighting", widthCm: 14, depthCm: 16, heightCm: 26, elevationCm: 165, color: "#2b2c2d", accentColor: "#fff1d6", params: { lamp: "wall" } },
   { id: "garden-light-fire", name: "Fire pit", category: "lighting", widthCm: 80, depthCm: 80, heightCm: 38, color: "#4a4643", accentColor: "#ff9a3c", params: { lamp: "firePit", shape: "round" } },
+  ...gardenLampPresets(),
   { id: "person-girl", name: "Girl", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#b7685c", accentColor: "#36465c", params: { pose: "walk", figure: "girl" } },
   { id: "person-walking", name: "Guy", category: "person", widthCm: 51, depthCm: 30, heightCm: 177.8, color: "#5f7f8f", accentColor: "#3a3d44", params: { pose: "walk", figure: "guy" } },
   { id: "person-girl-standing", name: "Girl standing still", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#6f8a6b", accentColor: "#2f3640", params: { pose: "stand", figure: "girl" } },
@@ -293,7 +303,7 @@ export function newLight(params: ProceduralParams): LightSettings {
 /** Goes on a wall rather than standing on the floor or hanging from the ceiling. */
 export function hangsOnWall(preset: Pick<FurniturePreset, "id" | "category" | "params">): boolean {
   const { lamp, mount, tvMount } = preset.params;
-  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
+  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || lamp === "fenceLight" || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
 }
 
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */

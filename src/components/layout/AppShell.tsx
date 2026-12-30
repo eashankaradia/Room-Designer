@@ -4,6 +4,7 @@ import { startCloudSync } from "@/lib/cloud/sync";
 import * as React from "react";
 import { TooltipProvider } from "@/components/ui";
 import { useProjectStore, undo, redo } from "@/lib/store/projectStore";
+import { deleteTogether, duplicateTogether } from "../furniture/together";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { useLive, useLiveClock } from "@/lib/live/liveStore";
 import { TopBar } from "./TopBar";
@@ -30,6 +31,15 @@ export function AppShell() {
   const leftOpen = useUIStore((s) => s.sidebarOpen);
   const setLeftOpen = useUIStore((s) => s.setSidebarOpen);
   const [rightOpen, setRightOpen] = React.useState(false);
+
+  // on a phone the properties cover the plan: drawing on it needs them out of the way
+  React.useEffect(
+    () =>
+      useUIStore.subscribe((s, was) => {
+        if (s.planTool !== "select" && (s.planTool !== was.planTool || s.areaEdit !== was.areaEdit)) setRightOpen(false);
+      }),
+    [],
+  );
 
   const viewOnly = isViewOnly();
   const shared = useSharedLink(viewOnly);
@@ -59,12 +69,18 @@ export function AppShell() {
   const viewMode = useUIStore((s) => s.viewMode);
   // the day plays in 3D: going to the plan, the home page or anywhere else ends it
   const live = useUIStore((s) => s.live);
+  const presenting = useUIStore((s) => !!s.presenting);
+  // nothing but the view, while the day plays or a garden is being shown off
+  const bare = live || presenting;
   React.useEffect(() => {
     if (live && (page !== "editor" || viewMode === "plan")) useLive.getState().stop();
   }, [live, page, viewMode]);
   React.useEffect(() => () => useLive.getState().stop(), []);
+  React.useEffect(() => {
+    if (presenting && (page !== "editor" || viewMode === "plan" || viewMode === "house")) useUIStore.getState().present(null);
+  }, [presenting, page, viewMode]);
   // The properties panel is about the room on screen, so it shows only in the room editor.
-  const showRight = !live && !firstRun && page === "editor" && viewMode !== "house";
+  const showRight = !bare && !firstRun && page === "editor" && viewMode !== "house";
   // opening a room goes to the editor; switching homes (which changes the room too) stays on the home view
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const lastRoom = React.useRef({ room: activeRoomId, project: activeProjectId });
@@ -79,7 +95,7 @@ export function AppShell() {
     return (
       <TooltipProvider>
         <div className="flex h-dvh flex-col bg-canvas text-ink" data-testid="view-only">
-          {!live && <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />}
+          {!bare && <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />}
           <div className="relative flex min-h-0 flex-1">
             <main className="relative min-w-0 flex-1">
               <Workspace />
@@ -94,9 +110,9 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col bg-canvas text-ink">
-        {!live && <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />}
+        {!bare && <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />}
         <div className="relative flex min-h-0 flex-1">
-          {!firstRun && !live && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
+          {!firstRun && !bare && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
           <main className="relative min-w-0 flex-1">
             <Workspace />
             {page === "home" && hasRooms && <HomePage />}
@@ -124,6 +140,13 @@ function useKeyboardShortcuts() {
       const mod = e.metaKey || e.ctrlKey;
       // the page of pieces to add covers the room: keys there mustn't change it
       if (useUIStore.getState().browse) return;
+      if (useUIStore.getState().presenting) {
+        // walking has its own keys; nothing here may change the garden
+        if (typing || mod || e.altKey || document.querySelector("[role=dialog]")) return;
+        if (e.key === "Escape") useUIStore.getState().present(null);
+        else if (VIEW_KEYS[e.key]) useUIStore.getState().setViewMode(VIEW_KEYS[e.key]);
+        return;
+      }
       const day = useLive.getState();
       if (day.on) {
         // only for looking at: play, pause, leave and change the view, and nothing else
@@ -184,7 +207,7 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 /** Shortcuts that act on the selected piece of furniture. Returns true when handled. */
 function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.getState>): boolean {
   if (ui.selection?.kind !== "furniture" || ui.viewMode === "walk" || ui.viewMode === "house") return false;
-  const { activeRoomId, rooms, updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  const { activeRoomId, rooms, updateFurniture } = useProjectStore.getState();
   const id = ui.selection.id;
   const room = rooms.find((r) => r.id === activeRoomId);
   const item = room?.furniture.find((f) => f.id === id);
@@ -194,15 +217,14 @@ function furnitureShortcut(e: KeyboardEvent, ui: ReturnType<typeof useUIStore.ge
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "d") {
     e.preventDefault();
-    const copy = duplicateFurniture(activeRoomId, id);
-    if (copy) ui.select({ kind: "furniture", id: copy });
+    duplicateTogether(activeRoomId, id);
     return true;
   }
   if (mod || e.altKey) return false;
   if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault();
     if (!item.locked) {
-      deleteFurniture(activeRoomId, id);
+      deleteTogether(activeRoomId, id);
       ui.select(null);
     }
     return true;

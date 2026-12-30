@@ -1,13 +1,19 @@
 "use client";
 
 import * as THREE from "three";
-import type { FurniturePlacement, GardenKind, GardenPlantKind } from "@/lib/types";
+import type { FurniturePlacement, GardenKind, GardenPlantKind, Season } from "@/lib/types";
 import { hangsOnFence } from "@/lib/garden/items";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { blobCards, type Blob, type Card } from "./foliage";
 import { Kit, type BuiltPart, type V3 } from "./kit";
-import { SOIL, blooms, bush, fit, leafyTree, planting, scatter, tint, upright, v, type Dim, type Recipe } from "./plantForms";
+import { SOIL, blooms, bush, fit, leafyTree, opt, planting, pot, scatter, tint, upright, v, type Dim, type Recipe } from "./plantForms";
 import { PLANT_RECIPES } from "./buildPlant";
+import { SEATING } from "./buildSeating";
+import { STRUCTURES } from "./buildStructures";
+import { gardenLook } from "@/lib/garden/options";
+import { seasonLook } from "@/lib/garden/seasons";
+import type { MatName } from "./gardenMaterials";
+import { BLACK, STEEL, gardenChair, legsAt, slats } from "./woodwork";
 
 /**
  * The 3D models of garden items. Each is a short recipe that builds the thing
@@ -17,69 +23,9 @@ import { PLANT_RECIPES } from "./buildPlant";
  * Most plants are in buildPlant.ts.
  */
 
-const STEEL = "#c3c7c9";
-const BLACK = "#1d1e20";
-
-/* --------------------------------- furniture -------------------------------- */
-
-/** A slatted timber top or seat from x0..x1, z0..z1 with its surface at y. */
-function slats(k: Kit, c: string, x0: number, x1: number, z0: number, z1: number, y: number, t: number, slat: number, across = false) {
-  const [a, b] = across ? [z0, z1] : [x0, x1];
-  const n = Math.max(1, Math.round((b - a) / (slat + 0.8)));
-  const s = (b - a) / n;
-  for (let i = 0; i < n; i++) {
-    const p = a + i * s;
-    if (across) k.box("wood", c, x0, x1, y - t, y, p + 0.4, p + s - 0.4, { vary: 0.08 });
-    else k.box("wood", c, p + 0.4, p + s - 0.4, y - t, y, z0, z1, { vary: 0.08 });
-  }
-}
-
-function gardenChair(k: Kit, x: number, z: number, turn: number, w: number, d: number, h: number, frame: string, seat: string) {
-  // built round the origin facing +z, then turned into place
-  const sub = new Kit(Math.round(x * 7 + z * 13 + 99));
-  const sh = h * 0.52;
-  for (const sx of [-1, 1]) {
-    sub.beam("metal", frame, [sx * (w / 2 - 1.5), 0, d / 2 - 3], [sx * (w / 2 - 1.5), sh + 19, d / 2 - 5], 2.4, 2.4);
-    sub.beam("metal", frame, [sx * (w / 2 - 1.5), 0, -d / 2 + 2], [sx * (w / 2 - 1.5), h, -d / 2 + 1.4], 2.4, 2.4);
-    sub.box("wood", seat, sx * (w / 2 - 1.5) - 2.6, sx * (w / 2 - 1.5) + 2.6, sh + 18, sh + 20, -d / 2 + 2, d / 2 - 2);
-  }
-  slats(sub, seat, -w / 2 + 3, w / 2 - 3, -d / 2 + 4, d / 2 - 4, sh, 1.8, 6, true);
-  for (let i = 0; i < 5; i++) sub.box("wood", seat, -w / 2 + 3, w / 2 - 3, sh + 10 + i * ((h - sh - 12) / 5), sh + 10 + (i + 0.8) * ((h - sh - 12) / 5), -d / 2 + 2, -d / 2 + 3.6, { vary: 0.08 });
-  k.absorb(sub, new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, z));
-}
-
-const legsAt = (k: Kit, mat: "wood" | "metal", c: string, w: number, d: number, h: number, t: number, inset = 0) => {
-  for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(mat, c, x * (w / 2 - inset) - (x > 0 ? t : 0), x * (w / 2 - inset) + (x > 0 ? 0 : t), 0, h, z * (d / 2 - inset) - (z > 0 ? t : 0), z * (d / 2 - inset) + (z > 0 ? 0 : t));
-};
-
-/** Overlapping boards on a building's sides. */
-function clad(k: Kit, c: string, w: number, d: number, y0: number, y1: number, board = 12, skip?: { x0: number; x1: number; y1: number }) {
-  const n = Math.max(1, Math.round((y1 - y0) / board));
-  const s = (y1 - y0) / n;
-  for (let i = 0; i < n; i++) {
-    const a = y0 + i * s;
-    const b = a + s + 0.8;
-    k.box("wood", c, -w / 2, w / 2, a, b, -d / 2, -d / 2 + 1.8, { rot: [0.045, 0, 0] });
-    for (const x of [-1, 1]) k.box("wood", c, x * (w / 2) - (x > 0 ? 1.8 : 0), x * (w / 2) + (x > 0 ? 0 : 1.8), a, b, -d / 2, d / 2, { rot: [0, 0, x * 0.045] });
-    if (skip && a < skip.y1) {
-      k.box("wood", c, -w / 2, skip.x0, a, b, d / 2 - 1.8, d / 2, { rot: [-0.045, 0, 0] });
-      k.box("wood", c, skip.x1, w / 2, a, b, d / 2 - 1.8, d / 2, { rot: [-0.045, 0, 0] });
-    } else k.box("wood", c, -w / 2, w / 2, a, b, d / 2 - 1.8, d / 2, { rot: [-0.045, 0, 0] });
-  }
-}
-
-/** A gate or shed door: upright boards on ledges. Hinge at x0, closed in the z = 0 plane. */
-export function boardDoor(k: Kit, c: string, x0: number, x1: number, y0: number, y1: number, z: number) {
-  const n = Math.max(1, Math.round((x1 - x0) / 11));
-  const s = (x1 - x0) / n;
-  for (let i = 0; i < n; i++) k.box("wood", c, x0 + i * s + 0.15, x0 + (i + 1) * s - 0.15, y0, y1, z, z + 2);
-  for (const f of [0.14, 0.82]) k.box("wood", tint(c, -0.12), x0 + 2, x1 - 2, y0 + (y1 - y0) * f - 5, y0 + (y1 - y0) * f + 5, z - 2.2, z);
-  k.beam("wood", tint(c, -0.12), [x0 + 5, y0 + (y1 - y0) * 0.17, z - 1.1], [x1 - 5, y0 + (y1 - y0) * 0.79, z - 1.1], 9, 2.1);
-  for (const f of [0.14, 0.82]) k.box("metal", BLACK, x0, x0 + (x1 - x0) * 0.5, y0 + (y1 - y0) * f - 2, y0 + (y1 - y0) * f + 2, z + 2, z + 2.5);
-  for (const side of [-3.6, 3]) k.box("metal", BLACK, x1 - 9, x1 - 6, y0 + (y1 - y0) * 0.5, y0 + (y1 - y0) * 0.5 + 12, z + side, z + side + 1.6);
-}
-
 const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
+  ...SEATING,
+  ...STRUCTURES,
   tree: (k, s) => void leafyTree(k, s, { clear: 0.34, blobs: 13, size: 0.4, leaf: Math.min(46, s.w * 0.14), perBlob: 95, r: Math.max(5, s.h * 0.026) }),
   birch: (k, s) => {
     leafyTree(k, s, { clear: 0.3, blobs: 14, size: 0.36, leaf: Math.min(34, s.w * 0.13), perBlob: 70, look: "small", r: Math.max(4, s.h * 0.016) });
@@ -156,7 +102,8 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
   flowers: (k, s) => planting(k, s.w, s.d, 0, s.h, s.c, s.a, s.seed, 1.4),
   raisedBed(k, s) {
     const wall = Math.min(45, s.h * 0.55);
-    const n = Math.max(2, Math.round(wall / 15));
+    // boards on top of each other, or one solid wall
+    const n = ["brick", "stone", "metal"].includes(opt<string>(s, "frame")) ? 1 : Math.max(2, Math.round(wall / 15));
     for (let i = 0; i < n; i++) {
       const [y0, y1] = [(i * wall) / n, ((i + 1) * wall) / n - 0.4];
       for (const z of [-1, 1]) k.box("wood", s.c, -s.w / 2, s.w / 2, y0, y1, z > 0 ? s.d / 2 - 4 : -s.d / 2, z > 0 ? s.d / 2 : -s.d / 2 + 4);
@@ -183,40 +130,6 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
     planting(k, s.w - 6, s.d - 4, top - 4, s.h - top + 4, s.a, "#e48aa4", s.seed, 2.4);
   },
 
-  outdoorSofa(k, s) {
-    const sd = Math.min(78, s.d * 0.42, s.w * 0.42);
-    const sh = s.h * 0.4;
-    const back = s.h * 0.86;
-    // an L: along the back, and down the left side
-    for (const [x0, x1, z0, z1] of [[-s.w / 2, s.w / 2, -s.d / 2, -s.d / 2 + sd], [-s.w / 2, -s.w / 2 + sd, -s.d / 2 + sd, s.d / 2]]) k.pad("wicker", s.c, x0, x1, 3, sh, z0, z1, 2);
-    k.pad("wicker", s.c, -s.w / 2, s.w / 2, 3, back, -s.d / 2, -s.d / 2 + 9, 2);
-    k.pad("wicker", s.c, -s.w / 2, -s.w / 2 + 9, 3, back, -s.d / 2 + 9, s.d / 2, 2);
-    k.pad("wicker", s.c, s.w / 2 - 9, s.w / 2, 3, back * 0.8, -s.d / 2 + 9, -s.d / 2 + sd, 2);
-    const t = s.h * 0.2;
-    const seat = (x0: number, x1: number, z0: number, z1: number) => k.pad("fabric", s.a, x0 + 0.5, x1 - 0.5, sh, sh + t, z0 + 0.5, z1 - 0.5, 5);
-    const n = Math.max(1, Math.round((s.w - sd - 9) / 68));
-    const cw = (s.w - sd - 9) / n;
-    seat(-s.w / 2 + 9, -s.w / 2 + sd, -s.d / 2 + 9, -s.d / 2 + sd);
-    for (let i = 0; i < n; i++) {
-      const x0 = -s.w / 2 + sd + i * cw;
-      seat(x0, x0 + cw, -s.d / 2 + 9, -s.d / 2 + sd);
-      k.pad("fabric", s.a, x0 + 1, x0 + cw - 1, sh + t - 1, s.h, -s.d / 2 + 8, -s.d / 2 + 24, 6, { rot: [-0.14, 0, 0] });
-    }
-    k.pad("fabric", s.a, -s.w / 2 + 24, -s.w / 2 + sd - 1, sh + t - 1, s.h, -s.d / 2 + 8, -s.d / 2 + 24, 6, { rot: [-0.14, 0, 0] });
-    const m = Math.max(1, Math.round((s.d - sd) / 72));
-    const cd = (s.d - sd) / m;
-    for (let i = 0; i < m; i++) {
-      const z0 = -s.d / 2 + sd + i * cd;
-      seat(-s.w / 2 + 9, -s.w / 2 + sd, z0, z0 + cd);
-      k.pad("fabric", s.a, -s.w / 2 + 8, -s.w / 2 + 24, sh + t - 1, s.h, z0 + 1, z0 + cd - 1, 6, { rot: [0, 0, 0.14] });
-    }
-    k.pad("fabric", "#8a9a86", s.w / 2 - 58, s.w / 2 - 16, sh + t, sh + t + 36, -s.d / 2 + 24, -s.d / 2 + 34, 5, { rot: [-0.3, 0.2, 0] });
-    // a low table in the corner of the L
-    const tx = Math.min(s.w / 2 - 5, -s.w / 2 + sd + 95);
-    const tz = Math.min(s.d / 2 - 5, -s.d / 2 + sd + 95);
-    k.pad("wicker", s.c, -s.w / 2 + sd + 28, tx, 0, sh * 0.95, -s.d / 2 + sd + 28, tz, 2);
-    k.box("glass", "#ffffff", -s.w / 2 + sd + 27, tx + 1, sh * 0.95, sh * 0.95 + 0.8, -s.d / 2 + sd + 27, tz + 1);
-  },
   outdoorChair(k, s) {
     const sh = s.h * 0.4;
     legsAt(k, "wood", s.c, s.w, s.d, s.h * 0.72, 5);
@@ -253,12 +166,11 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
       k.beam("metal", s.a, [X, 0, -td / 2 + 6], [X, top - 4, td / 2 - 22], 6, 3);
       k.beam("metal", s.a, [X, 0, td / 2 - 6], [X, top - 4, -td / 2 + 22], 6, 3);
     }
-    const n = Math.max(1, Math.round(tw / 66));
-    for (let i = 0; i < n; i++) {
-      const x = -tw / 2 + (tw * (i + 0.5)) / n;
-      gardenChair(k, x, s.d / 2 - 29, Math.PI, 54, 56, s.h, s.a, s.c);
-      gardenChair(k, x, -s.d / 2 + 29, 0, 54, 56, s.h, s.a, s.c);
-    }
+    // as many chairs as fit, or as many as asked for, no closer than they can stand
+    const most = Math.max(1, Math.round(tw / 66));
+    const asked = opt<number>(s, "seats") || most * 2;
+    const front = Math.min(most, Math.ceil(asked / 2));
+    for (const [n, z, turn] of [[front, s.d / 2 - 29, Math.PI], [Math.min(most, asked - front), -s.d / 2 + 29, 0]]) for (let i = 0; i < n; i++) gardenChair(k, -tw / 2 + (tw * (i + 0.5)) / n, z, turn, 54, 56, s.h, s.a, s.c);
   },
   bistroSet(k, s) {
     const r = Math.min(s.d / 2, s.w * 0.19);
@@ -393,24 +305,6 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
     k.rod("metal", s.a, [0, s.h - 4, s.d / 2 - 14], [0, s.h, s.d / 2 - 14], 9, 2, 18);
   },
 
-  shed(k, s) {
-    const over = 6;
-    const w = s.w - over * 2;
-    const d = s.d - over * 2;
-    const eave = s.h * 0.8;
-    const dw = Math.min(80, w * 0.5);
-    k.box("render", "#9d998f", -w / 2 - 2, w / 2 + 2, 0, 4, -d / 2 - 2, d / 2 + 2);
-    clad(k, s.c, w, d, 4, eave, 12, { x0: -dw / 2, x1: dw / 2, y1: Math.min(eave - 8, 178) });
-    boardDoor(k, tint(s.c, -0.06), -dw / 2 + 0.5, dw / 2 - 0.5, 6, Math.min(eave - 9, 176), d / 2 - 1.5);
-    for (const x of [-1, 1]) for (const z of [-1, 1]) k.box("wood", tint(s.c, 0.12), x * (w / 2) - 3.5, x * (w / 2) + 3.5, 4, eave, z * (d / 2) - 1.6, z * (d / 2) + 1.6);
-    gableRoof(k, s, w, d, eave, over, s.c, s.a);
-    // a window on the right-hand side
-    const X = w / 2 + 0.6;
-    k.box("rubber", "#20262a", X - 1, X + 0.3, 100, 150, -d * 0.24, d * 0.2);
-    k.box("glass", "#ffffff", X + 0.4, X + 0.8, 100, 150, -d * 0.24, d * 0.2);
-    for (const y of [100, 150]) k.box("wood", tint(s.c, 0.15), X, X + 2, y - 2.5, y + 2.5, -d * 0.24 - 2.5, d * 0.2 + 2.5);
-    for (const z of [-d * 0.24, -d * 0.02, d * 0.2]) k.box("wood", tint(s.c, 0.15), X, X + 2, 100, 150, z - 2, z + 2);
-  },
   greenhouse(k, s) {
     const f = s.c;
     const eave = s.h * 0.68;
@@ -461,65 +355,6 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
       k.leaves("leaf", s.a, blobCards(heads, 34, 12, s.seed + x * 3));
     }
   },
-  summerHouse(k, s) {
-    const w = s.w - 24;
-    const d = s.d - 30;
-    const wall = s.h - 22;
-    k.box("render", "#8f8c85", -w / 2 - 3, w / 2 + 3, 0, 8, -d / 2 - 3, d / 2 + 12);
-    // upright boards on three sides
-    const boards = (len: number, at: (u: number) => [number, number, number, number]) => {
-      const n = Math.round(len / 13);
-      for (let i = 0; i < n; i++) {
-        const [x0, x1, z0, z1] = at(i / n);
-        k.box("wood", s.c, x0, x1, 8, wall, z0, z1);
-      }
-    };
-    boards(w, (u) => [-w / 2 + u * w + 0.2, -w / 2 + u * w + 12.7, -d / 2, -d / 2 + 4]);
-    for (const x of [-1, 1]) boards(d, (u) => [x > 0 ? w / 2 - 4 : -w / 2, x > 0 ? w / 2 : -w / 2 + 4, -d / 2 + u * d + 0.2, -d / 2 + u * d + 12.7]);
-    // timber beside glazed doors
-    const g0 = -w / 2 + w * 0.26;
-    boards(w * 0.26, (u) => [-w / 2 + u * w * 0.26 + 0.2, -w / 2 + u * w * 0.26 + 12.8, d / 2 - 4, d / 2]);
-    k.box("wood", tint(s.c, 0.1), -w / 2 + 4, w / 2 - 4, 8, 9, -d / 2 + 4, d / 2 - 2);
-    k.box("render", "#ece8df", -w / 2 + 4, w / 2 - 4, 9, wall, -d / 2 + 4, -d / 2 + 5);
-    const doors = 4;
-    const gw = (w / 2 - 4 - g0) / doors;
-    for (let i = 0; i < doors; i++) {
-      const x0 = g0 + i * gw;
-      for (const x of [x0, x0 + gw - 5]) k.box("metal", s.a, x, x + 5, 9, wall - 6, d / 2 - 5, d / 2 - 1);
-      for (const y of [9, wall - 11]) k.box("metal", s.a, x0 + 5, x0 + gw - 5, y, y + 5, d / 2 - 5, d / 2 - 1);
-      k.box("glass", "#ffffff", x0 + 5, x0 + gw - 5, 14, wall - 11, d / 2 - 3.4, d / 2 - 2.6);
-      if (i === 1 || i === 2) k.box("chrome", STEEL, i === 1 ? x0 + gw - 4 : x0 + 2, i === 1 ? x0 + gw - 2 : x0 + 4, 100, 118, d / 2 - 1, d / 2 + 2);
-    }
-    // flat roof with a deep front edge
-    k.box("metal", s.a, -s.w / 2, s.w / 2, wall - 6, s.h - 2, -s.d / 2, s.d / 2);
-    k.box("felt", "#4a4c4d", -s.w / 2 + 3, s.w / 2 - 3, s.h - 2, s.h, -s.d / 2 + 3, s.d / 2 - 3);
-    // a sofa inside
-    k.pad("fabric", "#b9b1a3", -w * 0.1, w * 0.3, 14, 52, -d / 2 + 12, -d / 2 + 82, 6);
-    k.pad("fabric", "#b9b1a3", -w * 0.1, w * 0.3, 40, 88, -d / 2 + 12, -d / 2 + 32, 6);
-  },
-  pergola(k, s) {
-    const p = 11;
-    const over = 18;
-    const [X, Z] = [s.w / 2 - over, s.d / 2 - over];
-    for (const x of [-1, 1])
-      for (const z of [-1, 1]) {
-        k.box("wood", s.c, x * X - p / 2, x * X + p / 2, 0, s.h - 27, z * Z - p / 2, z * Z + p / 2);
-        k.beam("wood", s.c, [x * X, s.h - 72, z * Z], [x * (X - 42), s.h - 28, z * Z], 7, 7);
-      }
-    for (const z of [-1, 1]) for (const o of [-1, 1]) k.box("wood", s.c, -s.w / 2, s.w / 2, s.h - 31, s.h - 14, z * Z + o * (p / 2 + 2) - 2, z * Z + o * (p / 2 + 2) + 2);
-    const n = Math.max(3, Math.round((s.w - 20) / 42));
-    for (let i = 0; i <= n; i++) {
-      const x = -s.w / 2 + 8 + ((s.w - 16) * i) / n;
-      k.box("wood", s.c, x - 2.2, x + 2.2, s.h - 14, s.h, -s.d / 2, s.d / 2);
-    }
-    // a climber up one post and along the top
-    const rand = mulberry32(s.seed);
-    const blobs: Blob[] = [];
-    for (let i = 0; i < 9; i++) blobs.push({ at: [-X + (rand() - 0.5) * 10, 18 + i * ((s.h - 40) / 9), -Z + (rand() - 0.5) * 10], r: [14 + i * 1.5, 18, 14 + i * 1.5] });
-    for (let i = 0; i < 9; i++) blobs.push({ at: [-X + i * s.w * 0.075, s.h - 6 + rand() * 6, -Z + rand() * 46], r: [28, 11, 24] });
-    k.leaves("leaf", s.a, blobCards(blobs, 42, 17, s.seed + 1));
-    blooms(k, blobs, 60, 8, "#c9b2e4", s.seed + 3);
-  },
   arch(k, s) {
     const r = s.w / 2 - 3;
     const y = s.h - r;
@@ -556,6 +391,11 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
     for (const z of [-1, 1]) k.pad("plastic", s.a, -s.w / 2, s.w / 2, s.h - 9, s.h, z > 0 ? s.d / 2 - rim : -s.d / 2, z > 0 ? s.d / 2 : -s.d / 2 + rim, 3);
     for (const x of [-1, 1]) k.pad("plastic", s.a, x > 0 ? s.w / 2 - rim : -s.w / 2, x > 0 ? s.w / 2 : -s.w / 2 + rim, s.h - 9, s.h, -s.d / 2, s.d / 2, 3);
     k.box("plastic", tint(s.a, -0.1), -s.w / 2 + 5, s.w / 2 - 5, 3, s.h * 0.35, -s.d / 2 + 5, s.d / 2 - 5);
+    if (opt<boolean>(s, "cover")) {
+      k.pad("fabric", "#5b5148", -s.w / 2 + 3, -0.5, s.h - 3, s.h + 5, -s.d / 2 + 3, s.d / 2 - 3, 2);
+      k.pad("fabric", "#5b5148", 0.5, s.w / 2 - 3, s.h - 3, s.h + 5, -s.d / 2 + 3, s.d / 2 - 3, 2);
+      return;
+    }
     k.box("water", "#5fb2c4", -s.w / 2 + rim - 1, s.w / 2 - rim + 1, s.h * 0.36, s.h - 12, -s.d / 2 + rim - 1, s.d / 2 - rim + 1);
     for (const x of [-1, 1]) for (const z of [-1, 1]) k.pad("plastic", tint(s.a, -0.55), x * (s.w / 2 - rim - 8) - 10, x * (s.w / 2 - rim - 8) + 10, s.h - 8, s.h + 1, z * (s.d / 2 - rim * 0.7) - 4, z * (s.d / 2 - rim * 0.7) + 4, 3);
   },
@@ -808,41 +648,56 @@ const RECIPES: Record<Exclude<GardenKind, GardenPlantKind>, Recipe> = {
   },
 };
 
-/** A pitched felt roof with bargeboards, ridge running front to back. */
-function gableRoof(k: Kit, s: Dim, w: number, d: number, eave: number, over: number, c: string, felt: string) {
-  const rise = s.h - eave;
-  for (const z of [-1, 1]) {
-    const Z = z * (d / 2 - 0.9);
-    const n = Math.max(1, Math.round((rise - 4) / 12));
-    for (let i = 0; i < n; i++) {
-      const y0 = eave + ((rise - 3) * i) / n;
-      const y1 = eave + ((rise - 3) * (i + 1)) / n;
-      const half = (w / 2) * (1 - (i + 0.35) / n);
-      k.box("wood", c, -half, half, y0, y1 + 0.5, Z - 0.9, Z + 0.9);
-    }
-  }
-  const slope = Math.hypot(w / 2 + over, rise);
-  const ang = Math.atan2(rise, w / 2 + over);
-  for (const x of [-1, 1]) {
-    const cx = (x * (w / 2 + over)) / 2;
-    const cy = eave + rise / 2 - 1.5;
-    k.box("felt", felt, cx - slope / 2, cx + slope / 2, cy - 1, cy + 1.2, -d / 2 - over, d / 2 + over, { rot: [0, 0, -x * ang] });
-    for (const z of [-1, 1]) k.beam("wood", tint(c, 0.12), [x * (w / 2 + over - 1), eave - 3, z * (d / 2 + over - 1)], [0, s.h - 4, z * (d / 2 + over - 1)], 9, 2);
-  }
-}
-
 /** Everything, by id. A design saved with an id this version doesn't know draws nothing. */
 const ALL: Partial<Record<GardenKind, Recipe>> = { ...RECIPES, ...PLANT_RECIPES };
 
-export function buildItem(p: Pick<FurniturePlacement, "id" | "category" | "widthCm" | "depthCm" | "heightCm" | "color" | "accentColor" | "params">): BuiltPart[] {
+/** What the timber parts of an item are made of instead. */
+const MADE_OF: Record<string, MatName> = { metal: "metal", composite: "plastic", brick: "brick", stone: "stone" };
+const POT_OF: Record<string, MatName> = { clay: "render", glazed: "plastic", metal: "metal", timber: "wood" };
+
+type Built = Pick<FurniturePlacement, "id" | "category" | "widthCm" | "depthCm" | "heightCm" | "color" | "accentColor" | "params">;
+
+/** An item's model. With `season`, its plants look as they do at that time of year. */
+export function buildItem(p: Built, season?: Season): BuiltPart[] {
   const kind = p.params.garden;
   if (!kind) return [];
   const recipe = ALL[kind];
   if (!recipe) return [];
   let seed = 7;
   for (let i = 0; i < p.id.length; i++) seed = (seed * 31 + p.id.charCodeAt(i)) % 100003;
-  const k = new Kit(seed);
-  const s: Dim = { w: p.widthCm, d: p.depthCm, h: p.heightCm, c: p.color, a: p.accentColor, seed };
-  recipe(k, s);
-  return kind in PLANT_RECIPES ? fit(k.build(), s, hangsOnFence(p)) : k.build();
+  if (p.params.seed !== undefined) seed = 101 + p.params.seed * 977;
+  const look = gardenLook(p);
+  const s: Dim = { w: p.widthCm, d: p.depthCm, h: p.heightCm, c: p.color, a: p.accentColor, seed, look };
+  const own = () => {
+    const k = new Kit(seed);
+    if (typeof look.frame === "string" && !SEATING_FRAMES.has(kind) && MADE_OF[look.frame]) k.swap = { wood: MADE_OF[look.frame] };
+    k.potLook = { style: String(look.potStyle ?? "classic"), mat: POT_OF[String(look.potFinish)] ?? "render" };
+    return k;
+  };
+  const now = season ? seasonLook(p, season) : null;
+  const density = Number(look.density ?? 100) / 100;
+  const plant = own();
+  if (now || density !== 1) plant.growing = { leaf: now?.leaf ?? ((c) => c), bloom: now?.bloom ?? true, bloomColor: p.accentColor, blossomAs: now?.blossomAs, density };
+  if (!(kind in PLANT_RECIPES) && !look.potted) {
+    recipe(plant, s);
+    return plant.build();
+  }
+
+  // standing in a pot, the plant is that much shorter, so the whole thing keeps its height
+  const potH = look.potted ? Math.min(60, Math.max(8, p.heightCm * 0.26)) : 0;
+  const soil = potH * 0.86;
+  const full = p.heightCm - soil;
+  const size: Dim = { ...s, h: now?.down ? Math.max(3, Math.min(full, full * 0.16)) : full };
+  recipe(plant, size);
+  const parts = plant.build();
+  const grown = kind in PLANT_RECIPES || potH > 0 ? fit(parts, size, hangsOnFence(p)) : parts;
+  if (!potH) return grown;
+  const lift = new THREE.Matrix4().makeTranslation(0, soil, 0);
+  for (const part of grown) part.geometry.applyMatrix4(lift);
+  const k = own();
+  pot(k, String(look.potColor), Math.min(p.widthCm, p.depthCm, potH * 2.4) * 0.42, potH);
+  return [...grown, ...k.build()];
 }
+
+/** These choose their frame's material themselves. */
+const SEATING_FRAMES = new Set<GardenKind>(["outdoorSofa", "gardenSofa", "gardenCoffeeTable", "waterWall"]);

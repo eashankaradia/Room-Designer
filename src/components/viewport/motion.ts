@@ -19,10 +19,42 @@ export const lessMotion = () => typeof window !== "undefined" && !!window.matchM
 
 /** How long after something starts to move the light that changes with it is looked out for (ms). */
 const LOOK_OUT_MS = 1000;
+/** How long light takes to change with a curtain or a door (s). */
+const WITH_CURTAINS = 1.4;
+/** A lamp coming on or going out (s). */
+export const LAMP_SECONDS = 0.55;
 let until = 0;
-/** Something is about to let in more or less light: let the light change gradually with it (see EaseLights). */
-export const easeLights = () => void (until = performance.now() + LOOK_OUT_MS);
+let taking = WITH_CURTAINS;
+/** Something is about to let in more or less light: let the light change gradually with it (see EaseLights), in this many seconds. */
+export const easeLights = (seconds = WITH_CURTAINS) => {
+  until = performance.now() + LOOK_OUT_MS;
+  taking = seconds;
+};
 export const easingLights = () => performance.now() < until;
+export const easingSeconds = () => taking;
+
+/** Numbers on their way somewhere else, by what they belong to: how brightly a bulb is drawn, the size of a flame. */
+const fades = new Map<object, { from: number; to: number; t: number; seconds: number; put: (v: number) => void }>();
+/** Take a number from `from` to `to` with the light, or straight there when nothing else is changing gradually. `of` can only be on one way at a time. */
+export function fade(of: object, from: number, to: number, put: (v: number) => void) {
+  if (!easingLights() || lessMotion() || Math.abs(to - from) < 1e-4) {
+    fades.delete(of);
+    return put(to);
+  }
+  put(from);
+  fades.set(of, { from, to, t: 0, seconds: taking, put });
+}
+/** Leave it where it is: it has gone. */
+export const endFade = (of: object) => void fades.delete(of);
+/** Once a frame. True while anything is still on its way. */
+export function stepFades(seconds: number): boolean {
+  for (const [of, f] of fades) {
+    f.t = Math.min(1, f.t + seconds / f.seconds);
+    f.put(f.t === 1 ? f.to : f.from + (f.to - f.from) * ease(f.t));
+    if (f.t === 1) fades.delete(of);
+  }
+  return fades.size > 0;
+}
 
 /* ------------------------------- One number ------------------------------- */
 

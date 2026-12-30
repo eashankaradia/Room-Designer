@@ -178,7 +178,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
         mesh.geometry.computeBoundingBox();
         const size = mesh.geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(cm);
         // no two boards show the same grain
-        geometry = keep(withSizedUv(geometry, cm, tileCm, longestAxis(size), shiftAt(o.matrixWorld)));
+        geometry = keep(withSizedUv(geometry, cm, tileCm, hintsOf(first).grain ?? longestAxis(size), shiftAt(o.matrixWorld)));
         // relief is measured in centimetres, so the mesh has to be as well
         geometry.scale(cm.x, cm.y, cm.z);
         matrix = o.matrixWorld.clone().scale(new THREE.Vector3(1 / cm.x, 1 / cm.y, 1 / cm.z));

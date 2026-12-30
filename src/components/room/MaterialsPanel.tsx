@@ -85,7 +85,7 @@ export function MaterialsPanel() {
             <p className="mb-1.5 text-[11.5px] text-muted">{g}</p>
             <div className="grid grid-cols-3 gap-2">
               {floors.filter((m) => m.group === g).map((m) => (
-                <MaterialTile key={m.id} def={m} active={room.floorMaterial === m.id} onClick={() => updateRoom(room.id, { floorMaterial: m.id })} />
+                <MaterialTile key={m.id} def={m} active={room.floorMaterial === m.id} onClick={() => updateRoom(room.id, { floorMaterial: m.id, floorLaying: undefined })} />
               ))}
             </div>
           </div>
@@ -164,7 +164,7 @@ export function MaterialsPanel() {
                 <button onClick={() => select({ kind: "feature", id: wf.id })} className="mb-2 text-[12px] font-medium text-ink hover:underline">
                   {wf.label} <span className="font-normal capitalize text-muted">· {wf.wall} wall</span>
                 </button>
-                <WindowDressingEditor dressing={wf.dressing} spot={{ offsetCm: wf.offsetCm, widthCm: wf.widthCm, wallCm: wallLength(room, wf.wall) }} onChange={(dressing) => updateFeature(room.id, wf.id, { dressing } as Partial<WindowFeature>)} />
+                <WindowDressingEditor dressing={wf.dressing} spot={{ offsetCm: wf.offsetCm, widthCm: wf.widthCm, wallCm: wallLength(room, wf.wall), topCm: wf.elevationCm + wf.heightCm, ceilingCm: room.ceilingHeightCm }} onChange={(dressing) => updateFeature(room.id, wf.id, { dressing } as Partial<WindowFeature>)} />
               </div>
             ))}
           </div>

@@ -32,6 +32,10 @@ import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { PlanRuler } from "./PlanRuler";
 import { ConnectionMarks, ConnectionsButton, ConnectionsPanel, useConnections } from "./Connections";
+import { ExteriorView, useOutsideRooms, type ExteriorPick, type ExteriorShot } from "../exterior/ExteriorView";
+import { ExteriorPanel } from "../exterior/ExteriorPanel";
+import { frontOf, HOUSE_SIDES, SIDE_NAMES, wallsWithin, type WallReach } from "@/lib/exterior/design";
+import { useExterior } from "../viewport/garden/useExterior";
 import { boundsOf } from "@/lib/drawShapes";
 import { DrawnLength, DrawnRoom, DrawPanel, useRoomDrawing, type RoomDrawing } from "./RoomDrawing";
 import type { FloorConnections } from "@/lib/connections";
@@ -39,6 +43,7 @@ import { usePlanCamera } from "./usePlanCamera";
 import { planPoint } from "@/lib/planView";
 import { moveRuler, newRuler, rulerEdges, type Ruler, type RulerPart } from "@/lib/ruler";
 import { alignFloors, snapOnPlan } from "@/lib/alignFloors";
+import { outsideWallsOf } from "@/lib/outsideWalls";
 import { RoomScene } from "../viewport/RoomScene";
 import { drawFrames, SmoothRender, SteadyCoast, touchShadows } from "../viewport/redraw";
 import { putAway } from "../viewport/cutaway";
@@ -51,7 +56,7 @@ import { AddOutside } from "../garden/AddOutside";
 import { PLAN_BEYOND_CM, streetCorners, streetLeaders } from "@/lib/garden/street";
 import { StreetPlan } from "../plan/StreetPlan";
 import { floorMaterial } from "@/lib/materials/floors";
-import { boundaryDef, boundaryOf, isGarden } from "@/lib/garden/boundaries";
+import { boundaryThickness, boundaryOf, isGarden } from "@/lib/garden/boundaries";
 
 /** The whole home: every room laid out on a plan, or all of them together in 3D. */
 export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
@@ -60,7 +65,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const rooms = React.useMemo(() => allRooms.filter((r) => r.projectId === projectId), [allRooms, projectId]);
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const live = useUIStore((s) => s.live);
-  const [picked, setMode] = React.useState<"plan" | "3d">("plan");
+  const [picked, setMode] = React.useState<"plan" | "3d" | "outside">("plan");
   // the day plays in 3D
   const mode = live ? "3d" : picked;
   const levels = React.useMemo(() => [...new Set([0, ...rooms.filter((r) => !isOutside(r)).map((r) => r.house.level)])].sort((a, b) => a - b), [rooms]);
@@ -98,13 +103,17 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
     drawn.clear();
     setLevel(l);
   };
+  const outdoors = useOutdoors(rooms, projectId);
+  const designing = mode === "outside" && !viewOnly;
   const shownCount = onShow === null ? rooms.length : rooms.filter((r) => r.house.level === onShow).length;
 
   return (
-    <div className={cx("absolute inset-0 bg-[#f2eee7]", drawing && "flex flex-col sm:flex-row-reverse")}>
-      <div className={drawing ? "relative min-h-0 min-w-0 flex-1" : "absolute inset-0"}>
+    <div className={cx("absolute inset-0 bg-[#f2eee7]", drawing && "flex flex-col sm:flex-row-reverse", designing && "flex flex-col sm:flex-row")}>
+      <div className={drawing || designing ? "relative min-h-0 min-w-0 flex-1" : "absolute inset-0"}>
       {mode === "plan" ? (
         <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} onMeasuring={setMeasuring} drawing={drawing ? drawn : undefined} connections={drawing || (canCheck && checking) ? connections : undefined} />
+      ) : mode === "outside" ? (
+        <ExteriorView rooms={rooms} {...outdoors.view} />
       ) : (
         <House3D rooms={rooms} floor={floor} onOpen={open} />
       )}
@@ -112,7 +121,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
         <div className="flex flex-wrap items-start gap-2">
           {!drawing && switcher}
           {!live && !drawing && <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
-            <Segmented<"plan" | "3d"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }]} />
+            <Segmented<"plan" | "3d" | "outside"> ariaLabel="House view" value={mode} onChange={setMode} options={[{ value: "plan", label: "House plan" }, { value: "3d", label: "All rooms in 3D" }, { value: "outside", label: "Exterior" }]} />
           </div>}
           {mode === "plan" && (
             <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
@@ -127,6 +136,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
               />
             </div>
           )}
+          {mode === "outside" && <ShotButtons onShot={outdoors.setShot} />}
           {mode === "3d" && floors.length > 1 && (
             <div className="pointer-events-auto max-w-full overflow-x-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur [&_button]:whitespace-nowrap">
               <Segmented<string>
@@ -137,7 +147,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
               />
             </div>
           )}
-          {!live && !drawing && <div className="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
+          {!live && !drawing && mode !== "outside" && <div className="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
             {rooms.length > 0 && <PlayButton />}
             {!viewOnly && project && <HouseLockButton projectId={project.id} locked={locked} />}
             {!viewOnly && <AddOutside />}
@@ -156,9 +166,9 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
         </div>
       </div>
       {!live && !drawing && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
-        <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur", canCheck && checking && "max-sm:hidden")}>
+        <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur", canCheck && checking && "max-sm:hidden", designing && "hidden")}>
           <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {onShow === null ? "" : `${levelName(onShow)} · `}{shownCount} {shownCount === 1 ? "room" : "rooms"}
-          {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : " · click a room to open it"}
+          {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : mode === "outside" ? (viewOnly ? " · drag to look round it" : " · tap a wall, window or door to change it") : " · click a room to open it"}
         </div>
         {mode === "plan" && overlaps.length > 0 && (
           <div className="pointer-events-auto rounded-xl border border-warn/40 bg-surface/95 px-3 py-2 text-[12px] text-ink-soft shadow-soft">
@@ -169,8 +179,35 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       {canCheck && checking && <ConnectionsPanel rooms={rooms} level={floorShown} connections={connections} locked={locked} onClose={() => setChecking(false)} />}
       {mode === "plan" && !measuring && !drawing && !(canCheck && checking) && <RoomCard rooms={rooms} level={level} locked={locked} onOpen={open} onLevel={setLevel} />}
       </div>
+      {designing && projectId && <ExteriorPanel projectId={projectId} rooms={rooms} {...outdoors.panel} />}
       {drawing && <DrawPanel drawing={drawn} rooms={rooms} onDone={() => (drawn.clear(), setDrawing(false), setChecking(true))} />}
       {!viewOnly && <CreateRoomDialog open={creating} onOpenChange={setCreating} />}
+    </div>
+  );
+}
+
+/* --------------------------------- Outside --------------------------------- */
+
+/** What is picked on the outside of the house, how far a change to it reaches, and where it's seen from. */
+function useOutdoors(rooms: Room[], projectId: string | null) {
+  const outside = useOutsideRooms(rooms);
+  const design = useExterior(projectId);
+  const [picked, onPick] = React.useState<ExteriorPick | null>(null);
+  const [reach, onReach] = React.useState<WallReach>("side");
+  const [shot, setShot] = React.useState<ExteriorShot>({ from: "corner" });
+  const lit = React.useMemo(() => (picked?.kind === "wall" ? wallsWithin(outside, picked, reach, frontOf(rooms, design.front)) : []), [picked, reach, outside, rooms, design.front]);
+  return { setShot, view: { picked, lit, onPick, shot }, panel: { outside, picked, reach, onReach } };
+}
+
+/** Stand in front of each side of the house, at its corner, or back far enough for everything round it. */
+function ShotButtons({ onShot }: { onShot: (s: ExteriorShot) => void }) {
+  return (
+    <div className="pointer-events-auto flex max-w-full overflow-x-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur" role="group" aria-label="Look from">
+      {([["corner", "Corner"], ...HOUSE_SIDES.map((s) => [s, SIDE_NAMES[s].replace(" side", "")]), ["property", "Everything"]] as [ExteriorShot["from"], string][]).map(([from, name]) => (
+        <button key={from} type="button" onClick={() => onShot({ from })} className="h-7 whitespace-nowrap rounded-md px-2 text-[12.5px] font-medium text-ink-soft hover:bg-panel hover:text-ink">
+          {name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -499,7 +536,7 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
         wallsOf(room).map((w) => {
           const b = boundaryOf(room, w.id);
           if (b.style === "open") return null;
-          const thick = b.style === "house" ? t : Math.max(6, boundaryDef(b.style).thicknessCm);
+          const thick = b.style === "house" ? t : Math.max(6, boundaryThickness(b));
           const at = (p: { x: number; z: number }) => ({ x: p.x - (w.normal.x * thick) / 2, z: p.z - (w.normal.z * thick) / 2 });
           return <line key={w.id} x1={at(w.a).x} y1={at(w.a).z} x2={at(w.b).x} y2={at(w.b).z} stroke={b.style === "house" ? "#5b524a" : b.color} strokeWidth={thick} strokeLinecap="square" />;
         })}
@@ -663,6 +700,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
   const storeys = storeyHeights(rooms);
   // the floors are drawn lined up with each other; the rooms themselves keep their size and place
   const aligned = React.useMemo(() => alignFloors(rooms), [rooms]);
+  const backs = React.useMemo(() => outsideWallsOf(rooms), [rooms]);
   const placed = React.useMemo(() => rooms.map((r) => ({ ...r, house: aligned.get(r.id)!.house })), [rooms, aligned]);
   const cx = (b.x0 + b.x1) / 2 / CM_PER_UNIT;
   const cz = (b.z0 + b.z1) / 2 / CM_PER_UNIT;
@@ -700,7 +738,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom, backs: backs.get(r.id) }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>

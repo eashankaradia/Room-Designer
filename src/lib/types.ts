@@ -45,7 +45,45 @@ export type FloorMaterialId =
   | "tarmac"
   | "resin-gravel"
   | "brushed-concrete"
-  | "pavement";
+  | "pavement"
+  | "limestone-paving"
+  | "travertine-paving"
+  | "natural-stone-paving"
+  | "brick-paving"
+  | "deck-oak"
+  | "deck-teak"
+  | "deck-cedar"
+  | "deck-composite-dark"
+  | "decorative-stone";
+
+/** Show plants as the season has them, and as they are when planted or full grown. For looking only: nothing about them changes. */
+export interface PlantView {
+  seasons?: boolean;
+  growth?: "young" | "mature";
+}
+
+export type LayPattern = "straight" | "staggered" | "herringbone" | "mixed" | "random";
+export type LayFinish = "polished" | "smooth" | "textured" | "riven" | "grooved" | "oiled";
+export type AreaEdge = "plain" | "bullnose" | "border";
+export type BedEdge = "timber" | "sleepers" | "brick" | "stone" | "steel" | "none";
+
+/** How a patio, deck or lawn is laid; anything left out is as the material usually comes (see lib/garden/laying.ts). */
+export interface Laying {
+  color?: string;
+  /** Each slab, block or board. */
+  longCm?: number;
+  wideCm?: number;
+  thicknessCm?: number;
+  jointCm?: number;
+  jointColor?: string;
+  pattern?: LayPattern;
+  finish?: LayFinish;
+  /** The way it's laid, turned from the area's own. */
+  turnDeg?: number;
+  edge?: AreaEdge;
+  borderCm?: number;
+  borderColor?: string;
+}
 
 /* ---------------------------------- Gardens --------------------------------- */
 
@@ -70,6 +108,7 @@ export type BoundaryStyle =
   | "closeboard"
   | "lapPanel"
   | "slatted"
+  | "slattedUp"
   | "picket"
   | "postRail"
   | "trellis"
@@ -85,7 +124,14 @@ export interface Boundary {
   style: BoundaryStyle;
   heightCm: number;
   color: string;
+  /** Left out: as thick as the style usually is. */
+  thicknessCm?: number;
+  /** What it's made of, or how a wall is topped. Left out: as the style usually comes. */
+  finish?: BoundaryFinish;
+  /** Its height at the far end, reached in level steps. Left out: the same all along. */
+  endHeightCm?: number;
 }
+export type BoundaryFinish = "timber" | "painted" | "composite" | "metal" | "coping" | "brickTop" | "flatTop";
 
 /* ------------------------------ Finishes (Phase 4) ------------------------------ */
 
@@ -124,6 +170,9 @@ export type SkirtingProfile = "square" | "bullnose" | "ogee";
 
 /** Curtains and blinds dressed on a window. */
 export type WindowDressingKind = "none" | "curtains" | "sheers" | "roman" | "roller" | "venetian" | "vertical" | "pleated" | "shutters";
+/** How a curtain is made at the top: pinched pleats, tight gathers, metal eyelets on the pole, or one even wave. */
+export type CurtainHeading = "pinch" | "pencil" | "eyelet" | "wave";
+
 export interface WindowDressing {
   kind: WindowDressingKind;
   color: string;
@@ -137,6 +186,16 @@ export interface WindowDressing {
   hanging?: "pole" | "track";
   /** Curtains: width of each one when drawn open (left out, worked out from the full width). */
   openWidthCm?: number;
+  /** Curtains: how the top is made (left out, pinched pleats). */
+  heading?: CurtainHeading;
+  /** Curtains: how much fabric there is for the width it covers (left out, twice as much). */
+  fullness?: number;
+  /** Curtains: how far the pole or track is above the window (left out, 12 cm for a pole and 8 for a track). */
+  aboveCm?: number;
+  /** Curtains and roman blinds: the fabric. Wooden blinds: the wood. Left out, linen. */
+  finish?: SurfaceFinishId;
+  /** Venetian blinds: wide wooden slats instead of slim metal ones. */
+  wooden?: boolean;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
   /** Fabric that lets no light through (see lib/blackout for which kinds come in it). */
@@ -217,6 +276,123 @@ export type Polish = "matt" | "satin" | "gloss";
 
 export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
+/* ------------------------------ Outside of the house ------------------------------ */
+
+/** What an outside wall is faced with (see lib/exterior/walls.ts). */
+export type ExteriorMaterialId =
+  | "redBrick"
+  | "multiBrick"
+  | "buffBrick"
+  | "greyBrick"
+  | "blueBrick"
+  | "paintedBrick"
+  | "smoothRender"
+  | "texturedRender"
+  | "roughcast"
+  | "rubbleStone"
+  | "ashlarStone"
+  | "splitSlate"
+  | "timberBoards"
+  | "featherBoards"
+  | "charredTimber"
+  | "tileHanging"
+  | "cementPanels"
+  | "standingSeam";
+
+/** How its bricks, stones or boards are laid. */
+export type ExteriorPattern = "stretcher" | "thirdBond" | "flemish" | "english" | "stack" | "horizontal" | "vertical";
+export type ExteriorSheen = "matt" | "satin" | "gloss";
+
+export interface ExteriorWall {
+  material: ExteriorMaterialId;
+  color: string;
+  /** Left out, the usual one for the material. */
+  pattern?: ExteriorPattern;
+  /** Mortar between bricks or stones. */
+  mortarColor?: string;
+  sheen?: ExteriorSheen;
+  /** How weathered it is, 0 (just built) to 1. Left out, a little. */
+  weathering?: number;
+  /** How rough the surface is, 0 to 2 times the usual. */
+  texture?: number;
+}
+
+/** A side of the house in the house plan: the way it faces. */
+export type HouseFacing = "north" | "east" | "south" | "west";
+
+/** Colours a window or door had in a scheme, by the feature's id. */
+export type OpeningLook = { frameColor?: string; color?: string };
+
+/** What a roof is covered with (see lib/exterior/roof.ts). */
+export type RoofCoveringId = "clayTile" | "pantile" | "concreteTile" | "slate" | "shingle" | "seamedMetal" | "membrane" | "sedum";
+
+export interface ExteriorRoof {
+  /** Gable: walls carry on up to the ridge at each end. Hip: it slopes on every side. */
+  shape: "flat" | "gable" | "hip";
+  pitchDeg?: number;
+  /** How far it reaches out past the walls. */
+  overhangCm?: number;
+  covering?: RoofCoveringId;
+  color?: string;
+  /** The boards along its edges, and under them. */
+  trimColor?: string;
+  gutterColor?: string;
+  gutters?: boolean;
+  /** On the ridge of the main roof. */
+  chimneys?: 0 | 1 | 2;
+  weathering?: number;
+}
+
+/** What the ledge under a window is made of, outside. */
+export type SillMaterial = "stone" | "brick" | "slate" | "painted" | "timber" | "none";
+/** What spans the top of an opening: bricks on end, a stone, or a beam. */
+export type OpeningHead = "none" | "soldier" | "stone" | "keystone" | "timber";
+/** What goes round an opening. Pilasters are for doors. */
+export type OpeningSurround = "none" | "band" | "pilasters";
+/** What keeps the rain off a door. A porch stands on posts. */
+export type DoorCanopy = "none" | "flat" | "pitched" | "porch";
+
+/** The outside trimmings of a window or door (see lib/exterior/trim.ts). All of it is only seen from outdoors. */
+export interface OpeningTrim {
+  sill?: SillMaterial;
+  sillColor?: string;
+  head?: OpeningHead;
+  headColor?: string;
+  surround?: OpeningSurround;
+  surroundColor?: string;
+  canopy?: DoorCanopy;
+  canopyColor?: string;
+}
+
+export interface ExteriorDesign {
+  /** Every outside wall without a finish of its own. */
+  wall: ExteriorWall;
+  /** Walls with their own finish, by room and wall (see wallKey). */
+  walls?: Record<string, ExteriorWall>;
+  /** Left out, flat roofs. */
+  roof?: ExteriorRoof;
+  /** Every window without trimmings of its own. */
+  windowTrim?: OpeningTrim;
+  /** Windows and doors with their own trimmings, by feature id. */
+  trims?: Record<string, OpeningTrim>;
+  /** A course along the wall between one floor and the next. Left out, none. */
+  band?: { style: "brick" | "stone"; color?: string };
+  /** Which way the front faces. Left out, it is worked out from the front door and the road. */
+  front?: HouseFacing;
+}
+
+export interface ExteriorScheme {
+  id: string;
+  name: string;
+  design: ExteriorDesign;
+  /**
+   * How the windows and doors looked when this scheme was last put away. They are kept on the
+   * windows and doors themselves while it is in use, so the inside and outside can't differ.
+   */
+  openings?: Record<string, OpeningLook>;
+  createdAt: string;
+}
+
 /* --------------------------------- Lighting --------------------------------- */
 
 export type LightingPresetId = "daylight" | "brightDay" | "warmEvening" | "ambientEvening";
@@ -255,6 +431,8 @@ export interface LightSettings {
   beamDeg?: number;
   /** Spotlights and wall lights: tilt from straight down (spot) or from the wall (wall light), degrees. */
   tiltDeg?: number;
+  /** Garden lights: when they come on by themselves, while switched on. Hours are clock time, 0 to 24. */
+  timer?: { from: "dusk" | number; to: "dawn" | number };
 }
 
 /** A saved camera position, so a view can be revisited and compared. */
@@ -326,6 +504,12 @@ export interface DoorFeature extends FeatureBase {
   /** 0 = closed, 90 = fully open. */
   openAngleDeg: number;
   color: string;
+  /** The panels of the leaf (left out, two). */
+  design?: DoorDesign;
+  /** The wood it is made of. Missing means painted. */
+  finish?: SurfaceFinishId;
+  handle?: DoorHandleKind;
+  handleFinish?: FittingFinish;
   /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
   glazing?: DoorGlazing;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
@@ -335,6 +519,13 @@ export interface DoorFeature extends FeatureBase {
   /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
   garage?: GarageDoor;
 }
+
+export type DoorDesign = "two" | "four" | "six" | "shaker" | "ladder" | "boarded" | "flush";
+export type DoorHandleKind = "lever" | "knob" | "pull";
+/** The metal of door and window handles. */
+export type FittingFinish = "nickel" | "chrome" | "brass" | "bronze" | "blackMetal";
+/** How a window opens: on hinges, two halves that slide past each other, or not at all. */
+export type WindowOpening = "casement" | "sash" | "fixed";
 
 /** How a garage door gets out of the way. */
 export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
@@ -363,8 +554,13 @@ export interface WindowFeature extends FeatureBase {
   leaves?: number;
   /** French doors: which way the leaves open. */
   swing?: "inward" | "outward";
-  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. */
+  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. Windows: see lib/doorSwing.ts. */
   openAngleDeg?: number;
+  /** Plain windows: how they open. Missing means on hinges. */
+  opens?: WindowOpening;
+  /** The wood the frame is made of. Missing means painted. */
+  finish?: SurfaceFinishId;
+  handleFinish?: FittingFinish;
   /** Vertical glazing bars. */
   paneColumns: number;
   /** Horizontal glazing bars. */
@@ -383,6 +579,11 @@ export interface BayWindowFeature extends FeatureBase {
   type: "bayWindow";
   /** How far the bay projects outward beyond the wall's interior face. */
   projectionCm: number;
+  opens?: WindowOpening;
+  /** How far the windows at its sides are open (see lib/doorSwing.ts). */
+  openAngleDeg?: number;
+  finish?: SurfaceFinishId;
+  handleFinish?: FittingFinish;
   frameColor: string;
   dressing?: WindowDressing;
 }
@@ -603,6 +804,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** The moulding of a mirror's, picture's or photo's frame (see lib/furniture/frames.ts). */
+export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "stepped" | "gallery" | "reeded" | "beaded" | "rope" | "ornate" | "scalloped" | "bamboo" | "rustic" | "sculptural" | "panes" | "sunburst" | "floating";
+
 /** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
 export type ShelfGlow = "below" | "above" | "both";
 
@@ -611,6 +815,8 @@ export type RugMade = "pile" | "loop" | "flat" | "jute";
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
+  /** Separate curtains: how the top is made (left out, pinched pleats). */
+  curtainHeading?: CurtainHeading;
   /** Parts given their own colour and material. A part left out follows the piece's main or second colour. */
   parts?: Partial<Record<PartId, PartLook>>;
   /** Sofas and armchairs: the back (loose cushions unless set), the shape of the arms, scatter cushions, and a throw over the arm or seat. */
@@ -637,6 +843,21 @@ export interface ProceduralParams {
   bedThrow?: boolean;
   /** Mirrors: how wide the frame is. Pictures: the same, with "standard" as each frame's own width. */
   frameWidth?: "none" | "slim" | "standard" | "wide";
+  /** Frames: the design (left out, a plain one), an exact thickness (over `frameWidth`), and how deep it is on pieces that lean or stand. */
+  frameDesign?: FrameDesign;
+  frameCm?: number;
+  frameDepthCm?: number;
+  /** Mirrors: glass with a sloping polished edge. */
+  bevelledGlass?: boolean;
+  /** Frames: how far the corners are rounded off, and how two sides meet (left out, mitred). */
+  cornerCm?: number;
+  frameJoint?: "straight" | "blocks";
+  /** Pictures: how wide the mount is, a thin border inside the frame, and what is in front (left out, clear glass). */
+  mountCm?: number;
+  innerBorder?: string;
+  pictureGlass?: "soft" | "none";
+  /** Pictures hung together as one gallery wall share this. */
+  gallery?: string;
   /** Rugs: tassels at the short ends, and a deep pile. */
   fringe?: boolean;
   shaggy?: boolean;
@@ -688,13 +909,13 @@ export interface ProceduralParams {
   /** Overall depth of a seating run with its recliners open. */
   openDepthCm?: number;
   /** Tables, rugs, mirrors. Only mirrors can be arched. */
-  shape?: "rect" | "round" | "oval" | "arch";
+  shape?: "rect" | "round" | "oval" | "arch" | "organic";
   /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
   fronts?: "doors" | "drawers" | "mixed" | "open";
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit" | "fenceLight" | "pathLight" | "uplight" | "plantLight" | "pergolaLight" | "canopy" | "stringLights";
   /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
   lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
@@ -848,6 +1069,15 @@ export interface ProceduralParams {
   hanging?: boolean;
   /** Home items (decoration): what the thing is. Left out, a plain vase. */
   decor?: DecorKind;
+  /** Vases and flowers, candles, ornaments, fruit bowls: which one (left out, the first of each list in lib/furniture/ornaments.ts). */
+  vaseShape?: VaseShape;
+  flowerKind?: FlowerKind;
+  candleKind?: CandleKind;
+  ornament?: OrnamentKind;
+  bowlFill?: BowlFill;
+  /** Books: how a row of them stands, and how many are in a stack. */
+  bookLay?: BookLay;
+  bookCount?: number;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
   /** Garage storage: which kind (see lib/furniture/garage.ts). Its bays, lockers or bikes across are `sections`, its shelves or drawers high `shelves`. */
@@ -930,11 +1160,63 @@ export interface ProceduralParams {
   ground?: FloorMaterialId;
   /** Garden areas: planted up (flower beds) or water (ponds) rather than plain ground. */
   area?: GardenAreaKind;
+  /** How a garden area's paving, boards or grass is laid. */
+  laying?: Laying;
+  /** What holds a flower bed's edge. */
+  bedEdge?: BedEdge;
+  bedEdgeColor?: string;
+  /** A piece of fence or wall: what it's made of, and its height at the far end. */
+  boundaryFinish?: BoundaryFinish;
+  endHeightCm?: number;
+  /** Garden items: what has been chosen about it (see lib/garden/options.ts). */
+  look?: Record<string, string | number | boolean>;
+  /** Garden plants planted many at once: which of a few shapes this one grows in, instead of one all its own. */
+  seed?: number;
+  /** Garden areas drawn to a shape of their own. Without one, `shape` says whether it is straight or round. */
+  outline?: AreaOutline;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
   boundary?: BoundaryStyle;
+  /** Garden areas that aren't flat on the lawn (see lib/garden/terrain.ts). */
+  terrain?: AreaTerrain;
+  /** Garden areas: what holds up the sides of a raised, sunken or sloping one, and its colour. */
+  sideWall?: SideWall;
+  sideWallColor?: string;
+  /** Garden steps: how many. Without one, as many as make comfortable risers. */
+  stepCount?: number;
 }
 
-export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
+/** What holds the ground up at the side of a garden area. */
+export type SideWall = "none" | "brick" | "stone" | "render" | "sleepers";
+
+/** How a garden area's surface lies, on top of its own thickness. Heights at its corners are on the outline's points. */
+export interface AreaTerrain {
+  /** Dug down this far below the ground round it, instead of standing on it. */
+  sunkCm?: number;
+  /** One straight slope. `towardsDeg`: the way up, in the piece's frame, clockwise from its back. */
+  slope?: { riseCm: number; towardsDeg: number };
+  /** The outer strip of it is a grassy bank this wide, running smoothly down (or up) to the ground round it. */
+  bankCm?: number;
+}
+
+/** A corner of a garden area's own outline, in the piece's frame. `bowCm`: how far the middle of the side after it curves out (negative: in). */
+export interface AreaPoint {
+  xCm: number;
+  zCm: number;
+  bowCm?: number;
+  /** The ground is this much higher here than the rest of the area (negative: lower). In between it runs smoothly. */
+  upCm?: number;
+}
+
+/** A garden area drawn to a shape of its own (see lib/geometry/areaShape.ts). */
+export interface AreaOutline {
+  points: AreaPoint[];
+  /** One flowing curve through every point, instead of a side from each to the next. */
+  smooth?: boolean;
+  /** The points are the middle of a path this wide, not a closed edge. */
+  pathCm?: number;
+}
+
+export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond" | "steps";
 
 /** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
 export type GardenPlantKind =
@@ -1073,16 +1355,23 @@ export type GardenKind =
   | "gardenBench"
   | "parasol"
   | "swingSeat"
+  | "gardenSofa"
+  | "gardenTable"
+  | "gardenDiningChair"
+  | "gardenCoffeeTable"
   // buildings
   | "shed"
   | "greenhouse"
   | "summerHouse"
   | "pergola"
   | "arch"
+  | "gazebo"
+  | "classicSummerHouse"
   // cooking and warmth
   | "bbq"
   | "kettleBbq"
   | "pizzaOven"
+  | "outdoorKitchen"
   // play and water
   | "hotTub"
   | "trampoline"
@@ -1091,12 +1380,15 @@ export type GardenKind =
   | "sandpit"
   | "birdBath"
   | "fountain"
+  | "waterWall"
   // useful things
   | "washingLine"
   | "waterButt"
   | "wheelieBin"
   | "compostBin"
   | "bicycle"
+  | "storageBox"
+  | "logStore"
   // tech
   | "robotMower"
   | "gardenSpeaker"
@@ -1145,6 +1437,7 @@ export type DecorKind =
   | "booksRow"
   | "photoFrame"
   | "vase"
+  | "ornament"
   | "flowers"
   | "candles"
   | "bowl"
@@ -1412,9 +1705,16 @@ export type PlantSpecies =
   | "succulents"
   | "cactus";
 export type PlantSize = "small" | "medium" | "tall";
-export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl" | "tray";
+export type PotStyle = "cylinder" | "tapered" | "ribbed" | "rounded" | "square" | "footed" | "terracotta" | "basket" | "bowl" | "tray";
+export type VaseShape = "classic" | "bottle" | "cylinder" | "globe" | "urn" | "ribbed";
+export type FlowerKind = "roses" | "tulips" | "daisies" | "eucalyptus" | "pampas";
+export type CandleKind = "pillars" | "dinner" | "jars" | "tealights";
+export type OrnamentKind = "knot" | "arches" | "stones" | "birds" | "ball";
+export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
+/** A row of books: all upright, leaning here and there, or with a few lying flat among them. */
+export type BookLay = "upright" | "leaning" | "mixed";
 /** Ready-made wall art pictures. */
-export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
+export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork" | "mistyHills" | "sunsetSea" | "dunes" | "moon";
 
 export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
 
@@ -1536,6 +1836,8 @@ export interface FurniturePlacement {
   finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId; mainPolish?: Polish; accentPolish?: Polish };
   /** Light fittings only. */
   light?: LightSettings;
+  /** Pieces with the same one are a group: they are moved, copied and deleted together. */
+  groupId?: string;
   locked?: boolean;
   /** Already bought: kept in the starter room and carried into new designs. */
   owned?: boolean;
@@ -1564,6 +1866,8 @@ export interface PieceOption {
 export interface DesignContent {
   furniture: FurniturePlacement[];
   floorMaterial: FloorMaterialId;
+  /** How a garden's own ground is laid. */
+  floorLaying?: Laying;
   wallFinish: WallFinish;
   wallFinishes: Partial<Record<WallId, WallFinish>>;
   ceilingColor: string;
@@ -1671,6 +1975,10 @@ export interface Room {
   outside?: OutsidePlace;
   /** The road and pavement past a front garden or driveway. */
   street?: Street;
+  /** A garden: how its plants are shown. */
+  plantView?: PlantView;
+  /** A garden: what you've been quoted for its materials, in pounds for one of each (see lib/garden/quantities.ts). Every design uses the same ones. */
+  prices?: Record<string, number>;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are
@@ -1687,6 +1995,8 @@ export interface Room {
   wallThicknessCm: number;
   skirtingHeightCm: number;
   floorMaterial: FloorMaterialId;
+  /** How a garden's own ground is laid. */
+  floorLaying?: Laying;
   /** Default finish for every wall. */
   wallFinish: WallFinish;
   /** Per-wall overrides of the default finish. */
@@ -1725,6 +2035,9 @@ export interface Project {
   name: string;
   /** Rooms in the house view stay where they are: no dragging, turning or moving floors. */
   houseLocked?: boolean;
+  /** How the house looks from outside, one entry per scheme. Missing means it has never been chosen (see lib/exterior/design.ts). */
+  exteriors?: ExteriorScheme[];
+  activeExteriorId?: string;
   createdAt: string;
   updatedAt: string;
 }

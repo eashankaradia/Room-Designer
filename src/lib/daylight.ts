@@ -104,6 +104,28 @@ export function daylightLux(room: ShapeRoom & Pick<Room, "features" | "ceilingHe
 export const SEASON_MONTH: Record<Season, number> = { winter: 12, spring: 4, summer: 6, autumn: 10 };
 export const SEASON_LABEL: Record<Season, string> = { winter: "Winter", spring: "Spring", summer: "Summer", autumn: "Autumn" };
 
+/** How high the sun is at a UK clock time (degrees; negative once it has set). */
+export const sunHeight = (season: Season, clockHour: number) => sunPosition(SEASON_MONTH[season], clockHour - (season === "winter" ? 0 : 1)).elevationDeg;
+
+/** Times of day people picture a garden at, by where the sun is rather than by the clock. */
+export type DayMoment = "midday" | "golden" | "sunset" | "dusk" | "night";
+export const DAY_MOMENTS: { id: DayMoment; label: string }[] = [
+  { id: "midday", label: "Midday" },
+  { id: "golden", label: "Golden hour" },
+  { id: "sunset", label: "Sunset" },
+  { id: "dusk", label: "Dusk" },
+  { id: "night", label: "Night" },
+];
+const SUN_AT: Record<Exclude<DayMoment, "midday">, number> = { golden: 12, sunset: 1, dusk: -4, night: -9 };
+
+/** The clock time of one of them, to the quarter hour: golden hour is before half past four in winter and after eight in June. */
+export function momentHour(season: Season, moment: DayMoment): number {
+  if (moment === "midday") return season === "winter" ? 12 : 13;
+  let hour = 13;
+  while (hour < 23.75 && sunHeight(season, hour) > SUN_AT[moment]) hour += 0.25;
+  return hour;
+}
+
 /**
  * Daylight for a season and UK clock time: where the sun is, how bright the
  * day is and how warm its light looks. British Summer Time is allowed for
