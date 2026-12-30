@@ -15,6 +15,7 @@ export function contentOf(room: Pick<Room, keyof DesignContent>): DesignContent 
   return structuredClone({
     furniture: room.furniture,
     floorMaterial: room.floorMaterial,
+    floorLaying: room.floorLaying,
     wallFinish: room.wallFinish,
     wallFinishes: room.wallFinishes,
     ceilingColor: room.ceilingColor,
@@ -32,6 +33,7 @@ function withContent(room: Room, c: DesignContent): Room {
     ...room,
     furniture: x.furniture,
     floorMaterial: x.floorMaterial,
+    floorLaying: x.floorLaying,
     wallFinish: x.wallFinish,
     wallFinishes: x.wallFinishes,
     ceilingColor: x.ceilingColor,
@@ -375,7 +377,7 @@ export function setDesignLock(room: Room, id: string, locked: boolean, me: strin
 }
 
 const DESIGN_FIELDS = ["name", "description", "mockups", "isBase", "lockedBy", "createdBy", "owners"] as const;
-const CONTENT_FIELDS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting", "boundary", "boundaries"];
+const CONTENT_FIELDS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "floorLaying", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting", "boundary", "boundaries"];
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** A design's content as it stands in a room: the room's own when it's on screen. */

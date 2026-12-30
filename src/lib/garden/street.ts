@@ -1,7 +1,7 @@
 import { roomToHouse } from "../house";
 import { wallsOf } from "../geometry/shape";
 import type { Room, Street, WallId } from "../types";
-import { boundaryDef, boundaryOf, isGarden } from "./boundaries";
+import { boundaryThickness, boundaryOf, isGarden } from "./boundaries";
 
 /**
  * The road and pavement past the front gardens and driveways of a home.
@@ -70,7 +70,7 @@ export function streetOf(room: Room, rooms: Room[], beyond: number): StreetRun |
     run.leader ||= o.id;
     run.from = Math.min(run.from, u);
     run.to = Math.max(run.to, u + s.len);
-    run.start = Math.max(run.start, out + boundaryDef(boundaryOf(o, o.street.side).style).thicknessCm);
+    run.start = Math.max(run.start, out + boundaryThickness(boundaryOf(o, o.street.side)));
     run.pavement = Math.max(run.pavement, o.street.pavementCm);
     run.road = Math.max(run.road, o.street.roadCm);
     if (o.street.droppedKerb) run.drops.push([u, u + s.len]);

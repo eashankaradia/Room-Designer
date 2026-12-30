@@ -6,7 +6,12 @@ import { Badge, Button, Dialog, IconButton, TextInput, Tooltip, cx } from "@/com
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { useFold } from "@/lib/store/foldStore";
-import { baseDesign, designContent, lockedForMe, unownedInStarter } from "@/lib/designs";
+import { baseDesign, designContent, lockedForMe, roomInDesign, unownedInStarter } from "@/lib/designs";
+import { isGarden } from "@/lib/garden/boundaries";
+import { SURFACE_NAMES, gardenCost } from "@/lib/garden/quantities";
+import { costText, useGardenQuantities } from "../garden/SizesAndCosts";
+import { GardenStylesButton } from "../garden/GardenStyles";
+import { RoomPlanFit } from "../house/HouseView";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import type { DesignContent, Product, Room, RoomDesign } from "@/lib/types";
@@ -115,6 +120,7 @@ export function DesignsPanel() {
         <Button size="sm" onClick={() => { select(null); addDesign(room.id, `${room.designs.find((d) => d.id === room.activeDesignId)?.name ?? "Design"} copy`, "current"); }}>
           <Copy className="h-3.5 w-3.5" /> Copy this one
         </Button>
+        {isGarden(room) && <GardenStylesButton room={room} className="col-span-2" />}
       </div>
 
       <div className="mb-3 rounded-xl border border-line bg-panel/50 p-3" data-testid="owned-list">
@@ -339,7 +345,7 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
   const shown = room.designs.filter((d) => picked.includes(d.id));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={`Compare designs of ${room.name}`} description="Solid outlines are pieces you own; dashed ones are new." width="max-w-5xl">
+    <Dialog open={open} onOpenChange={onOpenChange} title={`Compare designs of ${room.name}`} description={isGarden(room) ? "Side by side: the ground by area, and what each would cost." : "Solid outlines are pieces you own; dashed ones are new."} width="max-w-5xl">
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Designs to compare">
         {room.designs.map((d) => (
           <button
@@ -365,8 +371,8 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
                 {d.isBase && <Badge tone="accent">Starter</Badge>}
               </div>
               {d.description && <p className="mb-2 text-[12px] italic text-ink-soft">{d.description}</p>}
-              <DesignThumb room={room} content={c} className="rounded-md" />
-              <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[12px]">
+              {isGarden(room) ? <RoomPlanFit room={roomInDesign(room, d.id)} className="aspect-[4/3] w-full rounded-md" /> : <DesignThumb room={room} content={c} className="rounded-md" />}
+              {!isGarden(room) && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[12px]">
                 <dt className="text-muted">Pieces</dt>
                 <dd className="text-right tabular-nums">{sum.pieces}</dd>
                 <dt className="text-muted">Already owned</dt>
@@ -382,7 +388,8 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
                     </dd>
                   </>
                 )}
-              </dl>
+              </dl>}
+              {isGarden(room) && <GardenCompare room={room} designId={d.id} />}
               <p className="mt-2 line-clamp-3 text-[11.5px] text-muted">{names.join(" · ") || "No furniture yet"}</p>
               <Button
                 size="sm"
@@ -401,5 +408,24 @@ export function CompareDesignsDialog({ open, onOpenChange, room }: { open: boole
       </div>
       {shown.length === 0 && <p className="text-[12.5px] text-muted">Pick up to three designs above.</p>}
     </Dialog>
+  );
+}
+
+/** A garden design's ground by area and its estimated cost, to read across. */
+function GardenCompare({ room, designId }: { room: Room; designId: string }) {
+  const { sizes, lines } = useGardenQuantities(room, designId);
+  const cost = gardenCost(lines, room.prices);
+  const total = costText(cost);
+  return (
+    <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-2 gap-y-0.5 border-t border-line/60 pt-2 text-[12px]" data-testid="garden-compare">
+      {sizes.byKind.map((k) => (
+        <React.Fragment key={k.kind}>
+          <dt className="text-muted">{SURFACE_NAMES[k.kind]}</dt>
+          <dd className="text-right tabular-nums">{k.m2.toFixed(1)} m²</dd>
+        </React.Fragment>
+      ))}
+      <dt className="text-muted">Estimated cost</dt>
+      <dd className="text-right tabular-nums">{total ? `${total}${cost.unpriced ? " so far" : ""}` : "No prices yet"}</dd>
+    </dl>
   );
 }

@@ -26,12 +26,21 @@ export interface OutdoorLight {
 /** Moonlight and the glow of the town, so a garden at night is dark but not black. */
 export const NIGHT_LUX = 2.5;
 
+/** The daylight level at the moment the sun sets (see seasonalSun). */
+const SUNSET = 0.04;
+
+/** Light from the whole sky, lux. Once the sun is down it falls away by the same share every minute, not by the same amount. */
+function skyOver(daylight: number, overcast: boolean): number {
+  const by = (d: number) => SKY_LUX * Math.min(1.5, d) * (overcast ? 1 : 1.25);
+  return daylight >= SUNSET ? by(daylight) : NIGHT_LUX * Math.pow(by(SUNSET) / NIGHT_LUX, daylight / SUNSET);
+}
+
 export function outdoorLight(lighting: RoomLighting, sky: SkyKind): OutdoorLight {
   const daylight = Math.max(0, lighting.daylight);
   const overcast = sky === "overcast";
   return {
     sunLux: overcast ? 0 : sunNormalLux(lighting.sunElevationDeg, daylight),
-    skyLux: Math.max(NIGHT_LUX, SKY_LUX * Math.min(1.5, daylight) * (overcast ? 1 : 1.25)),
+    skyLux: skyOver(daylight, overcast),
     day: Math.min(1, daylight),
     sunElevationDeg: lighting.sunElevationDeg,
     overcast,
@@ -89,6 +98,7 @@ export function skyColours(o: OutdoorLight): SkyColours {
   let zenith = mix([0.3, 0.62, 1.45], [0.34, 0.5, 1.05], low);
   let horizon = mix([1.0, 1.32, 1.75], [2.1, 1.25, 0.72], low);
   zenith = mix(zenith, [0.25, 0.38, 0.95], night);
-  horizon = mix(horizon, [0.6, 0.72, 1.25], night);
+  // the last warmth stays along the horizon after the rest of the sky has gone blue
+  horizon = mix(horizon, [0.6, 0.72, 1.25], 1 - smooth(0, 0.05, o.day));
   return { zenith, horizon, glow: mix(mix([2.4, 2.2, 1.9], [5.5, 2.4, 0.8], low), [0, 0, 0], night) };
 }

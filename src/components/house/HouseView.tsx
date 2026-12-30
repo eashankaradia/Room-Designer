@@ -56,7 +56,7 @@ import { AddOutside } from "../garden/AddOutside";
 import { PLAN_BEYOND_CM, streetCorners, streetLeaders } from "@/lib/garden/street";
 import { StreetPlan } from "../plan/StreetPlan";
 import { floorMaterial } from "@/lib/materials/floors";
-import { boundaryDef, boundaryOf, isGarden } from "@/lib/garden/boundaries";
+import { boundaryThickness, boundaryOf, isGarden } from "@/lib/garden/boundaries";
 
 /** The whole home: every room laid out on a plan, or all of them together in 3D. */
 export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
@@ -536,7 +536,7 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
         wallsOf(room).map((w) => {
           const b = boundaryOf(room, w.id);
           if (b.style === "open") return null;
-          const thick = b.style === "house" ? t : Math.max(6, boundaryDef(b.style).thicknessCm);
+          const thick = b.style === "house" ? t : Math.max(6, boundaryThickness(b));
           const at = (p: { x: number; z: number }) => ({ x: p.x - (w.normal.x * thick) / 2, z: p.z - (w.normal.z * thick) / 2 });
           return <line key={w.id} x1={at(w.a).x} y1={at(w.a).z} x2={at(w.b).x} y2={at(w.b).z} stroke={b.style === "house" ? "#5b524a" : b.color} strokeWidth={thick} strokeLinecap="square" />;
         })}

@@ -1,4 +1,6 @@
-import type { ArchitecturalFeature, Room, RoomShape, WallId } from "../types";
+import type { ArchitecturalFeature, HousePlacement, Room, RoomShape, WallId } from "../types";
+import { boundaryOf, isGarden } from "../garden/boundaries";
+import { roomToHouse } from "../house";
 import { distToSegment, moveWall as moveWallOf, normaliseShape, rectShape, removeCorner as removeCornerOf, setWallLength as setWallLengthOf, shapeFromCorners, shapeOf, splitWall as splitWallOf, wallsOf, type Wall } from "./shape";
 
 /**
@@ -16,12 +18,39 @@ export function withShape(room: Room, shape: RoomShape): Room {
   const plain = isPlainRect({ ...room, shape: n.shape, lengthCm: n.lengthCm, widthCm: n.widthCm });
   return {
     ...room,
+    // a garden stays where it is against the house when its far corner moves out or in
+    ...(isGarden(room) && room.house ? { house: keptInPlace(room, dx, dz, n) } : {}),
     shape: plain ? undefined : n.shape,
     lengthCm: n.lengthCm,
     widthCm: n.widthCm,
     furniture: room.furniture.map(shift),
     designs: room.designs.map((d) => (dx || dz ? { ...d, furniture: d.furniture.map(shift) } : d)),
     floorPlan: room.floorPlan && (dx || dz) ? { ...room.floorPlan, offsetXCm: room.floorPlan.offsetXCm + dx, offsetZCm: room.floorPlan.offsetZCm + dz } : room.floorPlan,
+  };
+}
+
+/** Where a reshaped place goes on the house plan for what hasn't been reshaped to stay put. */
+function keptInPlace(room: Room, dx: number, dz: number, size: { lengthCm: number; widthCm: number }): HousePlacement {
+  const was = roomToHouse(room, 0, 0);
+  const now = roomToHouse({ ...room, lengthCm: size.lengthCm, widthCm: size.widthCm }, dx, dz);
+  return { ...room.house, xCm: Math.round((room.house.xCm + was.x - now.x) * 10) / 10, zCm: Math.round((room.house.zCm + was.z - now.z) * 10) / 10 };
+}
+
+/** Make a plain garden longer or wider by its far sides: the side against the house, and what's by it, stays put. */
+export function resizeGarden(room: Room, size: Partial<Pick<Room, "lengthCm" | "widthCm">>): Room {
+  const [l, w] = [size.lengthCm ?? room.lengthCm, size.widthCm ?? room.widthCm];
+  const house = (side: WallId) => boundaryOf(room, side).style === "house";
+  const x = house("east") && !house("west") ? room.lengthCm - l : 0;
+  const z = house("south") && !house("north") ? room.widthCm - w : 0;
+  const flat = rectShape(l, w);
+  return withShape(room, { ...flat, points: flat.points.map((p) => ({ xCm: p.xCm + x, zCm: p.zCm + z })) });
+}
+
+/** What stands along each side of a garden, in every design, after its sides have changed. */
+function withSides(room: Room, change: <T>(sides: Partial<Record<WallId, T>>) => Partial<Record<WallId, T>>): Pick<Room, "boundaries" | "designs"> {
+  return {
+    boundaries: room.boundaries && change(room.boundaries),
+    designs: room.designs.map((d) => (d.boundaries ? { ...d, boundaries: change(d.boundaries) } : d)),
   };
 }
 
@@ -48,7 +77,9 @@ export function splitWall(room: Room, wall: WallId, atCm: number): { room: Room;
   const base = makeShaped(room);
   const { shape, newId } = splitWallOf(shapeOf(base), wall, atCm);
   const features = base.features.map((f) => (f.wall === wall && f.offsetCm >= atCm ? { ...f, wall: newId, offsetCm: Math.round((f.offsetCm - atCm) * 10) / 10 } : f));
-  return { room: withShape({ ...base, features }, shape), newId };
+  // both halves of a garden's side keep the fence that stood along it
+  const sides = isGarden(base) ? withSides(base, (all) => (all[wall] ? { ...all, [newId]: all[wall] } : all)) : {};
+  return { room: withShape({ ...base, ...sides, features }, shape), newId };
 }
 
 /** Take out a corner, joining its two walls. Features on the second wall move onto the first. */
@@ -150,6 +181,7 @@ export function redrawRoom(room: Room, corners: Array<{ xCm: number; zCm: number
   return withShape(
     {
       ...room,
+      ...(isGarden(room) ? { ...withSides(room, (all) => mapKeys(all) ?? all), street: room.street && { ...room.street, side: remap.get(room.street.side) ?? room.street.side } } : {}),
       features,
       wallNames: mapKeys(room.wallNames) as Room["wallNames"],
       wallFinishes: mapKeys(room.wallFinishes) as Room["wallFinishes"],

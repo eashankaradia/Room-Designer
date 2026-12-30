@@ -67,7 +67,7 @@ export function WallLengthInput({ left, top, initial, selectAll, name, onLive, o
     if (done.current) return;
     const cm = parse(text);
     if (!text.trim() || (selectAll && text === initial)) return cancel();
-    const problem = !inRange(cm) ? `Type a length from ${MIN_WALL_CM} to ${MAX_WALL_CM} cm.` : !onLive(cm) ? "The walls would cross at that length." : null;
+    const problem = !inRange(cm) ? `Type a length from ${MIN_WALL_CM} to ${MAX_WALL_CM} cm.` : !onLive(cm) ? `The ${name}s would cross at that length.` : null;
     if (problem) return leaving ? cancel() : setError(problem);
     done.current = true;
     onKeep(cm);
