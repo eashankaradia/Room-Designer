@@ -1,4 +1,5 @@
-import type { BayWindowFeature, DoorFeature, Room, WallFinish, WallId, WindowFeature } from "../types";
+import type { BayWindowFeature, DoorFeature, ExteriorWall, Room, WallId, WindowFeature } from "../types";
+import { fromWallFinish } from "../exterior/walls";
 import { alignFloors } from "../alignFloors";
 import { houseRect, roomToHouse, SLAB_CM, storeyHeights } from "../house";
 import { openingRect, type Rect } from "../geometry/room";
@@ -158,7 +159,7 @@ function against(w: HouseWall, o: HouseWall, apart: number): [number, number] | 
 
 /** The outside of the house, storey by storey, as seen from these gardens. Walls a garden draws as its own house wall are left out, unless `whole`. */
 export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false): OutsideRoom[] {
-  const saved = rooms.filter((r) => r.projectId === gardens[0]?.projectId && !isGarden(r) && r.house.level >= 0);
+  const saved = rooms.filter((r) => r.projectId === (gardens[0] ?? rooms[0])?.projectId && !isGarden(r) && r.house.level >= 0);
   // the same house as in the picture of all its rooms, its floors lined up
   const aligned = alignFloors(saved);
   const home = saved.map((r) => ({ ...r, house: aligned.get(r.id)!.house }));
@@ -205,6 +206,20 @@ export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false):
   });
 }
 
+/** The wall of the house a garden's side stands against, the one along most of it. */
+export function wallBehind(garden: Room, side: HouseWall, rooms: Room[]): { roomId: string; wall: WallId } | null {
+  let best: { roomId: string; wall: WallId; along: number } | null = null;
+  for (const r of rooms) {
+    if (r.projectId !== garden.projectId || isGarden(r) || r.house.level !== garden.house.level) continue;
+    for (const w of houseWalls(r)) {
+      const s = against(side, w, Math.max(r.wallThicknessCm, garden.wallThicknessCm) + 3);
+      const along = s ? Math.min(side.length, s[1]) - Math.max(0, s[0]) : 0;
+      if (along > (best?.along ?? 0)) best = { roomId: r.id, wall: w.id, along };
+    }
+  }
+  return best;
+}
+
 /** Does another storey stand right behind this side of a garden, so its house wall carries on up? */
 export function storeyAbove(garden: Room, side: WallId, rooms: Room[]): boolean {
   const w = houseWalls(garden).find((x) => x.id === side);
@@ -212,10 +227,10 @@ export function storeyAbove(garden: Room, side: WallId, rooms: Room[]): boolean 
   return rooms.some((r) => r.projectId === garden.projectId && !isGarden(r) && r.house.level === garden.house.level + 1 && houseWalls(r).some((o) => against(w, o, Math.max(r.wallThicknessCm, garden.wallThicknessCm) + 3)));
 }
 
-/** What the outside of the house is made of: as you chose for a garden's house wall, otherwise brick. */
-export function outsideFinish(gardens: Room[]): WallFinish {
-  for (const g of gardens) for (const w of houseWalls(g)) if (boundaryOf(g, w.id).style === "house") return resolveWallFinish(g, w.id);
-  return { kind: "decorative", decorative: "brick", color: "#a4553c" };
+/** The outside of a house nobody has chosen a finish for: as a garden's house wall was given, otherwise brick. */
+export function outsideFinish(gardens: Room[]): ExteriorWall {
+  for (const g of gardens) for (const w of houseWalls(g)) if (boundaryOf(g, w.id).style === "house") return fromWallFinish(resolveWallFinish(g, w.id));
+  return { material: "redBrick", color: "#a4553c" };
 }
 
 /* ------------------------------ Out of the way ------------------------------ */

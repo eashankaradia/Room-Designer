@@ -19,7 +19,7 @@ import * as SE from "../geometry/shapeEdit";
 import type { LightSettings, RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
-import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
@@ -29,6 +29,8 @@ import { settleTvWalls } from "../furniture/mediaWallTv";
 import { settleTvShelves } from "../furniture/tvPlaces";
 import { followSill, onSills } from "../windowAlcove";
 import { addResting, moveResting, removeResting } from "../geometry/rest";
+import { activeExterior, openingLooks, withOpeningLooks } from "../exterior/design";
+import { outsideFinish } from "../garden/outside";
 
 /** Settings > Furniture > Let things float: off means moved pieces always come to rest on something. */
 const floating = () => useUIStore.getState().settings.floating;
@@ -61,6 +63,17 @@ export interface ProjectState {
   setActiveProject: (id: string) => void;
   /** Lock or unlock where the home's rooms sit in the house view. */
   setHouseLocked: (projectId: string, locked: boolean) => void;
+
+  /** Change how the home looks from outside, in the scheme that is in use (its first is made if there is none). */
+  setExterior: (projectId: string, change: (design: ExteriorDesign) => ExteriorDesign) => void;
+  /** Start a new scheme and use it: from a design, or a copy of the one in use. Windows and doors take `openings`. */
+  addExterior: (projectId: string, name: string, from?: { design: ExteriorDesign; openings?: Record<string, OpeningLook> }) => string;
+  /** Use another scheme. The one put away keeps its windows and doors. */
+  switchExterior: (projectId: string, id: string) => void;
+  /** Give every window of the home the same look, in one step. */
+  setOpenings: (projectId: string, look: Pick<OpeningLook, "frameColor">) => void;
+  renameExterior: (projectId: string, id: string, name: string) => void;
+  deleteExterior: (projectId: string, id: string) => void;
 
   addRoom: (input: RoomInput) => string;
   /** Add a room drawn on the house plan, already in its place, with its doors joined to the rooms next to it. */
@@ -208,6 +221,28 @@ export const whenLockRefused = (fn: (() => void) | null) => {
   onLockRefused = fn;
 };
 
+/** A home's schemes for the outside, with the one in use holding its windows and doors as they are now. */
+const exteriorsOf = (s: ProjectState, projectId: string): { list: ExteriorScheme[]; active: ExteriorScheme } => {
+  const project = s.projects.find((p) => p.id === projectId);
+  const home = s.rooms.filter((r) => r.projectId === projectId);
+  const now = activeExterior(project) ?? { id: nanoid(), name: "As it is", design: { wall: outsideFinish(home.filter((r) => r.kind === "garden")) }, createdAt: stamp() };
+  const active = { ...now, openings: openingLooks(home) };
+  const list = project?.exteriors ?? [];
+  return { list: list.some((x) => x.id === active.id) ? list.map((x) => (x.id === active.id ? active : x)) : [...list, active], active };
+};
+const withExteriors = (s: ProjectState, projectId: string, exteriors: ExteriorScheme[], activeExteriorId: string): Pick<ProjectState, "projects"> => ({
+  projects: s.projects.map((p) => (p.id === projectId ? { ...p, exteriors, activeExteriorId, updatedAt: stamp() } : p)),
+});
+/** The home's windows and doors as another scheme has them. */
+const reopened = (s: ProjectState, projectId: string, openings: ExteriorScheme["openings"]) => {
+  const home = withOpeningLooks(s.rooms.filter((r) => r.projectId === projectId), openings);
+  const now = new Map(home.map((r) => [r.id, r]));
+  return s.rooms.map((r) => {
+    const next = now.get(r.id);
+    return next && next !== r ? { ...next, updatedAt: stamp() } : r;
+  });
+};
+
 type Setter = (partial: Partial<ProjectState> | ((s: ProjectState) => Partial<ProjectState>)) => void;
 
 /**
@@ -292,6 +327,48 @@ export const useProjectStore = create<ProjectState>()(
           }),
         setHouseLocked: (id, houseLocked) =>
           set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, houseLocked, updatedAt: stamp() } : p)) })),
+        setExterior: (projectId, change) =>
+          set((s) => {
+            const { list, active } = exteriorsOf(s, projectId);
+            return withExteriors(s, projectId, list.map((x) => (x.id === active.id ? { ...x, design: change(x.design) } : x)), active.id);
+          }),
+        addExterior: (projectId, name, from) => {
+          const id = nanoid();
+          set((s) => {
+            const { list, active } = exteriorsOf(s, projectId);
+            const scheme: ExteriorScheme = { id, name: name.trim() || "Untitled scheme", design: structuredClone(from?.design ?? active.design), openings: from?.openings ?? active.openings, createdAt: stamp() };
+            return { ...withExteriors(s, projectId, [...list, scheme], id), ...(from?.openings && { rooms: reopened(s, projectId, from.openings) }) };
+          });
+          return id;
+        },
+        switchExterior: (projectId, id) =>
+          set((s) => {
+            const { list, active } = exteriorsOf(s, projectId);
+            const to = list.find((x) => x.id === id);
+            if (!to || to.id === active.id) return {};
+            return { ...withExteriors(s, projectId, list, id), rooms: reopened(s, projectId, to.openings) };
+          }),
+        setOpenings: (projectId, look) =>
+          set((s) => ({
+            rooms: s.rooms.map((r) =>
+              r.projectId === projectId && r.features.some((f) => f.type === "window" || f.type === "bayWindow")
+                ? { ...r, features: r.features.map((f) => (f.type === "window" || f.type === "bayWindow" ? { ...f, ...look } : f)), updatedAt: stamp() }
+                : r,
+            ),
+          })),
+        renameExterior: (projectId, id, name) =>
+          set((s) => {
+            const { list, active } = exteriorsOf(s, projectId);
+            return withExteriors(s, projectId, list.map((x) => (x.id === id ? { ...x, name: name.trim() || x.name } : x)), active.id);
+          }),
+        deleteExterior: (projectId, id) =>
+          set((s) => {
+            const { list, active } = exteriorsOf(s, projectId);
+            const left = list.filter((x) => x.id !== id);
+            if (!left.length || left.length === list.length) return {};
+            if (active.id !== id) return withExteriors(s, projectId, left, active.id);
+            return { ...withExteriors(s, projectId, left, left[0].id), rooms: reopened(s, projectId, left[0].openings) };
+          }),
         setActiveProject: (id) =>
           set((s) => ({
             activeProjectId: id,

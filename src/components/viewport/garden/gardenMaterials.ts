@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { wallPatternTexture } from "../materials";
 import { leafTint, weathered } from "./variation";
+import { exteriorWallMaterial, roofMaterial } from "./exteriorMaterial";
 
 /**
  * Materials for outdoor things. Each is shared by everything made of it and
@@ -11,7 +12,7 @@ import { leafTint, weathered } from "./variation";
  * picture of the grain or surface at real size.
  */
 
-export type MatName = "wood" | "paint" | "metal" | "chrome" | "plastic" | "rubber" | "stone" | "render" | "brick" | "fabric" | "wicker" | "felt" | "soil" | "glass" | "screen" | "water" | "glow";
+export type MatName = "wood" | "paint" | "metal" | "chrome" | "plastic" | "rubber" | "stone" | "render" | "brick" | "fabric" | "wicker" | "felt" | "soil" | "glass" | "screen" | "water" | "glow" | "skin" | "roofing";
 
 const texCache = new Map<string, THREE.CanvasTexture>();
 
@@ -177,7 +178,10 @@ const netTexture = () =>
 
 const mats = new Map<string, THREE.Material>();
 
+/** `color` is the finish itself for a "skin": the outside of the house, as JSON. */
 export function matFor(name: MatName, color?: string): THREE.Material {
+  if (name === "roofing") return roofMaterial(JSON.parse(color!));
+  if (name === "skin") return exteriorWallMaterial(JSON.parse(color!));
   const key = `${name}:${color ?? ""}`;
   const hit = mats.get(key);
   if (hit) return hit;
