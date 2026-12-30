@@ -854,8 +854,12 @@ export interface ProceduralParams {
   panelAcross?: boolean;
   panelWide?: boolean;
   panelGlow?: "off" | "warm" | "cool";
-  /** Staircases: straight, or turning at a quarter landing (to the left or right as you go up). */
-  stairShape?: "straight" | "turnLeft" | "turnRight";
+  /** Staircases: straight, straight with a landing half way, or turning a quarter or half turn at a landing (to the left or right as you go up). */
+  stairShape?: "straight" | "landing" | "turnLeft" | "turnRight" | "halfLeft" | "halfRight";
+  /** Staircases: how many steps up, counting the last one onto the floor above (left out, as many as the height needs). */
+  stairSteps?: number;
+  /** Staircases: no rail round the opening in the floor above. */
+  noLandingRail?: boolean;
   /** Staircases: tread width in cm (the flight's width). */
   stairWidthCm?: number;
   /** Staircases: open risers (gaps between treads). */
@@ -1689,6 +1693,42 @@ export interface HousePlacement {
   level: number;
 }
 
+/** A staircase between two floors, as seen from one of the rooms it joins. Everything is in that room's own plan (cm). */
+export interface Stairwell {
+  /** The staircase, stood where it is in this room's plan and at its full height. From the room above, it starts `riseCm` below the floor. */
+  stair: FurniturePlacement;
+  /** The room it stands in. */
+  roomId: string;
+  /** From the floor it stands on to the floor above. */
+  riseCm: number;
+  /** The ceiling of the room it stands in. */
+  ceilingCm: number;
+  /** The opening, as convex pieces that meet edge to edge, and its outline. */
+  parts: { x: number; z: number }[][];
+  outline: { x: number; z: number }[];
+  /** The edge you step off onto the floor above, and the way you are going (a unit vector). */
+  arrival: { a: { x: number; z: number }; b: { x: number; z: number }; dir: { x: number; z: number } };
+  /** How far on from there the floor of the room you arrive in begins. */
+  gapCm: number;
+  /** Where the other rooms it joins stand in this room's plan: their middles, and how far round they are turned and how far up they are. */
+  others: { roomId: string; x: number; z: number; y: number; turnDeg: number }[];
+  /** The room you step off into, if there is one. */
+  arrivesIn?: string;
+  /** Nothing upstairs covers the opening: it is a shaft of its own. */
+  uncovered: boolean;
+  /** A room upstairs with a wall across the opening. */
+  crossedBy?: string;
+}
+
+export interface RoomWells {
+  /** Stairs coming up through this room's floor, or into it through a wall. */
+  up: Stairwell[];
+  /** This room's own stairs, on their way to the floor above. */
+  down: Stairwell[];
+  /** Openings in this room's walls where stairs arrive through them, along each wall. */
+  gaps: { stairId: string; wall: WallId; x0: number; x1: number; heightCm: number }[];
+}
+
 export interface Room {
   id: string;
   projectId: string;
@@ -1741,6 +1781,8 @@ export interface Room {
   compass?: RoomCompass;
   /** Layout suggestions you've dismissed (by notice key, lib/geometry/notices.ts); listed at the bottom of the room's details. */
   dismissedChecks?: string[];
+  /** The stairs that come up into this room or leave it. Worked out from the house each time (lib/stairwells.ts), never saved. */
+  wells?: RoomWells;
   house: HousePlacement;
   createdAt: string;
   updatedAt: string;

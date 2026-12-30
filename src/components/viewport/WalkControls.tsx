@@ -66,7 +66,7 @@ export function WalkControls({ room }: { room: Room }) {
   const trip = React.useRef<Trip | null>(null);
 
   // where things stand; what they look like doesn't matter here
-  const key = JSON.stringify([room.id, room.lengthCm, room.widthCm, room.shape, room.features, room.furniture.map((f) => [f.id, f.category, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, f.params])]);
+  const key = JSON.stringify([room.id, room.lengthCm, room.widthCm, room.shape, room.features, room.wells?.up.map((w) => w.parts), room.furniture.map((f) => [f.id, f.category, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, f.params])]);
   const ground = React.useMemo(() => ({ room, floor: walkFloor(room) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaveSeat = React.useCallback(() => {

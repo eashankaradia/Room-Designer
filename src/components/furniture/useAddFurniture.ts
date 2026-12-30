@@ -11,6 +11,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { sillPieces, withSills } from "@/lib/windowAlcove";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
+import { connected } from "@/lib/stairwells";
 import type { FurniturePlacement, Room } from "@/lib/types";
 
 /** Seats a new TV isn't put on just because one is selected; "Put on" still does it. */
@@ -70,7 +71,7 @@ export function startingPlace(preset: FurniturePreset, room: Room): FurniturePla
 export function useAddFurniture() {
   return (preset: FurniturePreset) => {
     const { rooms, activeRoomId, addFurniture, addArchitecturePiece } = useProjectStore.getState();
-    const room = rooms.find((r) => r.id === activeRoomId);
+    const room = connected(rooms).find((r) => r.id === activeRoomId);
     if (!room) return;
     const inside = openCupboardFor(preset, room);
     const item = { ...startingPlace(preset, room), ...inside?.patch };

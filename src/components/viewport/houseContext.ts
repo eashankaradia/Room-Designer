@@ -30,6 +30,14 @@ export interface HouseRoomContextValue {
   cutaway?: boolean;
   /** With `lit`: the outside of the house is drawn already, so a garden leaves out its own house wall. */
   houseDrawn?: boolean;
+  /**
+   * How stairs to other floors are drawn. "whole": the other floor is there too, so only what joins them is
+   * needed. "alone": this floor is on its own, and the other is seen through the opening. Left out, neither is
+   * drawn: the opening just looks into the dark.
+   */
+  stairs?: "whole" | "alone";
+  /** With `stairs` "alone", in the whole-house view: the daylight the house stands in. */
+  sun?: Room;
   /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
   still?: boolean;
 }
