@@ -9,7 +9,7 @@ import { reconcileSharedDoors } from "../src/lib/sharedDoors";
 import { BOUNDARIES, boundaryIn, boundaryOf, isFenceSide, sideHeight } from "../src/lib/garden/boundaries";
 import { createGarden, DEFAULT_GARDEN, likelySide } from "../src/lib/garden/garden";
 import { coversGrass, groundUnder, steppingStones } from "../src/lib/garden/ground";
-import { gardensTogether, houseFromOutside, houseInRoom, inTheWay, keepInView, openingsOntoGardens, storeyAbove } from "../src/lib/garden/outside";
+import { gardensTogether, houseFromOutside, houseInRoom, inTheWay, keepInView, openingsOntoGardens, realHouseSides, storeyAbove } from "../src/lib/garden/outside";
 import { withHouseWindows } from "../src/lib/garden/houseWindows";
 import { GARDEN_AREAS, GARDEN_ITEMS, gardenPresets, gardenTop } from "../src/lib/garden/items";
 import { NIGHT_LUX, groundLux, outdoorExposure, outdoorLight } from "../src/lib/garden/outdoorLight";
@@ -108,6 +108,27 @@ describe("the house and garden together", () => {
     expect(covered(open, "b", "west").hidden).toBe(true);
     expect(covered(houseFromOutside([a, b, g], [g]), "a", "south")).toEqual({ hidden: true, features: [] });
     expect(covered(houseFromOutside([a, b, g], [g], true), "a", "south").hidden).toBe(false);
+  });
+
+  it("shows the house itself, windows and all, where a garden's house sides stand a little off it", () => {
+    const a = room("a", 0, 0);
+    a.features = [win(a, "south", "s"), win(a, "east", "e")];
+    const flush = { ...createGarden("home", DEFAULT_GARDEN, [a]), boundaries: { north: boundaryIn("house") } };
+    expect(realHouseSides(flush, [a, flush]).size).toBe(0);
+    // 8 cm further from the wall than one lined up with it, and no wider than the room
+    const g = { ...flush, lengthCm: 420, house: { ...flush.house, xCm: -10, zCm: 320 } };
+    expect(realHouseSides(g, [a, g]).get("north")).toEqual([{ roomId: "a", wall: "south" }]);
+    const south = () => houseFromOutside([a, g], [g])[0].walls.find((w) => w.wall.id === "south")!;
+    expect(south().gaps).toEqual([]);
+    expect(south().features.map((f) => f.id)).toEqual(["s"]);
+    // with a door of its own the garden draws that side, with the room's windows in it
+    const door = { ...createFeature("door", "north", g), offsetCm: 20, widthCm: 80 };
+    const own = { ...g, features: [door] };
+    expect(realHouseSides(own, [a, own]).size).toBe(0);
+    expect(withHouseWindows(own, [a, own]).features).toHaveLength(2);
+    // too far off, or along too little of the side, it isn't this wall
+    expect(realHouseSides({ ...g, house: { ...g.house, zCm: 420 } }, [a, g]).size).toBe(0);
+    expect(realHouseSides({ ...g, lengthCm: 900 }, [a, g]).size).toBe(0);
   });
 
   it("the house steps out of the way when it is between you and the garden", () => {
