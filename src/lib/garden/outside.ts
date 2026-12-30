@@ -161,6 +161,40 @@ function against(w: HouseWall, o: HouseWall, apart: number): [number, number] | 
   return u1 > 0 && u0 < w.length ? [u0, u1] : null;
 }
 
+/** How far behind a garden's house side the house itself can stand and still be the wall meant there. */
+export const HOUSE_BEHIND_CM = 60;
+/** How much of a side the house has to stand along to take its place. */
+const MOST = 0.8;
+const flush = (a: Room, b: Room) => Math.max(a.wallThicknessCm, b.wallThicknessCm) + 3;
+
+/**
+ * The house sides of a garden where the walls of the house itself are what you see, and which walls those are. A garden
+ * drawn a little off the house would otherwise put a blank wall of its own in front of the real one, hiding its windows.
+ * One lined up with the house all the way draws its house walls itself, as does any side with doors of its own.
+ */
+export function realHouseSides(garden: Room, rooms: Room[]): Map<WallId, { roomId: string; wall: WallId }[]> {
+  const house = rooms.filter((r) => r.projectId === garden.projectId && !isGarden(r) && r.house.level === garden.house.level).map((r) => ({ r, walls: houseWalls(r) }));
+  let off = false;
+  const out = new Map<WallId, { roomId: string; wall: WallId }[]>();
+  for (const side of houseWalls(garden)) {
+    if (boundaryOf(garden, side.id).style !== "house") continue;
+    const behind = house.flatMap(({ r, walls }) =>
+      walls.flatMap((w) => {
+        const s = against(side, w, HOUSE_BEHIND_CM);
+        return s ? [{ roomId: r.id, wall: w.id, from: Math.max(0, s[0] - r.wallThicknessCm), to: Math.min(side.length, s[1] + r.wallThicknessCm), apart: !against(side, w, flush(garden, r)) }] : [];
+      }),
+    );
+    if (behind.some((b) => b.apart)) off = true;
+    let [covered, at] = [0, 0];
+    for (const b of behind.sort((p, q) => p.from - q.from)) {
+      covered += Math.max(0, b.to - Math.max(at, b.from));
+      at = Math.max(at, b.to);
+    }
+    if (covered >= side.length * MOST && !garden.features.some((f) => f.wall === side.id)) out.set(side.id, behind.map(({ roomId, wall }) => ({ roomId, wall })));
+  }
+  return off ? out : new Map();
+}
+
 /** The outside of the house, storey by storey, as seen from these gardens. Walls a garden draws as its own house wall are left out, unless `whole`. */
 export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false): OutsideRoom[] {
   const saved = rooms.filter((r) => r.projectId === (gardens[0] ?? rooms[0])?.projectId && !isGarden(r) && r.house.level >= 0);
@@ -169,6 +203,7 @@ export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false):
   const home = saved.map((r) => ({ ...r, house: aligned.get(r.id)!.house }));
   const heights = storeyHeights(home);
   const wallsOfRoom = new Map([...home, ...gardens].map((r) => [r.id, houseWalls(r)] as const));
+  const real = new Map(whole ? [] : gardens.map((g) => [g.id, realHouseSides(g, rooms)] as const));
   return home.map((room) => {
     const level = room.house.level;
     const floor = heights.get(level) ?? 0;
@@ -194,8 +229,8 @@ export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false):
       if (level === 0 && !whole)
         for (const g of gardens)
           for (const gw of wallsOfRoom.get(g.id)!) {
-            if (boundaryOf(g, gw.id).style !== "house") continue;
-            const s = against(wall, gw, Math.max(t, g.wallThicknessCm) + 3);
+            if (boundaryOf(g, gw.id).style !== "house" || real.get(g.id)!.has(gw.id)) continue;
+            const s = against(wall, gw, flush(room, g));
             if (s) gaps.push({ x0: s[0], x1: s[1], y0: -1000, y1: g.ceilingHeightCm });
           }
       const features = room.features.filter((f): f is OutsideOpening => {

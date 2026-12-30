@@ -8,7 +8,7 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { placeNextTo, sameMoment } from "@/lib/doorways";
-import { gardensTogether, houseFromOutside, houseInRoom, beforeAll, inTheWay, keepInView } from "@/lib/garden/outside";
+import { gardensTogether, houseFromOutside, houseInRoom, beforeAll, inTheWay, keepInView, realHouseSides } from "@/lib/garden/outside";
 import { useExterior } from "./useExterior";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
 import { HouseRoomContext, type HouseRoomContextValue } from "../houseContext";
@@ -81,6 +81,7 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
     },
     [house],
   );
+  const real = React.useMemo(() => (open ? realHouseSides(from, rooms) : null), [open, from, rooms]);
   const targets = React.useMemo(() => keepInView(from), [from]);
   const ref = React.useRef<THREE.Group>(null);
   const was = React.useRef<{ house: unknown; shown: string }>({ house: null, shown: "" });
@@ -92,9 +93,12 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
     const blocks = new Map(clear ? outside.map((r) => [r.room.id, inTheWay(r, eye, targets)] as const) : []);
     const at = panes?.now(camera).map((q) => ref.current!.worldToLocal(q));
     const nearer = new Set(at?.length ? outside.filter((r) => r.room.id !== panes!.of && beforeAll(r, eye, at)).map((r) => r.room.id) : []);
+    // hiding a side of the garden by hand hides the walls of the house that stand there
+    const byHand = new Set(ui.hiddenWalls.flatMap((id) => real?.get(id) ?? []).map((w) => `${w.roomId}/${w.wall}`));
     const shown = house.parts.map(({ room, wall, roofOver }) => {
       if (nearer.has(room.room.id) || roofOver?.some((id) => nearer.has(id) || blocks.get(id))) return false;
       if (wall) {
+        if (byHand.has(`${room.room.id}/${wall.wall.id}`)) return false;
         const { a, normal } = wall.wall;
         if ((eye.x - a.x) * normal.x + (eye.z - a.z) * normal.z > -wall.thick) return false;
         if (at?.length && !at.some((q) => (q.x - a.x) * normal.x + (q.z - a.z) * normal.z < -wall.thick - 1)) return false;

@@ -115,6 +115,17 @@ export interface Rect {
   y1: number;
 }
 
+/** What a feature takes up on its wall. */
+export function featureFootprint(f: ArchitecturalFeature): Rect {
+  return {
+    x0: f.offsetCm,
+    x1: f.offsetCm + f.widthCm,
+    y0: f.type === "bayWindow" ? 0 : f.elevationCm,
+    // nothing can hang where the wall is gone
+    y1: f.type === "railing" ? OPEN_TOP_CM : f.elevationCm + f.heightCm,
+  };
+}
+
 export function rectArea(r: Rect): number {
   return Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
 }

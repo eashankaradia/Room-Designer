@@ -34,7 +34,7 @@ import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useShownRooms } from "@/lib/live/liveStore";
-import { storeyAbove } from "@/lib/garden/outside";
+import { realHouseSides, storeyAbove } from "@/lib/garden/outside";
 import { useHouseWallFinish, useOutsideFinishes } from "./garden/useExterior";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
@@ -62,6 +62,7 @@ export function RoomScene({ room }: { room: Room }) {
 function GardenScene({ room }: { room: Room }) {
   const rooms = useShownRooms();
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
+  const real = React.useMemo(() => realHouseSides(room, rooms), [room, rooms]);
   const mats = useHouseWallFinish(room, rooms, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions && !onlyLooking(s));
@@ -92,7 +93,9 @@ function GardenScene({ room }: { room: Room }) {
       {wallsOf(room).map((w) =>
         isFenceSide(room, w.id) ? (
           <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
-        ) : whole ? null : (
+        ) : whole ? null : real.has(w.id) ? (
+          <HouseSide key={w.id} room={room} side={w.id} onSelect={() => select({ kind: "wall", wall: w.id })} />
+        ) : (
           <React.Fragment key={w.id}>
             <Wall room={shown} side={w.id} mats={mats} />
             {!storeyAbove(room, w.id, rooms) && <Eaves room={shown} side={w.id} hidden={wallHidden} />}
@@ -109,6 +112,19 @@ function GardenScene({ room }: { room: Room }) {
     </SelectContext.Provider>
     </SceneRoomContext.Provider>
     </RoomRootContext.Provider>
+  );
+}
+
+/** A side of a garden where the house itself is drawn (HouseOutside): only something to tap, standing in for its wall. */
+function HouseSide({ room, side, onSelect }: { room: Room; side: WallId; onSelect: () => void }) {
+  const frame = wallFrame(room, side);
+  return (
+    <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
+      <mesh name={`house-side-${side}`} position={[frame.length / 2, room.ceilingHeightCm / 2, 0]} onClick={clickHandler(onSelect)}>
+        <planeGeometry args={[frame.length, room.ceilingHeightCm]} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
+      </mesh>
+    </group>
   );
 }
 

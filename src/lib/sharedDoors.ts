@@ -76,9 +76,9 @@ export interface OtherSide {
 /**
  * Where a door in `room` comes out on the other side of its wall: the room on
  * the same storey whose wall backs onto it (faces apart by no more than the
- * thicker wall), if the whole door fits on that wall.
+ * thicker wall, or `reach`), if the whole door fits on that wall.
  */
-export function otherSide(room: Room, f: Pick<ArchitecturalFeature, "wall" | "offsetCm" | "widthCm">, rooms: Room[]): OtherSide | null {
+export function otherSide(room: Room, f: Pick<ArchitecturalFeature, "wall" | "offsetCm" | "widthCm">, rooms: Room[], reach = 0): OtherSide | null {
   const w = houseWalls(room).find((x) => x.id === f.wall);
   if (!w) return null;
   const p0 = along(w, f.offsetCm);
@@ -86,7 +86,7 @@ export function otherSide(room: Room, f: Pick<ArchitecturalFeature, "wall" | "of
   let best: (OtherSide & { gap: number }) | null = null;
   for (const o of rooms) {
     if (o.id === room.id || o.projectId !== room.projectId || o.house.level !== room.house.level) continue;
-    const maxGap = Math.max(room.wallThicknessCm, o.wallThicknessCm) + 3;
+    const maxGap = Math.max(room.wallThicknessCm + 3, o.wallThicknessCm + 3, reach);
     for (const ow of houseWalls(o)) {
       if (dot(ow.normal, w.normal) > -0.999) continue; // walls must face each other
       const gap = dot(sub(ow.a, w.a), { x: -w.normal.x, z: -w.normal.z });
