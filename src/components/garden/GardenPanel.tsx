@@ -10,13 +10,15 @@ import { DesignCycler } from "../designs/DesignCycler";
 import { useAddFeature } from "../layout/Workspace";
 import { WallFinishEditor } from "../room/WallFinishEditor";
 import { boundaryDef, boundaryIn, boundaryOf, isFenceSide, placeName, placeNoun } from "@/lib/garden/boundaries";
-import { defaultWallNames, wallIds, wallName, wallsOf } from "@/lib/geometry/shape";
+import { areaCm2, defaultWallNames, perimeterCm, wallIds, wallName, wallsOf } from "@/lib/geometry/shape";
 import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { STREET_LIMITS, defaultStreet } from "@/lib/garden/street";
 import type { FloorMaterialId, Room, Street, WallId } from "@/lib/types";
+import { DRAWN_AREAS, drawNew, metres, sqm } from "../plan/ShapeDetails";
+import { useDesignLock } from "../household/Whose";
 import { BoundaryPicker } from "./BoundaryPicker";
 import { groundOptions } from "./GardenForm";
 
@@ -30,6 +32,7 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
   const setPlanTool = useUIStore((s) => s.setPlanTool);
   const set = (patch: Partial<Room>) => updateRoom(room.id, patch);
   const gates = room.features;
+  const designLocked = useDesignLock(room).locked;
   return (
     <div data-testid="garden-inspector">
       <PanelHeader eyebrow={placeName(room)} title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
@@ -46,6 +49,18 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
         <Select<FloorMaterialId> ariaLabel="Ground" value={room.floorMaterial} onChange={(floorMaterial) => set({ floorMaterial })} options={groundOptions} />
         <p className="mt-1.5 text-[11.5px] text-muted">Patios, decking, paths, beds and ponds go on top: use Add.</p>
       </Section>
+      {!designLocked && (
+        <Section title="Draw an area">
+          <p className="mb-2 text-[11.5px] text-muted">Any shape you like, with straight or curved sides, on the plan.</p>
+          <div className="flex flex-wrap gap-1.5" data-testid="draw-area">
+            {DRAWN_AREAS.map((p) => (
+              <Button key={p.id} size="sm" onClick={() => drawNew(p.id)}>
+                <PenLine className="h-3.5 w-3.5" /> {p.name}
+              </Button>
+            ))}
+          </div>
+        </Section>
+      )}
       <Section title="Fences and walls">
         <BoundaryPicker value={room.boundary ?? boundaryIn("closeboard")} onChange={(b) => setBoundary(room.id, null, b)} />
         <p className="mb-1.5 mt-4 text-[11.5px] text-muted">Tap a side to give it its own fence, or to add a gate.</p>
@@ -68,6 +83,9 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
       <StreetSection room={room} />
       <Section title="Size and name">
         <div className="space-y-3">
+          <p className="text-[12.5px] tabular-nums text-ink-soft" data-testid="garden-size">
+            <span className="font-semibold text-ink">{sqm(areaCm2(room))}</span> · {metres(perimeterCm(room))} round the edge
+          </p>
           <div>
             <FieldLabel htmlFor="garden-name-edit">Name</FieldLabel>
             <NameInput id="garden-name-edit" value={room.name} onCommit={(name) => set({ name })} />

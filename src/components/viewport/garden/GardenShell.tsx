@@ -49,7 +49,7 @@ const TUFT_CM = 7;
 /** Tufts of grass over the lawn, kept off patios, beds and anything standing on the ground. */
 function Grass({ room }: { room: Room }) {
   const ref = React.useRef<THREE.InstancedMesh>(null);
-  const key = JSON.stringify([outline(room), room.floorMaterial, room.furniture.filter((f) => f.elevationCm < 1 && f.category !== "person").map((f) => [f.xCm, f.zCm, f.rotationDeg, f.widthCm, f.depthCm, f.params.shape, f.params.area])]);
+  const key = JSON.stringify([outline(room), room.floorMaterial, room.furniture.filter((f) => f.elevationCm < 1 && f.category !== "person").map((f) => [f.xCm, f.zCm, f.rotationDeg, f.widthCm, f.depthCm, f.params.shape, f.params.area, f.params.outline])]);
   const tufts = React.useMemo(() => {
     const poly = outline(room);
     const rand = mulberry32(12);

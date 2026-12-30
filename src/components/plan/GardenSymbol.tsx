@@ -1,6 +1,8 @@
 import type { FurniturePlacement } from "@/lib/types";
 import { GARDEN_BY_KIND } from "@/lib/garden/items";
 import { steppingStones } from "@/lib/garden/ground";
+import { areaPolygon, outlineOf } from "@/lib/geometry/areaShape";
+import { pointInPolygon } from "@/lib/geometry/shape";
 import { floorMaterial } from "@/lib/materials/floors";
 import { mulberry32 } from "@/lib/materials/patterns";
 
@@ -9,8 +11,11 @@ export function GardenSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; s
   const w = p.widthCm;
   const d = p.depthCm;
   const round = p.params.shape === "round";
+  const own = outlineOf(p) ? areaPolygon(p) : null;
   const outline = (fill: string, opacity: number, dash?: string) =>
-    round ? (
+    own ? (
+      <polygon points={own.map((q) => `${q.x.toFixed(1)},${q.z.toFixed(1)}`).join(" ")} fill={fill} fillOpacity={opacity} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
+    ) : round ? (
       <ellipse cx={0} cy={0} rx={w / 2} ry={d / 2} fill={fill} fillOpacity={opacity} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
     ) : (
       <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} fillOpacity={opacity} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
@@ -65,10 +70,12 @@ function crown(p: FurniturePlacement) {
 
 function dots(p: FurniturePlacement, color: string) {
   const rand = mulberry32(4);
+  const own = outlineOf(p) ? areaPolygon(p) : null;
   const n = Math.min(60, Math.max(6, Math.round((p.widthCm * p.depthCm) / 700)));
   return Array.from({ length: n }, (_, i) => {
     const x = (rand() - 0.5) * p.widthCm * 0.88;
     const z = (rand() - 0.5) * p.depthCm * 0.8;
+    if (own && !pointInPolygon(own, { x, z }, -4)) return null;
     return <circle key={i} cx={x} cy={z} r={4 + rand() * 4} fill={i % 3 ? color : "#6f8f4a"} fillOpacity={0.85} stroke="none" />;
   });
 }

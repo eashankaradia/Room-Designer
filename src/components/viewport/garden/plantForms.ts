@@ -98,19 +98,20 @@ export function scatter(rand: () => number, n: number, w: number, d: number, rou
   return out;
 }
 
-/** Rows or drifts of mixed flowers and greenery, from height y. */
-export function planting(k: Kit, w: number, d: number, y: number, h: number, green: string, bloom: string, seed: number, density = 1, round = false) {
+/** Rows or drifts of mixed flowers and greenery, from height y. `inside` keeps them to a bed of its own shape: is this spot in it, that far from its edge? */
+export function planting(k: Kit, w: number, d: number, y: number, h: number, green: string, bloom: string, seed: number, density = 1, round = false, inside?: (x: number, z: number, margin: number) => boolean) {
   const rand = mulberry32(seed);
+  const kept = (pts: [number, number][], margin: number) => (inside ? pts.filter(([x, z]) => inside(x, z, margin)) : pts);
   const n = Math.max(6, Math.round(((w * d) / 220) * density));
   const size = Math.min(h, 34);
-  k.leaves("blade", green, scatter(rand, n, w - size * 0.6, d - size * 0.6, round).map(([x, z]) => upright(x, z, y - 1, size * (0.7 + rand() * 0.4), 0.55 + rand() * 0.4)), { upright: true, hueVary: 0.05 });
-  const mounds: Blob[] = scatter(rand, Math.max(2, Math.round((w * d) / 1600)), w - h * 0.5, d - h * 0.5, round).map(([x, z]) => {
+  k.leaves("blade", green, kept(scatter(rand, n, w - size * 0.6, d - size * 0.6, round), size * 0.3).map(([x, z]) => upright(x, z, y - 1, size * (0.7 + rand() * 0.4), 0.55 + rand() * 0.4)), { upright: true, hueVary: 0.05 });
+  const mounds: Blob[] = kept(scatter(rand, Math.max(2, Math.round((w * d) / 1600)), w - h * 0.5, d - h * 0.5, round), h * 0.25).map(([x, z]) => {
     const r = h * (0.24 + rand() * 0.16);
     return { at: [x, y + r * 0.7, z], r: [r, r, r] };
   });
   k.leaves("small", tint(green, 0.05), blobCards(mounds, 26, h * 0.24, seed + 3));
   const hues = [bloom, tint(bloom, 0.45), "#f3efe4", "#8f76c4", "#f0c04a"];
-  const heads = scatter(rand, Math.round(n * 0.9), w - 10, d - 10, round);
+  const heads = kept(scatter(rand, Math.round(n * 0.9), w - 10, d - 10, round), 5);
   hues.forEach((hue, i) => {
     const mine = heads.filter((_, j) => (i < 2 ? j % 5 < 3 && j % 2 === i : j % 5 === (i < 4 ? 3 : 4) && Math.floor(j / 5) % 2 === i % 2));
     k.leaves("bloom", hue, mine.map(([x, z]) => ({ at: v(x, y + h * (0.55 + rand() * 0.42), z), out: v((rand() - 0.5) * 0.7, 1, (rand() - 0.5) * 0.7).normalize(), size: 5 + rand() * 4, light: 0.95 })));

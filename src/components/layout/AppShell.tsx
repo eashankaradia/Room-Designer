@@ -30,6 +30,15 @@ export function AppShell() {
   const setLeftOpen = useUIStore((s) => s.setSidebarOpen);
   const [rightOpen, setRightOpen] = React.useState(false);
 
+  // on a phone the properties cover the plan: drawing on it needs them out of the way
+  React.useEffect(
+    () =>
+      useUIStore.subscribe((s, was) => {
+        if (s.planTool !== "select" && (s.planTool !== was.planTool || s.areaEdit !== was.areaEdit)) setRightOpen(false);
+      }),
+    [],
+  );
+
   const viewOnly = isViewOnly();
   const shared = useSharedLink(viewOnly);
 

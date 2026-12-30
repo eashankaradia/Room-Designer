@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock, PenLine } from "lucide-react";
+import { areaOfCm2, edgeOfCm } from "@/lib/geometry/areaShape";
+import { metres, sqm } from "../plan/ShapeDetails";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
 import { StairRailSection } from "./StairRail";
 import { stairLayout } from "@/lib/furniture/stairs";
@@ -183,6 +185,16 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => resize({ depthCm })} />
           <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
         </div>
+        {f.category === "gardenArea" && f.params.area !== "steppingStones" && (
+          <div className="mt-2.5 space-y-2">
+            <p className="text-[12.5px] tabular-nums text-ink-soft" data-testid="area-size">
+              <span className="font-semibold text-ink">{sqm(areaOfCm2(f))}</span> · {metres(edgeOfCm(f))} round the edge
+            </p>
+            <Button size="sm" className="w-full" disabled={locked} onClick={() => useUIStore.getState().editArea({ id: f.id }, "shape")}>
+              <PenLine className="h-3.5 w-3.5" /> Change its shape
+            </Button>
+          </div>
+        )}
         {sizeable && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <Button size="sm" disabled={locked} onClick={() => set(scaled(f, 1 / 1.1))}>Smaller</Button>
@@ -195,6 +207,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
             f={f}
             setParams={setParams}
             locked={locked}
+            onOwnShape={() => useUIStore.getState().editArea({ id: f.id }, "shape")}
             onTvMount={(m) => set(mountTvAs(f, room, m))}
             // a light you put up shines, even if the room's lights were dimmed to nothing
             onNewLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
@@ -454,7 +467,7 @@ export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOwnShape }: { /** Shape a garden area on the plan. */ onOwnShape?: () => void; f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -464,7 +477,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
     if (p.area !== "steppingStones")
       rows.push(
         <Row key="shape" label="Shape">
-          <Segmented ariaLabel="Shape" value={p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect") => setParams({ shape }))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Round" }]} />
+          <Segmented ariaLabel="Shape" value={p.outline ? "own" : p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect" | "own") => (shape === "own" ? onOwnShape?.() : setParams({ shape, outline: undefined })))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Round" }, ...(onOwnShape || p.outline ? [{ value: "own" as const, label: "Your own" }] : [])]} />
         </Row>,
       );
   }

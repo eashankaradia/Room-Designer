@@ -11,6 +11,7 @@ import * as D from "../designs";
 import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
 import { nanoid } from "nanoid";
+import { isGarden } from "../garden/boundaries";
 import * as SE from "../geometry/shapeEdit";
 import type { RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
@@ -345,7 +346,7 @@ export const useProjectStore = create<ProjectState>()(
             }),
           })),
         updateRoom: (id, patch) =>
-          set((s) => ({ rooms: moved(mapRoom(s.rooms, id, (r) => (patch.ceilingHeightCm !== undefined ? D.fitStairsToCeiling({ ...r, ...patch } as Room) : { ...r, ...patch })), id) })),
+          set((s) => ({ rooms: moved(mapRoom(s.rooms, id, (r) => (patch.ceilingHeightCm !== undefined ? D.fitStairsToCeiling({ ...r, ...patch } as Room) : isGarden(r) && !r.shape && (patch.lengthCm !== undefined || patch.widthCm !== undefined) ? SE.resizeGarden({ ...r, ...patch, lengthCm: r.lengthCm, widthCm: r.widthCm } as Room, patch) : { ...r, ...patch })), id) })),
         duplicateRoom: (id) => {
           const source = get().rooms.find((r) => r.id === id);
           if (!source) return null;

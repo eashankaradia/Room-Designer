@@ -52,6 +52,14 @@ export interface Settings {
 export type Page = "home" | "editor" | "products" | "designs";
 
 export type PlanTool = "select" | "shape" | "draw";
+
+/** The garden area whose shape is being drawn or changed on the plan: one already there, or a new one made from a library piece. */
+export interface AreaEdit {
+  id?: string;
+  presetId?: string;
+  /** Drawing the middle of a path this wide, rather than an edge. */
+  pathCm?: number;
+}
 export type SetupStep = "walls" | "openings";
 
 export type GizmoMode = "move" | "rotate" | "resize";
@@ -102,6 +110,10 @@ interface UIState {
   setup: { roomId: string; step: SetupStep } | null;
   /** The corner picked while reshaping, by index round the outline. */
   shapeCorner: number | null;
+  /** The side picked while reshaping, by the corner it starts from. */
+  shapeSide: number | null;
+  /** Shaping an area in the garden instead of the garden itself. */
+  areaEdit: AreaEdit | null;
   /** Snap guides to draw while dragging (plan coordinates, cm). */
   guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
   /** Live transform of the piece being dragged, committed to the document on release. */
@@ -157,6 +169,9 @@ interface UIState {
   /** Move the new-room setup to a step, or finish it (null: on to furniture). */
   setSetup: (roomId: string, step: SetupStep | null, draw?: boolean) => void;
   setShapeCorner: (i: number | null) => void;
+  setShapeSide: (i: number | null) => void;
+  /** Draw or reshape a garden area on the plan. */
+  editArea: (a: AreaEdit, tool: "shape" | "draw") => void;
   setProjection: (p: Projection) => void;
   setCutaway: (v: boolean) => void;
   toggleWall: (w: WallId) => void;
@@ -229,6 +244,8 @@ export const useUIStore = create<UIState>()(
       browse: null,
       drawPoints: [],
       shapeCorner: null,
+      shapeSide: null,
+      areaEdit: null,
       setup: null,
       guides: [],
       preview: null,
@@ -273,7 +290,7 @@ export const useUIStore = create<UIState>()(
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
+        set((s) => ({ viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, ...(viewMode === "plan" ? {} : { planTool: "select", areaEdit: null }) })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setBrowse: (b) => set((s) => ({ browse: b && { section: null, query: "", piece: null, ...s.browse, ...b } })),
@@ -287,14 +304,18 @@ export const useUIStore = create<UIState>()(
                 planTool: step === "walls" ? (draw ? "draw" : "shape") : "select",
                 drawPoints: [],
                 shapeCorner: null,
+                shapeSide: null,
+                areaEdit: null,
                 selection: step === "openings" ? { kind: "room" } : null,
                 frameRequest: s.frameRequest + 1,
                 page: "editor",
               },
         ),
-      setShapeCorner: (shapeCorner) => set({ shapeCorner }),
+      setShapeCorner: (shapeCorner) => set({ shapeCorner, shapeSide: null }),
+      setShapeSide: (shapeSide) => set({ shapeSide, shapeCorner: null }),
+      editArea: (areaEdit, planTool) => set((s) => ({ areaEdit, planTool, drawPoints: [], shapeCorner: null, shapeSide: null, selection: null, viewMode: "plan", frameRequest: s.viewMode === "plan" ? s.frameRequest : s.frameRequest + 1 })),
       setPlanTool: (planTool) =>
-        set((s) => ({ planTool, drawPoints: [], shapeCorner: null, viewMode: planTool === "select" ? s.viewMode : "plan", selection: planTool === "select" ? s.selection : null, frameRequest: planTool === "select" ? s.frameRequest : s.frameRequest + 1 })),
+        set((s) => ({ planTool, areaEdit: null, drawPoints: [], shapeCorner: null, shapeSide: null, viewMode: planTool === "select" ? s.viewMode : "plan", selection: planTool === "select" ? s.selection : null, frameRequest: planTool === "select" ? s.frameRequest : s.frameRequest + 1 })),
       setProjection: (projection) => set((s) => ({ projection, frameRequest: s.frameRequest + 1 })),
       setCutaway: (cutaway) => set({ cutaway }),
       toggleWall: (w) =>

@@ -901,8 +901,26 @@ export interface ProceduralParams {
   ground?: FloorMaterialId;
   /** Garden areas: planted up (flower beds) or water (ponds) rather than plain ground. */
   area?: GardenAreaKind;
+  /** Garden areas drawn to a shape of their own. Without one, `shape` says whether it is straight or round. */
+  outline?: AreaOutline;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
   boundary?: BoundaryStyle;
+}
+
+/** A corner of a garden area's own outline, in the piece's frame. `bowCm`: how far the middle of the side after it curves out (negative: in). */
+export interface AreaPoint {
+  xCm: number;
+  zCm: number;
+  bowCm?: number;
+}
+
+/** A garden area drawn to a shape of its own (see lib/geometry/areaShape.ts). */
+export interface AreaOutline {
+  points: AreaPoint[];
+  /** One flowing curve through every point, instead of a side from each to the next. */
+  smooth?: boolean;
+  /** The points are the middle of a path this wide, not a closed edge. */
+  pathCm?: number;
 }
 
 export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";

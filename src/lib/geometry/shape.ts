@@ -291,6 +291,30 @@ export function setWallLength(shape: RoomShape, id: WallId, lengthCm: number): R
   return { ...shape, points: shape.points.map((p, j) => (moved.has(j) ? { xCm: r1(p.xCm + dx), zCm: r1(p.zCm + dz) } : p)) };
 }
 
+/** The angle inside a corner, degrees: 90 in a rectangle, over 180 where the outline turns inward. */
+export function cornerAngle(points: Array<{ xCm: number; zCm: number }>, index: number): number {
+  const n = points.length;
+  const [p, q, r] = [points[(index - 1 + n) % n], points[index], points[(index + 1) % n]];
+  const deg = ((Math.atan2(p.zCm - q.zCm, p.xCm - q.xCm) - Math.atan2(r.zCm - q.zCm, r.xCm - q.xCm)) * 180) / Math.PI;
+  return ((deg % 360) + 360) % 360;
+}
+
+/**
+ * Set the angle inside a corner by swinging the wall after it, which keeps its
+ * length. Its far corner moves, and the wall beyond that one stretches to meet it.
+ */
+export function setCornerAngle<P extends { xCm: number; zCm: number }>(points: P[], index: number, deg: number): P[] {
+  const n = points.length;
+  const by = ((cornerAngle(points, index) - deg) * Math.PI) / 180;
+  const o = points[index];
+  const far = (index + 1) % n;
+  return points.map((p, i) => {
+    if (i !== far) return p;
+    const [dx, dz] = [p.xCm - o.xCm, p.zCm - o.zCm];
+    return { ...p, xCm: Math.round((o.xCm + dx * Math.cos(by) - dz * Math.sin(by)) * 100) / 100, zCm: Math.round((o.zCm + dx * Math.sin(by) + dz * Math.cos(by)) * 100) / 100 };
+  });
+}
+
 /**
  * While drawing: give the wall from corner `index` to the next an exact length.
  * It keeps its direction, and the walls drawn after it move along unchanged.
