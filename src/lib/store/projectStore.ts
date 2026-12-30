@@ -19,7 +19,7 @@ import * as SE from "../geometry/shapeEdit";
 import type { LightSettings, RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
-import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
@@ -71,13 +71,15 @@ export interface ProjectState {
   /** Use another scheme. The one put away keeps its windows and doors. */
   switchExterior: (projectId: string, id: string) => void;
   /** Give every window of the home the same look, in one step. */
-  setOpenings: (projectId: string, look: Pick<OpeningLook, "frameColor">) => void;
+  setOpenings: (projectId: string, look: Pick<WindowFeature, "frameColor" | "finish" | "metal" | "frame">) => void;
   renameExterior: (projectId: string, id: string, name: string) => void;
   deleteExterior: (projectId: string, id: string) => void;
 
   addRoom: (input: RoomInput) => string;
   /** Add a room drawn on the house plan, already in its place, with its doors joined to the rooms next to it. */
   addDrawnRoom: (room: Room) => void;
+  /** Keep a room as it was changed on the house plan (see lib/reshapeRoom.ts). */
+  saveReshaped: (room: Room) => void;
   /** Add a garden beside the house, with its fences and its door to the house joined up. */
   addGarden: (input: GardenInput) => string;
   /** A garage beside the house, with its door onto the driveway if there is one. */
@@ -390,6 +392,7 @@ export const useProjectStore = create<ProjectState>()(
           return room.id;
         },
         addDrawnRoom: (room) => set((s) => ({ rooms: shareDoors([...s.rooms, room], room.id), activeRoomId: room.id })),
+        saveReshaped: (room) => set((s) => ({ rooms: moved(mapRoom(s.rooms, room.id, () => room), room.id) })),
         addGarden: (input) => {
           const projectId = get().ensureProject();
           const home = get().rooms.filter((r) => r.projectId === projectId);

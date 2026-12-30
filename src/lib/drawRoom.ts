@@ -16,6 +16,8 @@ import type { Room } from "./types";
 export interface Corner {
   xCm: number;
   zCm: number;
+  /** When changing a room that's already there: its wall that starts at this corner. */
+  wall?: string;
 }
 
 export type Axis = "x" | "z";

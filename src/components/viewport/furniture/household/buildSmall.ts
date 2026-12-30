@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { DecorKind } from "@/lib/types";
 import { dressKit, foldedStack, loft, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
+import { moulded, smooth } from "../shaping";
 import { GARAGE_SMALL } from "./garageSmall";
 import { KITCHEN_SMALL } from "./smallKitchen";
 import { BLACK, C, STEEL, openBox, pick, tube, wineGlass } from "./parts";
@@ -296,41 +297,85 @@ const RECIPES = {
   },
 
   soapSet(k, { w, d, h }) {
-    k.pad("main", C, -w / 2, w / 2, 0, 1.3, -d / 2, d / 2, 0.55);
-    const y = 1.2;
-    // a pump bottle
+    // a tray with a raised lip
+    const tray = (i: number, y: number) => ({ y, rx: w / 2 - i, rz: d / 2 - i, cx: 2.2 - i, back: 2.2 - i, front: 2.2 - i });
+    k.add("main", C, moulded([tray(0.5, 0), tray(0.5, 0), tray(0.1, 0.4), tray(0, 1.1), tray(0.12, 1.3), tray(0.4, 1.3), tray(0.55, 1.1), tray(0.8, 0.75), tray(0.8, 0.75)], { bottom: true, top: true, seg: 40 }));
+    const y = 0.75;
+    // a pump bottle: heavy foot, soft shoulders, a collar, and a spout that turns down
     const x = -w * 0.3;
-    k.turned("main", C, [x, y, 0], [[0, 0], [3.3, 0], [3.5, 0.6], [3.5, h * 0.52], [2.6, h * 0.6], [1.2, h * 0.63], [0, h * 0.63]], 26);
-    k.drum("metal", C, [x, y + h * 0.63, 0], 1.3, h * 0.07, 16);
-    k.rod("metal", C, [x, y + h * 0.7, 0], [x, h * 0.88, 0], 0.4);
-    k.pad("metal", C, x - 1.1, x + 1.1, h * 0.86, h * 0.93, -1.4, 4.2, 0.6);
-    // two toothbrushes in a cup, and soap in a dish
-    k.turned("main", C, [w * 0.06, y, -d * 0.04], [[0, 0], [3, 0], [3.3, h * 0.42], [2.9, h * 0.42], [2.6, 0.8], [0, 0.8]], 26);
+    const top = y + h * 0.6;
+    k.turned("main", C, [x, y, 0], [[0, 0], [3.1, 0], ...smooth([[3.35, 0.15], [3.5, 0.6], [3.5, h * 0.42], [3.35, h * 0.49], [2.7, h * 0.555], [1.6, h * 0.59]], 22), [1.3, h * 0.6], [0, h * 0.6]], 40);
+    k.turned("metal", C, [x, top, 0], [[0, 0], [1.55, 0], [1.55, 0.2], [1.45, 0.3], [1.45, 1.3], [1.35, 1.45], [0.6, 1.5], [0.6, 2], [0, 2]], 28);
+    for (let i = 0; i < 20; i++) k.box("metal", C, x + Math.cos((i / 20) * Math.PI * 2) * 1.47 - 0.07, x + Math.cos((i / 20) * Math.PI * 2) * 1.47 + 0.07, top + 0.35, top + 1.25, Math.sin((i / 20) * Math.PI * 2) * 1.47 - 0.07, Math.sin((i / 20) * Math.PI * 2) * 1.47 + 0.07);
+    k.rod("metal", C, [x, top + 1.8, 0], [x, h * 0.86, 0], 0.32, 0.32, 14);
+    k.turned("metal", C, [x, h * 0.84, 0], [[0, 0], [0.95, 0], [1.15, 0.2], [1.2, h * 0.06], [1.05, h * 0.075], [0, h * 0.08]], 26);
+    tube(k, "metal", C, [[x, h * 0.885, 0.4], [x, h * 0.89, 2.4], [x, h * 0.88, 3.7], [x, h * 0.845, 4.3]], 0.42, { seg: 24 });
+    // two toothbrushes leaning in a beaker
+    const cup: V3 = [w * 0.06, y, -d * 0.04];
+    k.turned("main", C, cup, [[0, 0], [2.7, 0], ...smooth([[2.95, 0.2], [3.05, 1], [3.25, h * 0.4], [3.2, h * 0.415], [3.02, h * 0.4]], 14), [2.75, 0.9], [0, 0.8]], 36);
     for (const [s, col] of [[-1, "#5d8aa8"], [1, "#d98f7a"]] as const) {
-      const a: V3 = [w * 0.06 - s * 1, y + 1, -d * 0.04];
-      const b: V3 = [w * 0.06 + s * 3.2, h * 0.95, -d * 0.04 + s * 0.6];
-      k.rod("leather", col, a, b, 0.45, 0.35, 8);
-      k.box("cloth", "#fbfaf5", b[0] - 0.4, b[0] + 0.4, h * 0.85, h, b[2] + 0.1, b[2] + 1.4);
+      const one = dressKit(1);
+      const len = h * 0.86;
+      // a handle that swells at the grip and narrows to the neck, then the head and its rows of bristles
+      loft(one, "leather", col, "y", [[0, 0.3, 0.25], [0.6, 0.5, 0.42], [len * 0.35, 0.62, 0.5], [len * 0.52, 0.5, 0.42], [len * 0.7, 0.28, 0.26], [len * 0.82, 0.3, 0.24], [len * 0.88, 0.55, 0.24], [len * 0.97, 0.52, 0.22], [len, 0.3, 0.15]].map(([t, a, b]) => ({ t, c: [0, 0] as [number, number], r: [a, b] as [number, number] })), { seg: 14 });
+      loft(one, "cloth", "#f7f5ef", "y", [[len * 0.3, 0.3], [len * 0.36, 0.45], [len * 0.48, 0.4], [len * 0.52, 0.2]].map(([t, a]) => ({ t, c: [0, 0.32] as [number, number], r: [a, 0.24] as [number, number] })), { seg: 12 });
+      for (let i = 0; i < 6; i++) for (const q of [-1, 0, 1]) one.rod("cloth", i === 0 || i === 5 ? col : "#fbfaf5", [q * 0.28, len * 0.875 + i * len * 0.019, 0.15], [q * 0.29, len * 0.875 + i * len * 0.019, 1.15], 0.15, 0.17, 6);
+      const lean = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.06 * s, s * 0.5, -s * 0.2));
+      k.absorb(one, new THREE.Matrix4().makeTranslation(cup[0] - s * 1.1, y + 1, cup[2]).multiply(lean));
     }
-    k.turned("white", C, [w * 0.34, y, d * 0.04], [[0, 0], [2.6, 0], [3.9, 1.3], [3.5, 1.4], [2.3, 0.5], [0, 0.5]], 24);
-    k.pad("leather", "#cfd9b8", w * 0.34 - 2.7, w * 0.34 + 2.7, y + 0.8, y + 2.8, d * 0.04 - 1.8, d * 0.04 + 1.8, 0.9);
+    // a bar of soap on a ridged dish, its name pressed in
+    const at: V3 = [w * 0.34, y, d * 0.04];
+    k.turned("white", C, at, [[0, 0], [2.3, 0], ...smooth([[2.6, 0.1], [3.5, 0.7], [3.95, 1.35], [3.8, 1.42], [3.3, 0.95], [2.3, 0.45]], 18), [0, 0.4]], 36);
+    for (const i of [-1, 0, 1]) k.pad("white", C, at[0] - 2.2, at[0] + 2.2, y + 0.4, y + 0.85, at[2] + i * 0.9 - 0.14, at[2] + i * 0.9 + 0.14, 0.12);
+    const bar = (i: number, yy: number) => ({ y: y + yy, x: at[0], z: at[2], rx: 2.7 - i, rz: 1.75 - i, cx: 1.5 - i * 0.6, back: 1.5 - i * 0.6, front: 1.5 - i * 0.6 });
+    k.add("leather", "#cfd9b8", moulded([bar(0.7, 0.8), bar(0.25, 0.92), bar(0.02, 1.3), bar(0, 1.7), bar(0.08, 2.15), bar(0.35, 2.5), bar(0.7, 2.62), bar(0.8, 2.52), bar(1, 2.48)], { bottom: true, top: true, seg: 40 }));
   },
 
   bathroomScales(k, { w, d, h }) {
-    k.pad("main", C, -w / 2, w / 2, h * 0.3, h, -d / 2, d / 2, 0.9);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.drum("cloth", BLACK, [sx * w * 0.38, 0, sz * d * 0.38], 1.8, h * 0.34, 16);
-    k.box("accent", C, -w * 0.17, w * 0.17, h, h + 0.08, -d * 0.4, -d * 0.24);
-    for (let i = 0; i < 3; i++) k.box("cloth", "#b9d3dc", -w * 0.1 + i * w * 0.08, -w * 0.05 + i * w * 0.08, h + 0.08, h + 0.12, -d * 0.36, -d * 0.28);
-    for (const s of [-1, 1]) k.pad("metal", C, s * w * 0.24 - w * 0.09, s * w * 0.24 + w * 0.09, h - 0.2, h + 0.15, -d * 0.14, d * 0.38, 0.12);
+    const plate = (i: number, y: number) => ({ y, rx: w / 2 - i, rz: d / 2 - i, cx: 3 - i, back: 3 - i, front: 3 - i });
+    // a slab of toughened glass on a slimmer body
+    k.add("main", C, moulded([plate(0.25, h * 0.6), plate(0.25, h * 0.6), plate(0, h * 0.7), plate(0, h * 0.9), plate(0.25, h), plate(0.25, h)], { bottom: true, top: true, seg: 48 }));
+    k.add("cloth", "#3a3b3d", moulded([plate(2.2, h * 0.24), plate(2, h * 0.3), plate(1.8, h * 0.6)], { bottom: true, seg: 40 }));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.turned("cloth", BLACK, [sx * w * 0.37, 0, sz * d * 0.37], [[0, 0], [1.7, 0], [2, h * 0.08], [2, h * 0.24], [0, h * 0.24]], 24);
+    // the four pads that feel for bare feet, each with its raised lines
+    for (const sx of [-1, 1])
+      for (const [z0, z1] of [[-d * 0.13, d * 0.06], [d * 0.16, d * 0.35]]) {
+        const [cx, cz, rx, rz] = [sx * w * 0.23, (z0 + z1) / 2, w * 0.105, (z1 - z0) / 2];
+        const p = (i: number, y: number) => ({ y, x: cx, z: cz, rx: rx - i, rz: rz - i, cx: rx - i, back: rx - i, front: rx - i });
+        k.add("metal", C, moulded([p(0, h - 0.02), p(0, h + 0.04), p(0.12, h + 0.08), p(0.12, h + 0.08)], { top: true, seg: 40 }));
+        for (const q of [-1, 0, 1]) k.box("metal", C, cx - rx * 0.6, cx + rx * 0.6, h + 0.07, h + 0.12, cz + q * rz * 0.4 - 0.1, cz + q * rz * 0.4 + 0.1);
+      }
+    // the window with its reading, in seven strokes a figure
+    k.pad("accent", C, -w * 0.17, w * 0.17, h - 0.05, h + 0.05, -d * 0.4, -d * 0.24, 0.04);
+    const ink = "#cfe3e6";
+    const [fw, fh] = [w * 0.042, d * 0.085];
+    const strokes: Record<string, string> = { "0": "abcdef", "6": "acdefg", "8": "abcdefg", "4": "bcfg" };
+    [..."6840"].slice(0, 3).forEach((ch, i) => {
+      const x0 = -w * 0.105 + i * (fw + w * 0.022) + (i === 2 ? w * 0.012 : 0);
+      const [zt, zm, zb] = [-d * 0.32 - fh / 2, -d * 0.32, -d * 0.32 + fh / 2];
+      const line = (ax: number, az: number, bx: number, bz: number) => k.box("cloth", ink, Math.min(ax, bx) - 0.09, Math.max(ax, bx) + 0.09, h + 0.05, h + 0.07, Math.min(az, bz) - 0.09, Math.max(az, bz) + 0.09);
+      const on = strokes[ch];
+      if (on.includes("a")) line(x0, zt, x0 + fw, zt);
+      if (on.includes("b")) line(x0 + fw, zt, x0 + fw, zm);
+      if (on.includes("c")) line(x0 + fw, zm, x0 + fw, zb);
+      if (on.includes("d")) line(x0, zb, x0 + fw, zb);
+      if (on.includes("e")) line(x0, zm, x0, zb);
+      if (on.includes("f")) line(x0, zt, x0, zm);
+      if (on.includes("g")) line(x0, zm, x0 + fw, zm);
+    });
+    k.box("cloth", ink, w * 0.03, w * 0.03 + 0.2, h + 0.05, h + 0.07, -d * 0.32 + fh / 2 - 0.1, -d * 0.32 + fh / 2 + 0.1);
   },
 
   toiletBrush(k, { w, h }) {
     const r = w / 2;
-    k.turned("main", C, [0, 0, 0], [[0, 0], [r * 0.94, 0], [r, 0.8], [r * 0.9, h * 0.36], [r * 0.62, h * 0.4], [0, h * 0.4]], 34);
-    k.drum("metal", C, [0, h * 0.4, 0], r * 0.5, h * 0.02, 24);
-    k.rod("metal", C, [0, h * 0.4, 0], [0, h * 0.86, 0], 0.6, 0.6, 12);
-    k.rod("metal", C, [0, h * 0.8, 0], [0, h - 0.6, 0], 0.9, 1.1, 14);
-    k.ball("metal", C, [0, h - 1, 0], 1.1, 12);
+    k.turned("cloth", BLACK, [0, 0, 0], [[0, 0], [r * 0.88, 0], [r * 0.88, 0.4], [0, 0.4]], 40);
+    // a glazed pot with a rolled rim, and a lid that sits down inside it
+    k.turned("main", C, [0, 0, 0], [[0, 0.3], [r * 0.93, 0.3], ...smooth([[r * 0.98, 0.5], [r, 1.2], [r * 0.985, h * 0.2], [r * 0.95, h * 0.33], [r * 0.955, h * 0.36], [r * 0.92, h * 0.372], [r * 0.86, h * 0.362]], 26), [r * 0.84, h * 0.34], [0, h * 0.34]], 48);
+    k.turned("metal", C, [0, 0, 0], [[r * 0.83, h * 0.345], ...smooth([[r * 0.83, h * 0.366], [r * 0.78, h * 0.376], [r * 0.4, h * 0.386], [r * 0.2, h * 0.396]], 16), [r * 0.16, h * 0.43], [0, h * 0.43]], 44);
+    // a slim stem, and a grip that swells in the hand
+    k.rod("metal", C, [0, h * 0.42, 0], [0, h * 0.74, 0], 0.42, 0.42, 18);
+    k.turned("metal", C, [0, 0, 0], [[0, h * 0.71], [0.5, h * 0.71], ...smooth([[0.62, h * 0.72], [0.72, h * 0.76], [0.98, h * 0.88], [1.02, h * 0.95], [0.85, h * 0.985], [0.4, h * 0.998]], 22), [0, h]], 28);
+    for (const y of [0.738, 0.75]) k.ring("cloth", BLACK, [0, h * y, 0], 0.68, 0.06, { rot: [Math.PI / 2, 0, 0], seg: 24, tubeSeg: 5 });
   },
 
   printer(k, { w, d, h }) {

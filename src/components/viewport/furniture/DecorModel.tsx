@@ -13,8 +13,8 @@ import { DressingModel } from "./dressing/DressingModel";
 import { Books, type Book } from "./books";
 import { Candles, Flowers, FruitBowl, Ornament, Vase } from "./ornaments";
 import { GamesConsole, Radio, RecordPlayer, SmartSpeaker, Soundbar, Speaker } from "./techModels";
+import { AirPurifier, MantelClock, PortableProjector, ProjectorBox, RobotVacuum, TowerFan, WifiRouter } from "./homeTech";
 import { SmallModel } from "./household/HouseholdModel";
-import { barrelRadius } from "@/lib/furniture/projection";
 import { useGlowBoost, usePieceOn } from "./Powered";
 import { paddedGeometry } from "./upholstery";
 
@@ -106,15 +106,6 @@ function Cyl({ x = 0, z = 0, y0, h, r, r2, m, seg = 32 }: { x?: number; z?: numb
   return (
     <mesh position={[x, y0 + h / 2, z]} material={m} castShadow receiveShadow>
       <cylinderGeometry args={[r2 ?? r, r, h, seg]} />
-    </mesh>
-  );
-}
-
-/** A disc facing +Z (speaker cones, clock faces, dials). */
-function FrontDisc({ x, y, z, r, depth, m }: { x: number; y: number; z: number; r: number; depth: number; m: THREE.Material }) {
-  return (
-    <mesh position={[x, y, z + depth / 2]} rotation={[Math.PI / 2, 0, 0]} material={m} castShadow>
-      <cylinderGeometry args={[r, r, depth, 28]} />
     </mesh>
   );
 }
@@ -245,32 +236,6 @@ function PhotoFrame({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
   );
 }
 
-function Clock({ w, d, h, m, x }: { w: number; d: number; h: number; m: DecorMats; x: Extras }) {
-  const foot = Math.min(1.2, h * 0.06);
-  const faceR = Math.min(w, h - foot) * 0.36;
-  const cy = foot + (h - foot) * 0.5;
-  const front = d / 2;
-  return (
-    <group>
-      <Bx x0={-w / 2} x1={w / 2} y0={0} y1={foot} z0={-d / 2} z1={d / 2} m={m.main} />
-      <Bx x0={-w / 2 + 0.8} x1={w / 2 - 0.8} y0={foot} y1={h} z0={-d / 2 + 0.5} z1={d / 2 - 0.8} m={m.main} r={Math.min(w, h) * 0.2} />
-      <FrontDisc x={0} y={cy} z={front - 1} r={faceR + 0.6} depth={0.6} m={m.metal} />
-      <FrontDisc x={0} y={cy} z={front - 0.8} r={faceR} depth={0.6} m={m.accent} />
-      {Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * Math.PI * 2;
-        return <Bx key={i} x0={Math.sin(a) * faceR * 0.82 - 0.2} x1={Math.sin(a) * faceR * 0.82 + 0.2} y0={cy + Math.cos(a) * faceR * 0.82 - 0.2} y1={cy + Math.cos(a) * faceR * 0.82 + 0.2} z0={front - 0.2} z1={front - 0.1} m={x.dark} />;
-      })}
-      {/* ten past ten */}
-      <group position={[0, cy, front - 0.1]} rotation={[0, 0, -Math.PI / 3]}>
-        <Bx x0={-0.25} x1={0.25} y0={0} y1={faceR * 0.75} z0={0} z1={0.1} m={x.dark} />
-      </group>
-      <group position={[0, cy, front - 0.05]} rotation={[0, 0, Math.PI / 3]}>
-        <Bx x0={-0.3} x1={0.3} y0={0} y1={faceR * 0.5} z0={0} z1={0.1} m={x.dark} />
-      </group>
-    </group>
-  );
-}
-
 /** A throw folded over on itself, its fringe hanging out of one end. */
 function Throw({ w, d, h, m }: { w: number; d: number; h: number; m: DecorMats }) {
   const layers = Math.max(2, Math.min(4, Math.round(h / 2.5)));
@@ -343,19 +308,6 @@ function Basket({ w, d, h, m }: { w: number; d: number; h: number; m: DecorMats 
 
 /* ---------------------------------- Tech ---------------------------------- */
 
-function WifiRouter({ w, d, h, m, x }: Shape) {
-  const t = d * 0.5;
-  return (
-    <group>
-      <Bx x0={-w * 0.32} x1={w * 0.32} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.main} r={0.5} />
-      <Bx x0={-w / 2} x1={w / 2} y0={0.8} y1={h} z0={-t / 2} z1={t / 2} m={m.main} r={1.6} />
-      {[0, 1, 2, 3].map((i) => (
-        <Bx key={i} x0={-1.1 - i * 0.0} x1={1.1} y0={h * 0.3 + i * 1.5} y1={h * 0.3 + 0.4 + i * 1.5} z0={t / 2 - 0.05} z1={t / 2 + 0.08} m={i === 3 ? x.blue : m.accent} />
-      ))}
-    </group>
-  );
-}
-
 let homeScreen: THREE.CanvasTexture | null = null;
 /** What a smart display shows: the time, today's weather and the week ahead. */
 function smartScreen() {
@@ -421,123 +373,6 @@ function SmartDisplay({ w, d, h, m }: Shape) {
   );
 }
 
-function ProjectorBox({ w, d, h, m, x }: Shape) {
-  const on = usePieceOn();
-  const r = h * 0.3;
-  const cx = w * 0.22;
-  return (
-    <group>
-      {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Cyl key={`${sx}${sz}`} x={sx * (w / 2 - 3)} z={sz * (d / 2 - 3)} y0={0} h={1} r={1.1} m={x.dark} seg={14} />))}
-      <Bx x0={-w / 2} x1={w / 2} y0={0.9} y1={h} z0={-d / 2} z1={d / 2 - 1} m={m.main} r={1.8} />
-      <FrontDisc x={cx} y={h / 2 + 0.4} z={d / 2 - 1.2} r={r + 0.9} depth={1.2} m={m.accent} />
-      <FrontDisc x={cx} y={h / 2 + 0.4} z={d / 2 - 0.1} r={r} depth={0.1} m={on ? x.beam : x.lens} />
-      {Array.from({ length: 7 }, (_, i) => (
-        <Bx key={i} x0={-w / 2 + 3} x1={-w * 0.02} y0={h * 0.25 + i * h * 0.08} y1={h * 0.25 + i * h * 0.08 + 0.35} z0={d / 2 - 1.02} z1={d / 2 - 0.9} m={x.dark} />
-      ))}
-    </group>
-  );
-}
-
-/** A little drum on a cradle, tipped to any angle by hand: the kind you carry from room to room. */
-function PortableProjector({ w, d, h, m, x }: Shape) {
-  const on = usePieceOn();
-  const r = barrelRadius({ widthCm: w, heightCm: h });
-  const y = h - r;
-  const foot = Math.min(w, d) / 2;
-  const arm = Math.min(1.4, (w / 2 - r) * 0.8);
-  return (
-    <group>
-      <mesh position={[0, 0.8, 0]} scale={[w / 2 / foot, 1, d / 2 / foot]} material={m.main} castShadow receiveShadow>
-        <cylinderGeometry args={[foot * 0.94, foot, 1.6, 48]} />
-      </mesh>
-      <Bx x0={-w / 2 + 0.2} x1={w / 2 - 0.2} y0={1.4} y1={2.8} z0={-d * 0.16} z1={d * 0.16} m={m.main} r={0.6} />
-      {[-1, 1].map((s) => (
-        <Bx key={s} x0={s > 0 ? w / 2 - arm : -w / 2} x1={s > 0 ? w / 2 : -w / 2 + arm} y0={1.6} y1={y + 1.8} z0={-d * 0.15} z1={d * 0.15} m={m.main} r={0.6} />
-      ))}
-      <mesh position={[0, y, 0]} rotation={[0, 0, Math.PI / 2]} material={x.steel}>
-        <cylinderGeometry args={[0.9, 0.9, w - 0.6, 20]} />
-      </mesh>
-      <mesh position={[0, y, -0.4]} rotation={[Math.PI / 2, 0, 0]} material={m.main} castShadow receiveShadow>
-        <cylinderGeometry args={[r, r * 0.96, d - 0.8, 56]} />
-      </mesh>
-      <FrontDisc x={0} y={y} z={d / 2 - 0.9} r={r * 0.9} depth={0.5} m={m.accent} />
-      <FrontDisc x={0} y={y} z={d / 2 - 0.5} r={r * 0.46} depth={0.4} m={x.steel} />
-      <FrontDisc x={0} y={y} z={d / 2 - 0.2} r={r * 0.38} depth={0.2} m={on ? x.beam : x.lens} />
-      {/* the speaker's slots round the back */}
-      {[0.2, 0.3, 0.4].map((k) => (
-        <mesh key={k} position={[0, y, -d * k]} material={x.dark}>
-          <torusGeometry args={[r * 0.985, 0.16, 8, 56]} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function RobotVacuum({ w, d, h, m, x }: Shape) {
-  const dockD = d * 0.34;
-  const r = Math.min(w / 2, (d - dockD * 0.55) / 2);
-  const cz = d / 2 - r;
-  return (
-    <group>
-      {/* the dock: a bin tower with a ramp the vacuum backs onto */}
-      <Bx x0={-w * 0.45} x1={w * 0.45} y0={h * 0.3} y1={h} z0={-d / 2} z1={-d / 2 + dockD} m={m.main} r={2} />
-      <Bx x0={-w * 0.45} x1={w * 0.45} y0={0} y1={h * 0.32} z0={-d / 2} z1={-d / 2 + dockD * 0.4} m={m.main} />
-      <Bx x0={-w * 0.45} x1={w * 0.45} y0={0} y1={1} z0={-d / 2} z1={cz} m={m.accent} />
-      <Bx x0={-w * 0.12} x1={w * 0.12} y0={h * 0.72} y1={h * 0.735} z0={-d / 2 + dockD} z1={-d / 2 + dockD + 0.1} m={x.blue} />
-      {/* the vacuum */}
-      <Cyl z={cz} y0={1} h={7} r={r} m={m.main} seg={48} />
-      <Cyl z={cz} y0={2} h={3.5} r={r + 0.15} m={m.accent} seg={48} />
-      <Cyl z={cz} y0={8} h={0.25} r={r * 0.94} m={m.main} seg={48} />
-      <Cyl z={cz - r * 0.25} y0={8} h={2} r={r * 0.24} m={m.accent} seg={28} />
-      <Cyl z={cz + r * 0.45} y0={8.2} h={0.25} r={r * 0.09} m={x.steel} seg={16} />
-    </group>
-  );
-}
-
-function AirPurifier({ w, d, h, m, x }: Shape) {
-  const r = Math.min(w, d) / 2;
-  const slats = 34;
-  return (
-    <group>
-      <Cyl y0={0} h={h * 0.04} r={r * 0.92} m={x.dark} />
-      <Cyl y0={h * 0.04} h={h * 0.6} r={r * 0.965} m={m.accent} seg={48} />
-      {Array.from({ length: slats }, (_, i) => {
-        const a = (i / slats) * Math.PI * 2;
-        return (
-          <mesh key={i} position={[Math.cos(a) * r * 0.97, h * 0.34, Math.sin(a) * r * 0.97]} rotation={[0, -a, 0]} material={m.main} castShadow>
-            <boxGeometry args={[r * 0.06, h * 0.6, 1.1]} />
-          </mesh>
-        );
-      })}
-      <Cyl y0={h * 0.64} h={h * 0.34} r={r} m={m.main} seg={48} />
-      <Cyl y0={h * 0.98} h={h * 0.02} r={r * 0.96} r2={r * 0.9} m={m.main} seg={48} />
-      <Cyl y0={h * 0.985} h={h * 0.017} r={r * 0.62} m={x.dark} seg={40} />
-      <Cyl y0={h * 0.99} h={h * 0.0125} r={r * 0.3} m={m.accent} seg={32} />
-      <Bx x0={-1.2} x1={1.2} y0={h * 0.8} y1={h * 0.808} z0={r - 0.05} z1={r + 0.02} m={x.blue} />
-    </group>
-  );
-}
-
-function TowerFan({ w, d, h, m, x }: Shape) {
-  const r = Math.min(w, d) / 2;
-  const b = r * 0.5;
-  const n = Math.max(10, Math.round((h * 0.66) / 2.2));
-  return (
-    <group>
-      <Cyl y0={0} h={2.4} r={r} r2={r * 0.94} m={m.main} seg={48} />
-      <Cyl y0={2.4} h={h * 0.08} r={b * 0.7} m={m.accent} seg={28} />
-      <Cyl y0={2.4 + h * 0.08} h={h * 0.92 - 4.4} r={b} m={m.main} seg={40} />
-      <Cyl y0={h - 2} h={2} r={b} r2={b * 0.86} m={m.accent} seg={40} />
-      {/* the grille it blows through */}
-      <Bx x0={-b * 0.62} x1={b * 0.62} y0={h * 0.2} y1={h * 0.88} z0={b * 0.5} z1={b * 0.86} m={x.dark} />
-      {Array.from({ length: n }, (_, i) => (
-        <Bx key={i} x0={-b * 0.62} x1={b * 0.62} y0={h * 0.21 + (i * h * 0.66) / n} y1={h * 0.21 + (i * h * 0.66) / n + 0.6} z0={b * 0.5} z1={b * 0.98} m={m.accent} />
-      ))}
-      <Bx x0={-1.6} x1={1.6} y0={h * 0.915} y1={h * 0.922} z0={b - 0.05} z1={b + 0.06} m={x.blue} />
-    </group>
-  );
-}
-
 /** The model for a home item; a plain vase when it doesn't say what it is. */
 export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
   const x = useExtras();
@@ -589,7 +424,7 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
     case "bowl":
       return <FruitBowl {...a} fill={p.params.bowlFill} />;
     case "clock":
-      return <Clock {...a} />;
+      return <MantelClock {...a} />;
     case "throw":
       return <Throw {...a} />;
     case "basket":

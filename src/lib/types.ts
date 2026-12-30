@@ -321,7 +321,7 @@ export interface ExteriorWall {
 export type HouseFacing = "north" | "east" | "south" | "west";
 
 /** Colours a window or door had in a scheme, by the feature's id. */
-export type OpeningLook = { frameColor?: string; color?: string };
+export type OpeningLook = { frameColor?: string; color?: string; /** null: painted, not wood. */ finish?: SurfaceFinishId | null; metal?: boolean | null; frame?: FrameWeight | null };
 
 /** What a roof is covered with (see lib/exterior/roof.ts). */
 export type RoofCoveringId = "clayTile" | "pantile" | "concreteTile" | "slate" | "shingle" | "seamedMetal" | "membrane" | "sedum";
@@ -512,6 +512,8 @@ export interface DoorFeature extends FeatureBase {
   handleFinish?: FittingFinish;
   /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
   glazing?: DoorGlazing;
+  /** What that glass is like. Missing means clear. */
+  glass?: GlassKind;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
@@ -546,7 +548,24 @@ export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWal
 
 export type SillFinish = "painted" | "oak" | "stone";
 
-export interface WindowFeature extends FeatureBase {
+/** How wide the frame of a window is. */
+export type FrameWeight = "slim" | "wide";
+/** What the glass is like: darkened, blurred for privacy, or in small diamonds held by lead. */
+export type GlassKind = "tinted" | "frosted" | "leaded";
+/** Choices a window has whatever its kind. */
+interface Glazed {
+  /** The wood the frame is made of. Missing means painted. */
+  finish?: SurfaceFinishId;
+  /** The frame is aluminium, in any colour. */
+  metal?: boolean;
+  /** Missing means the usual width. */
+  frame?: FrameWeight;
+  /** Missing means clear. */
+  glass?: GlassKind;
+  handleFinish?: FittingFinish;
+}
+
+export interface WindowFeature extends FeatureBase, Glazed {
   type: "window";
   /** Missing means a plain window. */
   style?: GlazingStyle;
@@ -558,9 +577,6 @@ export interface WindowFeature extends FeatureBase {
   openAngleDeg?: number;
   /** Plain windows: how they open. Missing means on hinges. */
   opens?: WindowOpening;
-  /** The wood the frame is made of. Missing means painted. */
-  finish?: SurfaceFinishId;
-  handleFinish?: FittingFinish;
   /** Vertical glazing bars. */
   paneColumns: number;
   /** Horizontal glazing bars. */
@@ -575,15 +591,13 @@ export interface WindowFeature extends FeatureBase {
   dressing?: WindowDressing;
 }
 
-export interface BayWindowFeature extends FeatureBase {
+export interface BayWindowFeature extends FeatureBase, Glazed {
   type: "bayWindow";
   /** How far the bay projects outward beyond the wall's interior face. */
   projectionCm: number;
   opens?: WindowOpening;
   /** How far the windows at its sides are open (see lib/doorSwing.ts). */
   openAngleDeg?: number;
-  finish?: SurfaceFinishId;
-  handleFinish?: FittingFinish;
   frameColor: string;
   dressing?: WindowDressing;
 }

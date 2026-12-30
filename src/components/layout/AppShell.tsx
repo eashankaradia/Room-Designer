@@ -70,6 +70,7 @@ export function AppShell() {
   // the day plays in 3D: going to the plan, the home page or anywhere else ends it
   const live = useUIStore((s) => s.live);
   const presenting = useUIStore((s) => !!s.presenting);
+  const presentingHouse = useUIStore((s) => s.presentingHouse);
   // nothing but the view, while the day plays or a garden is being shown off
   const bare = live || presenting;
   React.useEffect(() => {
@@ -77,8 +78,8 @@ export function AppShell() {
   }, [live, page, viewMode]);
   React.useEffect(() => () => useLive.getState().stop(), []);
   React.useEffect(() => {
-    if (presenting && (page !== "editor" || viewMode === "plan" || viewMode === "house")) useUIStore.getState().present(null);
-  }, [presenting, page, viewMode]);
+    if (presenting && (page !== "editor" || viewMode === "plan" || (viewMode === "house") !== presentingHouse)) useUIStore.getState().present(null);
+  }, [presenting, presentingHouse, page, viewMode]);
   // The properties panel is about the room on screen, so it shows only in the room editor.
   const showRight = !bare && !firstRun && page === "editor" && viewMode !== "house";
   // opening a room goes to the editor; switching homes (which changes the room too) stays on the home view

@@ -162,6 +162,14 @@ function paneMaterial(params: THREE.MeshPhysicalMaterialParameters) {
   return m;
 }
 
+/** Glass that isn't clear. */
+export function glassOf(kind: "tinted" | "frosted") {
+  const same = { metalness: 0, transparent: true, depthWrite: false };
+  return kind === "tinted"
+    ? paneMaterial({ ...same, color: "#2c3335", roughness: 0.04, opacity: 0.5, reflectivity: 0.6, userData: { pane: true, tint: 0.45 } })
+    : new THREE.MeshPhysicalMaterial({ ...same, color: "#e9f0f1", roughness: 0.55, opacity: 0.8, userData: { pane: true } });
+}
+
 /** Shared materials for the room shell and fixtures. Recreated only when finishes change. */
 export function useRoomMaterials(room: Room): RoomMaterials {
   const sides = wallsOf(room);

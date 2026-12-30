@@ -98,6 +98,8 @@ interface UIState {
   live: boolean;
   /** The garden is being shown off at this time of day (see lib/garden/present): only for looking at too. */
   presenting: PresentMoment | null;
+  /** With `presenting`: it is the whole house from outside, not one garden. */
+  presentingHouse: boolean;
   /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
@@ -200,7 +202,7 @@ interface UIState {
   nudgeLock: () => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
   /** Start showing the garden off (from eye level), change the time of day, or stop. */
-  present: (m: PresentMoment | null) => void;
+  present: (m: PresentMoment | null, house?: boolean) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
   setPreview: (p: UIState["preview"]) => void;
@@ -257,6 +259,7 @@ export const useUIStore = create<UIState>()(
       controlsHidden: false,
       live: false,
       presenting: null,
+      presentingHouse: false,
       hintDismissed: false,
       moreTools: false,
       profileOpen: false,
@@ -359,8 +362,8 @@ export const useUIStore = create<UIState>()(
       setProfileOpen: (profileOpen) => set({ profileOpen }),
       nudgeLock: () => set((s) => ({ lockNudge: s.lockNudge + 1 })),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
-      present: (presenting) =>
-        set((s) => (presenting && !s.presenting ? { presenting, viewMode: "walk", beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
+      present: (presenting, house) =>
+        set((s) => (presenting && !s.presenting ? { presenting, presentingHouse: !!house, ...(house ? { viewMode: "house" as const } : { viewMode: "walk" as const, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode }), wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),

@@ -54,7 +54,9 @@ const uShape = (L: number, W: number): Corner[] =>
 export function inOrder(corners: Corner[]): Corner[] {
   const c = signedArea2(corners.map(pt)) < 0 ? [...corners].reverse() : corners;
   if (!isBox(c)) return c;
-  return boxCorners(boundsOf(c));
+  const b = boundsOf(c);
+  const first = c.findIndex((p) => p.xCm === b.x0 && p.zCm === b.z0);
+  return [...c.slice(first), ...c.slice(0, first)];
 }
 
 export const isBox = (c: Corner[]) => c.length === 4 && new Set(c.map((p) => p.xCm)).size === 2 && new Set(c.map((p) => p.zCm)).size === 2;
@@ -66,14 +68,21 @@ export function isRoomOutline(corners: Corner[]): boolean {
   return corners.every((c, k) => corners.every((a, i) => i === k || (i + 1) % n === k || distToSegment(pt(c), pt(a), pt(corners[(i + 1) % n])) >= PINCH_CM));
 }
 
-/** Without corners that sit on top of each other or part way along a straight side. */
-export function tidyCorners(corners: Corner[]): Corner[] {
+const partWay = (c: Corner[], i: number) => distToSegment(pt(c[i]), pt(c[(i - 1 + c.length) % c.length]), pt(c[(i + 1) % c.length])) < 0.3;
+
+/** Without corners that sit on top of each other or part way along a straight side, apart from any to `keep`. */
+export function tidyCorners(corners: Corner[], keep?: Set<Corner>): Corner[] {
   let out = corners;
   for (let going = true; going && out.length > 3; ) {
     const n = out.length;
-    const at = out.findIndex((c, i) => distToSegment(pt(c), pt(out[(i - 1 + n) % n]), pt(out[(i + 1) % n])) < 0.3);
+    const at = out.findIndex((c, i) => !keep?.has(c) && partWay(out, i));
     going = at >= 0;
-    if (going) out = out.filter((_, i) => i !== at);
+    if (!going) break;
+    // the side before takes in the one after; if it had no length of its own, it becomes that one
+    const before = (at - 1 + n) % n;
+    const { wall } = out[at];
+    const empty = Math.hypot(out[at].xCm - out[before].xCm, out[at].zCm - out[before].zCm) < 0.3;
+    out = out.map((c, i) => (i === before && wall && (empty || !c.wall) ? { ...c, wall } : c)).filter((_, i) => i !== at);
   }
   return out;
 }
@@ -117,14 +126,16 @@ export function pullSide(corners: Corner[], i: number, by: { x: number; z: numbe
       guides.push(guideAt(side!.axis, caught));
     } else far = to5(far);
   }
-  const moved = (c: Corner): Corner => ({ xCm: r1(c.xCm + out.x * far), zCm: r1(c.zCm + out.z * far) });
+  const moved = (c: Corner): Corner => ({ ...c, xCm: r1(c.xCm + out.x * far), zCm: r1(c.zCm + out.z * far) });
   const straightOn = (p: Corner, q: Corner) => Math.abs((q.xCm - p.xCm) * out.x + (q.zCm - p.zCm) * out.z) < 0.02 * Math.hypot(q.xCm - p.xCm, q.zCm - p.zCm);
   const next = corners.flatMap((c, k) => {
-    if (k === i) return straightOn(corners[(i - 1 + n) % n], a) ? [c, moved(c)] : [moved(c)];
-    if (k === (i + 1) % n) return straightOn(b, corners[(i + 2) % n]) ? [moved(c), c] : [moved(c)];
+    if (k === i) return straightOn(corners[(i - 1 + n) % n], a) ? [{ ...c, wall: undefined }, moved(c)] : [moved(c)];
+    if (k === (i + 1) % n) return straightOn(b, corners[(i + 2) % n]) ? [{ ...moved(c), wall: undefined }, c] : [moved(c)];
     return [c];
   });
-  return { corners: far ? tidyCorners(next) : corners, guides };
+  // corners already part way along other walls are there for a reason
+  const keep = new Set(corners.filter((_, k) => k !== i && k !== (i + 1) % n && partWay(corners, k)));
+  return { corners: far ? tidyCorners(next, keep) : corners, guides };
 }
 
 /** Move one corner: square with the corners either side when nearly so, caught on the rooms around, or in 5 cm steps. */
@@ -144,7 +155,7 @@ export function pullCorner(corners: Corner[], i: number, by: { x: number; z: num
     xCm: along("x", c.xCm, by.x, c.zCm + by.z, beside.map((p) => p.xCm)),
     zCm: along("z", c.zCm, by.z, c.xCm + by.x, beside.map((p) => p.zCm)),
   };
-  return { corners: corners.map((p, k) => (k === i ? to : p)), guides };
+  return { corners: corners.map((p, k) => (k === i ? { ...p, ...to } : p)), guides };
 }
 
 /** Move the whole room, catching on the rooms around. */
@@ -167,7 +178,7 @@ export function slideRoom(corners: Corner[], by: { x: number; z: number }, stops
   };
   const x = along("x", by.x, by.z);
   const z = along("z", by.z, x);
-  return { corners: corners.map((c) => ({ xCm: r1(c.xCm + x), zCm: r1(c.zCm + z) })), guides };
+  return { corners: corners.map((c) => ({ ...c, xCm: r1(c.xCm + x), zCm: r1(c.zCm + z) })), guides };
 }
 
 /** A new corner half way along a side, so either half can be pulled in or out. */
@@ -175,7 +186,8 @@ export function addCorner(corners: Corner[], i: number): Corner[] {
   const [a, b] = [corners[i], corners[(i + 1) % corners.length]];
   const half = to5(Math.hypot(b.xCm - a.xCm, b.zCm - a.zCm) / 2) / (Math.hypot(b.xCm - a.xCm, b.zCm - a.zCm) || 1);
   const mid = { xCm: r1(a.xCm + (b.xCm - a.xCm) * half), zCm: r1(a.zCm + (b.zCm - a.zCm) * half) };
-  return [...corners.slice(0, i + 1), mid, ...corners.slice(i + 1)];
+  // both halves are still the same wall, until one is pulled away
+  return [...corners.slice(0, i + 1), { ...mid, wall: a.wall }, ...corners.slice(i + 1)];
 }
 
 /**
@@ -189,10 +201,11 @@ export function setSide(corners: Corner[], i: number, lengthCm: number, stops: S
     const s = sideOf(corners, (k + n) % n);
     return !!s && stops.some((o) => o.kind === "back" && o.axis === s.axis && o.out === s.out && Math.abs(o.at - s.at) < 0.5 && Math.min(o.to, s.span[1]) > Math.max(o.from, s.span[0]));
   };
-  if (!backs(i + 1) || backs(i - 1)) return setWallLength({ points: corners, wallIds: ids }, String(i), lengthCm).points;
+  const at = (points: Corner[]) => corners.map((c, k) => ({ ...c, xCm: points[k].xCm, zCm: points[k].zCm }));
+  if (!backs(i + 1) || backs(i - 1)) return at(setWallLength({ points: corners, wallIds: ids }, String(i), lengthCm).points);
   // the same outline read the other way round, so its other end moves
   const back = { points: [...corners].reverse(), wallIds: ids.map((_, k) => String((2 * n - 2 - k) % n)) };
-  return setWallLength(back, String(i), lengthCm).points.reverse();
+  return at(setWallLength(back, String(i), lengthCm).points.reverse());
 }
 
 /** The room the other way round, left to right, in the same place. */

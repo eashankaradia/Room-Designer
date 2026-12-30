@@ -10,6 +10,8 @@ import type { Surface } from "./photoTextures";
 export interface PhotoHints {
   /** The finish's pattern covers this much (cm), laid on by position rather than by the mesh's own texture coordinates. */
   tileCm?: number;
+  /** Tinted window glass: how far its colour gives way to clear, rather than the usual 0.75. */
+  tint?: number;
   /** The fabric or glass round a bulb: light glows through it. */
   shade?: boolean;
   /** The bulb itself. */
@@ -82,7 +84,7 @@ export function photoMaterial(source: THREE.Material): THREE.MeshPhysicalMateria
       out.thickness = 0;
       out.roughness = Math.min(0.03, s.roughness);
       out.metalness = 0;
-      out.color.lerp(new THREE.Color(1, 1, 1), 0.75);
+      out.color.lerp(new THREE.Color(1, 1, 1), hintsOf(s).tint ?? 0.75);
     } else {
       out.transparent = true;
       out.opacity = s.opacity;
