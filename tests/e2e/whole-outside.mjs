@@ -65,7 +65,7 @@ check(await page.getByRole("radio", { name: "Everything outside" }).isChecked(),
 /** Tap where it should be, then over the picture a row at a time, until something is so. Returns where. */
 const box = await canvas.boundingBox();
 const hunt = async (first, x0, x1, y0, y1, done, step = 0.08) => {
-  const spots = phone ? [] : [first];
+  const spots = first ? [first] : [];
   for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) spots.push([x, y]);
   for (const [x, y] of spots) {
     await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
@@ -75,7 +75,7 @@ const hunt = async (first, x0, x1, y0, y1, done, step = 0.08) => {
   return null;
 };
 const says = (re) => async () => (await panel.count()) > 0 && re.test(await panel.innerText());
-const spot = await hunt([0.325, 0.48], 0.2, 0.7, 0.34, 0.5, says(/front wall, bedroom/i));
+const spot = await hunt(phone ? null : [0.325, 0.48], 0.2, 0.7, 0.34, 0.5, says(/front wall, bedroom/i));
 check(spot, "a tap on the house opens its wall");
 await settle();
 await shot("2-wall");
@@ -89,7 +89,7 @@ await panel.getByRole("group", { name: "Add to this wall" }).getByRole("button",
 check((await room("bed")).features.length === 3, "a window goes in from outdoors");
 await settle();
 
-const win = await hunt([0.436, 0.475], 0.2, 0.75, 0.36, 0.48, says(/window( \d)?, bedroom/i), 0.04);
+const win = await hunt(phone ? null : [0.436, 0.475], 0.2, 0.75, 0.36, 0.48, says(/window( \d)?, bedroom/i), 0.04);
 check(win, "a tap on a window opens that window");
 const before = (await room("bed")).features;
 await panel.getByLabel("Width").first().fill("100");
@@ -117,7 +117,7 @@ const differs = (a, b) =>
 await page.keyboard.press("Escape");
 await settle();
 const still = await look();
-const drive = await hunt([0.53, 0.754], 0.2, 0.85, 0.5, 0.75, async () => (await active()) === "drive", 0.07);
+const drive = await hunt(phone ? [0.51, 0.625] : [0.53, 0.754], 0.2, 0.85, 0.5, 0.75, async () => (await active()) === "drive", 0.07);
 check(drive, "a tap on the driveway opens it");
 await settle(2500);
 await page.keyboard.press("Escape");
