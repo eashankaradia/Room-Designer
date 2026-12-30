@@ -26,13 +26,51 @@ const NEXT_ROOM = (
   </>
 );
 
-/** The soft lamps shiny things reflect, `intensity` strong. `next`: the plainer set for a room seen through a doorway. */
-export function Studio({ intensity, next = false }: { intensity: number; next?: boolean }) {
+/** How bright the walls stand in what shiny things reflect, where a white one is 1. */
+const SHELL = 0.16;
+/** What the walls in the reflections add to the light on everything, as a hemisphere light would count it: take this off that light. */
+export const SHELL_FILL = SHELL * 0.72 * Math.PI;
+
+/** The room's own colours, for metal and glazes to reflect instead of darkness. */
+export interface RoomColours {
+  wall: string;
+  floor: string;
+  ceiling: string;
+}
+
+/** The walls, floor and ceiling as a plain box round everything, in the room's colours but always about as bright. */
+function shell({ wall, floor, ceiling }: RoomColours) {
+  const shade = (hex: string, bright: number) => {
+    const c = new THREE.Color(hex);
+    const lum = Math.max(0.02, c.r * 0.21 + c.g * 0.72 + c.b * 0.07);
+    // the hue of the surface, at a set brightness, so that the colour of a wall never changes how light the room is
+    return c.multiplyScalar(1 / lum).lerp(new THREE.Color(1, 1, 1), 0.45).multiplyScalar(bright * SHELL);
+  };
+  const side = shade(wall, 0.72);
+  const faces = [side, side, shade(ceiling, 1.0), shade(floor, 0.44), side, side];
+  return (
+    <mesh scale={[24, 10, 24]} position={[0, 2, 0]}>
+      <boxGeometry />
+      {faces.map((color, i) => (
+        <meshBasicMaterial key={i} attach={`material-${i}`} color={color} side={THREE.BackSide} toneMapped={false} />
+      ))}
+    </mesh>
+  );
+}
+
+/** The soft lamps shiny things reflect, `intensity` strong, in a room of these `colours`. `next`: the plainer set for a room seen through a doorway. */
+export function Studio({ intensity, next = false, colours }: { intensity: number; next?: boolean; colours?: RoomColours }) {
   const scene = useThree((s) => s.scene);
+  const { wall, floor, ceiling } = colours ?? {};
+  // new elements only when a colour changes (see above)
+  const around = React.useMemo(
+    () => (next ? NEXT_ROOM : <>{ROOM}{wall && floor && ceiling ? shell({ wall, floor, ceiling }) : null}</>),
+    [next, wall, floor, ceiling],
+  );
   return (
     <>
       <Environment resolution={next ? 64 : 128} frames={1}>
-        {next ? NEXT_ROOM : ROOM}
+        {around}
       </Environment>
       <SceneShine scene={scene} intensity={intensity} />
     </>

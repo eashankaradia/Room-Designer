@@ -204,7 +204,16 @@ export type SurfaceFinishId =
   | "clearGlass"
   | "chenille"
   | "limestone"
-  | "granite";
+  | "granite"
+  | "cotton"
+  | "jute"
+  | "ceramic"
+  | "nickel"
+  | "agedBrass"
+  | "frostedGlass";
+
+/** How shiny something is finished, when it isn't the material's own: a matt, satin or gloss lacquer, or a brushed or polished metal. */
+export type Polish = "matt" | "satin" | "gloss";
 
 export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
@@ -561,6 +570,7 @@ export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions
 export interface PartLook {
   color: string;
   finish?: SurfaceFinishId;
+  polish?: Polish;
   /** Bedding: a printed or woven pattern, and its colour. */
   print?: BedPrint;
   printColor?: string;
@@ -1503,7 +1513,7 @@ export interface FurniturePlacement {
   accentColor: string;
   params: ProceduralParams;
   /** Surface finishes of the generated model's main and accent parts. */
-  finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId };
+  finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId; mainPolish?: Polish; accentPolish?: Polish };
   /** Light fittings only. */
   light?: LightSettings;
   locked?: boolean;
