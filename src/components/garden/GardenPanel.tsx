@@ -15,6 +15,7 @@ import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
+import { hasDrive } from "@/lib/garden/drives";
 import { STREET_LIMITS, defaultStreet } from "@/lib/garden/street";
 import type { FloorMaterialId, Room, Street, WallId } from "@/lib/types";
 import { DRAWN_AREAS, drawNew, metres, sqm } from "../plan/ShapeDetails";
@@ -26,6 +27,7 @@ import { LayingFields } from "./LayingSection";
 import { PresentButton } from "./PresentBar";
 import { GardenStylesButton } from "./GardenStyles";
 import { SizesSection } from "./SizesAndCosts";
+import { CombineButton } from "./CombineOutside";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -40,7 +42,7 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
   const designLocked = useDesignLock(room).locked;
   return (
     <div data-testid="garden-inspector">
-      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<><DesignCycler room={room} className="mt-3" /><GardenStylesButton room={room} className="mt-2 w-full" /></>} />
+      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<><DesignCycler room={room} className="mt-3" /><GardenStylesButton room={room} className="mt-2 w-full" /><CombineButton room={room} className="mt-2 w-full" /></>} />
       <Section title="Sun and time of day">
         <div className="space-y-2.5">
           <SunTimeSection room={room} />
@@ -138,7 +140,7 @@ function StreetSection({ room }: { room: Room }) {
     const walls = wallsOf(room);
     const house = walls.find((w) => boundaryOf(room, w.id).style === "house");
     const away = house && walls.reduce((p, w) => (w.normal.x * house.normal.x + w.normal.z * house.normal.z < p.normal.x * house.normal.x + p.normal.z * house.normal.z ? w : p));
-    return defaultStreet((away ?? walls[0]).id, room.outside === "driveway");
+    return defaultStreet((away ?? walls[0]).id, hasDrive(room));
   };
   const set = (patch: Partial<Street>) => street && updateRoom(room.id, { street: { ...street, ...patch } });
   return (

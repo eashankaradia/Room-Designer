@@ -150,6 +150,9 @@ await page.getByRole("radiogroup", { name: "Storey" }).getByRole("radio", { name
 await page.getByRole("button", { name: "Draw outside" }).click();
 await page.waitForTimeout(400);
 await drag([500, -508], [776, -16]);
+const partOf = draw.getByRole("switch", { name: "Part of Front garden" });
+check((await partOf.isChecked()) && !(await draw.textContent()).includes("Overlaps"), "it is part of the front garden to begin with");
+await partOf.click();
 await press("Cut it out of Front garden");
 check(await page.getByTestId("goes-round").isVisible(), "the front garden can go round it");
 await shot("9-cut-out");

@@ -10,6 +10,7 @@ import { houseWalls, type HouseWall } from "../sharedDoors";
 import type { Boundary, Room, WallId, WallSide } from "../types";
 import { boundaryIn, isGarden } from "./boundaries";
 import { backed, createGarage, createGarden, DEFAULT_DRIVEWAY, DEFAULT_GARAGE, facing, frontSide, indoors, sideOfHouse } from "./garden";
+import { driveways } from "./drives";
 import { defaultStreet } from "./street";
 
 /**
@@ -60,7 +61,7 @@ function likely(kind: OutsideKind, room: Room, rooms: Room[]): WallSide {
   if (kind === "garage") {
     // straight onto the driveway it's drawn against
     let best: { side: WallSide; along: number } | null = null;
-    for (const drive of rooms.filter((r) => r.outside === "driveway"))
+    for (const drive of driveways(rooms))
       for (const s of sharedWalls(room, drive)) {
         const side = ALL_SIDES.find((x) => -dot(s.wall.normal, OUT[x]) > 0.999);
         if (side && s.to - s.from > (best?.along ?? 100)) best = { side, along: s.to - s.from };
@@ -80,7 +81,7 @@ function likely(kind: OutsideKind, room: Room, rooms: Room[]): WallSide {
 /** The wall a garage's door goes in and where along it: in the middle of the driveway in front, or of the wall. */
 function withDoor(garage: Room, side: WallSide, rooms: Room[]): Room {
   const old = garage.features.find((f) => f.type === "door" && f.garage);
-  const drives = rooms.filter((r) => r.outside === "driveway");
+  const drives = driveways(rooms);
   const onto = (id: WallId) => drives.flatMap((d) => sharedWalls(garage, d)).filter((s) => s.wall.id === id).sort((a, b) => b.to - b.from - (a.to - a.from))[0];
   const wall = wallsFacing(garage, side).sort((a, b) => {
     const [p, q] = [onto(a.id), onto(b.id)];

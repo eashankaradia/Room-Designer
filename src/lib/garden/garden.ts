@@ -6,6 +6,7 @@ import { houseBounds, isOutside } from "../house";
 import { editLighting, defaultRoomLighting } from "../lighting";
 import type { Boundary, FloorMaterialId, GarageDoor, HousePlacement, Room, RoomCompass, WallId, WallSide } from "../types";
 import { boundaryIn, isGarden } from "./boundaries";
+import { driveways } from "./drives";
 import { defaultStreet } from "./street";
 
 /**
@@ -298,7 +299,7 @@ const FORECOURT_CM = 100;
  */
 function placeGarage(rooms: Room[], g: GarageInput, size: { w: number; d: number }, wall: number): Spot {
   const house = indoors(rooms);
-  const drive = rooms.find((r) => r.outside === "driveway");
+  const drive = driveways(rooms)[0];
   if (!house.length && !drive) return { xCm: 0, zCm: 0 };
   const b = houseBounds(house.length ? house : [drive!]);
   const alongX = g.side === "north" || g.side === "south";

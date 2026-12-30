@@ -1,6 +1,7 @@
 import { roomToHouse } from "../house";
 import { wallsOf } from "../geometry/shape";
 import type { Room, Street, WallId } from "../types";
+import { drivesIn } from "./drives";
 import { boundaryThickness, boundaryOf, isGarden } from "./boundaries";
 
 /**
@@ -51,6 +52,31 @@ const sideInHouse = (room: Room, side: WallId) => {
   return { a, len, dir, out: { x: dir.z, z: -dir.x } };
 };
 
+/** How close to its edge a driveway stops for cars to cross the pavement there. */
+const CROSSING_CM = 60;
+
+type SideLine = NonNullable<ReturnType<typeof sideInHouse>>;
+
+/** The sides of a place in one line by the road, as where they start and end along the one its road is on: a fence and an open driveway next to each other are two. */
+const frontage = (o: Room, s: SideLine) =>
+  wallsOf(o).flatMap((w) => {
+    const t = sideInHouse(o, w.id);
+    if (!t || t.out.x * s.out.x + t.out.z * s.out.z < 0.999 || Math.abs((t.a.x - s.a.x) * s.out.x + (t.a.z - s.a.z) * s.out.z) > 1) return [];
+    const from = (t.a.x - s.a.x) * s.dir.x + (t.a.z - s.a.z) * s.dir.z;
+    return [{ id: w.id, from, to: from + t.len }];
+  });
+
+/** Where cars come over the pavement, along the side by the road: at the driveways in a garden, or all of it. */
+function crossings(o: Room, s: SideLine, from: number, to: number): [number, number][] {
+  const found = drivesIn(o).flatMap((poly): [number, number][] => {
+    const at = poly.map((p) => ({ u: (p.x - s.a.x) * s.dir.x + (p.z - s.a.z) * s.dir.z, out: (p.x - s.a.x) * s.out.x + (p.z - s.a.z) * s.out.z }));
+    const near = at.filter((p) => p.out > -CROSSING_CM).map((p) => Math.min(to, Math.max(from, p.u)));
+    const [a, b] = [Math.min(...near), Math.max(...near)];
+    return b - a > 50 ? [[a, b]] : [];
+  });
+  return found.length ? found : [[from, to]];
+}
+
 /** Places whose sides are further apart than this are on different roads. */
 const SAME_ROAD_CM = 250;
 
@@ -68,12 +94,14 @@ export function streetOf(room: Room, rooms: Room[], beyond: number): StreetRun |
     if (Math.abs(out) > SAME_ROAD_CM) continue;
     const u = d.x * here.dir.x + d.z * here.dir.z;
     run.leader ||= o.id;
-    run.from = Math.min(run.from, u);
-    run.to = Math.max(run.to, u + s.len);
-    run.start = Math.max(run.start, out + boundaryThickness(boundaryOf(o, o.street.side)));
+    const sides = frontage(o, s);
+    const [from, to] = [Math.min(...sides.map((f) => f.from)), Math.max(...sides.map((f) => f.to))];
+    run.from = Math.min(run.from, u + from);
+    run.to = Math.max(run.to, u + to);
+    run.start = Math.max(run.start, ...sides.map((f) => out + boundaryThickness(boundaryOf(o, f.id))));
     run.pavement = Math.max(run.pavement, o.street.pavementCm);
     run.road = Math.max(run.road, o.street.roadCm);
-    if (o.street.droppedKerb) run.drops.push([u, u + s.len]);
+    if (o.street.droppedKerb) run.drops.push(...crossings(o, s, from, to).map(([a, b]): [number, number] => [u + a, u + b]));
   }
   const kerb = run.start + run.pavement;
   return {

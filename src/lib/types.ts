@@ -1239,6 +1239,8 @@ export interface ProceduralParams {
   seed?: number;
   /** Garden areas drawn to a shape of their own. Without one, `shape` says whether it is straight or round. */
   outline?: AreaOutline;
+  /** Garden areas: this is the driveway, so the kerb is lowered where it meets the road. */
+  drive?: boolean;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
   boundary?: BoundaryStyle;
   /** Garden areas that aren't flat on the lawn (see lib/garden/terrain.ts). */

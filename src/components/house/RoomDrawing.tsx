@@ -13,6 +13,8 @@ import { keepWalls, leftOutside, outlineInHouse, reshapeRoom, wellInside } from 
 import { featuresOffWalls } from "@/lib/geometry/shapeEdit";
 import { DEFAULT_ROOM_INPUT, ROOM_LIMITS } from "@/lib/defaults";
 import { boundaryOf, boundaryThickness, isGarden, placeNoun } from "@/lib/garden/boundaries";
+import { canCombine, combineLocked } from "@/lib/garden/combine";
+import { hasDrive } from "@/lib/garden/drives";
 import { GARAGE_WALL_CM, makeRoomIn, MIN_OUTSIDE_CM, OUTSIDE_NAMES, outsideFromCorners, reshapeOutside, sidesOf, wallFor, type OutsideChoices, type OutsideKind } from "@/lib/garden/drawOutside";
 import { PLAN_BEYOND_CM } from "@/lib/garden/street";
 import { floorMaterial } from "@/lib/materials/floors";
@@ -69,6 +71,8 @@ export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
   const [choices, setChoices] = React.useState<OutsideChoices>(NO_CHOICES);
   /** Gardens it may be cut out of, where it's drawn over them. */
   const [goRound, setGoRound] = React.useState<string[]>([]);
+  /** A driveway by the front garden becomes part of it, unless it's to be a place of its own. */
+  const [apartFrom, setApart] = React.useState(false);
   /** A room already on the plan that's being changed, rather than a new one drawn. */
   const [editing, setEditing] = React.useState<string | null>(null);
   const target = all.find((r) => r.id === editing);
@@ -77,6 +81,7 @@ export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
   const projectId = useProjectStore((s) => s.activeProjectId);
   const saveReshaped = useProjectStore((s) => s.saveReshaped);
   const addDrawnRoom = useProjectStore((s) => s.addDrawnRoom);
+  const combineOutside = useProjectStore((s) => s.combineOutside);
   /** Corners tapped so far, going round. */
   const [points, setPoints] = React.useState<Corner[]>([]);
   /** Where the wall or room being drawn has got to. */
@@ -188,7 +193,10 @@ export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
     const bare = made?.room ?? (from ? (outdoors ? reshapeOutside(from, corners, rooms) : reshapeRoom(from, corners)) : roomFromCorners(projectId, "", corners, level, rooms));
     // gardens it's drawn over, as they would be going round it
     const ground = rooms.filter((r) => r.house.level === level && (outdoors || !isGarden(r)));
-    const over = overlappingRooms([...ground, bare]).filter((pair) => pair.includes(bare)).map(([a, b]) => (a === bare ? b : a));
+    // a front garden it can be part of
+    const host = made && kind === "driveway" && !locked ? ground.find((g) => canCombine(g, bare) && !combineLocked([g], currentUserId())) : undefined;
+    const partOf = apartFrom ? undefined : host;
+    const over = overlappingRooms([...ground, bare]).filter((pair) => pair.includes(bare)).map(([a, b]) => (a === bare ? b : a)).filter((r) => r !== partOf);
     const giveWay = !outdoors || locked ? [] : over.flatMap((g) => (g.designs.some((d) => lockedForMe(d, currentUserId())) ? [] : (makeRoomIn(g, bare, rooms) ?? [])));
     const cut = giveWay.filter((g) => goRound.includes(g.id));
     const floor = ground.map((r) => cut.find((g) => g.id === r.id) ?? r);
@@ -217,11 +225,11 @@ export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
       outside: leftOutside(target, bare),
     };
     // does the garage's big door come out on a driveway?
-    const drives = floor.filter((r) => r.outside === "driveway");
+    const drives = floor.filter(hasDrive);
     const opensOnto = bare.outside !== "garage" || !drives.length ? undefined : (drives.find((r) => already.has(r.id))?.name ?? null);
     const items = cut.reduce((n, g) => n + leftOutside(rooms.find((r) => r.id === g.id)!, g), 0);
-    return { room, neighbours, overlaps, near, upset, side: made?.side, giveWay, cut, items, opensOnto };
-  }, [corners, projectId, level, rooms, doors, target, carried, pulled, outdoors, kind, choices, goRound, locked]);
+    return { room, neighbours, overlaps, near, upset, side: made?.side, giveWay, cut, items, opensOnto, host, partOf };
+  }, [corners, projectId, level, rooms, doors, target, carried, pulled, outdoors, kind, choices, goRound, apartFrom, locked]);
   /** The outline cut back to go round the rooms it runs over. */
   const fitted = React.useMemo(() => {
     const round = kept && draft?.overlaps.length ? fitAround(kept, rooms.map((r) => draft.cut.find((g) => g.id === r.id) ?? r), page, thick) : null;
@@ -239,6 +247,7 @@ export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
     choose: (patch: Partial<OutsideChoices>) => setChoices({ ...choices, ...patch }),
     /** Cut a garden back to go round it, or put it back as it was. */
     setGoRound: (id: string, on: boolean) => setGoRound(on ? [...goRound, id] : goRound.filter((x) => x !== id)),
+    setPartOf: (on: boolean) => setApart(!on),
     /** The room being changed, as it was. */
     target,
     /** Everything round it. */
@@ -372,6 +381,11 @@ export function useRoomDrawing(all: Room[], storey: Storey, locked: boolean) {
         return setNote({ text: `${called} saved.` });
       }
       const called = name.trim() || freeName(outdoors ? OUTSIDE_NAMES[kind] : "New room", rooms);
+      if (draft.partOf && combineOutside(draft.partOf.id, { ...draft.room, name: called })) {
+        clear();
+        setName("");
+        return setNote({ text: `${called} added to ${draft.partOf.name}.` });
+      }
       addDrawnRoom({ ...draft.room, name: called }, draft.cut);
       const joined = draft.neighbours.filter((n) => n.joined || n.door).map((n) => n.room.name);
       clear();
@@ -739,11 +753,12 @@ function Upset({ upset, name }: { upset: { doors: string[]; tooWide: number; out
 
 /** Which way a drawn garage's door faces or where a driveway's road is, and what gives way to it. */
 function OutsideFields({ drawing, draft }: { drawing: RoomDrawing; draft: NonNullable<RoomDrawing["draft"]> }) {
-  const { room, side, cut, items, opensOnto } = draft;
+  const { room, side, cut, items, opensOnto, host, partOf } = draft;
   const garage = room.outside === "garage";
   const sides = sidesOf(room);
   return (
     <div className="space-y-2.5" data-testid="outside-fields">
+      {host && <Switch label={`Part of ${host.name}`} description={partOf ? "One place, with the driveway laid in it" : "A place of its own"} checked={!!partOf} onChange={drawing.setPartOf} />}
       {!drawing.target && !garage && <Switch label="Road and pavement" checked={drawing.choices.street} onChange={(street) => drawing.choose({ street })} />}
       {side && (garage || drawing.choices.street) && (
         <div>
