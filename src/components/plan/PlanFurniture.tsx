@@ -566,6 +566,60 @@ function bend(w: number, d: number) {
   return `M ${-w / 2} ${d / 2 - t * 0.6} Q 0 ${-d / 2 - (d - t) * 0.95} ${w / 2} ${d / 2 - t * 0.6} L ${w * 0.36} ${d / 2} Q 0 ${d / 2 - (d - t) * 1.6} ${-w * 0.36} ${d / 2} Z`;
 }
 
+/** Gym things as wide as their barbell: most of that width is bar, so the frame is drawn inside a faint box. */
+const BARBELLS: ReadonlySet<string> = new Set(["powerRack", "benchPress", "barbell"]);
+
+/** What tells one gym machine from another from above. */
+function GymDetail({ p, thin }: { p: FurniturePlacement; thin: number }) {
+  const [w, d] = [p.widthCm, p.depthCm];
+  const line = { stroke: isDarkHex(p.color) ? "#a4a8ab" : STROKE, strokeWidth: thin };
+  const steel = { ...line, fill: "#c9ccce" };
+  const pad = { ...line, fill: p.accentColor };
+  const box = (x0: number, x1: number, z0: number, z1: number, look: React.SVGProps<SVGRectElement>, rx = 1) => <rect x={x0} y={z0} width={x1 - x0} height={z1 - z0} rx={rx} {...look} />;
+  /** A loaded bar across the piece at z. */
+  const loaded = (z: number) => (
+    <>
+      {box(-w / 2, w / 2, z - 1.5, z + 1.5, steel)}
+      {[-1, 1].map((s) => <React.Fragment key={s}>{box(s * w * 0.34 - 6, s * w * 0.34 + 6, z - 22, z + 22, { ...line, fill: "#4a4e51" }, 3)}</React.Fragment>)}
+    </>
+  );
+  const frame = { ...line, fill: p.color };
+  switch (p.params.household) {
+    case "walkingPad":
+      return box(-w / 2 + 6, w / 2 - 6, -d / 2 + 24, d / 2 - 4, { ...line, fill: "#6a6c6e" });
+    case "rowingMachine":
+      return <>{box(-4, 4, -d * 0.2, d / 2 - 4, steel)}{box(-16, 16, d * 0.13, d * 0.23, pad, 6)}</>;
+    case "crossTrainer":
+      return <>{[-1, 1].map((s) => <React.Fragment key={s}>{box(s * 16 - 7, s * 16 + 7, -d * 0.02, d * 0.24, steel, 3)}</React.Fragment>)}</>;
+    case "airBike":
+      return <>{box(-5, 5, -d * 0.44, -d * 0.02, steel)}{box(-w / 2 + 4, w / 2 - 4, -d * 0.12, -d * 0.09, steel)}<ellipse cx={0} cy={d * 0.31} rx={15} ry={17} {...line} fill="#4a4e51" /></>;
+    case "miniTrampoline":
+      return <ellipse cx={0} cy={0} rx={w * 0.38} ry={d * 0.38} {...line} fill="#5a5e61" />;
+    case "weightBench":
+      return <>{box(-w * 0.27, w * 0.27, -d * 0.42, d * 0.04, pad, 4)}{box(-w * 0.27, w * 0.27, d * 0.06, d * 0.4, pad, 4)}</>;
+    case "powerRack":
+      return (
+        <>
+          {[-1, 1].map((s) => <React.Fragment key={s}>{box(s * w * 0.265 - 4, s * w * 0.265 + 4, -d / 2, d / 2, frame)}</React.Fragment>)}
+          {box(-w * 0.265, w * 0.265, -d / 2 + 14, -d / 2 + 22, frame)}
+          {loaded(d / 2 - 23)}
+        </>
+      );
+    case "benchPress":
+      return <>{box(-15, 15, -d / 2 + 12, d / 2, pad, 4)}{loaded(-d / 2 + 26)}</>;
+    case "barbell":
+      return loaded(0);
+    case "cableMachine":
+      return <>{[-1, 1].map((s) => <React.Fragment key={s}>{box(s * (w / 2 - 14) - 9, s * (w / 2 - 14) + 9, -d / 2 + 7, -d / 2 + 21, steel)}</React.Fragment>)}</>;
+    case "multiGym":
+      return <>{box(-10, 10, -d / 2 + 9, -d / 2 + 23, steel)}{box(-17, 17, -d / 2 + 46, -d / 2 + 88, pad, 4)}</>;
+    case "reformer":
+      return <>{box(-w / 2 + 6, w / 2 - 6, -d * 0.24, d * 0.2, pad, 3)}{box(-w / 2 + 3, w / 2 - 3, d / 2 - 30, d / 2 - 2, pad, 3)}</>;
+    default:
+      return null;
+  }
+}
+
 /** Household pieces: a box, with what makes the bigger ones easy to tell apart (piano keys, bed pillows, a running belt). */
 function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
   const w = p.widthCm;
@@ -588,8 +642,9 @@ function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; strok
           <ellipse cx={w * 0.275} cy={d * 0.19} rx={w * 0.225} ry={d * 0.31} fill={p.accentColor} fillOpacity={0.7} stroke={stroke} strokeWidth={sw} />
         </>
       ) : (
-      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "islandCurved" ? d / 2 : kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={kind === "islandCurved" ? d / 2 : kind === "sculptedTable" ? d * 0.45 : kind === "dogBed" || kind === "beanbag" ? Math.min(w, d) * 0.25 : 1} fill={p.color} fillOpacity={kind && BARBELLS.has(kind) ? 0.12 : p.params.mount === "wall" ? 0.5 : 1} stroke={stroke} strokeWidth={sw} />
       )}
+      <GymDetail p={p} thin={thin} />
       {kind === "islandShaker" && <line x1={-w / 2} x2={w / 2} y1={-d / 2 + d * 0.32} y2={-d / 2 + d * 0.32} {...line} strokeDasharray="4 3" />}
       {kind === "piano" && <rect x={-w / 2 + 6} y={d / 2 - 20} width={w - 12} height={15} {...line} fill="#fbf9f5" />}
       {kind === "poolTable" && <rect x={-w / 2 + 11} y={-d / 2 + 11} width={w - 22} height={d - 22} {...line} fill={p.accentColor} />}

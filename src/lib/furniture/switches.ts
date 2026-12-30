@@ -62,6 +62,10 @@ const HOUSEHOLD: Partial<Record<HouseholdKind, Power>> = {
   christmasTree: on("tree lights"),
   treadmill: off("treadmill"),
   exerciseBike: off("bike's screen"),
+  airBike: off("bike's screen"),
+  rowingMachine: off("rowing machine's screen"),
+  crossTrainer: off("cross trainer's screen"),
+  walkingPad: off("walking pad"),
   boiler: on("boiler"),
 };
 const KITCHEN: Partial<Record<KitchenDesign, Power>> = {

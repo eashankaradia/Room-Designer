@@ -17,7 +17,7 @@ function dumbbell(k: DressKit, x: number, y: number, z: number, r: number, len: 
 }
 
 /** A screen with a chart on it, leaning back, its foot at (0, y0, z). */
-function screen(k: DressKit, half: number, y0: number, y1: number, z: number, lean: number) {
+export function screen(k: DressKit, half: number, y0: number, y1: number, z: number, lean: number) {
   const s = dressKit(1);
   const h = (y1 - y0) / Math.cos(lean);
   s.pad("main", C, -half, half, 0, h, -1.6, 1.6, 1.2);

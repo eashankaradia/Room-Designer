@@ -63,6 +63,23 @@ function garageThings(items: FurniturePreset[]): AddGroup[] {
   ];
 }
 
+/** The home gym, by the kind of exercise. */
+const GYM: Array<[title: string, kinds: HouseholdKind[]]> = [
+  ["Running, cycling and rowing", ["treadmill", "walkingPad", "exerciseBike", "airBike", "rowingMachine", "crossTrainer", "miniTrampoline"]],
+  ["Racks, benches and machines", ["powerRack", "benchPress", "weightBench", "cableMachine", "multiGym", "pullUpTower"]],
+  ["Weights", ["dumbbellRack", "adjustableDumbbells", "barbell", "plateTree", "kettlebells", "medicineBalls"]],
+  ["Boxing and wall kit", ["punchBag", "wallPunchBag", "pullUpBar", "wallBars", "resistanceBands"]],
+];
+/** `shared` are the garage's things, whose punch bag belongs here as well. */
+function gymGroups(items: FurniturePreset[], shared: FurniturePreset[]): AddGroup[] {
+  const placed = new Set(GYM.flatMap(([, kinds]) => kinds));
+  const kindOf = (p: FurniturePreset) => p.params.household;
+  return [
+    ...GYM.map(([title, kinds]) => ({ title, items: kinds.flatMap((k) => [...items, ...shared].find((p) => kindOf(p) === k) ?? []) })),
+    { title: "Mats, Pilates and stretching", items: items.filter((p) => !kindOf(p) || !placed.has(kindOf(p)!)) },
+  ];
+}
+
 /** A garage gets its own things first, then the cars; everything else follows as in any room. */
 export const isGarageRoom = (room: Pick<Room, "name" | "outside">): boolean => room.outside === "garage" || /\bgarage\b/i.test(room.name);
 const GARAGE_FIRST = ["garage", "cars"];
@@ -126,6 +143,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
         { id: "office", title: "Home office", kind: "room", groups: [group("desk"), group("officeChair"), { title: "Monitors and laptops", items: of("monitor", "laptop") }, household("office", "Filing and desk things")] },
         { id: "hallway", title: "Hallway", kind: "room", groups: [{ title: "Hallway benches", items: ids(HALLWAY.seats) }, { title: "Coats and bags", items: ids(HALLWAY.coats) }, { title: "Shoes and doormats", items: ids(HALLWAY.shoes) }, household("hallway", "Keys, umbrellas and runners")] },
         { id: "laundry", title: "Laundry and cleaning", kind: "room", groups: [household("laundry")] },
+        { id: "gym", title: "Home gym", kind: "room", groups: gymGroups(household("fitness").items, household("garage").items) },
         { id: "garage", title: "Garage", kind: "room", note: "To stand something on a shelf or worktop, tap that piece first, then add it.", groups: [...garageGroups(all), ...garageThings(household("garage").items)] },
         {
           id: "designer",
@@ -145,7 +163,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
         { id: "soft", title: "Rugs, cushions and throws", kind: "any", groups: [group("rug"), group("cushion"), decor("soft"), group("doormat")] },
         { id: "plants", title: "Plants", kind: "any", groups: plants },
         { id: "home-items", title: "Home items", kind: "any", groups: [...(Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => !elsewhere.includes(g)).map(decor), group("bin")] },
-        { id: "games", title: "Games and exercise", kind: "any", groups: [household("games"), household("fitness")] },
+        { id: "games", title: "Music and games", kind: "any", groups: [household("games")] },
         { id: "pets", title: "Pets", kind: "any", groups: [household("pets")] },
         { id: "christmas", title: "Christmas", kind: "any", groups: [household("christmas")] },
         { id: "cars", title: "Cars", kind: "any", note: "For the garage.", groups: [group("car")] },
