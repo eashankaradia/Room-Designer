@@ -77,7 +77,7 @@ export function WardrobeModel({ p, m }: { p: FurniturePlacement; m: WardrobeMats
     },
     [inside, ajar],
   );
-  if (lay.doors === "open") return <ClothesRail p={p} m={m} x={x} />;
+  if (lay.doors === "open") return <ClothesRail p={p} m={m} />;
   return (
     <group>
       {lay.runs.map((run, i) => (
@@ -539,7 +539,7 @@ export function Handle({ kind, at, len, horizontal = false, m, x }: { kind: Door
 }
 
 /** An open clothes rail: two uprights, a top rail, a shelf underneath, and clothes. */
-function ClothesRail({ p, m, x }: { p: FurniturePlacement; m: WardrobeMats; x: Extras }) {
+function ClothesRail({ p, m }: { p: FurniturePlacement; m: WardrobeMats }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const h = p.heightCm;
