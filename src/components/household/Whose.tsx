@@ -135,6 +135,32 @@ function PersonDot({ id }: { id: string }) {
   return <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: i < 0 ? "#8a8279" : PERSON_COLOURS[i % PERSON_COLOURS.length] }} />;
 }
 
+const TAG = "inline-flex min-w-0 items-center gap-1 rounded-full bg-panel px-2 py-0.5 text-[11px] font-medium text-ink-soft";
+function PersonTag({ id }: { id: string }) {
+  const { people, nameOf } = useHousehold();
+  return (
+    <span className={TAG} data-testid="design-owner">
+      <PersonDot id={id} />
+      <span className="truncate">{people.find((p) => p.id === id)?.name ?? nameOf(id)}</span>
+    </span>
+  );
+}
+
+/** Whose design it is, only to read, beside its name in menus and on the design arrows. Nothing until someone shares the household. */
+export function DesignOwnerTags({ room, design, className }: { room: Room; design: RoomDesign; className?: string }) {
+  const { shared, ownerOf } = useHousehold();
+  if (!shared || isViewOnly()) return null;
+  const owners = designOwners(design, ownerOf(room.id));
+  if (!owners.length) return null;
+  return (
+    <span className={cx("inline-flex min-w-0 items-center gap-1", className)}>
+      {owners.map((id) => (
+        <PersonTag key={id} id={id} />
+      ))}
+    </span>
+  );
+}
+
 /**
  * Whose design it is, as name tags. Tap them to choose the people; a design
  * someone else locked only shows them.
@@ -144,14 +170,8 @@ export function DesignOwners({ room, design, className }: { room: Room; design: 
   // only an account has a household; a visitor on a link isn't told who made what
   if (!me || isViewOnly()) return null;
   const owners = designOwners(design, ownerOf(room.id));
-  const tag = "inline-flex min-w-0 items-center gap-1 rounded-full bg-panel px-2 py-0.5 text-[11px] font-medium text-ink-soft";
-  const tags = owners.map((id) => (
-    <span key={id} className={tag} data-testid="design-owner">
-      <PersonDot id={id} />
-      <span className="truncate">{people.find((p) => p.id === id)?.name ?? nameOf(id)}</span>
-    </span>
-  ));
-  if (lockedForMe(design, me)) return tags.length ? <span className={cx("flex min-w-0 flex-wrap items-center gap-1", className)}>{tags}</span> : null;
+  const tags = owners.map((id) => <PersonTag key={id} id={id} />);
+  if (lockedForMe(design, me)) return tags.length ? <span className={cx("inline-flex min-w-0 max-w-full flex-wrap items-center gap-1", className)}>{tags}</span> : null;
   const item = "flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel";
   return (
     <DropdownMenu.Root>
@@ -159,13 +179,13 @@ export function DesignOwners({ room, design, className }: { room: Room; design: 
         <button
           aria-label={owners.length ? `Owners of ${design.name}: ${owners.map((id) => people.find((p) => p.id === id)?.name ?? nameOf(id)).join(", ")}. Change` : `Add an owner to ${design.name}`}
           data-testid="design-owners"
-          className={cx("flex min-h-7 min-w-0 max-w-full flex-wrap items-center gap-1 rounded-lg text-left", className)}
+          className={cx("inline-flex min-h-7 min-w-0 max-w-full flex-wrap items-center gap-1 rounded-lg text-left", className)}
         >
           {tags}
-          {/* two names fill a card on a phone: the tags alone open the choice then */}
-          {owners.length < 2 && (
-            <span className={cx(tag, "bg-transparent px-1 text-muted")}>
-              <UserPlus className="h-3 w-3" /> {owners.length === 0 && "Add owner"}
+          {/* beside a name there's only room for the tags, which open the choice themselves */}
+          {owners.length === 0 && (
+            <span className="flex h-6 w-6 items-center justify-center text-muted" title="Add an owner">
+              <UserPlus className="h-3.5 w-3.5" />
             </span>
           )}
         </button>

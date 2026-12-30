@@ -8,6 +8,7 @@ import { tvInMediaWall } from "./mediaWallTv";
 import { mountTvOnWall } from "./tvMount";
 import { onItsStand, takesTv, tvInside } from "./tvPlaces";
 import { isTvPanel, tvOnPanel } from "./tvPanel";
+import { aimAcross, isProjector } from "./projection";
 import { nearestWallTo, offWall } from "../geometry/wallPlace";
 
 /**
@@ -218,7 +219,10 @@ export function putOn(item: FurniturePlacement, target: FurniturePlacement, room
   if (item.category === "tv" && target.category === "mediaWall" && row === undefined) return mountTvOnWall(item, room, { media: target.id }).patch;
   if (item.category === "tv" && isTvPanel(target)) return mountTvOnWall(item, room, { panel: target.id }).patch;
   const it = standing(item);
-  return { ...placeOn(it, target, room, row), ...(it === item ? {} : { params: it.params, widthCm: it.widthCm, depthCm: it.depthCm, heightCm: it.heightCm }) };
+  const at = placeOn(it, target, room, row);
+  // a projector shines across the room, not at the wall in front of its nose
+  if (isProjector(it)) at.rotationDeg = aimAcross(room, { ...it, ...at });
+  return { ...at, ...(it === item ? {} : { params: it.params, widthCm: it.widthCm, depthCm: it.depthCm, heightCm: it.heightCm }) };
 }
 
 /** What goes with putting `item` behind the doors of `target`: its own change, and the cupboard's, whose doors open and whose shelves come out for a TV that needs the room. */
