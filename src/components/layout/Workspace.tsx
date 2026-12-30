@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createRail } from "@/lib/wallRail";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import dynamic from "next/dynamic";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -400,6 +401,7 @@ function FlatWallBar({ room }: { room: NonNullable<ReturnType<typeof useActiveRo
 function WallViewPrompt({ room }: { room: Room }) {
   const wall = useUIStore((s) => (s.selection?.kind === "wall" && s.selection.wall === s.askWall ? s.askWall : null));
   const dismiss = useUIStore((s) => s.dismissWallOffer);
+  const { add } = useAddFeature();
   if (!wall || !wallIds(room).includes(wall)) return null;
   return (
     <Floating className="flex max-w-full items-center gap-1" data-testid="wall-view-prompt" role="group" aria-label="Look at this wall?">
@@ -409,6 +411,11 @@ function WallViewPrompt({ room }: { room: Room }) {
       <Button size="sm" variant="primary" className="shrink-0" onClick={() => void openWallFlat(room, wall)}>
         View wall
       </Button>
+      {!isViewOnly() && !isGarden(room) && !room.features.some((f) => f.type === "railing" && f.wall === wall) && (
+        <Button size="sm" className="shrink-0" onClick={() => add("railing", wall)} data-testid="wall-to-rail" title="Take the wall away and put a handrail there">
+          <Fence className="h-3.5 w-3.5" /> Handrail
+        </Button>
+      )}
       <IconButton label="Not now" className="shrink-0" onClick={dismiss}>
         <X className="h-4 w-4" />
       </IconButton>
@@ -764,6 +771,8 @@ const FEATURE_ORDER: FeatureType[] = [
   "chimneyBreast",
   "alcove",
   "structural",
+  "railing",
+  "balcony",
 ];
 
 export function useAddFeature() {
@@ -784,7 +793,7 @@ export function useAddFeature() {
     targetName: room ? wallName(room, targetWall) : "",
     add: (type: FeatureType, wall: WallId = targetWall) => {
       if (!room) return;
-      const f = createFeature(type, wall, room);
+      const f = type === "railing" || type === "balcony" ? createRail(type, wall, room, useProjectStore.getState().rooms) : createFeature(type, wall, room);
       addFeature(room.id, f);
       select({ kind: "feature", id: f.id });
     },

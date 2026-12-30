@@ -71,7 +71,7 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
   const outside = React.useMemo(() => houseFromOutside(rooms, gardens, !open), [rooms, gardens, open]);
   // furniture moving about indoors changes nothing out here
   const design = useExterior(from.projectId);
-  const key = JSON.stringify([outside.map((r) => [r.floor, r.top, r.under, r.edge, r.room.id, r.walls.map((w) => [w.wall.id, w.x0, w.x1, w.y0, w.y1, w.gaps, w.features])]), design]);
+  const key = JSON.stringify([outside.map((r) => [r.floor, r.top, r.under, r.edge, r.room.id, r.walls.map((w) => [w.wall.id, w.x0, w.x1, w.y0, w.y1, w.gaps, w.features, w.rails])]), design]);
   const house = React.useMemo(() => ({ ...buildHouse(outside, design), shadow: houseShadow(outside, design), footprint: houseFootprint(outside) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(
     () => () => {

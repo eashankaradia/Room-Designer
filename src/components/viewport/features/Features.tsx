@@ -20,6 +20,7 @@ import { decomposeWall, finishParts } from "@/lib/geometry/walls";
 import { alcoveOf, BOX_CM, FRAME_CM, SILL_PROUD_CM, SILL_THICK_CM, wallBackAt } from "@/lib/windowAlcove";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { Box, Part, useStandardMaterial } from "../primitives";
+import { Balcony } from "./WallRail";
 import { GarageDoorMesh } from "./GarageDoor";
 import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
@@ -80,6 +81,11 @@ export function FeatureMesh(props: FeatureProps<ArchitecturalFeature>) {
       return <Structural {...(props as FeatureProps<StructuralFeature>)} />;
     case "socket":
       return <Socket {...(props as FeatureProps<SocketFeature>)} />;
+    case "railing":
+      // drawn with its wall (RoomScene): it stays when a wall in front of you is cut away
+      return null;
+    case "balcony":
+      return <Balcony feature={feature} t={props.room.wallThicknessCm} />;
   }
 }
 

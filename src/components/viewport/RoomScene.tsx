@@ -28,6 +28,8 @@ import { Box, clickHandler } from "./primitives";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
 import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
+import { WallRail } from "./features/WallRail";
+import { openCorner } from "@/lib/wallRail";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
@@ -191,10 +193,16 @@ function useStairCuts(room: Room, which: "up" | "down") {
 }
 
 function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
-  const def = floorMaterial(room.floorMaterial);
   const { cuts, key } = useStairCuts(room, "up");
   const geometry = React.useMemo(() => (cuts.length ? flatPieces(subtract(trianglesOf(outline(room)), cuts), 0, true) : planShapeGeometry(outline(room), true)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
+  const material = useFloorSurface(room);
+  return <mesh name="floor" geometry={geometry} material={material} receiveShadow onClick={clickHandler(onSelect)} />;
+}
+
+/** A room's floor as a material, for flat shapes with their UVs in cm (x, -z). */
+export function useFloorSurface(room: Pick<Room, "floorMaterial">): THREE.Material {
+  const def = floorMaterial(room.floorMaterial);
   const texture = React.useMemo(() => {
     const t = floorTexture(room.floorMaterial).clone();
     // the outline's UVs are in cm (x, -z)
@@ -213,7 +221,7 @@ function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
     [texture, def.roughness, def.group, def.id, def.tileCm],
   );
   React.useEffect(() => () => material.dispose(), [material]);
-  return <mesh name="floor" geometry={geometry} material={material} receiveShadow onClick={clickHandler(onSelect)} />;
+  return material;
 }
 
 function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
@@ -350,7 +358,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const H = room.ceilingHeightCm + (houseRoom?.riseCm ?? 0);
   // a part-height finish stops at the same line in the corner as on its wall
   const splitOf = (id: WallId) => mats.walls[id].split;
-  const key = JSON.stringify([outline(room), thick.key, H, wallsOf(room).map((w) => splitOf(w.id))]);
+  const key = JSON.stringify([outline(room), thick.key, H, wallsOf(room).map((w) => splitOf(w.id)), cornerPostQuads(room, thick.of).map(({ walls: [a, b] }) => openCorner(room, a, b))]);
   const posts = React.useMemo(() => {
     const sides = new Map(wallsOf(room).map((w) => [w.id, w]));
     return cornerPostQuads(room, thick.of).flatMap(({ quad, walls }) => {
@@ -365,8 +373,11 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
         }
         return POST_OUTSIDE;
       };
-      const split = splitOf(walls[1]);
-      const lengths = split === null ? [{ y0: 0, y1: H, above: false }] : [{ y0: 0, y1: split, above: false }, { y0: split, y1: H, above: true }];
+      // with both walls gone there is only a rail here, under whatever carries on above the ceiling
+      const from = openCorner(room, walls[0], walls[1]) ? room.ceilingHeightCm : 0;
+      if (from >= H) return [];
+      const split = from ? null : splitOf(walls[1]);
+      const lengths = split === null ? [{ y0: from, y1: H, above: false }] : [{ y0: 0, y1: split, above: false }, { y0: split, y1: H, above: true }];
       return lengths.map(({ y0, y1, above }) => {
         const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: y1 - y0, bevelEnabled: false });
         g.rotateX(-Math.PI / 2);
@@ -400,7 +411,8 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
 /* ---------------------------------- Walls ---------------------------------- */
 
 function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomMaterials }) {
-  const t = useWallThickness(own).of(side);
+  const thick = useWallThickness(own);
+  const t = thick.of(side);
   // doors and windows sit in the wall as deep as it is drawn
   const room = React.useMemo(() => (t === own.wallThicknessCm ? own : { ...own, wallThicknessCm: t }), [own, t]);
   const frame = wallFrame(room, side);
@@ -516,7 +528,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {wm.rail && ends.map((r, i) => <Box key={`end${i}`} {...r} z0={0} z1={END_STRIP.out} material={wm.rail!} castShadow={false} />)}
         {room.skirtingHeightCm > 0 &&
           runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
-        {gaps.map((g, i) => (
+        {gaps.filter((g) => !features.some((f) => f.type === "railing" && f.offsetCm <= g.x0 + 1 && f.offsetCm + f.widthCm >= g.x1 - 1)).map((g, i) => (
           <GapLining key={`gap${i}`} g={g} t={t} material={mats.skirting} />
         ))}
         {features.map((f) => (
@@ -526,6 +538,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
           </group>
         ))}
       </group>
+      {features.map((f) => f.type === "railing" && <WallRail key={f.id} feature={f} room={room} thick={thick} onClick={clickHandler(() => select({ kind: "feature", id: f.id }))} />)}
       {/* What's left of a cut-away wall: not clickable, so clicks reach the room behind it. */}
       <group ref={stubRef} visible={false}>
         {stubParts.map(({ r, m }, i) => (
@@ -606,6 +619,8 @@ function featureBounds(f: ArchitecturalFeature, room: Room) {
     z1 = 1;
   }
   if (f.type === "radiator") z1 = 4 + f.depthCm;
+  if (f.type === "railing") [z0, z1] = [-t, 0];
+  if (f.type === "balcony") [z0, z1] = [-t - Math.max(f.depthCm, 8), -t];
   const y0 = f.type === "bayWindow" ? 0 : f.elevationCm;
   return { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0, y1: f.elevationCm + f.heightCm, z0, z1 };
 }

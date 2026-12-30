@@ -35,9 +35,10 @@ const rod = (x: number, z: number, y0: number, y1: number, radius: number) => ne
 const TURNED: Array<[number, number]> = [[0, 1.9], [0.14, 1.9], [0.15, 1.1], [0.17, 1.8], [0.19, 1.1], [0.3, 2], [0.42, 1.5], [0.6, 1], [0.78, 1.1], [0.8, 1.7], [0.82, 1.1], [0.84, 1.9], [1, 1.9]];
 const turned = (x: number, z: number, y0: number, y1: number) => new THREE.LatheGeometry(TURNED.map(([t, r]) => new THREE.Vector2(r, t * (y1 - y0))), 10).translate(x, y0, z);
 
+export type RailPart = Part;
 type Part = "rail" | "posts" | "bars" | "glass";
 
-function buildRail(L: RailLayout, p: Pick<FurniturePlacement, "params">): Array<{ part: Part; geometry: THREE.BufferGeometry }> {
+export function buildRail(L: RailLayout, p: Pick<FurniturePlacement, "params">): Array<{ part: Part; geometry: THREE.BufferGeometry }> {
   const style = p.params.railStyle ?? "spindles";
   const shape = p.params.railShape ?? "square";
   const H = L.heightCm;
@@ -107,8 +108,10 @@ export function StairRail({ p, posts }: { p: FurniturePlacement; posts: THREE.Ma
   return <Rails layout={layout} p={p} posts={posts} />;
 }
 
+type Railed = Pick<FurniturePlacement, "params" | "accentColor" | "finish">;
+
 /** The colour and finish of a staircase's posts, for a rail drawn away from the stairs themselves. */
-export function usePostMaterial(p: FurniturePlacement): THREE.Material {
+export function usePostMaterial(p: Railed): THREE.Material {
   const finish = p.finish?.accent;
   const posts = React.useMemo(() => surfaceMaterial(p.accentColor, finish, { roughness: 0.45, metalness: 0.05 }), [p.accentColor, finish]);
   React.useEffect(() => () => posts.dispose(), [posts]);
@@ -116,7 +119,7 @@ export function usePostMaterial(p: FurniturePlacement): THREE.Material {
 }
 
 /** Any lengths of rail, in the look of the staircase they belong to. */
-export function Rails({ layout, p, posts }: { layout: RailLayout; p: FurniturePlacement; posts: THREE.Material }) {
+export function Rails({ layout, p, posts }: { layout: RailLayout; p: Railed; posts: THREE.Material }) {
   const { params, accentColor } = p;
   const accentFinish = p.finish?.accent;
   const built = React.useMemo(() => buildRail(layout, { params }), [layout, params]);

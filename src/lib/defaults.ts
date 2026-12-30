@@ -1,9 +1,11 @@
+import { RAIL_LOOKS } from "./furniture/stairRail";
 import { boundaryHeightAt, boundaryOf, isGarden } from "./garden/boundaries";
 import { migrateRoomV5 } from "./designs";
 import { nanoid } from "nanoid";
 import type {
   ArchitecturalFeature,
   FeatureType,
+  RailDress,
   DoorFeature,
   FloorMaterialId,
   GarageDoor,
@@ -117,6 +119,8 @@ export const FEATURE_META: Record<FeatureType, { label: string; description: str
   alcove: { label: "Alcove / recess", description: "Niche recessed into the wall", cutsWall: true },
   structural: { label: "Pillar / boxing", description: "Structural column, pipe boxing or nib", cutsWall: false },
   socket: { label: "Socket / switch", description: "Electrical socket, switch or data point", cutsWall: false },
+  railing: { label: "Handrail instead of wall", description: "Open side with a rail, as over the stairs", cutsWall: true },
+  balcony: { label: "Balcony", description: "Outside, with a rail. Add doors to go out", cutsWall: false },
 };
 
 export const GLAZING_META: Record<Exclude<GlazingStyle, "window">, { label: string; description: string }> = {
@@ -164,6 +168,12 @@ export function createGarageDoor(wall: WallId, room: Pick<Room, "lengthCm" | "wi
     id: nanoid(), type: "door", label: count ? `Garage door ${count + 1}` : "Garage door", wall, widthCm: w, heightCm: Math.min(210, room.ceilingHeightCm - 5), offsetCm: Math.max(0, Math.round((len - w) / 2)),
     elevationCm: 0, leaves: 1, hinge: "left", swing: isGarden(room) ? "outward" : "inward", openAngleDeg: 0, color: "#3b4146", leadsOutside: true, garage,
   };
+}
+
+/** A rail in one of the ready-made looks. */
+function defaultRail(id: string): RailDress {
+  const l = RAIL_LOOKS.find((x) => x.id === id)!;
+  return { accentColor: l.accentColor, finish: { accent: l.accent }, params: { ...l.params, banister: "right" } };
 }
 
 /**
@@ -240,6 +250,12 @@ export function createFeature(
     }
     case "socket":
       return { id, type, label, wall, widthCm: 14.6, heightCm: 8.6, offsetCm: centred(14.6), elevationCm: 30, kind: "socket", gangs: 2 };
+    case "railing":
+      return { id, type, label: `Handrail ${count}`, wall, widthCm: len, heightCm: 90, offsetCm: 0, elevationCm: 0, rail: defaultRail("oak-white") };
+    case "balcony": {
+      const w = Math.min(240, len);
+      return { id, type, label, wall, widthCm: w, heightCm: 110, offsetCm: centred(w), elevationCm: 0, depthCm: 120, floorColor: "#b9b4aa", rail: defaultRail("black") };
+    }
   }
 }
 

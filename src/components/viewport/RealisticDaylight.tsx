@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import * as THREE from "three";
+import { openCorner } from "@/lib/wallRail";
 import type { DoorFeature, Room } from "@/lib/types";
 import { cornerPostQuads, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import { wallFrame, type Rect } from "@/lib/geometry/room";
@@ -77,13 +78,13 @@ function ShadowShell({ room, aps }: { room: Room; aps: Aperture[] }) {
       }),
     [room, aps, H, t],
   );
-  const key = JSON.stringify([outline(room), t, H]);
+  const key = JSON.stringify([outline(room), t, H, cornerPostQuads(room, t).map(({ walls: [a, b] }) => openCorner(room, a, b))]);
   const { ceiling, posts } = React.useMemo(() => {
     const pts = outerCorners(room, t);
     const c = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: 12, bevelEnabled: false });
     c.rotateX(-Math.PI / 2);
     c.translate(0, H, 0);
-    const p = cornerPostQuads(room, t).map(({ quad }) => {
+    const p = cornerPostQuads(room, t).filter(({ walls: [a, b] }) => !openCorner(room, a, b)).map(({ quad }) => {
       const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: H, bevelEnabled: false });
       g.rotateX(-Math.PI / 2);
       return g;

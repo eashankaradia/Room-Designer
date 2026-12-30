@@ -470,7 +470,9 @@ export type FeatureType =
   | "chimneyBreast"
   | "alcove"
   | "structural"
-  | "socket";
+  | "socket"
+  | "railing"
+  | "balcony";
 
 /**
  * Every architectural feature is anchored to one wall.
@@ -655,6 +657,36 @@ export interface SocketFeature extends FeatureBase {
   gangs: 1 | 2;
 }
 
+/** The look of a rail that belongs to no staircase: the same choices a staircase's own rail has. */
+export interface RailDress {
+  /** Posts. */
+  accentColor: string;
+  finish?: FurniturePlacement["finish"];
+  params: ProceduralParams;
+}
+
+/**
+ * A stretch of wall that isn't there: open from floor to ceiling, with a
+ * handrail along it (the open side of a landing, over the stairs). heightCm is
+ * the rail's height.
+ */
+export interface RailingFeature extends FeatureBase {
+  type: "railing";
+  rail: RailDress;
+  /** It is open to the outdoors, so daylight comes in. Missing means it looks into the house. */
+  outside?: boolean;
+}
+
+/** A balcony on the outside of a wall. The way out to it is a door of its own. heightCm is its rail's height. */
+export interface BalconyFeature extends FeatureBase {
+  type: "balcony";
+  /** How far it stands out from the wall. Too shallow to stand on, it is only a rail across the doors (a Juliet balcony). */
+  depthCm: number;
+  /** What its floor is made of, by colour. */
+  floorColor: string;
+  rail: RailDress;
+}
+
 export type ArchitecturalFeature =
   | DoorFeature
   | WindowFeature
@@ -664,7 +696,9 @@ export type ArchitecturalFeature =
   | ChimneyBreastFeature
   | AlcoveFeature
   | StructuralFeature
-  | SocketFeature;
+  | SocketFeature
+  | RailingFeature
+  | BalconyFeature;
 
 export interface ReferencePhoto {
   id: string;
@@ -1988,6 +2022,8 @@ export interface Stairwell {
   others: { roomId: string; x: number; z: number; y: number; turnDeg: number }[];
   /** The room you step off into, if there is one. */
   arrivesIn?: string;
+  /** With no room over it but a railing upstairs looking down on it: the walls of the space they share, facing into it, and the bits of floor round the opening. */
+  hall?: { walls: [{ x: number; z: number }, { x: number; z: number }][]; lid: { x: number; z: number }[]; ledge: { x: number; z: number }[][]; floorOf: string };
   /** Nothing upstairs covers the opening: it is a shaft of its own. */
   uncovered: boolean;
   /** A room upstairs with a wall across the opening. */
@@ -2001,6 +2037,8 @@ export interface RoomWells {
   down: Stairwell[];
   /** Openings in this room's walls where stairs arrive through them, along each wall. */
   gaps: { stairId: string; wall: WallId; x0: number; x1: number; heightCm: number }[];
+  /** Railings in this room's walls that look down on stairs, along each wall. */
+  over: { stairId: string; featureId: string; wall: WallId; x0: number; x1: number }[];
 }
 
 export interface Room {

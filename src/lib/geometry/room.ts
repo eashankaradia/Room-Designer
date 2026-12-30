@@ -72,12 +72,17 @@ export function wallToPlan(frame: WallFrame, u: number, n: number): { x: number;
 
 /** Features that cut a hole through the wall. */
 export function isOpening(f: ArchitecturalFeature): boolean {
-  return f.type === "door" || f.type === "window" || f.type === "bayWindow" || f.type === "alcove";
+  return f.type === "door" || f.type === "window" || f.type === "bayWindow" || f.type === "alcove" || f.type === "railing";
 }
+
+/** Higher than any ceiling: an opening that goes all the way up. */
+export const OPEN_TOP_CM = 10000;
 
 /** Wall-local rectangle of the hole a feature cuts, or null if it doesn't cut the wall. */
 export function openingRect(f: ArchitecturalFeature): Rect | null {
   if (!isOpening(f)) return null;
+  // the wall is gone, however high the ceiling
+  if (f.type === "railing") return { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: 0, y1: OPEN_TOP_CM };
   if (f.type === "bayWindow") {
     // The whole bay is open to the room from the floor up to the window head.
     return { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: 0, y1: f.elevationCm + f.heightCm };

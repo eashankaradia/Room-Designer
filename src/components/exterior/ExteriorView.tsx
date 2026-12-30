@@ -175,7 +175,8 @@ function House({ outside, projectId, onPick, lit }: { /** After dark, with the l
     const at = e.face.a;
     const run = house.meshes[i].runs.find((r) => at >= r.start && at < r.start + r.count);
     if (!run) return;
-    const { room, wall } = house.parts[run.part];
+    const { room, wall, on } = house.parts[run.part];
+    if (on) return onPick({ kind: "wall", roomId: room.room.id, wall: on.wall.id });
     if (!wall) return onPick({ kind: "roof", roomId: room.room.id });
     // where on the wall: a window or door there is what was meant, its sill and frame too
     const p = e.eventObject.worldToLocal(e.point.clone());

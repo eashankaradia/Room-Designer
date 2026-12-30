@@ -16,9 +16,9 @@ import { cutsIn, landingRail } from "@/lib/stairwells";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { HouseRoomContext, RoomRootContext, useHouseRoom, type HouseRoomContextValue } from "./houseContext";
+import { HouseRoomContext, RoomRootContext, SceneRoomContext, useHouseRoom, type HouseRoomContextValue } from "./houseContext";
 import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
-import { RoomScene, wallHidden } from "./RoomScene";
+import { RoomScene, useFloorSurface, wallHidden } from "./RoomScene";
 import { Studio } from "./Studio";
 import { EaseLights } from "./EaseLights";
 import { SmoothPortal } from "./redraw";
@@ -125,6 +125,7 @@ function WellTrim({ room, w }: { room: Room; w: Stairwell }) {
   return (
     <group>
       <mesh geometry={lining} material={plaster} receiveShadow />
+      {w.hall && <Ledge hall={w.hall} y={w.riseCm} />}
       <group position={[(a.x + b.x) / 2, 0, (a.z + b.z) / 2]} rotation={[0, turn, 0]}>
         {/* the face of the floor above, which is the last riser */}
         <mesh material={open ? wood : board} position={[0, (foot + w.riseCm - 3.5) / 2, 0.4]} castShadow receiveShadow>
@@ -144,6 +145,15 @@ function WellTrim({ room, w }: { room: Room; w: Stairwell }) {
   );
 }
 
+/** The bits of floor upstairs between a railing and the opening it looks down on, laid as the landing is. */
+function Ledge({ hall, y }: { hall: NonNullable<Stairwell["hall"]>; y: number }) {
+  const rooms = useShownRooms();
+  const inHere = React.useContext(SceneRoomContext);
+  const g = useGeometry(() => flatPieces(hall.ledge, y - 0.1, true), JSON.stringify([hall.ledge, y]));
+  const floor = useFloorSurface({ floorMaterial: rooms.find((r) => r.id === hall.floorOf)?.floorMaterial ?? inHere!.floorMaterial });
+  return <mesh geometry={g} material={floor} receiveShadow raycast={() => null} />;
+}
+
 /** Walls and a ceiling round a stairwell no room upstairs covers, seen from inside it. `y`: the height of the floor above. */
 function Shaft({ room, w, y }: { room: Room; w: Stairwell; y: number }) {
   const { a, b } = w.arrival;
@@ -151,13 +161,13 @@ function Shaft({ room, w, y }: { room: Room; w: Stairwell; y: number }) {
   const g = useGeometry(
     () =>
       upright(
-        w.outline.map((p, i): [Pt, Pt] => [w.outline[(i + 1) % w.outline.length], p]).filter(([p, q]) => distToSegment(p, a, b) > 2 || distToSegment(q, a, b) > 2),
+        w.hall?.walls ?? w.outline.map((p, i): [Pt, Pt] => [w.outline[(i + 1) % w.outline.length], p]).filter(([p, q]) => distToSegment(p, a, b) > 2 || distToSegment(q, a, b) > 2),
         y,
         top,
       ),
-    JSON.stringify([w.outline, a, b, y]),
+    JSON.stringify([w.hall?.walls, w.outline, a, b, y]),
   );
-  const lid = useGeometry(() => flatPieces(w.parts, top, false), JSON.stringify([w.parts, top]));
+  const lid = useGeometry(() => flatPieces(w.hall ? [w.hall.lid] : w.parts, top, false), JSON.stringify([w.hall?.lid, w.parts, top]));
   const m = useMaterial(() => new THREE.MeshStandardMaterial({ color: room.wallFinish.kind === "paint" ? room.wallFinish.color : room.ceilingColor, roughness: 0.95, userData: { finish: "paint" } }), JSON.stringify([room.wallFinish, room.ceilingColor]));
   return (
     <group>
@@ -175,6 +185,7 @@ function FromAbove({ room, w }: { room: Room; w: Stairwell }) {
   const posts = usePostMaterial(w.stair);
   const floor = useGeometry(() => flatPieces(cutsIn(room, w.parts), -0.1, true), JSON.stringify([room.lengthCm, room.widthCm, room.shape, w.parts]));
   const gaps = (room.wells?.gaps ?? []).filter((g) => g.stairId === w.stair.id);
+  const over = (room.wells?.over ?? []).filter((o) => o.stairId === w.stair.id);
   const hasFloor = floor.getAttribute("position").count > 0;
   return (
     <group>
@@ -186,17 +197,31 @@ function FromAbove({ room, w }: { room: Room; w: Stairwell }) {
       )}
       {hasFloor && <Pane room={room} w={w} geometry={floor} />}
       {gaps.map((g) => (
-        <GapPane key={g.wall} room={room} w={w} g={g}>
+        <GapPane key={g.wall} room={room} w={w} g={g} step={over.some((o) => o.wall === g.wall && o.x0 <= g.x0 + 1 && o.x1 >= g.x1 - 1)}>
           {w.uncovered && <Shaft room={room} w={w} y={0} />}
         </GapPane>
+      ))}
+      {over.map((o) => (
+        <OverPane key={o.featureId} room={room} w={w} o={o} />
       ))}
     </group>
   );
 }
 
-function GapPane({ room, w, g, children }: { room: Room; w: Stairwell; g: { wall: string; x0: number; x1: number; heightCm: number }; children?: React.ReactNode }) {
+/** Over a railing: the stairs, the floor below and the walls round them. */
+function OverPane({ room, w, o }: { room: Room; w: Stairwell; o: { wall: string; x0: number; x1: number } }) {
+  const geometry = useWallPane(room, { ...o, heightCm: room.ceilingHeightCm });
+  return (
+    <Pane room={room} w={w} geometry={geometry} wall={o.wall}>
+      <Shaft room={room} w={w} y={0} />
+    </Pane>
+  );
+}
+
+/** An upright pane filling an opening in a wall. */
+function useWallPane(room: Room, g: { wall: string; x0: number; x1: number; heightCm: number }) {
   const t = useHouseRoom()?.walls?.[g.wall] ?? room.wallThicknessCm;
-  const geometry = useGeometry(() => {
+  return useGeometry(() => {
     const f = wallFrame(room, g.wall);
     // on the far face of the wall, facing back into the room
     const [p, q] = [wallToPlan(f, g.x0, -t + 0.05), wallToPlan(f, g.x1, -t + 0.05)];
@@ -207,14 +232,22 @@ function GapPane({ room, w, g, children }: { room: Room; w: Stairwell; g: { wall
     const left = { x: q.z - p.z, z: -(q.x - p.x) };
     return upright([left.x * n.x + left.z * n.z > 0 ? [p, q] : [q, p]], 0, g.heightCm);
   }, JSON.stringify([room.lengthCm, room.widthCm, room.shape, g, t]));
+}
+
+/** Where the stairs arrive through a wall. `step`: only the top step, where a railing's own opening shows the rest. */
+function GapPane({ room, w, g, step, children }: { room: Room; w: Stairwell; g: { wall: string; x0: number; x1: number; heightCm: number }; step: boolean; children?: React.ReactNode }) {
+  const t = useHouseRoom()?.walls?.[g.wall] ?? room.wallThicknessCm;
+  const geometry = useWallPane(room, g);
   const f = wallFrame(room, g.wall);
   const finish = w.stair.finish?.main;
   const wood = useMaterial(() => surfaceMaterial(w.stair.color, finish, { roughness: 0.55 }), JSON.stringify([w.stair.color, finish]));
   return (
     <group>
-      <Pane room={room} w={w} geometry={geometry} wall={g.wall}>
-        {children}
-      </Pane>
+      {!step && (
+        <Pane room={room} w={w} geometry={geometry} wall={g.wall}>
+          {children}
+        </Pane>
+      )}
       {/* the top step carries on through the wall to the room's floor */}
       <group position={[f.originX, 0, f.originZ]} rotation={[0, f.rotationY, 0]}>
         <mesh material={wood} position={[(g.x0 + g.x1) / 2, -0.8, -t / 2 + 1]} receiveShadow raycast={() => null}>

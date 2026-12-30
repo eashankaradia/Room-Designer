@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, FittingFinish, GlassKind, OpeningTrim, SurfaceFinishId, WindowFeature } from "@/lib/types";
+import type { BalconyFeature, BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, FittingFinish, GlassKind, OpeningTrim, RailDress, SurfaceFinishId, WindowFeature } from "@/lib/types";
 import { wallOf } from "@/lib/exterior/design";
 import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
@@ -19,6 +19,9 @@ import { surfaceFinish } from "@/lib/materials/surfaces";
 import { alcoveOf, BOX_CM, wallBackAt } from "@/lib/windowAlcove";
 import { matFor, type MatName } from "./gardenMaterials";
 import { Kit } from "./kit";
+import { railColours, type RailLayout } from "@/lib/furniture/stairRail";
+import { BALCONY_SLAB_CM, balconyLayout, isJuliet, railingLayout } from "@/lib/wallRail";
+import { buildRail, type RailPart } from "../furniture/StairRail";
 import { DOOR_FRAME, insetGlass, kits, LEAF_SASH, leafGlass, leafParts, movingSashes, plateLever, sash, windowParts, withGrain, type Kit as Shapes, type LeafShape, type WindowShape } from "../features/joinery";
 
 /**
@@ -52,6 +55,8 @@ export interface HouseMesh {
 export interface HousePart {
   room: OutsideRoom;
   wall: OutsideWall | null;
+  /** A balcony, by the wall it is on: it is seen from both sides of it. */
+  on?: OutsideWall;
   /** A sloping roof covers these rooms, by id: it goes when any of them does. */
   roofOver?: string[];
 }
@@ -276,9 +281,9 @@ function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behi
   const look = wallLook(finish);
   const t = w.thick;
   const face = -t;
-  const holes = [...w.gaps, ...w.features.map((f) => openingRect(f)!)].map((r) => ({ ...r, y0: r.y0 - w.y0, y1: r.y1 - w.y0 }));
+  const holes = [...w.gaps, ...w.features.map((f) => openingRect(f)!), ...w.rails.flatMap((f) => (f.type === "railing" ? [{ ...openingRect(f)!, y1: w.y1 }] : []))].map((r) => ({ ...r, y0: r.y0 - w.y0, y1: r.y1 - w.y0 }));
   const solids = decomposeWall(w.x0 + 0.4, w.x1 - 0.4, w.y1 - w.y0, holes);
-  if (!solids.length && !w.features.length) return null;
+  if (!solids.length && !w.features.length && !w.rails.length) return null;
   const k = new Kit(3);
   if (solids.length) k.add(look[0], look[1], skin(w, holes, face, floor), 0);
   if (design.band && level > 0) floorBand(k, w, holes, finish, design.band, face);
@@ -291,6 +296,36 @@ function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behi
       trimmings(k, f, trim, finish, design, face, w.y1);
     }
   }
+  for (const f of w.rails) {
+    if (f.type !== "railing") continue;
+    k.box(...behind, f.offsetCm, f.offsetCm + f.widthCm, 0, w.y1, face + SKIN - 2, face + SKIN - 1);
+    k.box("render", STONE, f.offsetCm, f.offsetCm + f.widthCm, -2, 0.5, face, face + SKIN - 2);
+    putRail(k, railingLayout(room.room, f, t), f.rail);
+  }
+  return k;
+}
+
+/** A rail, as it is indoors. */
+function putRail(k: Kit, layout: RailLayout, rail: RailDress) {
+  const c = railColours(rail.params, rail.accentColor);
+  const made = (finish: SurfaceFinishId | undefined): MatName => (finish === "blackMetal" ? "metal" : finish && finish !== "plain" ? "wood" : "plastic");
+  const posts = [made(rail.finish?.accent), rail.accentColor] as const;
+  const looks: Record<RailPart, readonly [MatName, string]> = {
+    posts,
+    rail: [made(rail.params.railFinish), c.rail],
+    bars: c.metalBars ? ["metal", c.bars] : rail.params.barColor ? ["plastic", c.bars] : posts,
+    glass: ["glass", "#ffffff"],
+  };
+  for (const { part, geometry } of buildRail(layout, rail)) k.add(...looks[part], geometry, 0);
+}
+
+/** A balcony: its floor, with a rim under it, and its rail. */
+function balconyKit(f: BalconyFeature, t: number): Kit {
+  const k = new Kit(5);
+  if (!isJuliet(f)) {
+    k.box("render", f.floorColor, f.offsetCm, f.offsetCm + f.widthCm, -BALCONY_SLAB_CM, -0.5, -t - f.depthCm, -t, { vary: 0 });
+  }
+  putRail(k, balconyLayout(f, t), f.rail);
   return k;
 }
 
@@ -322,6 +357,12 @@ export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign, lit = f
       const { a, dir } = wall.wall;
       placed.absorb(k, new THREE.Matrix4().makeRotationY(-Math.atan2(dir.z, dir.x)).setPosition(a.x, room.floor, a.z));
       take(placed, { room, wall });
+      for (const f of wall.rails) {
+        if (f.type !== "balcony") continue;
+        const out = new Kit(1);
+        out.absorb(balconyKit(f, wall.thick), new THREE.Matrix4().makeRotationY(-Math.atan2(dir.z, dir.x)).setPosition(a.x, room.floor, a.z));
+        take(out, { room, wall: null, on: wall });
+      }
     }
     const y = room.floor + room.top;
     const roof = new Kit(2);

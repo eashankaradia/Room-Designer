@@ -9,7 +9,7 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { alcoveOf, wallBackAt } from "@/lib/windowAlcove";
 import { wallFrame } from "@/lib/geometry/room";
 import { placeNextTo, sameMoment, type RoomGlow } from "@/lib/doorways";
-import { openingsOntoGardens, outsideRect, gardensTogether, type OutsideOpening } from "@/lib/garden/outside";
+import { openingsOntoGardens, outsideRect, gardensTogether, type WayOut } from "@/lib/garden/outside";
 import { isGarden } from "@/lib/garden/boundaries";
 import { storeyHeights } from "@/lib/house";
 import { useShownRooms } from "@/lib/live/liveStore";
@@ -34,10 +34,10 @@ export function OutsideView({ room, realistic, here }: { room: Room; realistic: 
 }
 
 /** The panes of an opening, in its wall's own frame: at the far face of the wall, so frames, glass and curtains are in front of them. */
-function panesOf(f: OutsideOpening, t: number): THREE.Vector3[][] {
+function panesOf(f: WayOut, t: number, ceilingCm: number): THREE.Vector3[][] {
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   if (f.type !== "bayWindow") {
-    const r = outsideRect(f);
+    const r = outsideRect(f, ceilingCm);
     const z = -wallBackAt(f, t) + 0.05;
     return [[v(r.x0, r.y0, z), v(r.x1, r.y0, z), v(r.x1, r.y1, z), v(r.x0, r.y1, z)]];
   }
@@ -91,14 +91,14 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
   const root = React.useContext(RoomRootContext);
   const ref = React.useRef<THREE.Mesh>(null);
   const t = room.wallThicknessCm;
-  const key = JSON.stringify([seen.map((s) => [s.opening.type, s.opening.wall, s.opening.offsetCm, s.opening.widthCm, s.opening.elevationCm, s.opening.heightCm, s.opening.type === "bayWindow" ? s.opening.projectionCm : alcoveOf(s.opening)]), t, room.shape, room.lengthCm, room.widthCm]);
+  const key = JSON.stringify([seen.map((s) => [s.opening.type, s.opening.wall, s.opening.offsetCm, s.opening.widthCm, s.opening.elevationCm, s.opening.heightCm, s.opening.type === "bayWindow" ? s.opening.projectionCm : alcoveOf(s.opening)]), t, room.ceilingHeightCm, room.shape, room.lengthCm, room.widthCm]);
   const { geometry, panes } = React.useMemo(() => {
     const pos: number[] = [];
     const list: { wall: string; at: THREE.Vector3; into: THREE.Vector3; box: THREE.Box3 }[] = [];
     for (const { opening } of seen) {
       const f = wallFrame(room, opening.wall);
       const m = new THREE.Matrix4().makeRotationY(f.rotationY).setPosition(f.originX, 0, f.originZ);
-      for (const quad of panesOf(opening, t)) {
+      for (const quad of panesOf(opening, t, room.ceilingHeightCm)) {
         const q = quad.map((p) => p.applyMatrix4(m));
         q.forEach((p) => pos.push(p.x, p.y, p.z));
         const into = q[1].clone().sub(q[0]).cross(q[3].clone().sub(q[0])).normalize();
