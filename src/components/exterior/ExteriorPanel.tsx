@@ -10,9 +10,10 @@ import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withFront, withHalves, wayOut, withWalls, type HouseHalf, type WallReach } from "@/lib/exterior/design";
 import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, secondColour, SHEEN_NAMES } from "@/lib/exterior/walls";
-import { BAND_TIMBER, CANOPIES, detailBrick, HEADS, plinthWall, SILLS, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
+import { BAND_TIMBER, CANOPIES, detailBrick, HEADS, plinthWall, SHUTTERS, SILLS, SURROUND_CM, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
+import { isGlazed, linesOf } from "@/lib/glassLines";
 import { DOOR_DESIGNS } from "@/lib/joineryChoices";
-import { FittingsField, FrameWidthField, GlassField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
+import { FittingsField, FrameWidthField, GlassField, LinesField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterior/roof";
 import { roofSurface, wallSurface } from "@/lib/exterior/surface";
@@ -420,6 +421,7 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
       <div className="space-y-3">
         <SizeAndPlace room={room} f={f} />
         {f.type === "window" && !f.style && <WindowStyleField f={f} set={set} />}
+        {isGlazed(f) && <LinesField key={f.id} f={f} set={set} projectId={room.projectId} />}
         {!(door && f.garage) && <MaterialField f={f} set={set} />}
         <Colours name={door ? "Door colour" : "Frame colour"} value={door ? f.color : f.frameColor} colors={door ? DOORS : FRAMES} onChange={(hex) => updateFeature(room.id, f.id, door ? { color: hex } : { frameColor: hex })} />
         {!door && (
@@ -428,7 +430,7 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
             <Button size="sm" onClick={() => setOpenings(room.projectId, { frameColor: f.frameColor, finish: f.finish, metal: f.metal, frame: f.frame })}>
               <Check className="h-3.5 w-3.5" /> Use this frame on every window
             </Button>
-            {f.type === "window" && (
+            {f.type === "window" && !linesOf(f) && (
               <div className="grid grid-cols-2 gap-3">
                 <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} validate={whole} onCommit={(paneColumns) => set({ paneColumns })} />
                 <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} validate={whole} onCommit={(paneRows) => set({ paneRows })} />
@@ -464,6 +466,7 @@ const whole = (v: number) => (Number.isInteger(v) ? null : "Whole number");
 const GLASS: { value: DoorGlazing; label: string }[] = [{ value: "none", label: "None" }, { value: "top", label: "Top" }, { value: "half", label: "Half" }, { value: "full", label: "Full" }, { value: "strip", label: "Strip" }];
 const STONES = [{ name: "Buff stone", hex: "#cfc6b8" }, { name: "Pale stone", hex: "#e2dccf" }, { name: "Grey stone", hex: "#a5a39d" }, { name: "White", hex: "#eeece6" }];
 const TIMBERS = [{ name: "Oak", hex: "#a87a4c" }, { name: "Brown", hex: "#8a623f" }, { name: "Dark oak", hex: "#6d4c33" }, { name: "Black", hex: "#2f2a26" }];
+const FLOWERS = [{ name: "Red", hex: "#c8465a" }, { name: "Pink", hex: "#e39ab4" }, { name: "White", hex: "#f3efe6" }, { name: "Purple", hex: "#7a5aa0" }, { name: "Yellow", hex: "#e6bd45" }];
 const BRICKS = [{ name: "Red", hex: "#a4553c" }, { name: "Blue grey", hex: "#4c5058" }, { name: "Buff", hex: "#c7a977" }, { name: "Cream", hex: "#d9cdb0" }];
 
 /** The trimmings only seen from outdoors: sill, top, surround and canopy. */
@@ -475,7 +478,7 @@ function Details({ design, rooms, room, f, change }: { design: ExteriorDesign; r
   const floor = storeyHeights(rooms.filter((r) => !isGarden(r))).get(level) ?? 0;
   const at = stretchAt(stretchesOf(design, room.id, f.wall, { level, way: wayOut(houseWalls(room).find((w) => w.id === f.wall)!), y0: floor, y1: floor + room.ceilingHeightCm }), floor + f.elevationCm).wall;
   const brick = detailBrick(at).color;
-  const colours = (made: string) => (/soldier|brick/.test(made) ? BRICKS : made === "timber" ? TIMBERS : made === "slate" ? undefined : made === "painted" ? TRIMS : STONES);
+  const colours = (made: string) => (/soldier|brick|fanned/.test(made) ? BRICKS : made === "timber" ? TIMBERS : made === "slate" ? undefined : made === "painted" || made === "hood" || made === "pediment" ? TRIMS : STONES);
   return (
     <div className="space-y-4 border-t border-line pt-3" data-testid="exterior-details">
       {can.sill && (
@@ -495,8 +498,24 @@ function Details({ design, rooms, room, f, change }: { design: ExteriorDesign; r
       {can.surrounds.length > 0 && (
         <div className="space-y-2">
           <FieldLabel>Surround</FieldLabel>
-          <Segmented ariaLabel="Surround" value={t.surround} onChange={(surround) => set({ surround })} options={SURROUNDS.filter((x) => can.surrounds.includes(x.value))} />
-          {t.surround !== "none" && <Colours name="Surround colour" value={t.surroundColor} colors={TRIMS} onChange={(surroundColor) => set({ surroundColor })} />}
+          <Select ariaLabel="Surround" value={t.surround} onChange={(surround) => set({ surround, surroundColor: undefined })} options={SURROUNDS.filter((x) => can.surrounds.includes(x.value))} />
+          {t.surround !== "none" && t.surround !== "pilasters" && <SettledSlider name="Surround width" value={t.surroundCm} min={SURROUND_CM.least} max={SURROUND_CM.most} step={1} onChange={(surroundCm) => set({ surroundCm })} format={(v) => `${Math.round(v)} cm`} />}
+          {t.surround !== "none" && <Colours name="Surround colour" value={t.surroundColor || brick} colors={t.surround === "brick" ? BRICKS : t.surround === "blocks" ? STONES : TRIMS} onChange={(surroundColor) => set({ surroundColor })} />}
+        </div>
+      )}
+      {can.dressed && (
+        <div className="space-y-2">
+          <FieldLabel>Shutters</FieldLabel>
+          <Segmented ariaLabel="Shutters" value={t.shutters} onChange={(shutters) => set({ shutters })} options={SHUTTERS} />
+          {t.shutters !== "none" && <Colours name="Shutter colour" value={t.shutterColor} colors={DOORS} onChange={(shutterColor) => set({ shutterColor })} />}
+          {t.shutters !== "none" && <p className="text-[11.5px] text-muted">They need clear wall on both sides of the window.</p>}
+        </div>
+      )}
+      {can.dressed && f.elevationCm > 30 && (
+        <div className="space-y-2">
+          <Switch label="Window box" checked={t.box} onChange={(box) => set({ box })} />
+          {t.box && <Colours name="Flower colour" value={t.flowerColor} colors={FLOWERS} onChange={(flowerColor) => set({ flowerColor })} />}
+          {t.box && <Colours name="Box colour" value={t.boxColor} colors={DOORS} onChange={(boxColor) => set({ boxColor })} />}
         </div>
       )}
       {can.canopies.length > 0 && (

@@ -27,7 +27,8 @@ import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { FEATURE_META, GLAZING_META, defaultRadiatorCover } from "@/lib/defaults";
 import { DOOR_DESIGNS } from "@/lib/joineryChoices";
-import { FittingsField, FrameWidthField, GlassField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
+import { isGlazed, linesOf } from "@/lib/glassLines";
+import { FittingsField, FrameWidthField, GlassField, LinesField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
@@ -788,9 +789,10 @@ function AlcoveSection({ f, room, locked, set }: { f: WindowFeature; room: Room;
 }
 
 /** What a door or a window frame is made of, its colour and its fittings. */
-function TimberFields({ f, label, locked, set }: { f: DoorFeature | WindowFeature | BayWindowFeature; label: string; locked: boolean; set: (p: Record<string, unknown>) => void }) {
+function TimberFields({ f, label, locked, set, projectId }: { projectId: string; f: DoorFeature | WindowFeature | BayWindowFeature; label: string; locked: boolean; set: (p: Record<string, unknown>) => void }) {
   return (
     <>
+      {isGlazed(f) && <LinesField key={f.id} f={f} locked={locked} set={set} projectId={projectId} />}
       <MaterialField f={f} locked={locked} set={set} />
       <ColorField label={label} value={f.type === "door" ? f.color : f.frameColor} disabled={locked} onChange={(c) => set({ [f.type === "door" ? "color" : "frameColor"]: c })} />
       {f.type !== "door" && <FrameWidthField f={f} locked={locked} set={set} />}
@@ -861,7 +863,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
               <ColorField label="Gate colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
             ) : (
               <>
-                <TimberFields f={f} label="Door colour" locked={locked} set={s} />
+                <TimberFields f={f} label="Door colour" locked={locked} set={s} projectId={room.projectId} />
                 <Row label="Handle">
                   <Segmented<DoorHandleKind> ariaLabel="Door handle" value={f.handle ?? "lever"} onChange={(handle) => !locked && s({ handle })} options={[{ value: "lever", label: "Lever" }, { value: "knob", label: "Knob" }, { value: "pull", label: "Bar" }]} />
                 </Row>
@@ -932,12 +934,12 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
               </div>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          {!linesOf(f) && <div className="grid grid-cols-2 gap-3">
             <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneColumns) => s({ paneColumns })} />
             <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneRows) => s({ paneRows })} />
-          </div>
+          </div>}
           <div className="mt-3 space-y-3">
-            <TimberFields f={f} label="Frame colour" locked={locked} set={s} />
+            <TimberFields f={f} label="Frame colour" locked={locked} set={s} projectId={room.projectId} />
           </div>
         </Section>
         {style === "window" && <AlcoveSection f={f} room={room} locked={locked} set={s} />}
@@ -955,7 +957,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             <Row label="Opens">
               <Segmented<WindowOpening> ariaLabel="Bay windows open" value={f.opens ?? "casement"} onChange={(opens) => !locked && s({ opens })} options={[{ value: "casement", label: "Hinged" }, { value: "sash", label: "Sash" }, { value: "fixed", label: "Fixed" }]} />
             </Row>
-            <TimberFields f={f} label="Frame colour" locked={locked} set={s} />
+            <TimberFields f={f} label="Frame colour" locked={locked} set={s} projectId={room.projectId} />
           </div>
         </Section>
       );

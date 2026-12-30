@@ -9,6 +9,7 @@ import type {
   ChimneyBreastFeature,
   CupboardFeature,
   DoorFeature,
+  GlassLines,
   RadiatorFeature,
   Room,
   SocketFeature,
@@ -27,7 +28,8 @@ import { useHouseRoom } from "../houseContext";
 import { useDoorMotion } from "./doorMotion";
 import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
 import { architraveSection, DOOR_FRAME, hinge, hingeHeights, insetGlass, kits, LEAF_SASH, leafGlass, leafParts, movingSashes, nosed, plateLever, sash, useParts, windowParts, withGrain, type LeafShape, type MovingSash, type WindowShape } from "./joinery";
-import { useFittings, useGlass, useTimber } from "./timber";
+import { useFittings, useGlass, useStrips, useTimber } from "./timber";
+import { linesOf } from "@/lib/glassLines";
 import { heftOf } from "@/lib/joineryChoices";
 import { WINDOW_OPEN, windowOpenness, windowOpens } from "@/lib/doorSwing";
 import { END_STRIP, type RoomMaterials, type WallMaterials } from "../materials";
@@ -96,6 +98,7 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
   const leafMat = useTimber(f.color, f.finish, 0.38);
   const metal = useFittings(f.handleFinish, mats.metal);
   const glass = useGlass(f.glass, mats.glass);
+  const lead = useStrips(f, mats.slot);
   const lining = 2;
   const arch = 7;
   const x0 = f.offsetCm;
@@ -160,7 +163,7 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
         return (
           <group key={i} ref={(g) => { swung.current[i] = g && { g, way }; }} position={[pivotX, 1, pivotZ]} rotation={[0, way * angle, 0]}>
             <group position={[(dir * leaf.width) / 2, leafH / 2, zc]}>
-              <DoorLeaf width={leaf.width - 0.3} height={leafH} depth={leafT} dir={dir} f={f} leafMat={leafMat} metal={metal} glass={glass} lead={mats.slot} />
+              <DoorLeaf width={leaf.width - 0.3} height={leafH} depth={leafT} dir={dir} f={f} leafMat={leafMat} metal={metal} glass={glass} lead={lead} />
             </group>
           </group>
         );
@@ -175,8 +178,8 @@ type Timber = { up: THREE.Material; across: THREE.Material };
 /** A door leaf centred on the origin, its free edge the way `dir` points: panels, boards, or framed round a pane of glass, with a handle on both sides. */
 function DoorLeaf({ width, height, depth, dir, f, leafMat, metal, glass, lead }: { width: number; height: number; depth: number; dir: 1 | -1; f: DoorFeature; leafMat: Timber; metal: THREE.Material; glass: THREE.Material; lead: THREE.Material }) {
   const { glazing = "none", design = "two", handle = "lever" } = f;
-  const shape: LeafShape = { width, height, depth, dir, glazing, design, handle, wood: !!f.finish, leaded: f.glass === "leaded" };
-  const parts = useParts(() => leafParts(shape), Object.values(shape));
+  const shape: LeafShape = { width, height, depth, dir, glazing, design, handle, wood: !!f.finish, lines: linesOf(f) };
+  const parts = useParts(() => leafParts(shape), [JSON.stringify(shape)]);
   const g = leafGlass(shape);
   return (
     <>
@@ -204,21 +207,24 @@ interface WindowMats {
   frame: Timber;
   metal: THREE.Material;
   seal: THREE.Material;
+  /** Strips on the glass. */
+  lead: THREE.Material;
   glass: THREE.Material;
 }
 
-function useWindowMats(f: Pick<WindowFeature, "frameColor" | "finish" | "metal" | "glass" | "handleFinish">, mats: RoomMaterials): WindowMats {
+function useWindowMats(f: Pick<WindowFeature, "frameColor" | "finish" | "metal" | "glass" | "lines" | "handleFinish">, mats: RoomMaterials): WindowMats {
   const frame = useTimber(f.frameColor, f.finish, FRAME_ROUGHNESS, f.metal);
   const metal = useFittings(f.handleFinish, mats.metal);
   const glass = useGlass(f.glass, mats.glass);
-  return { frame, metal, seal: mats.slot, glass };
+  const lead = useStrips(f, mats.slot);
+  return { frame, metal, seal: mats.slot, lead, glass };
 }
 
 /** A window from edge to edge of its opening: frame, sashes, seals, handles and glass. `f`: whose sashes these are, when they can open; `of`: whose choices of frame and glass, when they can't. */
 function WindowUnit({ m, wood, opens = "casement", f, of = f, ...size }: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; m: WindowMats; wood: boolean; columns: number; rows: number; opens?: WindowOpening; f?: WindowFeature | BayWindowFeature; of?: WindowFeature | BayWindowFeature }) {
-  const [heft, leaded] = [heftOf(of ?? {}), of?.glass === "leaded"];
-  const shape: WindowShape = { ...size, opens, wood, heft, leaded };
-  const sizes = [...Object.values(size), opens, wood, heft, leaded];
+  const [heft, lines] = [heftOf(of ?? {}), linesOf(of ?? {})];
+  const shape: WindowShape = { ...size, opens, wood, heft, lines };
+  const sizes = [...Object.values(size), opens, wood, heft, JSON.stringify(lines)];
   const how = f ? windowOpens(f) : null;
   const parts = useParts(() => windowParts(shape, how ? "still" : "all"), [...sizes, how ?? "shut"]);
   const key = sizes.join("|");
@@ -245,14 +251,14 @@ function WindowParts({ parts, m }: { parts: Record<"up" | "across" | "seal" | "l
       <Part g={parts.up} m={m.frame.up} />
       <Part g={parts.across} m={m.frame.across} />
       <Part g={parts.seal} m={m.seal} cast={false} />
-      <Part g={parts.lead} m={m.seal} cast={false} />
+      <Part g={parts.lead} m={m.lead} cast={false} />
       <Part g={parts.metal} m={m.metal} />
     </>
   );
 }
 
 /** The sashes that open: out on their hinges, or up. */
-function Sashes({ f, shape, sizes, moving, m }: { f: WindowFeature | BayWindowFeature; shape: WindowShape; sizes: Array<string | number | boolean>; moving: MovingSash[]; m: WindowMats }) {
+function Sashes({ f, shape, sizes, moving, m }: { f: WindowFeature | BayWindowFeature; shape: WindowShape; sizes: Array<string | number | boolean | undefined>; moving: MovingSash[]; m: WindowMats }) {
   const groups = React.useRef<Array<THREE.Group | null>>([]);
   useDoorMotion(f, windowOpenness(f), (open) => {
     moving.forEach((s, i) => {
@@ -280,7 +286,7 @@ function Sashes({ f, shape, sizes, moving, m }: { f: WindowFeature | BayWindowFe
   );
 }
 
-function SashParts({ shape, sizes, nth, m }: { shape: WindowShape; sizes: Array<string | number | boolean>; nth: number; m: WindowMats }) {
+function SashParts({ shape, sizes, nth, m }: { shape: WindowShape; sizes: Array<string | number | boolean | undefined>; nth: number; m: WindowMats }) {
   return <WindowParts parts={useParts(() => windowParts(shape, nth), [...sizes, nth])} m={m} />;
 }
 
@@ -403,9 +409,9 @@ function DoorFrame({ f, t, m, mats }: { f: WindowFeature; t: number; m: WindowMa
 }
 
 /** One glazed leaf or panel. `latch`: the way its handle points along x, a pull for a panel that slides. */
-function GlazedLeaf({ x0, x1, y0, y1, z, depth, wide, m, wood, columns, rows, heft, leaded, latch, handleY }: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; wide: number; m: WindowMats; wood: boolean; columns: number; rows: number; heft: number; leaded: boolean; latch?: 1 | -1 | "pull"; handleY: number }) {
+function GlazedLeaf({ x0, x1, y0, y1, z, depth, wide, m, wood, columns, rows, heft, lines, latch, handleY }: { x0: number; x1: number; y0: number; y1: number; z: number; depth: number; wide: number; m: WindowMats; wood: boolean; columns: number; rows: number; heft: number; lines?: GlassLines; latch?: 1 | -1 | "pull"; handleY: number }) {
   const parts = useParts(() => withGrain(wood, kits("up", "across", "seal", "lead", "metal"), (k) => {
-    sash(k, x0, x1, y0, y1, z, depth, { columns: Math.max(1, Math.round(columns)), rows: Math.max(1, Math.round(rows)), heft, leaded }, wide);
+    sash(k, x0, x1, y0, y1, z, depth, { columns: Math.max(1, Math.round(columns)), rows: Math.max(1, Math.round(rows)), heft, lines }, wide);
     const front = z + depth / 2;
     if (latch === "pull") {
       const x = x1 - wide / 2;
@@ -415,13 +421,13 @@ function GlazedLeaf({ x0, x1, y0, y1, z, depth, wide, m, wood, columns, rows, he
       const x = latch === -1 ? x1 - wide / 2 : x0 + wide / 2;
       for (const side of [-1, 1] as const) plateLever(k.metal, x, handleY, z + (side * depth) / 2, side, latch);
     }
-  }), [x0, x1, y0, y1, z, depth, wide, columns, rows, latch, handleY, wood, heft, leaded]);
+  }), [x0, x1, y0, y1, z, depth, wide, columns, rows, latch, handleY, wood, heft, JSON.stringify(lines)]);
   return (
     <>
       <Part g={parts.up} m={m.frame.up} />
       <Part g={parts.across} m={m.frame.across} />
       <Part g={parts.seal} m={m.seal} cast={false} />
-      <Part g={parts.lead} m={m.seal} cast={false} />
+      <Part g={parts.lead} m={m.lead} cast={false} />
       <Part g={parts.metal} m={m.metal} />
       <Glass x0={x0 + wide} x1={x1 - wide} y0={y0 + wide} y1={y1 - wide} z={z} m={m.glass} />
     </>
@@ -455,7 +461,7 @@ function FrenchDoors({ f, t, m, mats }: { f: WindowFeature; t: number; m: Window
         const way = (inward ? -1 : 1) * dir;
         return (
           <group key={i} ref={(g) => { swung.current[i] = g && { g, way }; }} position={[pivotX, y0, zc]} rotation={[0, way * angle, 0]}>
-            <GlazedLeaf x0={left ? 0.15 : -leafW + 0.15} x1={left ? leafW - 0.15 : -0.15} y0={0.2} y1={leafH - 0.2} z={0} depth={5} heft={heft} leaded={f.glass === "leaded"} wide={LEAF_SASH.frenchDoors * heft} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} latch={left ? -1 : 1} handleY={100 - y0} />
+            <GlazedLeaf x0={left ? 0.15 : -leafW + 0.15} x1={left ? leafW - 0.15 : -0.15} y0={0.2} y1={leafH - 0.2} z={0} depth={5} heft={heft} lines={linesOf(f)} wide={LEAF_SASH.frenchDoors * heft} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} latch={left ? -1 : 1} handleY={100 - y0} />
           </group>
         );
       })}
@@ -488,7 +494,7 @@ function SlidingDoors({ f, t, m, mats }: { f: WindowFeature; t: number; m: Windo
         const px0 = x0 + i * (panelW - lap) + (i === 0 ? open * (panelW - lap) : 0);
         return (
           <group key={i} ref={i === 0 ? slid : undefined}>
-            <GlazedLeaf x0={px0} x1={px0 + panelW} y0={y0} y1={y1} z={zc + (i % 2 === 0 ? 2.6 : -2.6)} depth={4.5} heft={heft} leaded={f.glass === "leaded"} wide={LEAF_SASH.slidingDoors * heft} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} latch={i === 0 ? "pull" : undefined} handleY={100} />
+            <GlazedLeaf x0={px0} x1={px0 + panelW} y0={y0} y1={y1} z={zc + (i % 2 === 0 ? 2.6 : -2.6)} depth={4.5} heft={heft} lines={linesOf(f)} wide={LEAF_SASH.slidingDoors * heft} m={m} wood={!!f.finish} columns={f.paneColumns} rows={f.paneRows} latch={i === 0 ? "pull" : undefined} handleY={100} />
           </group>
         );
       })}
