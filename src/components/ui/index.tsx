@@ -400,6 +400,8 @@ export function Segmented<T extends string>({ value, onChange, options, ariaLabe
       {options.map((o) => (
         <button
           key={o.value}
+          // inside a form, choosing isn't sending it
+          type="button"
           role="radio"
           aria-checked={value === o.value}
           title={o.title}

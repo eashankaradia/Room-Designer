@@ -9,6 +9,7 @@ import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import type { FloorMaterialId, WallSide } from "@/lib/types";
 import { BoundaryPicker } from "./BoundaryPicker";
+import { DrawInstead } from "./DrawInstead";
 
 export const groundOptions = floorsFor(true).map((m) => ({ value: m.id, label: m.name, swatch: m.swatch, group: m.group === "Garden" ? "Ground" : m.group }));
 
@@ -83,6 +84,7 @@ function GardenForm({ what, onCreated }: { what: What; onCreated: () => void }) 
 export function CreateGardenDialog({ what = "garden", open, onOpenChange }: { what?: What; open: boolean; onOpenChange: (v: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={`New ${NOUN[what]}`} description="Set the size and what's round it. You can change all of this later." width="max-w-md">
+      {what === "driveway" && <DrawInstead kind="driveway" onDraw={() => onOpenChange(false)} />}
       <GardenForm what={what} onCreated={() => onOpenChange(false)} />
     </Dialog>
   );

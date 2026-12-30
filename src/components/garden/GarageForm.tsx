@@ -6,6 +6,7 @@ import { DEFAULT_GARAGE, GARAGE_LIMITS, frontSide, type GarageInput } from "@/li
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import type { WallSide } from "@/lib/types";
+import { DrawInstead } from "./DrawInstead";
 import { GarageDoorFields } from "./GarageDoorFields";
 import { SIDES } from "./GardenForm";
 
@@ -53,6 +54,7 @@ function GarageForm({ onCreated }: { onCreated: () => void }) {
 export function CreateGarageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="New garage" description="It goes beside the house, and the driveway, if you have one, moves along to meet it. You can move both on the house plan." width="max-w-md">
+      <DrawInstead kind="garage" onDraw={() => onOpenChange(false)} />
       <GarageForm onCreated={() => onOpenChange(false)} />
     </Dialog>
   );
