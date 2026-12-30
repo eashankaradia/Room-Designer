@@ -4,7 +4,7 @@ import * as React from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
-import { POST_CM, nosingAt, railColours, railLayout, spindlesAlong, treadTopAt, type RailRun } from "@/lib/furniture/stairRail";
+import { POST_CM, nosingAt, railColours, railLayout, spindlesAlong, treadTopAt, type RailLayout, type RailRun } from "@/lib/furniture/stairRail";
 import { surfaceMaterial } from "../surfaceMaterials";
 
 /**
@@ -37,8 +37,7 @@ const turned = (x: number, z: number, y0: number, y1: number) => new THREE.Lathe
 
 type Part = "rail" | "posts" | "bars" | "glass";
 
-function buildRail(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm" | "params">): Array<{ part: Part; geometry: THREE.BufferGeometry }> {
-  const L = railLayout(p);
+function buildRail(L: RailLayout, p: Pick<FurniturePlacement, "params">): Array<{ part: Part; geometry: THREE.BufferGeometry }> {
   const style = p.params.railStyle ?? "spindles";
   const shape = p.params.railShape ?? "square";
   const H = L.heightCm;
@@ -103,9 +102,24 @@ function buildRail(p: Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm
 }
 
 export function StairRail({ p, posts }: { p: FurniturePlacement; posts: THREE.Material }) {
-  const { widthCm, depthCm, heightCm, params, accentColor } = p;
+  const { widthCm, depthCm, heightCm, params } = p;
+  const layout = React.useMemo(() => railLayout({ widthCm, depthCm, heightCm, params }), [widthCm, depthCm, heightCm, params]);
+  return <Rails layout={layout} p={p} posts={posts} />;
+}
+
+/** The colour and finish of a staircase's posts, for a rail drawn away from the stairs themselves. */
+export function usePostMaterial(p: FurniturePlacement): THREE.Material {
+  const finish = p.finish?.accent;
+  const posts = React.useMemo(() => surfaceMaterial(p.accentColor, finish, { roughness: 0.45, metalness: 0.05 }), [p.accentColor, finish]);
+  React.useEffect(() => () => posts.dispose(), [posts]);
+  return posts;
+}
+
+/** Any lengths of rail, in the look of the staircase they belong to. */
+export function Rails({ layout, p, posts }: { layout: RailLayout; p: FurniturePlacement; posts: THREE.Material }) {
+  const { params, accentColor } = p;
   const accentFinish = p.finish?.accent;
-  const built = React.useMemo(() => buildRail({ widthCm, depthCm, heightCm, params }), [widthCm, depthCm, heightCm, params]);
+  const built = React.useMemo(() => buildRail(layout, { params }), [layout, params]);
   React.useEffect(() => () => built.forEach((b) => b.geometry.dispose()), [built]);
 
   const c = railColours(params, accentColor);

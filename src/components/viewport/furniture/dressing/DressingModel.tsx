@@ -9,7 +9,7 @@ import { buildAccessory } from "./buildAccessory";
 import { buildDressing } from "./buildDressing";
 import type { DressMat } from "./shapes";
 import { Contents } from "../storage/Contents";
-import { makeTriplanar, surfaceMaterial } from "../../surfaceMaterials";
+import { surfaceMaterial } from "../../surfaceMaterials";
 import { useGlowBoost, usePieceOn } from "../Powered";
 
 /** The piece's own materials, made from its colours and finishes. */
@@ -40,7 +40,14 @@ export function sharedMats() {
   const textile = (finish: SurfaceFinishId, finer = 1) => {
     const m = surfaceMaterial("#ffffff", finish, { roughness: 0.95 });
     // clothes are knitted finer than blankets
-    if (finer !== 1 && m.userData.tileCm) makeTriplanar(m, m.userData.tileCm * finer);
+    if (finer !== 1 && m.userData.tileCm) {
+      const compile = m.onBeforeCompile;
+      const tileCm = (m.userData.tileCm *= finer);
+      m.onBeforeCompile = (shader, renderer) => {
+        compile.call(m, shader, renderer);
+        shader.uniforms.uTriScale.value = 1 / tileCm;
+      };
+    }
     m.vertexColors = true;
     return m;
   };

@@ -17,6 +17,7 @@ import { sofaLayout } from "../furniture/sofa";
 import { mediaWallBehind } from "../furniture/mediaWallTv";
 import { TV_PANEL_CM, onScreen, tvPose } from "../furniture/tvArm";
 import { standingOn } from "../furniture/placeOn";
+import { isWallPiece } from "./drag";
 
 /**
  * 2D (plan) geometry for furniture. Everything is in centimetres, in room plan
@@ -352,7 +353,7 @@ export type SpatialSeverity = "error" | "warning" | "info";
 export interface SpatialIssue {
   ids: string[];
   severity: SpatialSeverity;
-  kind: "collision" | "outside" | "tooLarge" | "door" | "window" | "radiator" | "fixture" | "walkway";
+  kind: "collision" | "outside" | "tooLarge" | "door" | "window" | "radiator" | "fixture" | "walkway" | "stairs";
   message: string;
   /** The door, window or radiator it's about, if any. */
   featureId?: string;
@@ -402,7 +403,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     const shortest = Math.min(p.widthCm, p.depthCm);
     const roomLong = Math.max(room.lengthCm, room.widthCm);
     const roomShort = Math.min(room.lengthCm, room.widthCm);
-    if (longest > roomLong || shortest > roomShort || (!garden && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
+    if (longest > roomLong || shortest > roomShort || (!garden && p.category !== "staircase" && p.elevationCm + p.heightCm > room.ceilingHeightCm + 0.1)) {
       issues.push({ ids: [p.id], severity: "error", kind: "tooLarge", message: `${p.name} is too large for this ${placeNoun(room)} (${p.widthCm} × ${p.depthCm} × ${p.heightCm} cm).` });
     } else if (!onSill && outsideRoom(solid, room)) {
       issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the ${placeNoun(room)}.` : `${p.name} extends into a wall.` });
@@ -488,7 +489,25 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       }
     }
   }
+  issues.push(...stairIssues(room));
   return issues;
+}
+
+/** Stairs that don't come up where they should, and things standing where they do. */
+function stairIssues(room: Room): SpatialIssue[] {
+  const out: SpatialIssue[] = [];
+  for (const w of room.wells?.down ?? []) {
+    const { id, name } = w.stair;
+    const say = (message: string) => out.push({ ids: [id], severity: "warning", kind: "stairs", message });
+    if (!w.arrivesIn) say(w.uncovered ? `${name} comes up where there is no room upstairs.` : `There is no floor to step onto at the top of ${name}.`);
+    if (w.crossedBy) say(`A wall of ${w.crossedBy} upstairs crosses the opening over ${name}.`);
+  }
+  for (const w of room.wells?.up ?? [])
+    for (const p of room.furniture) {
+      if (p.category === "person" || p.category === "curtains" || isWallPiece(p) || p.elevationCm > 100) continue;
+      if (partsOverlap(footprintParts(solidPart(p)), w.parts)) out.push({ ids: [p.id], severity: "error", kind: "stairs", message: `${p.name} is over the opening for the stairs.` });
+    }
+  return out;
 }
 
 /** Small things that sit on, lean on or tuck into furniture, so they may overlap it. */
