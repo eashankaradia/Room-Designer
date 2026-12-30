@@ -68,9 +68,25 @@ try {
   s = await piece(name);
   check(s.params.parts.cushions.finish === "velvet" && s.finish.main === "check", "the seat and back get a material of their own");
   await page.screenshot({ path: `${shots}/customise-parts-${tag}.png` });
+  check((await page.getByRole("combobox", { name: "Seat and back material" }).innerText()).trim() === "Velvet", "and the picker says so");
+  check((await page.getByRole("radiogroup", { name: "Seat and back shine" }).count()) === 0, "cloth has no shine to choose");
   await page.getByRole("button", { name: "Match the piece again" }).click();
   await pause(150);
   check(!(await piece(name)).params.parts, "and can go back to matching");
+
+  // the second material is wood: any of it can be matt, satin or gloss
+  await page.getByTestId("parts").getByRole("button", { name: /^Legs, handles & frame/ }).click();
+  await choose("Legs, handles & frame material", "Walnut");
+  await page.getByRole("radiogroup", { name: "Legs, handles & frame shine" }).getByRole("radio", { name: "Gloss" }).click();
+  await pause(150);
+  s = await piece(name);
+  check(s.finish.accent === "walnut" && s.finish.accentPolish === "gloss" && s.accentColor === "#5d3d29", "wood brings its colour and can be given a gloss finish");
+  await page.getByRole("combobox", { name: "Legs, handles & frame material" }).click();
+  await pause(400);
+  await page.screenshot({ path: `${shots}/customise-materials-${tag}.png` });
+  await page.getByRole("option", { name: "Linen", exact: true }).click();
+  await pause(150);
+  check(!(await piece(name)).finish.accentPolish, "and loses it when it becomes cloth");
 
   await page.getByRole("button", { name: "Bigger", exact: true }).click();
   await pause(150);
@@ -93,6 +109,11 @@ try {
   await page.getByRole("button", { name: /^Undo/ }).click();
   await pause(300);
   check((await room()).furniture.filter((f) => f.params.doorStyle === "fluted").length === 1, "one undo takes it off them all");
+
+  const before = JSON.stringify((await room()).furniture);
+  await page.reload();
+  await page.locator("canvas").waitFor();
+  check(JSON.stringify((await room()).furniture) === before, "everything chosen is still there when the room is opened again");
 
   check(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), "nothing runs off the side of the screen");
   check(errors.length === 0, `no page errors ${errors.join(" | ")}`);

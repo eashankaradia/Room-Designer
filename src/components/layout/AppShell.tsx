@@ -24,6 +24,7 @@ import { ShareDialog } from "../share/ShareDialog";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { openShare } from "@/lib/share/shares";
 import { brightRoom, startVisitorView } from "@/lib/share/visitorStart";
+import { isTestRoom } from "@/lib/testRoom/isTestRoom";
 import type { Project } from "@/lib/types";
 
 export function AppShell() {
@@ -46,6 +47,7 @@ export function AppShell() {
   React.useEffect(() => {
     // a read-only link shows only what was shared, and saves nothing
     if (viewOnly) return;
+    if (isTestRoom()) return void import("@/lib/testRoom/open").then((m) => m.openTestRoom());
     useProjectStore.getState().ensureProject();
     startCloudSync();
     // Loading saved work should not be undoable.

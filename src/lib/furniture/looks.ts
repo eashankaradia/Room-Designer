@@ -89,6 +89,9 @@ type Input = Pick<FurniturePlacement, "category" | "params">;
 
 const madeOf = (f: Input) => (f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
 
+/** Whether a piece's main or second colour is on cloth, which has no shine to choose until it is made of something else. */
+export const isCloth = (f: Input, which: "main" | "accent") => /^(fabric|rug|shade)/.test(madeOf(f)?.[which === "main" ? 0 : 1] ?? (["cushion", "curtains"].includes(f.category) ? "fabric" : ""));
+
 /** Looks don't fit people, plants, pictures, screens, machines, bathroom china or anything outdoors. */
 export const hasLooks = (f: Input): boolean => !!madeOf(f) && !(f.category === "lighting" && OUTDOOR_LAMPS.has(f.params.lamp ?? ""));
 
@@ -130,6 +133,7 @@ export function currentLook(f: Input & Pick<FurniturePlacement, "color" | "accen
   if (!hasLooks(f)) return undefined;
   return LOOKS.find((l) => {
     const n = applyLook(f, l);
+    if (f.finish?.mainPolish || f.finish?.accentPolish) return false;
     return n.color === f.color && n.accentColor === f.accentColor && n.finish?.main === (f.finish?.main ?? "plain") && n.finish?.accent === (f.finish?.accent ?? "plain");
   })?.id;
 }

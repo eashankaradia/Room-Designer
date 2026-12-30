@@ -29,7 +29,8 @@ import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
 import { useDoorwayGlow } from "./useDoorways";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
-import { Studio } from "./Studio";
+import { SHELL_FILL, Studio, type RoomColours } from "./Studio";
+import { floorMaterial } from "@/lib/materials/floors";
 import { thoroughMirrors } from "./mirrorPass";
 import { EaseLights } from "./EaseLights";
 import { Screens } from "./Screens";
@@ -333,10 +334,12 @@ function RealisticLighting({ room }: { room: Room }) {
         shadow-normalBias={0.02}
         shadow-radius={6}
       />
-      <Studio intensity={envIntensity} />
+      <Studio intensity={envIntensity} colours={coloursOf(room)} />
     </>
   );
 }
+
+const coloursOf = (room: Room): RoomColours => ({ wall: room.wallFinish.color, floor: floorMaterial(room.floorMaterial).swatch, ceiling: room.ceilingColor });
 
 function ViewLighting({ room }: { room: Room }) {
   const quality = useUIStore((s) => s.settings.quality);
@@ -378,10 +381,13 @@ function ViewLighting({ room }: { room: Room }) {
   // the plain view leaves out what lamps throw back off the walls; by lamplight all evening that is most of the light
   const lamps = React.useMemo(() => (moon ? Math.min(0.9, bounceLux(room, emittersOf(room, room.lighting)) / 70) : 0), [moon, room]);
   const sky = new THREE.Color(moon ? "#56648c" : "#2a3346").lerp(new THREE.Color("#ffd9a8"), Math.min(1, lamps * 2.2)).lerp(new THREE.Color("#fff8ee"), day);
+  const shine = 0.08 + 0.92 * day;
+  const fill = (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * left(0.25);
   const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#c79a6b"), Math.min(1, lamps * 2.2)).lerp(new THREE.Color("#e2d6c4"), day);
   return (
     <>
-      <hemisphereLight args={[sky, ground, (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * left(0.25)]} />
+      {/* the walls in the reflections light the room a little too, so this gives that much less */}
+      <hemisphereLight args={[sky, ground, Math.max(0.02, fill - shine * SHELL_FILL)]} />
       <ambientLight intensity={L.ambient * 0.3 * left(0.3)} color={sky} />
       {/* at night it stays, at no brightness: a change in the number of lights rebuilds every shader */}
       <directionalLight
@@ -394,7 +400,7 @@ function ViewLighting({ room }: { room: Room }) {
         shadow-bias={-0.0003}
         shadow-normalBias={0.02}
       />
-      <Studio intensity={0.08 + 0.92 * day} />
+      <Studio intensity={shine} colours={coloursOf(room)} />
     </>
   );
 }

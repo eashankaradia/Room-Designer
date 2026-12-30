@@ -2,22 +2,21 @@
 
 import * as React from "react";
 import type * as THREE from "three";
-import { RoundedBox } from "@react-three/drei";
 import type { FurniturePlacement } from "@/lib/types";
 import { BOARD, drawerPull, isHollow, shelvesIn, type UnitCell, type UnitLayout } from "@/lib/furniture/units";
-import { Box } from "./WardrobeModel";
+import { Box, Gap } from "./WardrobeModel";
 import { Contents } from "./storage/Contents";
 
 const OPEN = (105 * Math.PI) / 180;
 
 /**
  * The box of a TV unit, sideboard, chest or kitchen unit, from unitLayout, with
- * its fronts. Shut, it is one solid block, as cheap to draw as it can be. Shown
+ * its fronts. Shut, it is a solid block between its sides and top, as cheap to draw as it can be. Shown
  * open, the parts you can see into are hollow, doors swing on their hinges and
  * drawers slide out. `front` draws one front (door or drawer face with its
  * handle), its back at z = 0.
  */
-export function UnitBody({ p, lay, m, front, r = 0 }: { p: FurniturePlacement; lay: UnitLayout; m: { main: THREE.Material; white: THREE.Material }; front: (c: UnitCell) => React.ReactNode; r?: number }) {
+export function UnitBody({ p, lay, m, front }: { p: FurniturePlacement; lay: UnitLayout; m: { main: THREE.Material; white: THREE.Material }; front: (c: UnitCell) => React.ReactNode }) {
   const w = p.widthCm;
   const { y0, y1, zB, zF, cells } = lay;
   const hollow = cells.filter((c) => isHollow(p, c, lay));
@@ -25,11 +24,12 @@ export function UnitBody({ p, lay, m, front, r = 0 }: { p: FurniturePlacement; l
   return (
     <group>
       {!hollow.length ? (
-        r > 0 ? (
-          <RoundedBox args={[w, y1 - y0, zF - zB]} radius={r} smoothness={3} position={[0, (y0 + y1) / 2, (zB + zF) / 2]} material={m.main} castShadow receiveShadow />
-        ) : (
-          <Box x0={-w / 2} x1={w / 2} y0={y0} y1={y1} z0={zB} z1={zF} m={m.main} />
-        )
+        // sides standing up, a top lying across, and whatever is between them
+        <group>
+          {[-w / 2, w / 2 - t].map((x) => <Box key={x} x0={x} x1={x + t} y0={y0} y1={y1 - t} z0={zB} z1={zF} m={m.main} grain="y" />)}
+          <Box x0={-w / 2 + t} x1={w / 2 - t} y0={y0} y1={y1 - t} z0={zB} z1={zF} m={m.main} />
+          <Box x0={-w / 2} x1={w / 2} y0={y1 - t} y1={y1} z0={zB} z1={zF} m={m.main} grain="x" />
+        </group>
       ) : (
         <group>
           <Box x0={-w / 2} x1={w / 2} y0={y0} y1={y1} z0={zB} z1={zB + t} m={m.main} />
@@ -48,6 +48,7 @@ export function UnitBody({ p, lay, m, front, r = 0 }: { p: FurniturePlacement; l
           return (
             <group key={c.key} position={[0, 0, zF]}>
               {front(c)}
+              {c.kind !== "solid" && !hollow.includes(c) && <Gap x0={c.x0 + (c.x0 < -w / 2 + 0.1 ? 0.5 : 0)} x1={c.x1 - (c.x1 > w / 2 - 0.1 ? 0.5 : 0)} y0={c.y0 + (c.y0 < y0 + 0.1 ? 0.5 : 0)} y1={c.y1 - (c.y1 > y1 - 0.1 ? 0.5 : 0)} z={0} />}
             </group>
           );
         if (c.kind === "door") {
