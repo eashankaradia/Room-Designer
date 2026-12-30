@@ -209,3 +209,17 @@ export function viewThrough(next: Room, twin: ArchitecturalFeature, eyeHeightCm:
   const scene = (p: Pt): [number, number, number] => [(p.x - next.lengthCm / 2) / 100, y, (p.z - next.widthCm / 2) / 100];
   return { id: "through", name: "", mode: "walk", projection: "perspective", position: scene(at), target: scene({ x: at.x + into.x - door.x, z: at.z + into.z - door.z }), createdAt: "" };
 }
+
+/** The most a walk shows from top to bottom and from side to side (degrees). */
+const LENS = { tall: 70, wide: 84, least: 50 };
+/**
+ * How much of the room a walk shows from top to bottom, for a view this many
+ * times as wide as it is tall. 70 degrees suits a phone held upright, but on a
+ * wide screen it took in over 100 from side to side, which stretches whatever
+ * is near the edges, and what is outside the windows most of all.
+ */
+export function walkLens(aspect: number): number {
+  const rad = Math.PI / 180;
+  const fits = (2 * Math.atan(Math.tan((LENS.wide / 2) * rad) / Math.max(0.1, aspect))) / rad;
+  return Math.min(LENS.tall, Math.max(LENS.least, fits));
+}
