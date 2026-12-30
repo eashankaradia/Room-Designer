@@ -7,7 +7,7 @@ import { wallFrame } from "@/lib/geometry/room";
 import { STAIR_PANE, insideOf } from "../portals";
 import { withCutawayShown } from "../cutaway";
 import { OUTDOOR_GROUND } from "../lightingContext";
-import { longestAxis, shiftAt, softenedBox, unitCm, withSizedUv } from "./photoGeometry";
+import { type Axis, longestAxis, shiftAt, softenedBox, unitCm, withSizedUv } from "./photoGeometry";
 import { WEAVE_CM, weaveDepth, weaveTexture } from "../furniture/rugSurface";
 import { SurfaceStore, drawnRelief } from "./photoTextures";
 import { dress, finishOf, flameInPhoto, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
@@ -178,7 +178,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
         mesh.geometry.computeBoundingBox();
         const size = mesh.geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(cm);
         // no two boards show the same grain
-        geometry = keep(withSizedUv(geometry, cm, tileCm, hintsOf(first).grain ?? longestAxis(size), shiftAt(o.matrixWorld)));
+        geometry = keep(withSizedUv(geometry, cm, tileCm, hintsOf(first).grain ?? (mesh.geometry.getAttribute("grain")?.getX(0) as Axis | undefined) ?? longestAxis(size), shiftAt(o.matrixWorld)));
         // relief is measured in centimetres, so the mesh has to be as well
         geometry.scale(cm.x, cm.y, cm.z);
         matrix = o.matrixWorld.clone().scale(new THREE.Vector3(1 / cm.x, 1 / cm.y, 1 / cm.z));

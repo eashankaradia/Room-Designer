@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import type { FurniturePlacement } from "@/lib/types";
 import { alongWallOf, wallFacedBy } from "@/lib/geometry/wallPlace";
 import { SceneRoomContext } from "../houseContext";
+import { setGrain } from "./board";
 import { panelStrips, panelStyleOf } from "@/lib/furniture/tvPanel";
 
 /**
@@ -83,7 +84,8 @@ export function panelGeometry(params: FurniturePlacement["params"], len: number,
       if (i < count) front.push(box({ u0: -L + rail + line, u1: L - rail - line, v0: edge(i) + (i ? rail / 2 : 0) + line, v1: edge(i + 1) - (i + 1 < count ? rail / 2 : 0) - line, n0: backing, n1: base }));
     }
   }
-  const merged = mergeGeometries(front)!;
+  // said outright: the whole panel is often longer across the strips than along them
+  const merged = setGrain(mergeGeometries(front)!, "x");
   front.forEach((g) => g.dispose());
   return { front: merged, backing };
 }
