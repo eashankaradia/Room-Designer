@@ -33,7 +33,7 @@ import { PLANT_ORDER, PLANT_SPECIES, POT_STYLES, nearestPlantSize, plantPatch, p
 import { ArtPicker } from "./ArtPicker";
 import { seatingRows } from "./seatingRows";
 import { isSeating, seatingLabels, seatingLook } from "@/lib/furniture/seating";
-import { bathroomKind, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
+import { bathLayout, bathroomKind, endShelfRange, bathroomType, bathroomTypes, isBathroom } from "@/lib/furniture/bathroom";
 import { PRESETS } from "@/lib/furniture/catalog";
 import { MEDIA_WALL_DESIGNS, asDesign, designNow } from "@/lib/furniture/mediaWallDesigns";
 import { CABINET_KINDS, cabinetKind, cabinetLayout, cabinetPresetFor, hasCabinetDoors } from "@/lib/furniture/cabinets";
@@ -867,6 +867,17 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
           <Segmented<"left" | "right"> ariaLabel={label} value={p.fittingSide ?? (bathroomType(cat, p).params.fittingSide as "left" | "right")} onChange={guard((fittingSide: "left" | "right") => setParams({ fittingSide }))} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
         </Row>,
       );
+    }
+    if (cat === "bath" && kind === "builtIn") {
+      const { shelf } = bathLayout(f);
+      const [lo, hi] = endShelfRange(f);
+      rows.push(
+        <Row key="endShelf" label="Shelf at one end">
+          <Segmented<"none" | "taps" | "far"> ariaLabel="Shelf at one end" value={p.endShelf ?? "none"} onChange={guard((v: "none" | "taps" | "far") => setParams({ endShelf: v === "none" ? undefined : v }))} options={[{ value: "none", label: "None" }, { value: "taps", label: "Tap end" }, { value: "far", label: "Far end" }]} />
+        </Row>,
+      );
+      if (shelf) rows.push(<NumberField key="endShelfCm" label="Shelf width" value={Math.round(shelf.x1 - shelf.x0)} min={lo} max={hi} disabled={locked} onCommit={(endShelfCm) => setParams({ endShelfCm })} />);
+      else if (p.endShelf) rows.push(<p key="endShelfShort" className="text-[11px] text-muted">This bath is too short for a shelf as well.</p>);
     }
     rows.push(<p key="bathnote" className="text-[11px] text-muted">{bathroomType(cat, p).note}</p>);
   }
