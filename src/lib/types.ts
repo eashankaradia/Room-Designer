@@ -230,6 +230,96 @@ export type Polish = "matt" | "satin" | "gloss";
 
 export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
+/* ------------------------------ Outside of the house ------------------------------ */
+
+/** What an outside wall is faced with (see lib/exterior/walls.ts). */
+export type ExteriorMaterialId =
+  | "redBrick"
+  | "multiBrick"
+  | "buffBrick"
+  | "greyBrick"
+  | "blueBrick"
+  | "paintedBrick"
+  | "smoothRender"
+  | "texturedRender"
+  | "roughcast"
+  | "rubbleStone"
+  | "ashlarStone"
+  | "splitSlate"
+  | "timberBoards"
+  | "featherBoards"
+  | "charredTimber"
+  | "tileHanging"
+  | "cementPanels"
+  | "standingSeam";
+
+/** How its bricks, stones or boards are laid. */
+export type ExteriorPattern = "stretcher" | "thirdBond" | "flemish" | "english" | "stack" | "horizontal" | "vertical";
+export type ExteriorSheen = "matt" | "satin" | "gloss";
+
+export interface ExteriorWall {
+  material: ExteriorMaterialId;
+  color: string;
+  /** Left out, the usual one for the material. */
+  pattern?: ExteriorPattern;
+  /** Mortar between bricks or stones. */
+  mortarColor?: string;
+  sheen?: ExteriorSheen;
+  /** How weathered it is, 0 (just built) to 1. Left out, a little. */
+  weathering?: number;
+  /** How rough the surface is, 0 to 2 times the usual. */
+  texture?: number;
+}
+
+/** A side of the house in the house plan: the way it faces. */
+export type HouseFacing = "north" | "east" | "south" | "west";
+
+/** Colours a window or door had in a scheme, by the feature's id. */
+export type OpeningLook = { frameColor?: string; color?: string };
+
+/** What a roof is covered with (see lib/exterior/roof.ts). */
+export type RoofCoveringId = "clayTile" | "pantile" | "concreteTile" | "slate" | "shingle" | "seamedMetal" | "membrane" | "sedum";
+
+export interface ExteriorRoof {
+  /** Gable: walls carry on up to the ridge at each end. Hip: it slopes on every side. */
+  shape: "flat" | "gable" | "hip";
+  pitchDeg?: number;
+  /** How far it reaches out past the walls. */
+  overhangCm?: number;
+  covering?: RoofCoveringId;
+  color?: string;
+  /** The boards along its edges, and under them. */
+  trimColor?: string;
+  gutterColor?: string;
+  gutters?: boolean;
+  /** On the ridge of the main roof. */
+  chimneys?: 0 | 1 | 2;
+  weathering?: number;
+}
+
+export interface ExteriorDesign {
+  /** Every outside wall without a finish of its own. */
+  wall: ExteriorWall;
+  /** Walls with their own finish, by room and wall (see wallKey). */
+  walls?: Record<string, ExteriorWall>;
+  /** Left out, flat roofs. */
+  roof?: ExteriorRoof;
+  /** Which way the front faces. Left out, it is worked out from the front door and the road. */
+  front?: HouseFacing;
+}
+
+export interface ExteriorScheme {
+  id: string;
+  name: string;
+  design: ExteriorDesign;
+  /**
+   * How the windows and doors looked when this scheme was last put away. They are kept on the
+   * windows and doors themselves while it is in use, so the inside and outside can't differ.
+   */
+  openings?: Record<string, OpeningLook>;
+  createdAt: string;
+}
+
 /* --------------------------------- Lighting --------------------------------- */
 
 export type LightingPresetId = "daylight" | "brightDay" | "warmEvening" | "ambientEvening";
@@ -884,6 +974,15 @@ export interface ProceduralParams {
   hanging?: boolean;
   /** Home items (decoration): what the thing is. Left out, a plain vase. */
   decor?: DecorKind;
+  /** Vases and flowers, candles, ornaments, fruit bowls: which one (left out, the first of each list in lib/furniture/ornaments.ts). */
+  vaseShape?: VaseShape;
+  flowerKind?: FlowerKind;
+  candleKind?: CandleKind;
+  ornament?: OrnamentKind;
+  bowlFill?: BowlFill;
+  /** Books: how a row of them stands, and how many are in a stack. */
+  bookLay?: BookLay;
+  bookCount?: number;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
   /** Garage storage: which kind (see lib/furniture/garage.ts). Its bays, lockers or bikes across are `sections`, its shelves or drawers high `shelves`. */
@@ -1181,6 +1280,7 @@ export type DecorKind =
   | "booksRow"
   | "photoFrame"
   | "vase"
+  | "ornament"
   | "flowers"
   | "candles"
   | "bowl"
@@ -1448,7 +1548,14 @@ export type PlantSpecies =
   | "succulents"
   | "cactus";
 export type PlantSize = "small" | "medium" | "tall";
-export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl" | "tray";
+export type PotStyle = "cylinder" | "tapered" | "ribbed" | "rounded" | "square" | "footed" | "terracotta" | "basket" | "bowl" | "tray";
+export type VaseShape = "classic" | "bottle" | "cylinder" | "globe" | "urn" | "ribbed";
+export type FlowerKind = "roses" | "tulips" | "daisies" | "eucalyptus" | "pampas";
+export type CandleKind = "pillars" | "dinner" | "jars" | "tealights";
+export type OrnamentKind = "knot" | "arches" | "stones" | "birds" | "ball";
+export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
+/** A row of books: all upright, leaning here and there, or with a few lying flat among them. */
+export type BookLay = "upright" | "leaning" | "mixed";
 /** Ready-made wall art pictures. */
 export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
@@ -1761,6 +1868,9 @@ export interface Project {
   name: string;
   /** Rooms in the house view stay where they are: no dragging, turning or moving floors. */
   houseLocked?: boolean;
+  /** How the house looks from outside, one entry per scheme. Missing means it has never been chosen (see lib/exterior/design.ts). */
+  exteriors?: ExteriorScheme[];
+  activeExteriorId?: string;
   createdAt: string;
   updatedAt: string;
 }
