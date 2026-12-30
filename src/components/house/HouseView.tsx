@@ -36,7 +36,7 @@ import { ConnectionMarks, ConnectionsButton, ConnectionsPanel, useConnections } 
 import { ExteriorView, useOutsideRooms, type ExteriorPick, type ExteriorShot, type Shutter } from "../exterior/ExteriorView";
 import { ExteriorPresentBar } from "../exterior/ExteriorPresentBar";
 import { ExteriorPanel } from "../exterior/ExteriorPanel";
-import { entranceOf, frontOf, HOUSE_SIDES, SIDE_NAMES, wallsWithin, type WallReach } from "@/lib/exterior/design";
+import { entranceOf, frontOf, HOUSE_SIDES, reachFor, SIDE_NAMES, stretchesWithin, type WallReach } from "@/lib/exterior/design";
 import { useExterior } from "../viewport/garden/useExterior";
 import { boundsOf } from "@/lib/drawShapes";
 import { DrawnLength, DrawnRoom, DrawPanel, useRoomDrawing, type RoomDrawing } from "./RoomDrawing";
@@ -218,7 +218,7 @@ function useOutdoors(rooms: Room[], projectId: string | null) {
   const [picked, onPick] = React.useState<ExteriorPick | null>(null);
   const [reach, onReach] = React.useState<WallReach>("side");
   const [shot, setShot] = React.useState<ExteriorShot>({ from: "corner" });
-  const lit = React.useMemo(() => (picked?.kind === "wall" ? wallsWithin(outside, picked, reach, frontOf(rooms, design.front)) : []), [picked, reach, outside, rooms, design.front]);
+  const lit = React.useMemo(() => (picked?.kind === "wall" ? stretchesWithin(outside, design, picked, reachFor(design, reach), frontOf(rooms, design.front)) : []), [picked, reach, outside, rooms, design]);
   const hasDoor = !!entranceOf(outside, frontOf(rooms, design.front));
   return { setShot, hasDoor, view: { picked, lit, onPick, shot }, panel: { outside, picked, reach, onReach } };
 }

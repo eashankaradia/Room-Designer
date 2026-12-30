@@ -300,6 +300,76 @@ export function wallSurface(wall: ExteriorWall, size = 1024): Surface {
       return finish(c, cm, cm, relief);
     }
 
+    case "flint": {
+      // nodules split to show a dark, glassy face, set close in lime
+      const lay = stoneUnits(150, [8, 6.5, 9, 7, 8.5, 6, 7.5, 9.5, 7, 6.5, 8, 7.5, 9, 6, 8.5, 7, 9, 8.5, 6.5, 5], [0.8, 1.7], seeded);
+      const c = canvas(lay.wCm, lay.hCm, size, mortar, 0.96, 37);
+      const speck = blotches(c.w, c.h, 260, 260, c.rand);
+      const cloud = blotches(c.w, c.h, 50, 50, c.rand);
+      layUnits(c, lay.hCm, lay.units, {
+        joint: 1.3,
+        round: 2.4,
+        wobble: 0.5,
+        proud: 0.9,
+        uneven: 0.35,
+        rough: Math.min(rough, 0.5),
+        color: (r) => shaded(blend(base, r() < 0.35 ? [206, 200, 188] : [52, 56, 62], r() * 0.65), 1 + (r() - 0.5) * 0.24),
+        // a pale rind round the split face
+        face: (i, x, y) => [(speck[i] - 0.5) * 0.12 + (cloud[i] - 0.5) * 0.4 + (Math.min(x, y) < 1.5 ? 0.16 : 0), (cloud[i] - 0.5) * 0.5],
+      });
+      return finish(c, lay.wCm, lay.hCm, relief);
+    }
+
+    case "tudorFrame": {
+      // plaster between uprights, with a rail every 120 cm
+      const [wCm, hCm] = [180, 240];
+      const c = canvas(wCm, hCm, size, base, rough, 39);
+      const speck = blotches(c.w, c.h, 280, 280, c.rand);
+      const cloud = blotches(c.w, c.h, 20, 26, c.rand);
+      for (let i = 0; i < c.w * c.h; i++) {
+        const k = 1 + (cloud[i] - 0.5) * 0.09 + (speck[i] - 0.5) * 0.04;
+        for (let j = 0; j < 3; j++) c.color[i * 3 + j] *= k;
+        c.height[i] = (cloud[i] - 0.5) * 0.12 + (speck[i] - 0.5) * 0.03;
+      }
+      const beams = (units: Unit[], upright: boolean) =>
+        layUnits(c, hCm, units, {
+          joint: 0,
+          round: 0.5,
+          wobble: 0.45,
+          proud: 1.8,
+          uneven: 0.2,
+          rough: 0.85,
+          color: (r) => shaded(mortar, 1 + (r() - 0.5) * 0.3),
+          face: (i, x, y, seed) => { const g = grain(upright ? y : x, upright ? x : y, seed); return [g * 0.16 + (speck[i] - 0.5) * 0.2, g * 0.05]; },
+        });
+      beams([0, 45, 90, 135].flatMap((x) => [0, 120].map((y) => ({ x0: x + 16, x1: x + 29, y0: y, y1: y + 120 }))), true);
+      beams([0, 120].map((y) => ({ x0: 0, x1: wCm, y0: y, y1: y + 14 })), false);
+      return finish(c, wCm, hCm, relief);
+    }
+
+    case "timberSlats": {
+      const upright = w.pattern !== "horizontal";
+      const [slat, n, along] = [6, 30, 240];
+      const [wCm, hCm] = upright ? [slat * n, along] : [along, slat * n];
+      // dark behind the gaps
+      const c = canvas(wCm, hCm, size, [26, 24, 22], 0.95, 31);
+      const speck = blotches(c.w, c.h, 280, 280, c.rand);
+      layUnits(c, hCm, Array.from({ length: n }, (_, r) => {
+        const at = seeded() * along;
+        return upright ? { x0: r * slat, x1: (r + 1) * slat, y0: at, y1: at + along } : { x0: at, x1: at + along, y0: r * slat, y1: (r + 1) * slat };
+      }), {
+        joint: 1.8,
+        round: 0.2,
+        wobble: 0.02,
+        proud: 2.4,
+        uneven: 0.03,
+        rough,
+        color: (r) => shaded(base, 1 + (r() - 0.5) * 0.24),
+        face: (i, x, y, seed) => { const g = grain(upright ? y : x, upright ? x : y, seed); return [g * 0.1 + (speck[i] - 0.5) * 0.07, g * 0.02]; },
+      });
+      return finish(c, wCm, hCm, relief);
+    }
+
     case "rubbleStone":
     case "ashlarStone":
     case "splitSlate": {

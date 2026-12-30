@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, WINDOWS=1 of window frames and glass, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, HALVES=1 of a different top and bottom, WINDOWS=1 of window frames and glass, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -64,6 +64,37 @@ if (process.env.ROOFS === "1") {
     if (shape !== "Flat") await roof.getByRole("radio", { name: shape === "Gable" ? "Two" : "One", exact: true }).click();
     await settle(2500);
     for (const f of front) { await from(f); await shot(`roof-${shape.toLowerCase()}-${f.toLowerCase()}`); }
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
+if (process.env.HALVES === "1") {
+  // a different top and bottom, corner stones and a base
+  const sets = [
+    { wall: { material: "redBrick", color: "#a4553c" }, upper: { material: "smoothRender", color: "#eceae3" }, corners: { style: "stone" }, roof: { shape: "gable", covering: "slate" } },
+    { wall: { material: "multiBrick", color: "#9a5b45" }, upper: { material: "tudorFrame", color: "#ece5d3" }, band: { style: "timber" }, roof: { shape: "gable" }, plinth: { style: "brick", heightCm: 40 } },
+    { wall: { material: "flint", color: "#7d7f80" }, upper: { material: "smoothRender", color: "#b9c8cf" }, splitCm: 120, band: { style: "brick" }, corners: { style: "brick" }, plinth: { style: "painted", heightCm: 30 } },
+    { wall: { material: "smoothRender", color: "#c8c8c4" }, upper: { material: "timberSlats", color: "#a8744a" }, splitCm: 370, band: { style: "stone" }, plinth: { style: "stone", heightCm: 45 } },
+  ];
+  for (const [i, s] of sets.entries()) {
+    await page.evaluate((s) => {
+      const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+      const p = raw.state.projects.find((x) => x.id === raw.state.rooms[0].projectId);
+      p.exteriors = [{ id: "t", name: "Halves", createdAt: "", design: { front: "south", ...s } }];
+      p.activeExteriorId = "t";
+      localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+    }, s);
+    await page.reload();
+    await settle(2500);
+    if (!(await page.getByTestId("exterior-canvas").count())) {
+      await page.getByRole("button", { name: "House", exact: true }).first().click();
+      await page.getByRole("radio", { name: "Exterior" }).click();
+    }
+    await settle(3500);
+    await shot(`halves-${i}-corner`);
+    await from(i % 2 ? "Left" : "Front");
+    await shot(`halves-${i}-flat`);
   }
   check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
   await browser.close();
@@ -252,6 +283,27 @@ check((await design()).id === first.id && (await feature("Living window")).frame
 await page.keyboard.press("Control+z");
 await settle(600);
 check((await design()).id === d.id, "undo works out here too");
+
+const fold = async (id, name) => { if (!(await page.getByTestId(id).count())) await panel.getByRole("button", { name }).first().click(); };
+await fold("exterior-halves", /^Top and bottom$/i);
+const halves = page.getByTestId("exterior-halves");
+await halves.getByRole("switch", { name: /Different top and bottom/ }).click();
+await halves.getByRole("tab", { name: "Tiles and panels" }).click();
+await halves.getByRole("button", { name: /Hung clay tiles/ }).click();
+await settle();
+d = await design();
+check(d.design.upper.material === "tileHanging" && d.design.wall.material === "smoothRender", "the top can be finished differently from the bottom");
+await shot("halves");
+await halves.getByRole("radio", { name: "At a height" }).click();
+await halves.getByRole("radio", { name: "Stone", exact: true }).click();
+await settle(800);
+d = await design();
+check(d.design.splitCm > 100 && d.design.band.style === "stone", "they can meet at a height, with a band");
+await fold("exterior-corners", /^Corners and base$/i);
+await page.getByTestId("exterior-corners").getByRole("group", { name: "Corners" }).or(page.getByTestId("exterior-corners").getByRole("radiogroup", { name: "Corners" })).getByRole("radio", { name: "Stone" }).click();
+await settle(800);
+check((await design()).design.corners.style === "stone", "corners can have stones");
+await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}halves-page.png` });
 
 await roofFold();
 const roof = page.getByTestId("exterior-roof");

@@ -16,7 +16,7 @@ import { houseFromOutside, type OutsideRoom, type OutsideWall } from "@/lib/gard
 import { openingRect } from "@/lib/geometry/room";
 import { trimOf } from "@/lib/exterior/trim";
 import { houseTop } from "@/lib/exterior/roof";
-import { entranceOf, FACING_DIR, facingOf, frontOf, wallKey, type HouseSide } from "@/lib/exterior/design";
+import { entranceOf, FACING_DIR, facingOf, frontOf, wallKey, type HouseSide, type WallStretch } from "@/lib/exterior/design";
 import { RoomScene } from "../viewport/RoomScene";
 import { HouseRoomContext, type HouseRoomContextValue } from "../viewport/houseContext";
 import { LightingContext } from "../viewport/lightingContext";
@@ -30,7 +30,7 @@ import { outdoorColours } from "../viewport/Viewport3D";
 import { visiblePointerEvents } from "../viewport/pickVisible";
 
 /** What has been tapped on the outside of the house. */
-export type ExteriorPick = { kind: "wall"; roomId: string; wall: WallId } | { kind: "opening"; roomId: string; featureId: string } | { kind: "roof"; roomId: string };
+export type ExteriorPick = { kind: "wall"; roomId: string; wall: WallId; /** How far up it was tapped, cm above the ground. */ y: number } | { kind: "opening"; roomId: string; featureId: string } | { kind: "roof"; roomId: string };
 
 /** Where to look from: straight at one side, or from the front corner. A new object moves the camera even to the same place. */
 export interface ExteriorShot {
@@ -56,7 +56,7 @@ const TAP_SLIP = 6;
 const FOV = 38;
 
 /** The whole house from outside, standing among its gardens, drive and road. The same model the garden shows. */
-export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = null, turning = false, onCamera }: { /** Shown off at this time of day, out in the open: only to look at. */ presenting?: PresentMoment | null; /** Going slowly round it. */ turning?: boolean; /** Hands over the way to take a picture of the view. */ onCamera?: (take: Shutter | null) => void; rooms: Room[]; picked: ExteriorPick | null; /** Walls to outline, by key. */ lit: string[]; onPick: (p: ExteriorPick | null) => void; shot: ExteriorShot }) {
+export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = null, turning = false, onCamera }: { /** Shown off at this time of day, out in the open: only to look at. */ presenting?: PresentMoment | null; /** Going slowly round it. */ turning?: boolean; /** Hands over the way to take a picture of the view. */ onCamera?: (take: Shutter | null) => void; rooms: Room[]; picked: ExteriorPick | null; /** Stretches of wall to outline. */ lit: WallStretch[]; onPick: (p: ExteriorPick | null) => void; shot: ExteriorShot }) {
   const { canvasKey, watch } = useContextRecovery();
   const shadows = useUIStore((s) => s.settings.shadows);
   const quality = useUIStore((s) => s.settings.quality);
@@ -176,7 +176,7 @@ function House({ outside, projectId, onPick, lit }: { /** After dark, with the l
     const run = house.meshes[i].runs.find((r) => at >= r.start && at < r.start + r.count);
     if (!run) return;
     const { room, wall, on } = house.parts[run.part];
-    if (on) return onPick({ kind: "wall", roomId: room.room.id, wall: on.wall.id });
+    if (on) return onPick({ kind: "wall", roomId: room.room.id, wall: on.wall.id, y: e.eventObject.worldToLocal(e.point.clone()).y });
     if (!wall) return onPick({ kind: "roof", roomId: room.room.id });
     // where on the wall: a window or door there is what was meant, its sill and frame too
     const p = e.eventObject.worldToLocal(e.point.clone());
@@ -190,7 +190,7 @@ function House({ outside, projectId, onPick, lit }: { /** After dark, with the l
       if (clear && trimOf(design, x, room.room.house.level).canopy !== "none" && u > r.x0 - 36 && u < r.x1 + 36 && y < r.y1 + 110) return true;
       return u > x.offsetCm - 3 && u < x.offsetCm + x.widthCm + 3 && y > r.y0 - 6 && y < r.y1 + 1;
     });
-    onPick(f ? { kind: "opening", roomId: room.room.id, featureId: f.id } : { kind: "wall", roomId: room.room.id, wall: wall.wall.id });
+    onPick(f ? { kind: "opening", roomId: room.room.id, featureId: f.id } : { kind: "wall", roomId: room.room.id, wall: wall.wall.id, y: p.y });
   };
   return (
     <group scale={1 / CM_PER_UNIT} name="house-outside">
@@ -248,7 +248,7 @@ function stretches(w: OutsideWall): [number, number][] {
   return out;
 }
 
-function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: ExteriorPick | null; lit: string[] }) {
+function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: ExteriorPick | null; lit: WallStretch[] }) {
   const geometry = React.useMemo(() => {
     const pts: number[] = [];
     const box = (r: OutsideRoom, w: OutsideWall, x0: number, x1: number, y0: number, y1: number, out: number) => {
@@ -262,7 +262,10 @@ function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: Ext
         if (picked?.kind === "opening" && picked.roomId === r.room.id) {
           const f = w.features.find((x) => x.id === picked.featureId);
           if (f) box(r, w, f.offsetCm - 2, f.offsetCm + f.widthCm + 2, f.elevationCm - 2, f.elevationCm + f.heightCm + 2, w.thick + 1.5 + (f.type === "bayWindow" ? f.projectionCm : 0));
-        } else if (picked?.kind === "wall" && lit.includes(wallKey(r.room.id, w.wall.id))) for (const [x0, x1] of stretches(w)) box(r, w, x0, x1, Math.max(0, w.y0), w.y1, w.thick + 1.5);
+        } else if (picked?.kind === "wall") {
+          const key = wallKey(r.room.id, w.wall.id);
+          for (const s of lit) if (s.key === key || s.key === `${key}^`) for (const [x0, x1] of stretches(w)) box(r, w, x0, x1, Math.max(0, s.from - r.floor), s.to - r.floor, w.thick + 1.5);
+        }
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));

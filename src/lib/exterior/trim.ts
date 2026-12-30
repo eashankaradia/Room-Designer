@@ -103,3 +103,15 @@ export const detailBrick = (wall: ExteriorWall, color?: string): ExteriorWall =>
   const own: ExteriorWall = /Brick/.test(wall.material) ? wall : { material: "redBrick", color: "#a4553c" };
   return { ...own, pattern: "stack", color: color || own.color };
 };
+
+/** The same bricks laid as a wall is. */
+export const detailWall = (wall: ExteriorWall, color?: string): ExteriorWall => ({ ...detailBrick(wall, color), pattern: "stretcher" });
+
+export const BAND_TIMBER = "#4a372b";
+
+/** What a course round the foot of the house is made of. */
+export function plinthWall(p: NonNullable<ExteriorDesign["plinth"]>, wall: ExteriorWall): ExteriorWall {
+  if (p.style === "painted") return { material: "smoothRender", color: p.color ?? "#3b3d3f" };
+  if (p.style === "stone") return { material: "ashlarStone", color: p.color ?? "#d2c3a2" };
+  return p.color ? { material: "blueBrick", color: p.color } : { material: "blueBrick", color: "#4d5058", ...(wall.weathering !== undefined && { weathering: wall.weathering }) };
+}

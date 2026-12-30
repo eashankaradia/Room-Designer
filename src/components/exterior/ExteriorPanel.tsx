@@ -1,20 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { Check, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpDown, Check, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Button, ColorField, cx, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
 import type { DoorDesign, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room } from "@/lib/types";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
-import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, wallOf, wallsWithin, withWalls, type WallReach } from "@/lib/exterior/design";
-import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, SHEEN_NAMES } from "@/lib/exterior/walls";
-import { CANOPIES, detailBrick, HEADS, SILLS, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
+import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withHalves, withWalls, type HouseHalf, type WallReach } from "@/lib/exterior/design";
+import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, secondColour, SHEEN_NAMES } from "@/lib/exterior/walls";
+import { BAND_TIMBER, CANOPIES, detailBrick, HEADS, plinthWall, SILLS, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
 import { DOOR_DESIGNS } from "@/lib/joineryChoices";
 import { FittingsField, FrameWidthField, GlassField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterior/roof";
 import { roofSurface, wallSurface } from "@/lib/exterior/surface";
-import { levelName } from "@/lib/house";
+import { levelName, storeyHeights } from "@/lib/house";
+import { isGarden } from "@/lib/garden/boundaries";
 import { useExterior } from "../viewport/garden/useExterior";
 import type { ExteriorPick } from "./ExteriorView";
 
@@ -31,8 +32,10 @@ export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReac
       ) : (
         <p className="border-b border-line px-4 py-3 text-[12.5px] leading-snug text-ink-soft">Tap a wall, window, door or the roof to change it, or start from a scheme.</p>
       )}
+      <Halves projectId={projectId} rooms={rooms} outside={outside} />
       <Schemes projectId={projectId} rooms={rooms} outside={outside} />
       {picked?.kind !== "roof" && <RoofSection projectId={projectId} picked={false} />}
+      <CornersAndBase projectId={projectId} />
       <FloorBand projectId={projectId} rooms={rooms} />
       <FrontChoice projectId={projectId} rooms={rooms} />
     </div>
@@ -86,6 +89,7 @@ const REACHES: { value: WallReach; label: string }[] = [
   { value: "part", label: "This wall" },
   { value: "side", label: "This side" },
   { value: "floor", label: "This floor" },
+  { value: "half", label: "All of this half" },
   { value: "house", label: "All" },
 ];
 
@@ -93,64 +97,162 @@ function WallSection({ projectId, rooms, outside, picked, reach, onReach }: { pr
   const design = useExterior(projectId);
   const setExterior = useProjectStore((s) => s.setExterior);
   const front = frontOf(rooms, design.front);
-  const now = wallOf(design, picked.roomId, picked.wall);
-  const w = completeWall(now);
-  const def = exteriorMaterialDef(w.material);
-  const [group, setGroup] = React.useState(def.group);
   const on = outside.find((r) => r.room.id === picked.roomId);
   const wall = on?.walls.find((x) => x.wall.id === picked.wall);
   if (!on || !wall) return null;
-  const keys = wallsWithin(outside, { roomId: picked.roomId, wall: picked.wall }, reach, front);
-  const set = (next: ExteriorWall | null) => setExterior(projectId, (d) => withWalls(d, keys, reach, next));
-  const own = keys.some((k) => design.walls?.[k]);
+  const stretch = stretchAt(stretchesOf(design, picked.roomId, picked.wall, placeOf(on, wall)), picked.y);
+  const far = reachFor(design, reach);
+  const reached = stretchesWithin(outside, design, picked, far, front);
+  const set = (next: ExteriorWall | null) => setExterior(projectId, (d) => withWalls(d, reached, far, next));
+  const own = reached.some((x) => design.walls?.[x.key]);
+  const reaches = REACHES.filter((r) => (design.upper ? r.value !== "floor" && r.value !== "house" : r.value !== "half" && (r.value !== "floor" || outside.some((o) => o.room.house.level > 0))));
   return (
-    <Section title={`${SIDE_NAMES[sideOf(wall, front)]} wall, ${on.room.name}`} fixed action={own && reach !== "house" ? <Button size="sm" variant="ghost" onClick={() => set(null)}><RotateCcw className="h-3.5 w-3.5" /> Reset</Button> : undefined}>
+    <Section title={`${SIDE_NAMES[sideOf(wall, front)]} wall, ${on.room.name}`} fixed action={own && far !== "house" ? <Button size="sm" variant="ghost" onClick={() => set(null)}><RotateCcw className="h-3.5 w-3.5" /> Reset</Button> : undefined}>
       <div className="space-y-4">
         <div>
           <span className={label}>Change</span>
-          <div className="mt-1 [&_button]:px-2"><Segmented<WallReach> ariaLabel="How much of the house" value={reach} onChange={onReach} options={on.room.house.level === 0 && !outside.some((r) => r.room.house.level > 0) ? REACHES.filter((r) => r.value !== "floor") : REACHES} /></div>
-          {reach === "floor" && <p className="mt-1 text-[11.5px] text-muted">{levelName(on.room.house.level)}</p>}
+          <div className="mt-1 [&_button]:px-2"><Segmented<WallReach> ariaLabel="How much of the house" value={far} onChange={onReach} options={reaches.map((r) => (r.value === "half" ? { ...r, label: `All of the ${stretch.half}` } : r))} /></div>
+          {far === "floor" && <p className="mt-1 text-[11.5px] text-muted">{levelName(on.room.house.level)}</p>}
+          {design.upper && far !== "half" && <p className="mt-1 text-[11.5px] text-muted">Only the {stretch.half} half changes.</p>}
         </div>
-        <div>
-          <div className="mb-2 flex flex-wrap gap-1" role="tablist" aria-label="Kind of finish">
-            {EXTERIOR_GROUPS.map((g) => (
-              <button key={g} role="tab" aria-selected={group === g} onClick={() => setGroup(g)} className={cx("rounded-md px-2 py-1 text-[12px] font-medium", group === g ? "bg-ink text-canvas" : "bg-panel text-ink-soft hover:text-ink")}>
-                {g}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {EXTERIOR_MATERIALS.filter((m) => m.group === group).map((m) => (
-              <button key={m.id} type="button" aria-pressed={w.material === m.id} onClick={() => w.material !== m.id && set(inMaterial(m.id, now))} className={cx("overflow-hidden rounded-lg border text-left", w.material === m.id ? "border-ink ring-1 ring-ink" : "border-line hover:border-line-strong")}>
-                <SurfacePicture wall={{ material: m.id, color: m.color }} className="h-14 w-full" />
-                <span className="block px-1.5 py-1 text-[11px] leading-tight text-ink">{m.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <Colours name="Colour" value={w.color} colors={def.colors} onChange={(color) => set({ ...now, color })} />
-        {def.patterns && def.patterns.length > 1 && (
-          <div>
-            <FieldLabel>{def.group === "Brick" ? "Brick pattern" : "Laid"}</FieldLabel>
-            <Select ariaLabel="Pattern" value={w.pattern} onChange={(pattern) => set({ ...now, pattern })} options={def.patterns.map((p) => ({ value: p, label: PATTERN_NAMES[p] }))} />
-          </div>
-        )}
-        {def.mortar && <Colours name="Mortar" value={w.mortarColor} onChange={(mortarColor) => set({ ...now, mortarColor })} />}
-        <div>
-          <FieldLabel>Finish</FieldLabel>
-          <Segmented ariaLabel="Finish" value={w.sheen} onChange={(sheen) => set({ ...now, sheen })} options={(["matt", "satin", "gloss"] as const).map((v) => ({ value: v, label: SHEEN_NAMES[v] }))} />
-        </div>
-        <SettledSlider name="Texture" value={w.texture} min={0} max={2} onChange={(texture) => set({ ...now, texture })} format={(v) => (v < 0.3 ? "Flat" : v < 0.8 ? "Soft" : v <= 1.2 ? "Natural" : "Strong")} />
-        <SettledSlider name="Weathering" value={w.weathering} min={0} max={1} onChange={(weathering) => set({ ...now, weathering })} format={weatherName} />
+        <FinishFields key={stretch.key} value={stretch.wall} onChange={set} />
       </div>
     </Section>
   );
 }
 
+/** A finish for a wall: what it is made of, its colours and how it is laid. */
+function FinishFields({ value: now, onChange }: { value: ExteriorWall; onChange: (next: ExteriorWall) => void }) {
+  const w = completeWall(now);
+  const def = exteriorMaterialDef(w.material);
+  const [group, setGroup] = React.useState(def.group);
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-2 flex flex-wrap gap-1" role="tablist" aria-label="Kind of finish">
+          {EXTERIOR_GROUPS.map((g) => (
+            <button key={g} role="tab" aria-selected={group === g} onClick={() => setGroup(g)} className={cx("rounded-md px-2 py-1 text-[12px] font-medium", group === g ? "bg-ink text-canvas" : "bg-panel text-ink-soft hover:text-ink")}>
+              {g}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {EXTERIOR_MATERIALS.filter((m) => m.group === group).map((m) => (
+            <button key={m.id} type="button" aria-pressed={w.material === m.id} onClick={() => w.material !== m.id && onChange(inMaterial(m.id, now))} className={cx("overflow-hidden rounded-lg border text-left", w.material === m.id ? "border-ink ring-1 ring-ink" : "border-line hover:border-line-strong")}>
+              <SurfacePicture wall={{ material: m.id, color: m.color }} className="h-14 w-full" />
+              <span className="block px-1.5 py-1 text-[11px] leading-tight text-ink">{m.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Colours name="Colour" value={w.color} colors={def.colors} onChange={(color) => onChange({ ...now, color })} />
+      {def.patterns && def.patterns.length > 1 && (
+        <div>
+          <FieldLabel>{def.group === "Brick" ? "Brick pattern" : "Laid"}</FieldLabel>
+          <Select ariaLabel="Pattern" value={w.pattern} onChange={(pattern) => onChange({ ...now, pattern })} options={def.patterns.map((p) => ({ value: p, label: PATTERN_NAMES[p] }))} />
+        </div>
+      )}
+      {def.mortar && <Colours name={secondColour(def.id)} value={w.mortarColor} onChange={(mortarColor) => onChange({ ...now, mortarColor })} />}
+      <div>
+        <FieldLabel>Finish</FieldLabel>
+        <Segmented ariaLabel="Finish" value={w.sheen} onChange={(sheen) => onChange({ ...now, sheen })} options={(["matt", "satin", "gloss"] as const).map((v) => ({ value: v, label: SHEEN_NAMES[v] }))} />
+      </div>
+      <SettledSlider name="Texture" value={w.texture} min={0} max={2} onChange={(texture) => onChange({ ...now, texture })} format={(v) => (v < 0.3 ? "Flat" : v < 0.8 ? "Soft" : v <= 1.2 ? "Natural" : "Strong")} />
+      <SettledSlider name="Weathering" value={w.weathering} min={0} max={1} onChange={(weathering) => onChange({ ...now, weathering })} format={weatherName} />
+    </div>
+  );
+}
+
+/* ----------------------------- Top and bottom ----------------------------- */
+
+/** The bottom and top halves of the house in finishes of their own, and where they meet. */
+function Halves({ projectId, rooms, outside }: { projectId: string; rooms: Room[]; outside: OutsideRoom[] }) {
+  const design = useExterior(projectId);
+  const setExterior = useProjectStore((s) => s.setExterior);
+  const [open, setOpen] = React.useState<HouseHalf | null>(null);
+  const upstairs = rooms.some((r) => r.house.level > 0);
+  const highest = Math.max(200, ...outside.map((r) => r.floor + r.top));
+  const change = (patch: Partial<ExteriorDesign>) => setExterior(projectId, (d) => ({ ...d, ...patch }));
+  const start = Math.round(Math.min(...outside.filter((r) => r.room.house.level > 0).map((r) => r.floor), highest / 2) / 5) * 5;
+  const halves = [{ half: "top" as const, name: "Top", wall: design.upper }, { half: "bottom" as const, name: "Bottom", wall: design.wall }];
+  return (
+    <Section title="Top and bottom" fold="exterior-halves">
+      <div className="space-y-3" data-testid="exterior-halves">
+        <Switch label="Different top and bottom" description="Two finishes, such as brick with render above" checked={!!design.upper} onChange={(on) => { setExterior(projectId, (d) => withHalves(d, on, upstairs)); setOpen(on ? "top" : null); }} />
+        {design.upper && (
+          <>
+            <div className="overflow-hidden rounded-lg border border-line">
+              {halves.map(({ half, name, wall }) => (
+                <button key={half} type="button" aria-label={`${name} half`} aria-expanded={open === half} onClick={() => setOpen(open === half ? null : half)} className={cx("flex w-full items-center gap-3 p-1.5 text-left", half === "top" && "border-b border-line", open === half && "bg-panel")}>
+                  <SurfacePicture wall={wall!} className="h-12 w-20 shrink-0 rounded" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12.5px] font-medium text-ink">{name}</span>
+                    <span className="block truncate text-[11.5px] text-muted">{exteriorMaterialDef(wall!.material).name}</span>
+                  </span>
+                  <Pencil aria-hidden className="mr-1 h-3.5 w-3.5 text-ink-soft" />
+                </button>
+              ))}
+            </div>
+            {open && <FinishFields key={open} value={open === "top" ? design.upper : design.wall} onChange={(wall) => setExterior(projectId, (d) => withHalf(d, outside, open, wall))} />}
+            <Button size="sm" onClick={() => setExterior(projectId, swapHalves)}><ArrowUpDown className="h-3.5 w-3.5" /> Swap top and bottom</Button>
+            <div>
+              <FieldLabel>They meet</FieldLabel>
+              {upstairs && <Segmented ariaLabel="Where they meet" value={design.splitCm === undefined ? "floors" : "height"} onChange={(v) => change({ splitCm: v === "floors" ? undefined : start })} options={[{ value: "floors", label: "Between floors" }, { value: "height", label: "At a height" }]} />}
+              {design.splitCm !== undefined && <div className="mt-2"><SettledSlider name="Height from the ground" value={design.splitCm} min={30} max={Math.floor((highest - 30) / 5) * 5} step={5} onChange={(splitCm) => change({ splitCm })} format={(v) => `${(v / 100).toFixed(2)} m`} /></div>}
+            </div>
+            <BandFields design={design} name="Band where they meet" change={(band) => change({ band })} />
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** Stones up the corners, and a course round the foot of the house. */
+function CornersAndBase({ projectId }: { projectId: string }) {
+  const design = useExterior(projectId);
+  const setExterior = useProjectStore((s) => s.setExterior);
+  const change = (patch: Partial<ExteriorDesign>) => setExterior(projectId, (d) => ({ ...d, ...patch }));
+  const { corners, plinth } = design;
+  const base = plinth && plinthWall(plinth, design.wall);
+  return (
+    <Section title="Corners and base" fold="exterior-corners">
+      <div className="space-y-4" data-testid="exterior-corners">
+        <div className="space-y-2">
+          <FieldLabel>Corners</FieldLabel>
+          <Segmented ariaLabel="Corners" value={corners?.style ?? "none"} onChange={(v) => change({ corners: v === "none" ? undefined : { style: v } })} options={[{ value: "none", label: "Plain" }, { value: "stone", label: "Stone" }, { value: "brick", label: "Brick" }]} />
+          {corners && <Colours name="Corner colour" value={corners.color ?? (corners.style === "stone" ? STONES[0].hex : detailBrick(design.wall).color)} colors={corners.style === "stone" ? STONES : BRICKS} onChange={(color) => change({ corners: { ...corners, color } })} />}
+        </div>
+        <div className="space-y-2">
+          <FieldLabel>Base of the walls</FieldLabel>
+          <Segmented ariaLabel="Base of the walls" value={plinth?.style ?? "none"} onChange={(v) => change({ plinth: v === "none" ? undefined : { style: v, heightCm: plinth?.heightCm ?? 30 } })} options={[{ value: "none", label: "None" }, { value: "painted", label: "Painted" }, { value: "brick", label: "Brick" }, { value: "stone", label: "Stone" }]} />
+          {plinth && base && (
+            <>
+              <Colours name="Base colour" value={base.color} colors={plinth.style === "painted" ? BASES : exteriorMaterialDef(base.material).colors} onChange={(color) => change({ plinth: { ...plinth, color } })} />
+              <SettledSlider name="Base height" value={plinth.heightCm} min={15} max={100} step={5} onChange={(heightCm) => change({ plinth: { ...plinth, heightCm } })} format={(v) => `${Math.round(v)} cm`} />
+            </>
+          )}
+        </div>
+      </div>
+    </Section>
+  );
+}
+const BASES = [{ name: "Charcoal", hex: "#3b3d3f" }, { name: "Black", hex: "#232527" }, { name: "Grey", hex: "#8b8f90" }, { name: "White", hex: "#eceae3" }, { name: "Stone", hex: "#cfc6b8" }];
+
 const pictures = new Map<string, string>();
 /** A small picture of a finish, drawn when the page has a moment. */
 function SurfacePicture({ wall, className }: { wall: ExteriorWall; className?: string }) {
   return <Picture of={JSON.stringify(wall)} color={wall.color} className={className} />;
+}
+/** The walls of a scheme: one finish, or the top over the bottom. */
+function TwoTone({ design, className }: { design: ExteriorDesign; className: string }) {
+  if (!design.upper) return <SurfacePicture wall={design.wall} className={className} />;
+  return (
+    <span aria-hidden className={cx("flex flex-col overflow-hidden", className)}>
+      <SurfacePicture wall={design.upper} className="min-h-0 flex-1" />
+      <SurfacePicture wall={design.wall} className="min-h-0 flex-1" />
+    </span>
+  );
 }
 function RoofPicture({ covering, color, className }: { covering: RoofCoveringId; color: string; className?: string }) {
   return <Picture of={JSON.stringify({ covering, color })} color={color} className={className} />;
@@ -293,7 +395,9 @@ function Details({ design, rooms, room, f, change }: { design: ExteriorDesign; r
   const can = trimsFor(f, level);
   const t = trimOf(design, f, level);
   const set = (patch: OpeningTrim) => change((d) => withTrim(d, f.id, patch));
-  const brick = detailBrick(wallOf(design, room.id, f.wall)).color;
+  const floor = storeyHeights(rooms.filter((r) => !isGarden(r))).get(level) ?? 0;
+  const at = stretchAt(stretchesOf(design, room.id, f.wall, { level, y0: floor, y1: floor + room.ceilingHeightCm }), floor + f.elevationCm).wall;
+  const brick = detailBrick(at).color;
   const colours = (made: string) => (/soldier|brick/.test(made) ? BRICKS : made === "timber" ? TIMBERS : made === "slate" ? undefined : made === "painted" ? TRIMS : STONES);
   return (
     <div className="space-y-4 border-t border-line pt-3" data-testid="exterior-details">
@@ -334,19 +438,29 @@ function Details({ design, rooms, room, f, change }: { design: ExteriorDesign; r
   );
 }
 
-/** A course of brick or stone along the walls between floors. */
+/** A course of brick, stone or timber along the walls. */
+function BandFields({ design, name, change }: { design: ExteriorDesign; name: string; change: (band: ExteriorDesign["band"]) => void }) {
+  const band = design.band;
+  const own = band && (band.style === "brick" ? detailBrick(design.wall).color : band.style === "timber" ? BAND_TIMBER : STONES[0].hex);
+  return (
+    <div className="space-y-3">
+      <div>
+        <FieldLabel>{name}</FieldLabel>
+        <Segmented ariaLabel={name} value={band?.style ?? "none"} onChange={(v) => change(v === "none" ? undefined : { style: v })} options={[{ value: "none", label: "None" }, { value: "brick", label: "Brick" }, { value: "stone", label: "Stone" }, { value: "timber", label: "Timber" }]} />
+      </div>
+      {band && <Colours name="Band colour" value={band.color ?? own!} colors={band.style === "brick" ? BRICKS : band.style === "timber" ? TIMBERS : STONES} onChange={(color) => change({ ...band, color })} />}
+    </div>
+  );
+}
+
+/** The band between floors, for a house in one finish; with two it is under Top and bottom. */
 function FloorBand({ projectId, rooms }: { projectId: string; rooms: Room[] }) {
   const design = useExterior(projectId);
   const setExterior = useProjectStore((s) => s.setExterior);
-  if (!rooms.some((r) => r.house.level > 0)) return null;
-  const set = (band: ExteriorDesign["band"]) => setExterior(projectId, (d) => ({ ...d, band }));
-  const band = design.band;
+  if (design.upper || !rooms.some((r) => r.house.level > 0)) return null;
   return (
     <Section title="Band between floors" fold="exterior-band">
-      <div className="space-y-3" data-testid="exterior-band">
-        <Segmented ariaLabel="Band between floors" value={band?.style ?? "none"} onChange={(v) => set(v === "none" ? undefined : { style: v })} options={[{ value: "none", label: "None" }, { value: "brick", label: "Brick" }, { value: "stone", label: "Stone" }]} />
-        {band && <Colours name="Band colour" value={band.color ?? (band.style === "brick" ? detailBrick(design.wall).color : STONES[0].hex)} colors={band.style === "brick" ? BRICKS : STONES} onChange={(color) => set({ ...band, color })} />}
-      </div>
+      <div data-testid="exterior-band"><BandFields design={design} name="Band between floors" change={(band) => setExterior(projectId, (d) => ({ ...d, band }))} /></div>
     </Section>
   );
 }
@@ -368,7 +482,7 @@ function Schemes({ projectId, rooms, outside }: { projectId: string; rooms: Room
             const on = s.id === (active?.id ?? "");
             return (
               <li key={s.id} className={cx("flex items-center gap-2 rounded-lg border p-1", on ? "border-ink" : "border-line")}>
-                <SurfacePicture wall={s.design.wall} className="h-8 w-10 shrink-0 rounded" />
+                <TwoTone design={s.design} className="h-8 w-10 shrink-0 rounded" />
                 {renaming === s.id && s.id ? (
                   <input
                     autoFocus
@@ -402,7 +516,7 @@ function Schemes({ projectId, rooms, outside }: { projectId: string; rooms: Room
               addExterior(projectId, r.name, { ...made, design: { ...made.design, ...houseParts(design) } });
             }} className="overflow-hidden rounded-lg border border-line text-left hover:border-line-strong">
               <span className="relative block">
-                <SurfacePicture wall={r.design.wall} className="h-14 w-full" />
+                <TwoTone design={r.design} className="h-14 w-full" />
                 <span className="absolute bottom-1.5 right-1.5 flex gap-1">
                   {[r.windows, r.door].map((c, i) => <span key={i} className="h-4 w-4 rounded border border-white/70" style={{ background: c }} />)}
                 </span>

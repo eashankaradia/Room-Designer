@@ -9,14 +9,62 @@ import { houseWalls } from "../sharedDoors";
  */
 
 export const wallKey = (roomId: string, wall: WallId) => `${roomId}/${wall}`;
-export const wallOf = (design: ExteriorDesign, roomId: string, wall: WallId): ExteriorWall => design.walls?.[wallKey(roomId, wall)] ?? design.wall;
+
+/** The house can have one finish on its bottom half and another on its top half. */
+export type HouseHalf = "bottom" | "top";
+/** A stretch of a wall in one finish, from and to in cm above the ground. `key` is where a finish of its own is kept. */
+export interface WallStretch {
+  from: number;
+  to: number;
+  half: HouseHalf;
+  key: string;
+  wall: ExteriorWall;
+}
+/** Where a wall is: its storey, and its bottom and top in cm above the ground. */
+export interface WallPlace {
+  level: number;
+  y0: number;
+  y1: number;
+}
+
+/** A wall's finishes from the bottom up: one, or two where the halves of the house meet part of the way up it. */
+export function stretchesOf(design: ExteriorDesign, roomId: string, wall: WallId, { level, y0, y1 }: WallPlace): WallStretch[] {
+  const at = design.splitCm;
+  const plain = wallKey(roomId, wall);
+  const make = (half: HouseHalf, from: number, to: number, key = plain): WallStretch => ({ from, to, half, key, wall: design.walls?.[key] ?? (half === "top" ? design.upper! : design.wall) });
+  if (!design.upper) return [make("bottom", y0, y1)];
+  if (at === undefined) return [make(level > 0 ? "top" : "bottom", y0, y1)];
+  if (at <= y0 + 2) return [make("top", y0, y1)];
+  if (at >= y1 - 2) return [make("bottom", y0, y1)];
+  return [make("bottom", y0, at), make("top", at, y1, `${plain}^`)];
+}
+
+/** The stretch of a wall at a height. */
+export const stretchAt = (stretches: WallStretch[], y: number) => stretches.find((s) => y < s.to) ?? stretches[stretches.length - 1];
+/** Its biggest stretch, for what can only show one. */
+export const mainStretch = (stretches: WallStretch[]) => stretches.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a));
+export const placeOf = (r: Pick<OutsideRoom, "room" | "floor">, w: Pick<OutsideWall, "y0" | "y1">): WallPlace => ({ level: r.room.house.level, y0: r.floor + w.y0, y1: r.floor + w.y1 });
+
+/** The house with a different top half, or all one again. A house with no upstairs is divided part of the way up. */
+export function withHalves(design: ExteriorDesign, on: boolean, upstairs: boolean): ExteriorDesign {
+  if (!on) return { ...design, upper: undefined, splitCm: undefined, walls: dropTops(design.walls) };
+  const like = /Render/.test(design.wall.material) ? ({ material: "timberBoards", color: "#a8744a" } as const) : ({ material: "smoothRender", color: "#eceae3" } as const);
+  return { ...design, upper: design.upper ?? like, splitCm: upstairs ? design.splitCm : (design.splitCm ?? 120) };
+}
+const dropTops = (walls: ExteriorDesign["walls"]) => {
+  const left = Object.entries(walls ?? {}).filter(([k]) => !k.endsWith("^"));
+  return left.length ? Object.fromEntries(left) : undefined;
+};
+/** Top for bottom. Walls with a finish of their own keep it. */
+export const swapHalves = (design: ExteriorDesign): ExteriorDesign => (design.upper ? { ...design, wall: design.upper, upper: design.wall } : design);
 
 export function activeExterior(project: Pick<Project, "exteriors" | "activeExteriorId"> | null | undefined): ExteriorScheme | null {
   return project?.exteriors?.find((s) => s.id === project.activeExteriorId) ?? project?.exteriors?.[0] ?? null;
 }
 
 /** What belongs to the house itself, whatever it is dressed in: kept when a ready-made scheme is chosen. */
-export const houseParts = ({ front, roof, windowTrim, trims, band }: ExteriorDesign): Partial<ExteriorDesign> => ({ front, roof, windowTrim, trims, band });
+export const houseParts = ({ front, roof, windowTrim, trims, band, corners, plinth, splitCm }: ExteriorDesign): Partial<ExteriorDesign> =>
+  Object.fromEntries(Object.entries({ front, roof, windowTrim, trims, band, corners, plinth, splitCm }).filter(([, v]) => v !== undefined));
 
 /* ---------------------------------- Sides --------------------------------- */
 
@@ -78,7 +126,9 @@ export const sideOf = (w: Pick<OutsideWall, "wall">, front: HouseFacing): HouseS
 /* ------------------------------ Choosing walls ----------------------------- */
 
 /** How much of the house a change is for, starting from the wall that was tapped. */
-export type WallReach = "part" | "side" | "floor" | "house";
+export type WallReach = "part" | "side" | "floor" | "half" | "house";
+/** With two halves, a change never reaches from one into the other. */
+export const reachFor = (design: ExteriorDesign, reach: WallReach): WallReach => (design.upper ? (reach === "floor" || reach === "house" ? "half" : reach) : reach === "half" ? "house" : reach);
 
 /** Is anything of this wall seen from outside? */
 export const isSeen = (w: OutsideWall): boolean => {
@@ -91,26 +141,34 @@ export const isSeen = (w: OutsideWall): boolean => {
   return from < w.x1 - 1;
 };
 
-/** The walls a change reaches, by key. */
-export function wallsWithin(outside: OutsideRoom[], at: { roomId: string; wall: WallId }, reach: WallReach, front: HouseFacing): string[] {
-  if (reach === "part") return [wallKey(at.roomId, at.wall)];
-  const all = outside.flatMap((r) => r.walls.filter(isSeen).map((wall) => ({ room: r.room, wall })));
+/** The stretches of wall a change reaches, starting from the one tapped at height `y`. */
+export function stretchesWithin(outside: OutsideRoom[], design: ExteriorDesign, at: { roomId: string; wall: WallId; y: number }, reach: WallReach, front: HouseFacing): WallStretch[] {
+  const all = outside.flatMap((r) => r.walls.filter(isSeen).map((wall) => ({ room: r.room, wall, stretches: stretchesOf(design, r.room.id, wall.wall.id, placeOf(r, wall)) })));
   const tapped = all.find((x) => x.room.id === at.roomId && x.wall.wall.id === at.wall);
   if (!tapped) return [];
-  const same = reach === "house" ? all : reach === "floor" ? all.filter((x) => x.room.house.level === tapped.room.house.level) : all.filter((x) => sideOf(x.wall, front) === sideOf(tapped.wall, front));
-  return same.map((x) => wallKey(x.room.id, x.wall.wall.id));
+  const on = stretchAt(tapped.stretches, at.y);
+  if (reach === "part") return [on];
+  const same = reach === "floor" ? all.filter((x) => x.room.house.level === tapped.room.house.level) : reach === "side" ? all.filter((x) => sideOf(x.wall, front) === sideOf(tapped.wall, front)) : all;
+  return same.flatMap((x) => x.stretches.filter((s) => reach === "house" || s.half === on.half));
 }
 
-/** The design with these walls in a finish; `null` puts them back to the house's own. The whole house takes it as its own, and no wall keeps another. */
-export function withWalls(design: ExteriorDesign, keys: string[], reach: WallReach, wall: ExteriorWall | null): ExteriorDesign {
+/** The design with these stretches in a finish; `null` puts them back to the house's own. The whole house, or half of it, takes it as its own, and nothing in it keeps another. */
+export function withWalls(design: ExteriorDesign, reached: Pick<WallStretch, "key" | "half">[], reach: WallReach, wall: ExteriorWall | null): ExteriorDesign {
   if (reach === "house" && wall) return { ...design, wall, walls: undefined };
   const walls = { ...design.walls };
-  for (const k of keys) {
-    if (wall) walls[k] = wall;
-    else delete walls[k];
+  for (const { key } of reached) {
+    if (wall && reach !== "half") walls[key] = wall;
+    else delete walls[key];
   }
-  return { ...design, walls: Object.keys(walls).length ? walls : undefined };
+  const next = { ...design, walls: Object.keys(walls).length ? walls : undefined };
+  return reach === "half" && wall && reached.length ? { ...next, [reached[0].half === "top" ? "upper" : "wall"]: wall } : next;
 }
+
+/** One half in a finish, and nothing in it keeps another. */
+export const withHalf = (design: ExteriorDesign, outside: OutsideRoom[], half: HouseHalf, wall: ExteriorWall): ExteriorDesign => {
+  const reached = outside.flatMap((r) => r.walls.flatMap((w) => stretchesOf(design, r.room.id, w.wall.id, placeOf(r, w)))).filter((s) => s.half === half);
+  return { ...withWalls(design, reached, "half", null), [half === "top" ? "upper" : "wall"]: wall };
+};
 
 /* ---------------------------- Windows and doors --------------------------- */
 
@@ -162,18 +220,19 @@ export const READY_MADE: ReadyMade[] = [
   { id: "red-anthracite", name: "Red brick, anthracite windows", design: { wall: { material: "redBrick", color: "#95503a" } }, windows: "#383e42", door: "#383e42" },
   { id: "render-dark", name: "Light render, dark windows", design: { wall: { material: "smoothRender", color: "#eceae3" } }, windows: "#2b2d2f", door: "#2b2d2f", metal: true },
   { id: "grey-brick", name: "Contemporary grey brick", design: { wall: { material: "greyBrick", color: "#8b8a86", pattern: "stack" } }, windows: "#232527", door: "#232527", metal: true },
-  { id: "stone-timber", name: "Natural stone and timber", design: { wall: { material: "rubbleStone", color: "#b9a988" } }, windows: "#7d5a3c", door: "#7d5a3c", wood: "oak" },
+  { id: "stone-timber", name: "Natural stone and timber", design: { wall: { material: "rubbleStone", color: "#b9a988" }, upper: { material: "timberBoards", color: "#a8744a", pattern: "vertical" } }, windows: "#7d5a3c", door: "#7d5a3c", wood: "oak" },
   { id: "warm-neutral", name: "Warm neutral", design: { wall: { material: "texturedRender", color: "#d6c8ae" } }, windows: "#e9e0cb", door: "#6f7a68" },
+  { id: "brick-render", name: "Brick below, white render above", design: { wall: { material: "redBrick", color: "#a4553c" }, upper: { material: "smoothRender", color: "#eceae3" } }, windows: "#f4f3ef", door: "#263248" },
+  { id: "brick-tudor", name: "Brick below, Tudor timbers above", design: { wall: { material: "multiBrick", color: "#9a5b45" }, upper: { material: "tudorFrame", color: "#ece5d3" } }, windows: "#f4f3ef", door: "#3a2c24" },
+  { id: "brick-tiles", name: "Buff brick, hung tiles above", design: { wall: { material: "buffBrick", color: "#c9a878" }, upper: { material: "tileHanging", color: "#9c523a" } }, windows: "#e9e0cb", door: "#8f9d86" },
+  { id: "render-slats", name: "Pale render, timber slats above", design: { wall: { material: "smoothRender", color: "#c8c8c4" }, upper: { material: "timberSlats", color: "#a8744a" } }, windows: "#383e42", door: "#383e42", metal: true },
 ];
 
-/** A ready-made scheme for this house. Stone and timber puts boards upstairs, over stone. */
+/** A ready-made scheme for this house. */
 export function readyMadeFor(r: ReadyMade, rooms: Room[], outside: OutsideRoom[]): { design: ExteriorDesign; openings: Record<string, OpeningLook> } {
   const design = structuredClone(r.design);
-  if (r.id === "stone-timber") {
-    const boards: ExteriorWall = { material: "timberBoards", color: "#a8744a", pattern: "vertical" };
-    const up = outside.filter((o) => o.room.house.level > 0).flatMap((o) => o.walls.filter(isSeen).map((w) => [wallKey(o.room.id, w.wall.id), boards] as const));
-    if (up.length) design.walls = Object.fromEntries(up);
-  }
+  // with no upstairs, the halves meet part of the way up
+  if (design.upper && !outside.some((o) => o.room.house.level > 0)) design.splitCm = 120;
   const openings = Object.fromEntries(rooms.filter((x) => !isGarden(x)).flatMap((x) => x.features.filter(isOutsideOpening).map((f) => [f.id, f.type === "door" ? { color: r.door, finish: r.wood ?? null } : { frameColor: r.windows, finish: r.wood ?? null, metal: r.metal ?? null }] as const)));
   return { design, openings };
 }
