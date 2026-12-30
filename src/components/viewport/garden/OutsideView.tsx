@@ -17,7 +17,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { useStillOpen } from "../features/doorMotion";
 import { RoomRootContext } from "../houseContext";
 import { EaseLights } from "../EaseLights";
-import { SmoothPortal } from "../redraw";
+import { ONCE_MOVED, SmoothPortal } from "../redraw";
 import { wallHidden } from "../RoomScene";
 import { outdoorColours, realisticExposure } from "../Viewport3D";
 import { GardenBeside, HouseOutside } from "./HouseOutside";
@@ -135,7 +135,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
     if (!mesh) return;
     lighten(mesh, gl);
     showPanes(mesh, inSight(mesh, camera));
-  });
+  }, ONCE_MOVED);
   const showPanes = (mesh: THREE.Mesh, shown: boolean[]) => {
     mesh.visible = shown.includes(true);
     const now = shown.map(Number).join("");
@@ -174,7 +174,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
         <SmoothPortal pane={ref} widen={widen}>
           <EaseLights inside />
           <group position={[place.x / CM_PER_UNIT, -down / CM_PER_UNIT, place.z / CM_PER_UNIT]} rotation={[0, (place.turnDeg * Math.PI) / 180, 0]}>
-            <OutdoorLighting room={lit} sky={sky} roads={roads} pits={pits} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
+            <OutdoorLighting room={lit} sky={sky} roads={roads} pits={pits} trees expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
             <HouseOutside from={lit} gardens={gardens} indoorsAt={floors.get(room.house.level) ?? 0} panes={seenThrough} />
             {gardens.map((g) => (
               <GardenBeside key={g.id} from={lit} garden={g} />

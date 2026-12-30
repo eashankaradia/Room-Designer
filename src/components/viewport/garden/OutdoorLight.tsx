@@ -19,7 +19,8 @@ import { turnY } from "@/lib/doorways";
 import { dugOutOf } from "@/lib/garden/ground";
 import { areaPolygonInPlan } from "@/lib/geometry/areaShape";
 import type { Pt } from "@/lib/geometry/shape";
-import { roomToHouse } from "@/lib/house";
+import { roomToHouse, storeyHeights } from "@/lib/house";
+import { CM_PER_UNIT } from "@/lib/units";
 import { useShownRooms } from "@/lib/live/liveStore";
 
 /**
@@ -140,7 +141,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false, trees = false }
  * is for standing in it: the sky is there, and grass to the horizon. Without it
  * you look at the place as a model, and whatever nobody has designed is left empty.
  */
-export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads, pits, reflect = false }: { /** For glass that shows the sky and trees round it: a sharper picture of them, and trees on the horizon. */ reflect?: boolean; room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[]; pits?: Pt[][] }) {
+export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads, pits, reflect = false, trees = reflect }: { /** Trees on the horizon, which give the distance its scale. */ trees?: boolean; /** For glass that shows the sky and trees round it: a sharper picture of them, and trees on the horizon. */ reflect?: boolean; room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[]; pits?: Pt[][] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
   const { o, sunDir, exposure: seen } = outdoorState(room, sky);
@@ -189,7 +190,7 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
   const L = ((o.skyLux * CANDELA_TO_SCENE) / Math.PI) * scale;
   far.value.setRGB(horizon[0] * L * 0.8, horizon[1] * L * 0.84, horizon[2] * L * 0.8, THREE.LinearSRGBColorSpace);
   // up to the trees rather than up to the sky
-  if (reflect) far.value.lerp(new THREE.Color().setRGB(...(TREES.map((v) => (v * groundLux(o) * CANDELA_TO_SCENE * scale) / Math.PI) as Rgb), THREE.LinearSRGBColorSpace), 0.7);
+  if (trees) far.value.lerp(new THREE.Color().setRGB(...(TREES.map((v) => (v * groundLux(o) * CANDELA_TO_SCENE * scale) / Math.PI) as Rgb), THREE.LinearSRGBColorSpace), 0.7);
   const skyKey = JSON.stringify([o, scale, reflect, sunDir.map((v) => Math.round(v * 30))]);
   // the same element until the sky changes: a new one makes Drei draw and blur the whole sky again (see Studio)
   const surroundings = React.useMemo(() => <SkyDome radius={50} scale={scale} room={room} sky={sky} disc={false} fill trees={reflect} />, [skyKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -210,7 +211,7 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
       <Environment key={skyKey} resolution={reflect ? 256 : 64} frames={1} environmentIntensity={1}>
         {surroundings}
       </Environment>
-      {open && <SkyDome radius={190} scale={scale} room={room} sky={sky} disc trees={reflect} />}
+      {open && <SkyDome radius={190} scale={scale} room={room} sky={sky} disc trees={trees} />}
       {open && <FarGround far={far} roads={roads ?? own} pits={pits ?? pitsBeside(room, [room])} />}
     </>
   );
@@ -299,6 +300,9 @@ export function FarGround({ far, y = -0.03, roads = NO_ROADS, pits = [] }: { far
  * does that); it is only as bright as outdoors looks from inside.
  */
 export function ViewOutside({ room, sky }: { room: Room; sky: SkyKind }) {
+  const rooms = useShownRooms();
+  // from upstairs, the ground is a storey or more down
+  const up = React.useMemo(() => Math.max(0, storeyHeights(rooms.filter((r) => r.projectId === room.projectId)).get(room.house?.level ?? 0) ?? 0) / CM_PER_UNIT, [rooms, room.projectId, room.house?.level]);
   const ref = React.useRef<THREE.Group>(null);
   const { o, exposure, groundLux: lux } = outdoorState({ ...room, furniture: [] }, sky);
   const horizon = skyColours(o).horizon;
@@ -327,7 +331,8 @@ export function ViewOutside({ room, sky }: { room: Room; sky: SkyKind }) {
   React.useEffect(() => () => ground.dispose(), [ground]);
   React.useEffect(() => {
     ground.uniforms.uNear.value.set(0.1 * G, 0.15 * G, 0.045 * G);
-    ground.uniforms.uFar.value.set(horizon[0] * L * 0.8, horizon[1] * L * 0.84, horizon[2] * L * 0.8);
+    // up to the trees, as in OutdoorLighting
+    ground.uniforms.uFar.value.set(horizon[0] * L * 0.8, horizon[1] * L * 0.84, horizon[2] * L * 0.8).lerp(times(TREES, G), 0.7);
   });
   useFrame(({ gl }) => {
     const k = seenFromInside(exposure, gl.toneMappingExposure);
@@ -338,8 +343,8 @@ export function ViewOutside({ room, sky }: { room: Room; sky: SkyKind }) {
   });
   return (
     <group ref={ref}>
-      <SkyDome radius={190} scale={1} room={room} sky={sky} disc={false} />
-      <mesh geometry={geometry} material={ground} position={[0, -0.24, 0]} raycast={() => null} />
+      <SkyDome radius={190} scale={1} room={room} sky={sky} disc={false} trees />
+      <mesh geometry={geometry} material={ground} position={[0, -0.24 - up, 0]} raycast={() => null} />
     </group>
   );
 }
