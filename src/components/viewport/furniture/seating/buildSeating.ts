@@ -627,7 +627,7 @@ function buildShell(f: Frame) {
 /* ------------------------------------ All of it ------------------------------------ */
 
 export function buildSeating(p: SeatingPiece) {
-  const k: K = new Kit<SeatPart>(1);
+  const k: K = new Kit<SeatPart>(1, "frame");
   const { widthCm: w, depthCm: d, heightCm: h } = p;
   const look = seatingLook(p);
   const S = seatTop(p);

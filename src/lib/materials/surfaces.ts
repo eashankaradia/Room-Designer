@@ -1,4 +1,4 @@
-import type { SurfaceFinishId } from "../types";
+import type { Polish, SurfaceFinishId } from "../types";
 import { mulberry32 } from "./patterns";
 
 /**
@@ -491,6 +491,12 @@ export const SURFACE_FINISHES: SurfaceFinishDef[] = [
   { id: "chenille", name: "Chenille", group: "Fabric", roughness: 1, metalness: 0, sheen: 0.5, tileCm: 16, draw: (c, s) => { weave(c, s, 50, 60, 0.12); speckle(c, s, 51, 5000, 3, 0.7, 1, 0.3); } },
   { id: "limestone", name: "Limestone", group: "Stone", swatch: "#d6cbb8", roughness: 0.65, metalness: 0, tileCm: 100, draw: (c, s) => { base(c, s, 0.92); speckle(c, s, 52, 5000, 3, 0.75, 1, 0.3); } },
   { id: "granite", name: "Granite", group: "Stone", swatch: "#a39c94", roughness: 0.22, metalness: 0, clearcoat: 0.2, tileCm: 60, draw: (c, s) => { base(c, s, 0.85); speckle(c, s, 53, 16000, 4, 0.2, 1, 0.7); } },
+  { id: "cotton", name: "Cotton", group: "Fabric", roughness: 0.92, metalness: 0, tileCm: 12, draw: (c, s) => weave(c, s, 61, 120, 0.08) },
+  { id: "jute", name: "Jute", group: "Fabric", swatch: "#b59a6d", roughness: 1, metalness: 0, tileCm: 24, draw: (c, s) => weave(c, s, 62, 50, 0.3) },
+  { id: "ceramic", name: "Glazed ceramic", group: "Other", roughness: 0.14, metalness: 0, clearcoat: 1, tileCm: 100 },
+  { id: "nickel", name: "Brushed nickel", group: "Metal", swatch: "#c9c3b8", roughness: 0.3, metalness: 1, tileCm: 24, draw: (c, s) => { base(c, s, 0.95); const r = mulberry32(63); for (let i = 0; i < 500; i++) { c.fillStyle = g(0.78 + r() * 0.22, 0.3); c.fillRect(0, r() * s, s, 1); } } },
+  { id: "agedBrass", name: "Aged brass", group: "Metal", swatch: "#a5803f", roughness: 0.46, metalness: 1, tileCm: 30, draw: (c, s) => { base(c, s, 0.88); speckle(c, s, 64, 260, 40, 0.65, 1, 0.12); speckle(c, s, 65, 700, 3, 0.45, 0.7, 0.4); } },
+  { id: "frostedGlass", name: "Frosted glass", group: "Other", swatch: "#eef1f0", roughness: 0.75, metalness: 0, opacity: 0.72, tileCm: 100 },
   { id: "clearGlass", name: "Clear glass", group: "Other", swatch: "#d5e2e0", roughness: 0.05, metalness: 0.1, opacity: 0.34, tileCm: 100 },
 ];
 
@@ -498,3 +504,23 @@ export const surfaceFinish = (id: SurfaceFinishId | undefined): SurfaceFinishDef
   SURFACE_FINISHES.find((f) => f.id === id) ?? SURFACE_FINISHES[0];
 
 export const SURFACE_GROUPS: SurfaceGroup[] = ["Fabric", "Wood", "Metal", "Stone", "Other"];
+
+/** Fabric has the shine it has; wood, metal, stone, leather and plain colours can be finished matt, satin or gloss. */
+export const takesPolish = (id: SurfaceFinishId | undefined): boolean => {
+  const def = surfaceFinish(id);
+  return def.id === "leather" || (def.group !== "Fabric" && !["rattan", "wicker", "chalkPaint", "clearGlass", "frostedGlass"].includes(def.id));
+};
+
+/** Roughness and clear coat of a finish once it is polished (or not). */
+export function polished(look: { roughness: number; metalness: number; clearcoat?: number }, polish: Polish | undefined): { roughness: number; clearcoat: number } {
+  const clearcoat = look.clearcoat ?? 0;
+  if (!polish) return { roughness: look.roughness, clearcoat };
+  if (look.metalness > 0.5) return { roughness: { matt: 0.55, satin: 0.32, gloss: 0.08 }[polish], clearcoat: 0 };
+  return { matt: { roughness: 0.85, clearcoat: 0 }, satin: { roughness: 0.42, clearcoat: 0.12 }, gloss: { roughness: 0.2, clearcoat: 0.9 } }[polish];
+}
+
+export const POLISHES: Array<{ value: Polish; label: string }> = [
+  { value: "matt", label: "Matt" },
+  { value: "satin", label: "Satin" },
+  { value: "gloss", label: "Gloss" },
+];

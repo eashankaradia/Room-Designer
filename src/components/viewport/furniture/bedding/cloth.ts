@@ -12,10 +12,10 @@ import { mulberry32 } from "@/lib/materials/patterns";
 
 /* ---------------------------------- Noise --------------------------------- */
 
-type Noise = (x: number, y: number) => number;
+export type Noise = (x: number, y: number) => number;
 const noises = new Map<number, Noise>();
 /** Smooth noise, about -1 to 1, the same every time for a seed. */
-function noise(seed: number): Noise {
+export function noise(seed: number): Noise {
   const hit = noises.get(seed);
   if (hit) return hit;
   const r = mulberry32(seed * 6151 + 7);
@@ -51,13 +51,13 @@ function noise(seed: number): Noise {
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const smooth = (a: number, b: number, v: number) => {
+export const smooth = (a: number, b: number, v: number) => {
   const t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
 
 /** Creases: long soft ridges that wander, fork and come in patches. 0 where the cloth is smooth, about 1 on a ridge. */
-function creases(seed: number): Noise {
+export function creases(seed: number): Noise {
   const [a, b, c, d] = [noise(seed), noise(seed + 1), noise(seed + 2), noise(seed + 3)];
   const ridge = (n: number, w: number) => {
     const t = Math.max(0, 1 - Math.abs(n) / w);

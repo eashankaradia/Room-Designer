@@ -93,26 +93,3 @@ export function drawRugPattern(ctx: CanvasRenderingContext2D, pattern: RugPatter
   }
   ctx.globalAlpha = 1;
 }
-
-/** A strip of tassels hanging down from the top edge, white on nothing, that repeats sideways. */
-export function drawFringe(canvas: HTMLCanvasElement) {
-  const n = 12;
-  canvas.width = 384;
-  canvas.height = 96;
-  const ctx = canvas.getContext("2d")!;
-  const step = canvas.width / n;
-  for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) * step;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.moveTo(x - 5, 0);
-    ctx.lineTo(x + 5, 0);
-    ctx.lineTo(x + step * 0.36, 90 - (i % 3) * 5);
-    ctx.lineTo(x - step * 0.36, 92 - ((i + 1) % 3) * 5);
-    ctx.fill();
-    ctx.fillStyle = "#b9b9b9";
-    ctx.fillRect(x - 6, 14, 12, 5);
-    for (const s of [-0.18, 0, 0.18]) ctx.fillRect(x + s * step, 26, 1.5, 60);
-  }
-  return canvas;
-}
