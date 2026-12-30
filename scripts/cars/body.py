@@ -18,6 +18,7 @@ class Body:
         self.cabinPlan = curve(c["cabinPlan"], 8)
         self.lean = curve(c["lean"], 4)
         self.crown = curve(c["crown"], 8)
+        self.dome = curve(c["dome"]["line"], 6), curve(c["dome"]["rise"], 8), c["dome"]["edge"]
         self.creases = [(curve(k["line"], k.get("soft", 6)), curve(k["depth"], 10), k) for k in c["creases"]]
 
     def fine(self, on):
@@ -44,6 +45,9 @@ class Body:
         front, back = 1 - step((z - 15) / 95), step((z - (L - 110)) / 95)
         zz = z - self.noseSweep(x) * front + self.tailSweep(x) * back
         yy = y + self.crown(z) * np.square(x / 80) * step((y - 55) / 25)
+        # the middle of the bonnet stands a little higher than its edges
+        line, rise, edge = self.dome
+        yy = yy - rise(z) * step((line(z) - x) / edge + 0.5) * step((y - 60) / 15)
         body = smax(self.lower(zz, yy), x - self.half_width(y, z), c.get("shoulder", 12))
         roof, side = self.cabin_faces(x, y, z)
         cab = smax(roof, side, c.get("cantrail", 9))

@@ -1,6 +1,7 @@
 import type { FurnitureCategory, FurniturePlacement, Room } from "../types";
 import { againstWall, footprint, holdsThings, isAccessory, partsOverlap, footprintParts, polygonsOverlap, surfaceHeight } from "../geometry/furniture";
 import { sofaLayout } from "./sofa";
+import { bathLayout } from "./bathroom";
 import { isShelving, rowNames } from "./shelving";
 import { canOpen, insideShelves } from "./storage";
 import { fitsShelf as fitsSpace, hasInside, shelfUnder, standSpaces } from "../geometry/shelves";
@@ -132,6 +133,17 @@ function spotsOn(item: FurniturePlacement, t: FurniturePlacement, row?: Where): 
     return [{ x: 0, z: head + (t.depthCm - 20) * 0.55, turn: 0, y: mTop + 4 }];
   }
   const y = surfaceHeight(t);
+  // the shelf at the end of a bath, not over the water; turned to lie along it when it's too wide to go across
+  const end = t.category === "bath" ? bathLayout(t).shelf : null;
+  if (end) {
+    const [across, along] = [end.x1 - end.x0, end.z1 - end.z0];
+    const turn = iw <= across ? 0 : 90;
+    if (turn ? id <= across && iw <= along : id <= along) {
+      // from the ends in, so that a second thing still has room
+      const room = Math.max(0, (along - (turn ? iw : id)) / 2 - 2);
+      return [-1, 1, 0, -0.6, 0.6, -0.3, 0.3].map((k) => ({ x: (end.x0 + end.x1) / 2, z: k * room, turn, y }));
+    }
+  }
   const hx = Math.max(0, (t.widthCm - iw) / 2);
   const hz = Math.max(0, (t.depthCm - id) / 2);
   const xs = [0, -0.6, 0.6, -1, 1, -0.3, 0.3, -0.85, 0.85];

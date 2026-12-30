@@ -1198,6 +1198,9 @@ export interface ProceduralParams {
   walkIn?: WalkIn;
   /** Baths: a glass shower screen and shower over the bath. */
   showerScreen?: boolean;
+  /** Built-in baths: a shelf level with the rim, built in at the end with the taps or the other one, and how wide it is. It comes out of the bath's own length. */
+  endShelf?: "taps" | "far";
+  endShelfCm?: number;
   /** Baths and showers: the end with the taps and shower, or the side with the glass, as you face it. */
   fittingSide?: "left" | "right";
   /** Wardrobes: doors that swing open, doors that slide, or no doors (an open clothes rail). Corner wardrobes set `corner`. */
