@@ -78,6 +78,8 @@ export interface ProjectState {
   addRoom: (input: RoomInput) => string;
   /** Add a room drawn on the house plan, already in its place, with its doors joined to the rooms next to it. */
   addDrawnRoom: (room: Room) => void;
+  /** Keep a room as it was changed on the house plan (see lib/reshapeRoom.ts). */
+  saveReshaped: (room: Room) => void;
   /** Add a garden beside the house, with its fences and its door to the house joined up. */
   addGarden: (input: GardenInput) => string;
   /** A garage beside the house, with its door onto the driveway if there is one. */
@@ -390,6 +392,7 @@ export const useProjectStore = create<ProjectState>()(
           return room.id;
         },
         addDrawnRoom: (room) => set((s) => ({ rooms: shareDoors([...s.rooms, room], room.id), activeRoomId: room.id })),
+        saveReshaped: (room) => set((s) => ({ rooms: moved(mapRoom(s.rooms, room.id, () => room), room.id) })),
         addGarden: (input) => {
           const projectId = get().ensureProject();
           const home = get().rooms.filter((r) => r.projectId === projectId);
