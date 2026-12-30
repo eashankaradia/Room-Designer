@@ -180,7 +180,11 @@ export function outsideWalls(rooms: Room[]): Map<string, Record<WallId, WallBack
         const apart = -((ow.a.x - w.a.x) * w.normal.x + (ow.a.z - w.a.z) * w.normal.z);
         if (apart < -5 || apart > t + 0.5) return [];
         const end = along(ow.a);
-        const openings = o.features.filter((f) => f.wall === ow.id).map(openingRect).filter((r): r is Rect => r !== null);
+        const openings = [
+          ...o.features.filter((f) => f.wall === ow.id).map(openingRect).filter((r): r is Rect => r !== null),
+          // where stairs arrive through it
+          ...(o.wells?.gaps ?? []).filter((g) => g.wall === ow.id).map((g) => ({ x0: g.x0, x1: g.x1, y0: 0, y1: g.heightCm })),
+        ];
         return decomposeWall(0, ow.length, o.ceilingHeightCm, openings)
           .map((r) => ({ x0: Math.max(from, end - r.x1), x1: Math.min(to, end - r.x0), y0: r.y0, y1: r.y1 }))
           .filter((r) => r.x1 - r.x0 > 0.01);
@@ -193,7 +197,7 @@ export function outsideWalls(rooms: Room[]): Map<string, Record<WallId, WallBack
 let last: { key: string; backs: ReturnType<typeof outsideWalls> } | null = null;
 /** `outsideWalls`, worked out again only when a room's shape, place or openings change: moving furniture or switching a lamp doesn't. */
 export function outsideWallsOf(rooms: Room[]): ReturnType<typeof outsideWalls> {
-  const key = JSON.stringify(rooms.map((r) => [r.id, r.kind, r.outside, r.house, outline(r), r.lengthCm, r.widthCm, r.wallThicknessCm, r.ceilingHeightCm,
+  const key = JSON.stringify(rooms.map((r) => [r.id, r.kind, r.outside, r.house, outline(r), r.lengthCm, r.widthCm, r.wallThicknessCm, r.ceilingHeightCm, r.wells?.gaps,
     r.features.map((f) => [f.type, f.wall, openingRect(f), "sharedId" in f && f.sharedId, f.type === "door" && [f.leadsOutside, f.toGarden, !!f.garage]])]));
   if (last?.key !== key) last = { key, backs: outsideWalls(rooms) };
   return last.backs;
