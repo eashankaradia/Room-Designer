@@ -18,7 +18,7 @@ export interface Corner {
   zCm: number;
 }
 
-type Axis = "x" | "z";
+export type Axis = "x" | "z";
 
 /** A place a drawn wall can catch. */
 export interface Stop {
@@ -58,7 +58,7 @@ export function stopsFor(rooms: Room[], level: number, thick: number): Stop[] {
 }
 
 /** The nearest stop for a wall, leaning towards sharing a wall. `span` is what the wall covers the other way. */
-function catchOn(stops: Stop[], axis: Axis, at: number, tol: number, span: [number, number], out?: 1 | -1): number | null {
+export function catchOn(stops: Stop[], axis: Axis, at: number, tol: number, span: [number, number], out?: 1 | -1): number | null {
   let best: { at: number; far: number } | null = null;
   for (const s of stops) {
     if (s.axis !== axis || (out && s.out !== out)) continue;

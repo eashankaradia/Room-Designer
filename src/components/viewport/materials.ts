@@ -42,7 +42,12 @@ export interface WallMaterials {
 export interface RoomMaterials {
   walls: Record<WallId, WallMaterials>;
   section: THREE.MeshStandardMaterial;
+  /** The outside of the house, and only that: see lib/outsideWalls. */
   exterior: THREE.MeshStandardMaterial;
+  /** The outside of each wall, once the outside of the house has been designed (see garden/useExterior). */
+  exteriors?: Record<WallId, THREE.MeshStandardMaterial>;
+  /** The back of a wall that is inside the house. */
+  inside: THREE.MeshStandardMaterial;
   skirting: THREE.MeshStandardMaterial;
   ceiling: THREE.MeshStandardMaterial;
   glass: THREE.MeshPhysicalMaterial;
@@ -161,6 +166,7 @@ export function useRoomMaterials(room: Room): RoomMaterials {
       section: new THREE.MeshStandardMaterial({ color: "#5a534c", roughness: 1 }),
       // outside, a house is brick (true size: wall faces carry their size in cm)
       exterior: finishMaterial({ kind: "decorative", color: "#a4553c", decorative: "brick" }, 240),
+      inside: finishMaterial({ kind: "paint", color: "#e9e4da", sheen: "matt" }, 240),
       skirting: new THREE.MeshStandardMaterial({ color: room.skirtingColor, roughness: 0.45, userData: { finish: "brushmarks" } }),
       ceiling: new THREE.MeshStandardMaterial({ color: room.ceilingColor, roughness: 0.95, side: THREE.FrontSide, userData: { finish: "paint" } }),
       glass: new THREE.MeshPhysicalMaterial({
@@ -188,3 +194,6 @@ export function useRoomMaterials(room: Room): RoomMaterials {
   React.useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   return React.useMemo(() => ({ ...mats, walls }), [mats, walls]);
 }
+
+/** What the outside of a wall is made of. */
+export const exteriorOf = (mats: RoomMaterials, wall: WallId) => mats.exteriors?.[wall] ?? mats.exterior;
