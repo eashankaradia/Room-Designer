@@ -5,6 +5,7 @@ import { facingOf, frontOf, isSeen, READY_MADE, readyMadeFor, sideFacing, sideOf
 import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
 import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
 import { completeRoof, LEAN_RISE_CM, roofParts, slopeOf } from "../src/lib/exterior/roof";
+import { detailBrick, trimOf, trimsFor, withTrim, withTrimOnWindows } from "../src/lib/exterior/trim";
 import { useProjectStore } from "../src/lib/store/projectStore";
 import type { ExteriorDesign, Room } from "../src/lib/types";
 
@@ -153,5 +154,40 @@ describe("schemes", () => {
     state().addExterior("home", "x", readyMadeFor(READY_MADE[4], state().rooms, houseFromOutside(state().rooms, [], true)));
     state().setOpenings("home", { frameColor: "#000000" });
     expect(JSON.stringify(sizes())).toBe(before);
+  });
+});
+
+describe("trimmings", () => {
+  const w1 = win("w1", "south") as Extract<Room["features"][number], { type: "window" }>;
+  const w2 = win("w2", "north") as typeof w1;
+  const front = door("front", "west") as Extract<Room["features"][number], { type: "door" }>;
+
+  it("a house nobody has trimmed keeps its stone sills and nothing else", () => {
+    expect(trimOf(red, w1, 0)).toMatchObject({ sill: "stone", head: "none", surround: "none", canopy: "none" });
+    expect(trimOf(red, front, 0)).toMatchObject({ sill: "none", head: "none", canopy: "none" });
+  });
+
+  it("only offers and draws what an opening can have", () => {
+    expect(trimsFor(w1, 0).canopies).toEqual([]);
+    expect(trimsFor(front, 0).canopies).toContain("porch");
+    // nothing for its posts to stand on upstairs
+    expect(trimOf(withTrim(red, "front", { canopy: "porch" }), front, 1).canopy).toBe("none");
+    expect(trimOf(withTrim(red, "w1", { sill: "slate" }), { ...w1, elevationCm: 0 }, 0).sill).toBe("none");
+  });
+
+  it("one window's details can go on all of them, and leave the doors and their canopies alone", () => {
+    const doors = { ...w1, id: "patio", style: "frenchDoors" as const, elevationCm: 0 };
+    let d = withTrim(withTrim(withTrim(red, "w1", { head: "soldier", sill: "brick" }), "w2", { head: "stone" }), "front", { surround: "pilasters" });
+    d = withTrim(d, "patio", { canopy: "flat", head: "stone" });
+    d = withTrimOnWindows(d, "w1", ["w1", "w2", "patio"]);
+    for (const w of [w1, w2]) expect(trimOf(d, w, 0)).toMatchObject({ head: "soldier", sill: "brick" });
+    expect(trimOf(d, front, 0)).toMatchObject({ surround: "pilasters", head: "none" });
+    expect(trimOf(d, doors, 0)).toMatchObject({ canopy: "flat", head: "soldier" });
+    expect(withTrim(withTrim(red, "w1", { head: "stone" }), "w1", null).trims).toBeUndefined();
+  });
+
+  it("detail bricks match a brick wall, and are red on any other", () => {
+    expect(detailBrick({ material: "buffBrick", color: "#c7a977" })).toMatchObject({ material: "buffBrick", color: "#c7a977" });
+    expect(detailBrick({ material: "smoothRender", color: "#ffffff" }).material).toBe("redBrick");
   });
 });

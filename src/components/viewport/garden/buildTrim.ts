@@ -1,0 +1,225 @@
+import * as THREE from "three";
+import type { BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, GarageDoor, OpeningTrim, WindowFeature } from "@/lib/types";
+import { detailBrick, TRIM_STONE, trimOf } from "@/lib/exterior/trim";
+import { completeRoof } from "@/lib/exterior/roof";
+import { completeWall } from "@/lib/exterior/walls";
+import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
+import { decomposeWall } from "@/lib/geometry/walls";
+import type { Kit } from "./kit";
+
+/**
+ * Trimmings round windows and doors, in the wall's own frame (cm): x along it,
+ * y up from the floor, z into the house, with the bricks' face at `face`.
+ */
+
+type Opening = WindowFeature | BayWindowFeature | DoorFeature;
+/** Four courses less a joint: a brick standing on end. */
+const SOLDIER = 22.5;
+
+/** Bricks turned on end, so their length runs up (or into) the wall. */
+function onEnd(k: Kit, wall: ExteriorWall, color: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  const { position: p, normal: n, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const side = Math.abs(n.getX(i)) > 0.5;
+    const level = Math.abs(n.getY(i)) > 0.5;
+    uv.setXY(i, level ? p.getZ(i) - z0 : p.getY(i) - y0, side ? p.getZ(i) - z0 : p.getX(i) - x0);
+  }
+  k.add("skin", JSON.stringify(completeWall(detailBrick(wall, color))), g, 0);
+}
+
+/** The ledge under a window, from `front` back to `back`. */
+export function sill(k: Kit, t: Required<OpeningTrim>, wall: ExteriorWall, x0: number, x1: number, y: number, front: number, back: number) {
+  if (t.sill === "none") return;
+  if (t.sill === "brick") onEnd(k, wall, t.sillColor, x0, x1, y - 7.5, y, front + 1.5, back);
+  else if (t.sill === "timber") k.box("wood", t.sillColor, x0, x1, y - 5, y, front, back);
+  else if (t.sill === "slate") k.box("render", t.sillColor, x0, x1, y - 3, y, front - 1, back, { vary: 0 });
+  else k.box(t.sill === "painted" ? "plastic" : "render", t.sillColor, x0, x1, y - 5, y, front, back, { vary: 0 });
+}
+
+function head(k: Kit, t: Required<OpeningTrim>, wall: ExteriorWall, x0: number, x1: number, y: number, room: number, face: number) {
+  const h = Math.min(t.head === "soldier" ? SOLDIER : 18, room);
+  if (t.head === "none" || h < 7) return;
+  if (t.head === "soldier") return onEnd(k, wall, t.headColor, x0 - 7.5, x1 + 7.5, y, y + h, face - 0.8, face + 10);
+  if (t.head === "timber") return void k.box("wood", t.headColor, x0 - 18, x1 + 18, y, y + h, face - 2, face + 10);
+  k.box("render", t.headColor, x0 - 14, x1 + 14, y, y + h, face - 1.5, face + 10, { vary: 0 });
+  if (t.head !== "keystone") return;
+  const m = (x0 + x1) / 2;
+  const top = Math.min(h + 7, room);
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([[-7, -2], [7, -2], [11, top], [-11, top]].map(([x, v]) => new THREE.Vector2(m + x, y + v))), { depth: 8, bevelEnabled: false });
+  k.add("render", t.headColor, g.translate(0, 0, face - 5), 0);
+}
+
+/** Where a canopy sits: over whatever spans the top of the door. */
+function canopyAt(t: Required<OpeningTrim>, f: Opening) {
+  const over = t.surround === "pilasters" ? 30 : t.head !== "none" ? 24 : t.surround === "band" ? 14 : 8;
+  const [x0, x1] = [f.offsetCm - 24, f.offsetCm + f.widthCm + 24];
+  const y = f.elevationCm + f.heightCm + over;
+  const deep = t.canopy === "porch" ? 125 : t.canopy === "pitched" ? 80 : 75;
+  return { x0, x1, y, deep, rise: t.canopy === "flat" ? 10 : Math.min(62, ((x1 - x0) / 2) * 0.7) };
+}
+
+function canopy(k: Kit, t: Required<OpeningTrim>, f: Opening, design: ExteriorDesign, face: number) {
+  if (t.canopy === "none") return;
+  const { x0, x1, y, deep, rise } = canopyAt(t, f);
+  const c = t.canopyColor;
+  const front = face - deep;
+  const still = { vary: 0 };
+  if (t.canopy === "flat") {
+    k.box("plastic", c, x0, x1, y, y + rise, front, face + 1, still);
+    k.box("metal", "#4a4f53", x0 - 1, x1 + 1, y + rise, y + rise + 1.6, front - 1, face + 1, still);
+    return;
+  }
+  const m = (x0 + x1) / 2;
+  const roof = completeRoof(design.roof);
+  const slates = JSON.stringify(roof.shape === "flat" ? { covering: "slate", color: "#4f555d", weathering: roof.weathering } : { covering: roof.covering, color: roof.color, weathering: roof.weathering });
+  const across = (pts: [number, number][], z0: number, z1: number) => k.add("plastic", c, new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, v]) => new THREE.Vector2(x, v))), { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0), 0);
+  // the boards the tiles lie on, the filled gable at the front and a ceiling
+  across([[x0, y], [x1, y], [x1, y + 5], [m, y + rise + 5], [x0, y + 5]], front, front + 4);
+  across([[x0, y + 1], [m, y + rise + 1], [x1, y + 1], [x1, y + 5], [m, y + rise + 5], [x0, y + 5]], front + 4, face + 1);
+  k.box("plastic", c, x0 + 2, x1 - 2, y, y + 1.5, front + 4, face + 1, still);
+  const [e, g] = [6, front - 4];
+  const drop = (e * rise) / ((x1 - x0) / 2);
+  const long = Math.hypot((x1 - x0) / 2 + e, rise + drop);
+  for (const s of [-1, 1]) {
+    const edge = s < 0 ? x0 - e : x1 + e;
+    const [low, high] = [y + 5.5 - drop, y + rise + 5.5];
+    const top: [number, number, number, number, number][] = [[edge, low, g, 0, 0], [edge, low, face + 1, 0, 1], [m, high, face + 1, 1, 1], [m, high, g, 1, 0]];
+    const order = s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const slab = (lift: number, turn: boolean) => {
+      const at: number[] = [];
+      const uv: number[] = [];
+      for (const i of turn ? [...order].reverse() : order) {
+        const [x, v, z, up, along] = top[i];
+        at.push(x, v + lift, z);
+        uv.push(along * (face + 1 - g), up * long);
+      }
+      const b = new THREE.BufferGeometry();
+      b.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+      b.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      b.computeVertexNormals();
+      return b;
+    };
+    k.add("roofing", slates, slab(2.5, false), 0);
+    k.add("plastic", c, slab(0, true), 0);
+    // the tiles' edges, along the eaves and up the front
+    k.beam("plastic", c, [edge, low + 1.2, g], [edge, low + 1.2, face + 1], 2.4, 2.4, still);
+    k.beam("plastic", c, [edge, low + 1.2, g], [m, high + 1.2, g], 2.6, 2.6, still);
+  }
+  k.rod("roofing", slates, [m, y + rise + 6, g], [m, y + rise + 6, face + 1], 6, 6, 10, still);
+  if (t.canopy === "pitched") {
+    // brackets back to the wall
+    for (const x of [x0 + 8, x1 - 8]) {
+      k.box("plastic", c, x - 3, x + 3, y - 46, y, face - 6, face, still);
+      k.beam("plastic", c, [x, y - 42, face - 4], [x, y - 3, front + 14], 6, 6, still);
+      k.box("plastic", c, x - 3, x + 3, y - 6, y, front + 6, face, still);
+    }
+    return;
+  }
+  for (const x of [x0 + 8, x1 - 8]) {
+    k.box("plastic", c, x - 6, x + 6, 0, y, front + 5, front + 17, still);
+    k.box("plastic", c, x - 8, x + 8, 0, 16, front + 3, front + 19, still);
+    k.box("plastic", c, x - 8, x + 8, y - 6, y, front + 3, front + 19, still);
+    k.box("plastic", c, x - 5, x + 5, 0, y, face - 5, face, still);
+  }
+  k.box("render", TRIM_STONE, x0 - 4, x1 + 4, -8, 0.4, front - 4, face, still);
+}
+
+/** Everything round a plain opening but its frame. `top` is where its wall ends. */
+export function trimmings(k: Kit, f: WindowFeature | DoorFeature, t: Required<OpeningTrim>, wall: ExteriorWall, design: ExteriorDesign, face: number, top: number) {
+  const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
+  const [y0, y1] = [f.elevationCm, f.elevationCm + f.heightCm];
+  const c = t.surroundColor;
+  const room = top - y1 - 0.5;
+  const still = { vary: 0 };
+  if (t.surround !== "pilasters") head(k, t, wall, x0, x1, y1, room, face);
+  if (t.surround === "band") {
+    for (const [a, b] of [[x0 - 10, x0], [x1, x1 + 10]]) k.box("render", c, a, b, y0, y1, face - 2.5, face + 6, still);
+    if (t.head === "none" && room > 3) k.box("render", c, x0 - 10, x1 + 10, y1, y1 + Math.min(10, room), face - 2.5, face + 6, still);
+  } else if (t.surround === "pilasters") {
+    for (const [a, b] of [[x0 - 16, x0 - 1], [x1 + 1, x1 + 16]]) {
+      k.box("plastic", c, a, b, y0, y1, face - 5, face + 4, still);
+      k.box("plastic", c, a - 1.5, b + 1.5, y0, y0 + 20, face - 7, face + 4, still);
+      k.box("plastic", c, a - 1.5, b + 1.5, y1 - 7, y1, face - 7, face + 4, still);
+    }
+    const h = Math.min(27, room);
+    if (h > 8) {
+      k.box("plastic", c, x0 - 17, x1 + 17, y1, y1 + h - 6, face - 6, face + 4, still);
+      k.box("plastic", c, x0 - 21, x1 + 21, y1 + h - 6, y1 + h - 3, face - 11, face + 4, still);
+      k.box("plastic", c, x0 - 24, x1 + 24, y1 + h - 3, y1 + h, face - 15, face + 4, still);
+    }
+  }
+  canopy(k, t, f, design, face);
+}
+
+/** The course along the foot of an upstairs wall. */
+export function floorBand(k: Kit, w: OutsideWall, holes: { x0: number; x1: number; y0: number; y1: number }[], wall: ExteriorWall, band: NonNullable<ExteriorDesign["band"]>, face: number) {
+  const brick = band.style === "brick";
+  const high = brick ? SOLDIER : 16;
+  const out = brick ? 1.5 : 3;
+  for (const r of decomposeWall(w.x0, w.x1, high, holes)) {
+    // round the corner, to meet the next wall's
+    const [a, b] = [r.x0 <= w.x0 + 0.1 ? r.x0 - out : r.x0, r.x1 >= w.x1 - 0.1 ? r.x1 + out : r.x1];
+    if (b - a < 1 || r.y1 - r.y0 < 1) continue;
+    if (brick) onEnd(k, wall, band.color ?? "", a, b, w.y0 + r.y0, w.y0 + r.y1, face - out, face + 8);
+    else k.box("render", band.color ?? TRIM_STONE, a, b, w.y0 + r.y0, w.y0 + r.y1, face - out, face + 8, { vary: 0 });
+  }
+}
+
+/** The front of a closed garage door, in the pattern it was given. */
+export function garageFront(k: Kit, garage: GarageDoor, color: string, x0: number, x1: number, y0: number, y1: number, face: number) {
+  const still = { vary: 0 };
+  const roller = garage.opens === "roller";
+  const rows = roller ? Math.round((y1 - y0) / 7.7) : 5;
+  const h = (y1 - y0) / rows;
+  const cells = Math.max(2, Math.round((x1 - x0) / 58));
+  const cw = (x1 - x0) / cells;
+  const shade = `#${new THREE.Color(color).multiplyScalar(0.45).getHexString()}`;
+  // the shadow line in the joints
+  k.box("plastic", shade, x0, x1, y0, y1, face + 8.4, face + 12, still);
+  for (let i = 0; i < rows; i++) {
+    const [a, b] = [y0 + i * h + 0.8, y0 + (i + 1) * h];
+    const plain = () => k.box("plastic", color, x0, x1, a, b, face + 7, face + 9, still);
+    if (roller) plain();
+    else if (garage.windows && i === 3) {
+      plain();
+      for (let n = 0; n < cells; n++) {
+        const [p, q] = [x0 + n * cw + 9, x0 + (n + 1) * cw - 9];
+        k.box("felt", "#1b2024", p, q, a + 8, b - 9, face + 6.6, face + 7, still);
+        k.box("glass", "#ffffff", p, q, a + 8, b - 9, face + 6, face + 6.4);
+      }
+    } else if (garage.look === "ribbed") {
+      const n = Math.max(2, Math.round(h / 11));
+      for (let r = 0; r < n; r++) k.box("plastic", color, x0, x1, a + ((b - a) * r) / n + (r ? 1.2 : 0), a + ((b - a) * (r + 1)) / n, face + 7, face + 9, still);
+    } else if (garage.look === "boarded") {
+      const n = Math.max(4, Math.round((x1 - x0) / 12));
+      for (let c = 0; c < n; c++) k.box("plastic", color, x0 + ((x1 - x0) * c) / n + (c ? 1.2 : 0), x0 + ((x1 - x0) * (c + 1)) / n, i ? a - 0.8 : a, b, face + 7, face + 9, still);
+    } else {
+      plain();
+      if (garage.look === "georgian") for (let n = 0; n < cells; n++) {
+        const [p, q] = [x0 + n * cw + 7, x0 + (n + 1) * cw - 7];
+        // a groove round a raised panel
+        k.box("plastic", shade, p, q, a + 6, b - 6, face + 6.6, face + 8, still);
+        k.box("plastic", color, p + 1.6, q - 1.6, a + 7.6, b - 7.6, face + 5.2, face + 8, still);
+      }
+    }
+  }
+}
+
+/** Plain solids where canopies and porches are, in house plan centimetres, for the shade they throw. */
+export function canopyShadows(rooms: OutsideRoom[], design: ExteriorDesign): THREE.BufferGeometry[] {
+  return rooms.flatMap((r) =>
+    r.walls.flatMap((w) =>
+      w.features.flatMap((f) => {
+        const t = trimOf(design, f, r.room.house.level);
+        if (t.canopy === "none") return [];
+        const { x0, x1, y, deep, rise } = canopyAt(t, f);
+        const { a, dir } = w.wall;
+        const g = new THREE.BoxGeometry(x1 - x0, t.canopy === "flat" ? rise : rise / 2, deep).toNonIndexed();
+        g.translate((x0 + x1) / 2, y + rise / 2, -w.thick - deep / 2);
+        return [g.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.atan2(dir.z, dir.x)).setPosition(a.x, r.floor, a.z))];
+      }),
+    ),
+  );
+}

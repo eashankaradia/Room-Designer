@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// ROOFS=1 only takes pictures of roofs, LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// ROOFS=1 only takes pictures of roofs, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -69,6 +69,40 @@ if (process.env.ROOFS === "1") {
   await browser.close();
   process.exit(0);
 }
+if (process.env.TRIMS === "1") {
+  const sets = [
+    { wall: "redBrick", color: "#a4553c", band: { style: "stone" }, roof: { shape: "gable", covering: "slate" }, windowTrim: { sill: "stone", head: "keystone" }, trims: { front: { canopy: "porch", head: "stone" } }, look: "georgian" },
+    { wall: "buffBrick", color: "#c7a977", band: { style: "brick" }, roof: { shape: "hip" }, windowTrim: { sill: "brick", head: "soldier" }, trims: { front: { canopy: "pitched", head: "soldier" } }, look: "boarded" },
+    { wall: "smoothRender", color: "#eceae3", windowTrim: { sill: "slate", surround: "band", surroundColor: "#a5a39d" }, trims: { front: { surround: "pilasters", canopy: "none" } }, look: "ribbed" },
+    { wall: "redBrick", color: "#a4553c", windowTrim: { sill: "timber", head: "timber" }, trims: { front: { canopy: "flat", canopyColor: "#383e42" } }, look: "smooth" },
+  ];
+  for (const [i, s] of sets.entries()) {
+    await page.evaluate((s) => {
+      const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+      const { rooms, projects } = raw.state;
+      const { wall, color, look, ...design } = s;
+      const p = projects.find((x) => x.id === rooms[0].projectId);
+      p.exteriors = [{ id: "t", name: "Trims", createdAt: "", design: { wall: { material: wall, color }, front: "south", ...design } }];
+      p.activeExteriorId = "t";
+      const living = rooms.find((r) => r.id === "living");
+      living.features = [{ type: "door", id: "garage", label: "Garage door", wall: "south", offsetCm: 80, widthCm: 240, heightCm: 210, elevationCm: 0, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#e6e4dd", garage: { opens: "sectional", look, windows: look === "georgian" }, leadsOutside: true }];
+      localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+    }, s);
+    await page.reload();
+    await settle(2500);
+    if (!(await page.getByTestId("exterior-canvas").count())) {
+      await page.getByRole("button", { name: "House", exact: true }).first().click();
+      await page.getByRole("radio", { name: "Exterior" }).click();
+    }
+    await settle(3500);
+    await shot(`trims-${i}-corner`);
+    await from("Front");
+    await shot(`trims-${i}-front`);
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
 if (looks) {
   for (const s of phone ? ["Front", "Left"] : ["Front", "Back", "Left", "Right"]) { await from(s); await shot(`plain-${s.toLowerCase()}`); }
   await from("Corner");
@@ -122,6 +156,19 @@ await panel.getByRole("group", { name: "Frame colour" }).getByRole("button", { n
 await panel.getByRole("button", { name: "Use on every window" }).click();
 await settle(600);
 check((await feature("Bathroom window")).frameColor === "#383e42" && (await feature("Living window")).frameColor === "#383e42", "a frame colour can go on every window");
+const details = page.getByTestId("exterior-details");
+for (const [name, choice] of [["Above it", "Upright bricks"], ["Outside sill", "Brick on edge"]]) {
+  await details.getByLabel(name).click();
+  await page.getByRole("option", { name: choice }).click();
+}
+await panel.getByRole("button", { name: "Use these details on every window" }).click();
+await settle(600);
+check((await design()).design.windowTrim.head === "soldier" && (await design()).design.windowTrim.sill === "brick", "bricks over a window and a brick sill can go on every window");
+check(await tapUntil(/front door, hall/i, [0.7, 0.65, 0.6, 0.75].flatMap((v) => [0.65, 0.7, 0.6, 0.75].map((u) => [u, v]))), "the front door can be tapped");
+await details.getByRole("radio", { name: "Porch" }).click();
+await settle(600);
+check((await design()).design.trims.front.canopy === "porch" && !(await design()).design.trims["Living window"], "a porch goes on that door only");
+await shot("porch");
 const first = await design();
 
 await panel.getByRole("button", { name: /Light render/i }).click();
