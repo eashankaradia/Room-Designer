@@ -4,6 +4,7 @@ import * as React from "react";
 import { NumberField, Segmented, Select, Switch } from "@/components/ui";
 import type { FurniturePlacement, LegStyle, ProceduralParams, RugMade, RugPattern } from "@/lib/types";
 import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
+import { BOWL_FILLS, CANDLE_KINDS, FLOWER_KINDS, ORNAMENTS, VASE_SHAPES, booksInStack } from "@/lib/furniture/ornaments";
 import { tableDef } from "@/lib/furniture/dressingTable";
 import { Row } from "../layout/RightPanel";
 
@@ -115,6 +116,14 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       </Row>,
     );
 
+  /** A choice that brings its usual size or colour with it. */
+  const choose = <O extends { value: string; label: string }>(label: string, value: string, options: O[], onPick: (o: O) => void) =>
+    rows.push(
+      <Row key={label} label={label}>
+        <Select<string> ariaLabel={label} value={value} disabled={locked} onChange={(v) => onPick(options.find((o) => o.value === v)!)} options={options} />
+      </Row>,
+    );
+
   switch (f.category) {
     case "sofa":
     case "armchair":
@@ -198,6 +207,36 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       break;
     case "bin":
       pick("shape", "Shape", p.shape ?? "round", [{ value: "round", label: "Round" }, { value: "rect", label: "Square" }]);
+      break;
+    case "decoration":
+      switch (p.decor) {
+        case undefined:
+        case "vase":
+          choose("Shape", p.vaseShape ?? "classic", VASE_SHAPES, (o) => setParams({ vaseShape: o.value }, o.size));
+          break;
+        case "flowers":
+          choose("Flowers", p.flowerKind ?? "roses", FLOWER_KINDS, (o) => setParams({ flowerKind: o.value }, { accentColor: o.color }));
+          pick("vaseShape", "Vase", p.vaseShape ?? "classic", VASE_SHAPES);
+          break;
+        case "candles":
+          choose("Candles", p.candleKind ?? "pillars", CANDLE_KINDS, (o) => setParams({ candleKind: o.value }, o.size));
+          break;
+        case "ornament":
+          choose("Design", p.ornament ?? "knot", ORNAMENTS, (o) => setParams({ ornament: o.value }, o.size));
+          break;
+        case "bowl":
+          choose("In it", p.bowlFill ?? "mixed", BOWL_FILLS, (o) => setParams({ bowlFill: o.value }, { accentColor: o.color }));
+          break;
+        case "booksRow":
+          pick("bookLay", "Books", p.bookLay ?? "upright", [{ value: "upright", label: "Upright" }, { value: "leaning", label: "Leaning" }, { value: "mixed", label: "Some flat" }]);
+          break;
+        case "booksStack": {
+          const n = booksInStack(f.heightCm, p.bookCount);
+          // each book keeps its thickness, so the stack grows and shrinks
+          rows.push(<NumberField key="bookCount" label="Books in the stack" unit="" value={n} min={1} max={12} step={1} disabled={locked} onCommit={(v) => { const to = Math.round(v); setParams({ bookCount: to }, { heightCm: Math.round((f.heightCm / n) * to * 10) / 10 }); }} />);
+          break;
+        }
+      }
       break;
     case "lighting":
       if (p.lamp === "table" && !p.lampStyle) pick("lampBase", "Base", p.lampBase ?? "ball", [{ value: "ball", label: "Ball" }, { value: "column", label: "Column" }, { value: "bottle", label: "Bottle" }, { value: "cone", label: "Cone" }, { value: "block", label: "Block" }]);
