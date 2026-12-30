@@ -972,7 +972,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "bed":
       return <Bed p={p} m={m} />;
     case "rug":
-      return <RugModel p={p} m={m} photo={photo} />;
+      return <RugModel p={p} m={{ cloth: m.fabric, accentCloth: m.accentCloth }} photo={photo} />;
     case "curtains":
       return <Curtains p={p} m={m} />;
     case "lighting":
@@ -1005,7 +1005,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "bin":
       return <Bin p={p} m={m} />;
     case "doormat":
-      return <RugModel p={{ ...p, params: { ...p.params, rugPattern: p.params.rugPattern ?? "border" } }} m={m} photo={photo} />;
+      return <RugModel p={{ ...p, params: { ...p.params, rugPattern: p.params.rugPattern ?? "border" } }} m={{ cloth: m.fabric, accentCloth: m.accentCloth }} photo={photo} />;
     case "cushion":
       return <Cushion p={p} m={m} />;
     case "monitor":

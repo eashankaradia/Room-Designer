@@ -596,6 +596,8 @@ export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hair
 /** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
 export type ShelfGlow = "below" | "above" | "both";
 
+export type RugMade = "pile" | "loop" | "flat" | "jute";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -606,6 +608,11 @@ export interface ProceduralParams {
   armStyle?: "square" | "round" | "rolled";
   scatter?: number;
   throwOver?: boolean;
+  /** Where that throw lies (left out: the left arm, or the seat of a sofa without arms), and whether it is knitted. */
+  throwAt?: "left" | "right" | "seat";
+  throwKnit?: boolean;
+  /** Sofas made of separate units pushed together. (Cord sewn into the seams is `piping`.) */
+  modular?: boolean;
   /** Tables: what holds the top up (left out: legs, or a pedestal under a round top), its thickness, its corners, and a shelf underneath. */
   tableBase?: "legs" | "pedestal" | "tulip" | "drum" | "trestle" | "cross";
   topThickness?: "thin" | "standard" | "chunky";
@@ -696,6 +703,9 @@ export interface ProceduralParams {
   tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
+  /** Rugs: what the top is (left out, cut wool pile; `shaggy` is a long one), and its edge (left out, bound in its own colour). */
+  rugMade?: RugMade;
+  rugEdge?: "bound" | "contrast" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
   legs?: LegStyle;

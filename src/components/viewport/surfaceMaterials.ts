@@ -56,49 +56,8 @@ async function showPicture(id: string, canvas: HTMLCanvasElement, tex: THREE.Tex
   invalidate();
 }
 
-let pile: THREE.CanvasTexture | null = null;
-/** Cut wool tufts seen from above, near white, repeating every PILE_CM. */
-export const PILE_CM = 24;
-export function pileTexture(): THREE.CanvasTexture {
-  if (pile) return pile;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#e2e2e2";
-  ctx.fillRect(0, 0, 512, 512);
-  pile = new THREE.CanvasTexture(canvas);
-  pile.wrapS = pile.wrapT = THREE.RepeatWrapping;
-  pile.colorSpace = THREE.SRGBColorSpace;
-  pile.anisotropy = 8;
-  void showPicture("pile", canvas, pile);
-  return pile;
-}
-
-/**
- * The top of a rug: its pattern (or a picture of it) with tufts of real size
- * over it, standing up in the light. The mesh's texture coordinates run once
- * across the whole rug, `size` cm. `tuft`: how big the tufts are, 1 for an ordinary pile.
- */
-export function rugMaterial(map: THREE.Texture, size: [number, number], tuft: number, reliefCm: number): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, userData: { pileCm: size } });
-  const uniforms = {
-    uPile: { value: pileTexture() },
-    uPileRepeat: { value: new THREE.Vector2(size[0], size[1]).divideScalar(PILE_CM * tuft) },
-    uPileRelief: { value: reliefCm / 100 },
-  };
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D uPile;\nuniform vec2 uPileRepeat;\nuniform float uPileRelief;")
-      .replace("#include <map_fragment>", `#include <map_fragment>\n// against its own blur, so that no blotch shows again and again across a big rug\nfloat pileH = texture2D(uPile, vMapUv * uPileRepeat).g;\ndiffuseColor.rgb *= pileH / max(0.1, texture2D(uPile, vMapUv * uPileRepeat, 5.0).g);`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${reliefFrom("pileH", "uPileRelief")}`);
-  };
-  m.customProgramCacheKey = () => "rug-pile";
-  return m;
-}
-
 /** Shader lines that tilt the surface as if `height` (0 to 1) stood `depth` metres out of it. */
-const reliefFrom = (height: string, depth: string) => `{
+export const reliefFrom = (height: string, depth: string) => `{
   vec2 reliefD = vec2(dFdx(${height}), dFdy(${height})) * ${depth};
   vec3 reliefS = dFdx(-vViewPosition);
   vec3 reliefT = dFdy(-vViewPosition);

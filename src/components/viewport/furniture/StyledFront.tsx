@@ -35,7 +35,7 @@ export function StyledFront({ c, gap, style, handle, at, m }: { c: UnitCell; gap
   return (
     <group>
       <group position={[cx, c.y0 + gap, 0]}>
-        <Leaf w={w} h={h} style={style} handle="none" handleSide="right" grain={c.kind === "drawer" ? "x" : "y"} m={m} x={x} />
+        <Leaf w={w} h={h} style={style} handle="none" handleSide="right" grain={c.kind === "drawer" && style !== "fluted" ? "x" : "y"} m={m} x={x} />
       </group>
       <Handle kind={handle} at={[hx, hy, DOOR_T]} horizontal={across} len={len} m={m} x={x} />
     </group>

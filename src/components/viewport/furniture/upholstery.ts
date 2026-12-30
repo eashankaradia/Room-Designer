@@ -258,10 +258,12 @@ export interface Throw {
   seed: number;
   /** How far the ends of its tassels reach past its two hems. */
   tassel: number;
+  /** Chunky knitting rather than a woven cloth. */
+  knit?: boolean;
 }
 
 /** A soft throw laid over something, a little askew: folds, hems and tassels. Its width runs along Z, centred. */
-export function throwGeometry({ over, width, seed, tassel }: Throw): THREE.BufferGeometry {
+export function throwGeometry({ over, width, seed, tassel, knit }: Throw): THREE.BufferGeometry {
   const [n1, n2] = [noise(seed + 400), noise(seed + 401)];
   const run = [0];
   for (let i = 1; i < over.length; i++) run.push(run[i - 1] + Math.hypot(over[i].x - over[i - 1].x, over[i].y - over[i - 1].y));
@@ -279,15 +281,21 @@ export function throwGeometry({ over, width, seed, tassel }: Throw): THREE.Buffe
   const loose = (s: number) => 0.3 + 0.9 * smooth(0.12, 0.5, Math.abs(s / L - 0.45));
   const out = (s: number, z: number) => {
     const wave = Math.sin(z / 2.1 + 1.6 * n1(z / 13, s / 60)) * 0.55 + 0.8 * n2(z / 7, s / 48);
+    if (knit) {
+      // columns of fat stitches, each a V, pulled over softer folds
+      const v = Math.abs((((z / 2.8) % 1) + 1) % 1 - 0.5) * 2;
+      const stitch = Math.abs(Math.sin(Math.PI * (s / 2.2 + v * 0.45)));
+      return 0.5 + loose(s) * (0.5 + 0.35 * wave) + 0.9 * Math.sqrt(1 - (v * 0.94) ** 2) * (0.5 + 0.5 * Math.sqrt(stitch));
+    }
     return 0.45 + loose(s) * (0.75 + 0.75 * wave) + 0.18 * n1(z / 3.4, s / 5);
   };
   const inset = tassel;
-  const nz = Math.round(width / 1.25);
-  const ns = Math.max(10, Math.round((L - 2 * inset) / 1.7));
+  const nz = Math.round(width / (knit ? 0.4 : 1.25));
+  const ns = Math.max(10, Math.round((L - 2 * inset) / (knit ? 0.44 : 1.7)));
   const slant = 0.07;
   const place = (i: number, j: number, past = 0): THREE.Vector3 => {
     const f = i / nz - 0.5;
-    const s = inset + (j / ns) * (L - 2 * inset) + past + (past ? 0 : 0);
+    const s = inset + (j / ns) * (L - 2 * inset) + past;
     // drawn together a little over the top, and never cut quite straight
     const z = f * width * (0.9 + 0.1 * smooth(0.05, 0.5, Math.abs(j / ns - 0.45))) + 0.9 * n2(s / 16, f * 1.5 + 7) + slant * (s - L / 2);
     const [x, y] = at(s, Math.max(0.3, out(s, f * width)));
@@ -307,7 +315,7 @@ export function throwGeometry({ over, width, seed, tassel }: Throw): THREE.Buffe
     const r = mulberry32(seed + 9);
     const up = new THREE.Vector3(0, 1, 0);
     for (const j of [0, ns])
-      for (let i = 0; i <= nz; i += 1.5) {
+      for (let i = 0; i <= nz; i += knit ? 5 : 1.5) {
         const a = place(i, j);
         const b = place(i + (r() - 0.5) * 0.6, j, (j ? 1 : -1) * tassel * (0.82 + r() * 0.18));
         const along = b.clone().sub(a);

@@ -149,18 +149,13 @@ function layFloor(id: FloorMaterialId, size: number, colour: HTMLCanvasElement |
 export async function paintFloor(id: FloorMaterialId, canvas: HTMLCanvasElement): Promise<boolean> {
   const w = pictureOf(id);
   const def = floorMaterial(id);
-  const carpet = def.group === "Carpet";
-  if (!w || (def.group !== "Wood" && id !== "stone-tile" && !carpet)) return false;
+  if (!w || (def.group !== "Wood" && id !== "stone-tile")) return false;
   const store = new SurfaceStore(true);
   const pic = await store.picture(w);
   if (!pic) return false;
+  const { colour } = layFloor(id, canvas.width, pic, null);
   const ctx = canvas.getContext("2d")!;
-  if (carpet) {
-    // whole repeats of the pile across the floor's own tile, so that it still joins up
-    const n = Math.round(def.tileCm / PICTURES[w].tileCm);
-    const size = canvas.width / n;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) ctx.drawImage(pic, i * size, j * size, size, size);
-  } else ctx.drawImage(layFloor(id, canvas.width, pic, null).colour, 0, 0);
+  ctx.drawImage(colour, 0, 0);
   tintPixels(ctx, canvas.width, new THREE.Color(def.swatch).multiplyScalar(PICTURES[w].gain ?? 1));
   return true;
 }
@@ -293,16 +288,16 @@ export class SurfaceStore {
     });
   }
 
-  /** A rug's pattern with its pile showing: tufts of real size across all of it. */
-  async rug(map: THREE.Texture, [w, d]: [number, number]): Promise<{ map: THREE.Texture; bump: THREE.Texture } | null> {
-    const [colour, height] = await Promise.all([this.picture("pile"), this.picture("pile-height")]);
+  /** A rug's pattern with its pile showing: tufts of real size across all of it, or the `weave` it is made in (its heights, every `cm`). */
+  async rug(map: THREE.Texture, [w, d]: [number, number], weave?: { heights: HTMLCanvasElement; cm: number }): Promise<{ map: THREE.Texture; bump: THREE.Texture } | null> {
+    const [colour, height] = weave ? [weave.heights, weave.heights] : await Promise.all([this.picture("pile"), this.picture("pile-height")]);
     if (!colour || !height || !map.image) return null;
     const long = this.small ? 1024 : 2048;
     const k = long / Math.max(w, d);
     const lay = (pic: HTMLCanvasElement, under: CanvasImageSource | null) => {
       const { c, ctx } = canvasOf(Math.round(w * k), Math.round(d * k));
       const p = ctx.createPattern(pic, "repeat")!;
-      const s = (PICTURES.pile.tileCm * k) / pic.width;
+      const s = ((weave?.cm ?? PICTURES.pile.tileCm) * k) / pic.width;
       p.setTransform(new DOMMatrix().scale(s));
       ctx.fillStyle = p;
       ctx.fillRect(0, 0, c.width, c.height);

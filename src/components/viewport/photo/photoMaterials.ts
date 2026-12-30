@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CANDELA_TO_SCENE } from "@/lib/lighting";
 import { likelyFinish } from "@/lib/materials/likely";
+import type { RugMade } from "@/lib/types";
 import type { Surface } from "./photoTextures";
 
 /** Things some materials say about themselves, for the photo to use (see `userData`). */
@@ -19,6 +20,8 @@ export interface PhotoHints {
   floor?: string;
   /** The top of a rug, this big (cm). */
   pileCm?: [number, number];
+  /** What it is made of (see rugSurface). */
+  weave?: RugMade | "shaggy";
   /** A lit screen: its white, in nits. */
   nits?: number;
 }

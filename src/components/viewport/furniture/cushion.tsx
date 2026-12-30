@@ -20,6 +20,8 @@ export interface CushionShape {
   /** Creases in its cover from being sat on: 0 for none. */
   crease?: number;
   seed?: number;
+  /** Only its cover, or only the cord along its seams, for a cord in another colour. */
+  only?: "cover" | "cord";
 }
 
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -36,8 +38,8 @@ function dents(seed: number) {
 }
 
 /** The cushion's shape in cm, centred, with its two big faces across its thinnest side. */
-export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1 }: CushionShape): THREE.BufferGeometry {
-  const key = [w, h, d].map((v) => v.toFixed(1)).join("x") + [crown, crease, seed].join("|");
+export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1, only }: CushionShape): THREE.BufferGeometry {
+  const key = [w, h, d].map((v) => v.toFixed(1)).join("x") + [crown, crease, seed, only].join("|");
   const hit = cache.get(key);
   if (hit) return hit;
   // u and v run over the big faces, t through the cushion
@@ -61,8 +63,8 @@ export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1 }: 
   const uneven = 0.28 + 0.3 * crease;
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
-    let a = p.getComponent(u) / U;
-    let b = p.getComponent(v) / V;
+    const a = p.getComponent(u) / U;
+    const b = p.getComponent(v) / V;
     const c = p.getComponent(t) / T;
       // rounded edges first, then the fullness of the faces
       const inner = [U - soft, V - soft, T - soft];
@@ -86,8 +88,8 @@ export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1 }: 
     pos.setXYZ(i, p.x, p.y, p.z);
   }
   g.computeVertexNormals();
-  const parts: THREE.BufferGeometry[] = [g];
-  {
+  const parts: THREE.BufferGeometry[] = only === "cord" ? [] : [g];
+  if (only !== "cover") {
     const edgeT = T * (1 - crown) - uneven * 0.5;
     const inset = soft * 0.3 + 0.1;
     for (const side of [-1, 1]) {
@@ -103,7 +105,7 @@ export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1 }: 
           q.setComponent(t, side * (edgeT - inset * 0.35) + wob);
           pts.push(q);
         }
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, "centripetal"), 90, crease ? 0.42 : 0.34, 6, true);
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, "centripetal"), 90, only ? 0.55 : crease ? 0.42 : 0.34, 6, true);
       tube.deleteAttribute("uv");
       parts.push(tube);
     }
@@ -124,13 +126,23 @@ export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1 }: 
 }
 
 /** A cushion by its extents, like the plain boxes the rest of a piece is made of. */
-export function Stuffed({ x0, x1, y0, y1, z0, z1, m, crown, crease, seed }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; crown?: number; crease?: number; seed?: number }) {
+export function Stuffed({ x0, x1, y0, y1, z0, z1, m, crown, crease, seed, cord }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; crown?: number; crease?: number; seed?: number; cord?: THREE.Material }) {
   const w = x1 - x0;
   const h = y1 - y0;
   const d = z1 - z0;
   const fits = w > 4 && h > 1 && d > 1;
-  const geometry = React.useMemo(() => (fits ? cushionGeometry({ w, h, d, crown, crease, seed }) : null), [fits, w, h, d, crown, crease, seed]);
+  const piped = !!cord;
+  const [geometry, seam] = React.useMemo(() => {
+    if (!fits) return [null, null];
+    const shape = { w, h, d, crown, crease, seed };
+    return piped ? [cushionGeometry({ ...shape, only: "cover" }), cushionGeometry({ ...shape, only: "cord" })] : [cushionGeometry(shape), null];
+  }, [fits, w, h, d, crown, crease, seed, piped]);
   if (!geometry) return null;
   // shared between every cushion of this shape, so it isn't thrown away with one of them
-  return <mesh geometry={geometry} position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} dispose={null} castShadow receiveShadow />;
+  return (
+    <group position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]}>
+      <mesh geometry={geometry} material={m} dispose={null} castShadow receiveShadow />
+      {seam && <mesh geometry={seam} material={cord} dispose={null} receiveShadow />}
+    </group>
+  );
 }

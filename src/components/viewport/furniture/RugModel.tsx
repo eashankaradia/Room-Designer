@@ -5,9 +5,9 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
-import { rugMaterial } from "../surfaceMaterials";
 import { noise } from "./bedding/cloth";
 import { drawRugPattern } from "./rugPatterns";
+import { rugMaterial } from "./rugSurface";
 import { welt } from "./upholstery";
 
 /** Rugs and mats: a pile that stands up in the light and rolls over at its edges, a sewn binding, tassels, and long strands on a shaggy one. */
@@ -127,12 +127,15 @@ export function rugGeometry(w: number, d: number, h: number, round: boolean, lum
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
+  // the last place at the very middle of a round one has no face of its own
+  const normal = g.getAttribute("normal");
+  for (let i = 0; i < normal.count; i++) if (!normal.getY(i) && !normal.getX(i) && !normal.getZ(i)) normal.setY(i, 1);
   return g;
 }
 
 /** The binding sewn round a rug's edge. */
-function bindingGeometry(w: number, d: number, h: number, round: boolean) {
-  const r = Math.min(0.55, h * 0.42);
+function bindingGeometry(w: number, d: number, h: number, round: boolean, wide: boolean) {
+  const r = wide ? Math.max(0.4, h * 0.54) : Math.min(0.55, h * 0.42);
   const pts: THREE.Vector3[] = [];
   const at = (x: number, z: number) => pts.push(new THREE.Vector3(x, r, z));
   if (round) for (let i = 0; i < 72; i++) at(Math.cos((i / 72) * Math.PI * 2) * (w / 2 - r), Math.sin((i / 72) * Math.PI * 2) * (d / 2 - r));
@@ -149,7 +152,7 @@ function bindingGeometry(w: number, d: number, h: number, round: boolean) {
   return welt(pts, r, true);
 }
 
-export function RugModel({ p, m, photo }: { p: FurniturePlacement; m: { fabric: THREE.Material; accentFabric: THREE.Material; accentCloth: THREE.Material }; photo?: THREE.Texture | null }) {
+export function RugModel({ p, m, photo }: { p: FurniturePlacement; m: { cloth: THREE.Material; accentCloth: THREE.Material }; photo?: THREE.Texture | null }) {
   const round = (p.params.shape ?? "rect") !== "rect";
   // tassels are part of the rug's size, at its two short ends
   const tassel = p.params.fringe && !round && !photo ? Math.min(6, Math.max(p.widthCm, p.depthCm) * 0.05) : 0;
@@ -159,20 +162,22 @@ export function RugModel({ p, m, photo }: { p: FurniturePlacement; m: { fabric: 
   const shaggy = !!p.params.shaggy && !photo;
   const h = Math.max(0.5, p.heightCm);
   const thin = h < 0.9;
+  const made = shaggy ? "shaggy" : (p.params.rugMade ?? "pile");
+  const edge = p.params.rugEdge;
   const pattern = p.params.rugPattern ?? "border";
   const top = React.useMemo(() => {
     const map = photo ?? rugTexture(pattern, p.color, p.accentColor, w, d, round);
-    return rugMaterial(map, [w, d], shaggy ? 1.8 : 1, photo ? 0.15 : shaggy ? 1.2 : thin ? 0.08 : 0.4);
-  }, [photo, pattern, p.color, p.accentColor, w, d, round, shaggy, thin]);
+    return rugMaterial(map, [w, d], made, photo ? 0.4 : thin && made === "pile" ? 0.3 : 1);
+  }, [photo, pattern, p.color, p.accentColor, w, d, round, made, thin]);
   React.useEffect(() => () => top.dispose(), [top]);
   const body = React.useMemo(() => rugGeometry(w, d, shaggy ? h * 0.6 : h, round, thin ? 0.03 : shaggy ? h * 0.15 : 0.12), [w, d, h, round, shaggy, thin]);
   React.useEffect(() => () => body.dispose(), [body]);
-  const binding = React.useMemo(() => (thin || shaggy ? null : bindingGeometry(w, d, h, round)), [w, d, h, round, shaggy, thin]);
+  const binding = React.useMemo(() => (shaggy || edge === "none" || (thin && !edge) ? null : bindingGeometry(w, d, h, round, edge === "contrast")), [w, d, h, round, shaggy, thin, edge]);
   React.useEffect(() => () => binding?.dispose(), [binding]);
   return (
     <group>
       <mesh geometry={body} material={top} receiveShadow />
-      {binding && <mesh geometry={binding} material={photo ? m.accentCloth : m.accentFabric} receiveShadow />}
+      {binding && <mesh geometry={binding} material={photo || edge === "contrast" ? m.accentCloth : m.cloth} receiveShadow />}
       {shaggy && <Strands w={w} d={d} h={h} round={round} map={top.map!} />}
       {tassel > 0 && <Tassels across={alongX ? d : w} out={(alongX ? w : d) / 2} len={tassel} alongX={alongX} m={m.accentCloth} />}
     </group>
@@ -200,6 +205,8 @@ function tuftGeometry() {
   }
   tuft = new THREE.BufferGeometry();
   tuft.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  // dark down between the tufts, light at the tips
+  tuft.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: pos.length / 3 }, (_, i) => [0.55, 0.55, 0.98, 0.98, 1.18][i % 5]).flatMap((v) => [v, v, v]), 3));
   tuft.setIndex(index);
   tuft.computeVertexNormals();
   const n = tuft.getAttribute("normal");
@@ -214,7 +221,7 @@ function tuftGeometry() {
 function Strands({ w, d, h, round, map }: { w: number; d: number; h: number; round: boolean; map: THREE.Texture }) {
   const ref = React.useRef<THREE.InstancedMesh>(null);
   const count = Math.min(MOST_TUFTS, Math.round((w * d * (round ? 0.785 : 1)) / 5));
-  const mat = React.useMemo(() => new THREE.MeshStandardMaterial({ roughness: 1, userData: { finish: "print" } }), []);
+  const mat = React.useMemo(() => new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, userData: { finish: "print" } }), []);
   React.useEffect(() => () => mat.dispose(), [mat]);
   React.useLayoutEffect(() => {
     const mesh = ref.current!;
