@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import { RoundedBox } from "@react-three/drei";
-import type { FurniturePlacement, PartId } from "@/lib/types";
+import type { FurniturePlacement } from "@/lib/types";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { Shape, block, drum, moulded, smooth, tube, turned, type Level, type P3 } from "./shaping";
+import { Bx, GlassPane, ShowerRiser, Tray, Waste, useExtras, type BathroomMats, type Extras } from "./bathroomParts";
+import { WalkInShower } from "./WalkInShower";
 
 /**
  * Sinks, toilets, baths and showers. Built in centimetres like the other
@@ -16,51 +17,6 @@ import { Shape, block, drum, moulded, smooth, tube, turned, type Level, type P3 
  * taps, frames and other metalwork.
  */
 
-export interface BathroomMats {
-  main: THREE.MeshStandardMaterial;
-  metal: THREE.MeshStandardMaterial;
-  part: (id: PartId, fallback: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial;
-}
-
-function useExtras(color: string) {
-  const mats = React.useMemo(
-    () => ({
-      // ceramic in the piece's main colour, for all-ceramic pieces
-      glaze: new THREE.MeshStandardMaterial({ color, roughness: 0.1 }),
-      // the same, seen from inside a bowl
-      glazeIn: new THREE.MeshStandardMaterial({ color, roughness: 0.12, side: THREE.DoubleSide }),
-      ceramic: new THREE.MeshStandardMaterial({ color: "#f7f6f2", roughness: 0.1, metalness: 0 }),
-      inner: new THREE.MeshStandardMaterial({ color: "#f2f1ec", roughness: 0.12, side: THREE.DoubleSide }),
-      glass: new THREE.MeshStandardMaterial({ color: "#d9ecef", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
-      // toughened glass is green where you look into its edge
-      edge: new THREE.MeshStandardMaterial({ color: "#7fb3a6", roughness: 0.1, transparent: true, opacity: 0.6 }),
-      dark: new THREE.MeshStandardMaterial({ color: "#1d1f20", roughness: 0.6 }),
-      seam: new THREE.MeshStandardMaterial({ color: "#5e5a55", roughness: 0.8 }),
-      waste: new THREE.MeshStandardMaterial({ color: "#9a9ea2", roughness: 0.3, metalness: 0.9 }),
-    }),
-    [color],
-  );
-  React.useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
-  return mats;
-}
-type Extras = ReturnType<typeof useExtras>;
-
-/** Box by extents. */
-function Bx({ x0, x1, y0, y1, z0, z1, m, r = 0 }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; r?: number }) {
-  const w = x1 - x0;
-  const h = y1 - y0;
-  const d = z1 - z0;
-  if (w <= 0.01 || h <= 0.01 || d <= 0.01) return null;
-  const pos: [number, number, number] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
-  const radius = Math.min(r, w / 2 - 0.01, h / 2 - 0.01, d / 2 - 0.01);
-  if (radius > 0.2) return <RoundedBox args={[w, h, d]} radius={radius} smoothness={3} position={pos} material={m} castShadow receiveShadow />;
-  return (
-    <mesh position={pos} material={m} castShadow receiveShadow>
-      <boxGeometry args={[w, h, d]} />
-    </mesh>
-  );
-}
-
 /** Upright cylinder (elliptical when sx/sz differ) standing on y0. */
 function Cyl({ x = 0, z = 0, y0, h, rx, rz, top = 1, m, seg = 40, open = false }: { x?: number; z?: number; y0: number; h: number; rx: number; rz?: number; top?: number; m: THREE.Material; seg?: number; open?: boolean }) {
   if (h <= 0.01) return null;
@@ -69,11 +25,6 @@ function Cyl({ x = 0, z = 0, y0, h, rx, rz, top = 1, m, seg = 40, open = false }
       <cylinderGeometry args={[top, 1, h, seg, 1, open]} />
     </mesh>
   );
-}
-
-/** The plughole: a chrome ring with its plug, on the floor of a basin or bath. */
-function Waste({ x = 0, y, z = 0, r = 2.2, m }: { x?: number; y: number; z?: number; r?: number; m: THREE.Material }) {
-  return <Shape id={`waste${x},${y},${z},${r}`} make={() => [turned([[r * 0.8, 0.02], [r * 0.86, 0.22], [r, 0.18], [r * 1.08, 0]], 32, [x, y, z]), turned([[0, 0.42], [r * 0.5, 0.36], [r * 0.72, 0.2], [r * 0.74, 0]].reverse() as [number, number][], 32, [x, y, z])]} m={m} shadow={false} />;
 }
 
 /** The overflow, set in a wall that faces `dir`. */
@@ -111,78 +62,6 @@ function Tap({ x, z, y, h = 16, reach = 12, dir = "front", m }: { x: number; z: 
           ];
         }}
         m={m}
-      />
-    </group>
-  );
-}
-
-/** A thermostatic shower on the wall at z: the bar valve and its two dials, a riser with a round rain head, and a hand shower on a slider with its hose. */
-function ShowerRiser({ x, z, y0, y1, m, dark }: { x: number; z: number; y0: number; y1: number; m: THREE.Material; dark: THREE.Material }) {
-  const reach = 20;
-  const head = 10;
-  const hand = y0 + (y1 - y0) * 0.58;
-  return (
-    <group position={[x, 0, z]}>
-      <Shape
-        id={`shower${y0},${y1}`}
-        make={() => {
-          const v = y0 + 6;
-          const parts = [
-            // the valve lies across the wall on two flanges
-            tube([[-9, v, 4.6], [9, v, 4.6]], 2, { seg: 24 }),
-            ...[-1, 1].map((s) => drum(2.5, 0, 4.4, { seg: 28 }).rotateZ((-s * Math.PI) / 2).translate(s * 9.4, v, 4.6)),
-            ...[-1, 1].map((s) => drum(2.9, 0, 0.7, { seg: 28 }).rotateX(Math.PI / 2).translate(s * 6, v, 0)),
-            ...[-1, 1].map((s) => tube([[s * 6, v, 0.4], [s * 6, v, 3.4]], 1.1)),
-            // the riser swings forward over the shower at the top
-            tube([[0, v + 1.5, 4.6], [0, y1 - 8, 4.6], [0, y1 - 2.4, 5.6], [0, y1 - 0.9, 9], [0, y1 - 0.9, reach - 2], [0, y1 - 1.4, reach]], 0.95, { seg: 16, n: 60 }),
-            tube([[0, y1 - 14, 0], [0, y1 - 14, 4.6]], 0.8),
-            drum(2.2, 0, 0.6, { seg: 24 }).rotateX(Math.PI / 2).translate(0, y1 - 14, 0),
-            // rain head
-            turned([[0, 0.1], [head - 0.5, 0.1], [head - 0.5, 0.1], [head, 0.3], [head, 0.7], ...smooth([[head - 0.3, 0.9], [head * 0.4, 1.2], [1.6, 1.7], [1.4, 2.8]], 14), [0, 2.8]], 56, [0, y1 - 4.2, reach]),
-            // slider, and the hand shower resting in it
-            block(-1.6, 1.6, hand - 2, hand + 2, 3, 7.6, 1),
-            tube([[0, hand - 9, 7.4], [0, hand + 2, 8.2], [0, hand + 9, 10.4]], 1.15, { seg: 16 }),
-            drum(4.4, 0, 1.7, { top: 3.2, seg: 36 }).rotateX(-Math.PI / 2 + 0.55).translate(0, hand + 11, 12.6),
-            // the hose hangs in a loop
-            tube([[0, hand - 9, 7.4], [0.6, hand - 20, 7.6], [5, y0 - 16, 7], [8, y0 - 22, 6], [9.5, y0 - 12, 5], [6, v - 2, 4.6]], 0.6, { seg: 10, n: 50 }),
-          ];
-          return parts;
-        }}
-        m={m}
-      />
-      {/* rubber nozzles */}
-      <Shape
-        id={`nozzles${y1}`}
-        make={() =>
-          [0, 1, 2, 3].flatMap((k) =>
-            Array.from({ length: k ? k * 7 : 1 }, (_, i) => {
-              const a = (i / (k * 7 || 1)) * Math.PI * 2;
-              return new THREE.CylinderGeometry(0.22, 0.18, 0.2, 6).translate(Math.cos(a) * k * 2.9, y1 - 4.15, reach + Math.sin(a) * k * 2.9);
-            }),
-          )
-        }
-        m={dark}
-        shadow={false}
-      />
-    </group>
-  );
-}
-
-/** A sheet of glass from (x0, z0) to (x1, z1), showing green at its edges. */
-function GlassPane({ x0, x1, y0, y1, z0, z1, x }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; x: Extras }) {
-  const alongX = x1 - x0 > z1 - z0;
-  return (
-    <group>
-      <Bx x0={x0} x1={x1} y0={y0} y1={y1} z0={z0} z1={z1} m={x.glass} />
-      <Shape
-        id={`edge${[x0, x1, y0, y1, z0, z1]}`}
-        make={() => {
-          const box = (a: number, b: number, c: number, d: number, e: number, f: number) => new THREE.BoxGeometry(b - a, d - c, f - e).translate((a + b) / 2, (c + d) / 2, (e + f) / 2);
-          const t = 0.25;
-          return alongX ? [box(x0, x0 + t, y0, y1, z0, z1), box(x1 - t, x1, y0, y1, z0, z1), box(x0, x1, y1 - t, y1, z0, z1)] : [box(x0, x1, y0, y1, z0, z0 + t), box(x0, x1, y0, y1, z1 - t, z1), box(x0, x1, y1 - t, y1, z0, z1)];
-        }}
-        m={x.edge}
-        shadow={false}
       />
     </group>
   );
@@ -488,7 +367,8 @@ function ShowerModel({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: E
   const h = p.heightCm;
   const kind = bathroomKind("shower", p.params);
   const side = p.params.fittingSide === "left" ? -1 : 1;
-  const tray = kind === "walkIn" ? 3 : 4;
+  const tray = 4;
+  const trayMat = m.main.userData.finish === "plain" ? x.glaze : m.main;
   const g = 0.8; // glass thickness
   const back = -d / 2;
   if (kind === "quadrant") {
@@ -499,7 +379,7 @@ function ShowerModel({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: E
     const sz = d / r;
     return (
       <group>
-        <QuadrantTray cx={cx} cz={back} rx={w} rz={d} side={side} t={tray} m={x.glaze} />
+        <QuadrantTray cx={cx} cz={back} rx={w} rz={d} side={side} t={tray} m={trayMat} />
         <Cyl x={cx + side * w * 0.3} z={back + d * 0.3} y0={tray} h={0.15} rx={4} m={x.waste} />
         <mesh position={[cx, tray + (h - tray) / 2, back]} scale={[sx, 1, sz]} material={x.glass}>
           <cylinderGeometry args={[r - 1, r - 1, h - tray, 48, 1, true, side > 0 ? 0 : -Math.PI / 2, Math.PI / 2]} />
@@ -514,28 +394,11 @@ function ShowerModel({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: E
       </group>
     );
   }
-  if (kind === "walkIn") {
-    // one fixed panel along the front from one end, open at the other; a bar steadies it to the back wall
-    const panel = Math.min(w - 50, Math.max(70, w * 0.62));
-    const x0 = side < 0 ? -w / 2 : w / 2 - panel;
-    const x1 = side < 0 ? -w / 2 + panel : w / 2;
-    const free = side < 0 ? x1 : x0;
-    return (
-      <group>
-        <Tray w={w} d={d} t={tray} m={x.glaze} />
-        <Bx x0={-w / 2 + 6} x1={w / 2 - 6} y0={tray - 0.7} y1={tray - 0.45} z0={back + 6} z1={back + 9} m={x.waste} />
-        <GlassPane x0={x0} x1={x1} y0={tray} y1={h} z0={d / 2 - 4 - g / 2} z1={d / 2 - 4 + g / 2} x={x} />
-        <Bx x0={x0} x1={x1} y0={tray} y1={tray + 2} z0={d / 2 - 5.5} z1={d / 2 - 2.5} m={m.metal} />
-        <Bx x0={free - 0.8} x1={free + 0.8} y0={h - 2} y1={h - 0.4} z0={back} z1={d / 2 - 4} m={m.metal} r={0.6} />
-        <ShowerRiser x={(x0 + x1) / 2} z={back} y0={100} y1={h} m={m.metal} dark={x.dark} />
-      </group>
-    );
-  }
   // square enclosure: glass front (door) and glass on one side, walls on the others
   const sx = side * (w / 2 - 1);
   return (
     <group>
-      <Tray w={w} d={d} t={tray} m={x.glaze} />
+      <Tray w={w} d={d} t={tray} m={trayMat} />
       <Waste y={tray - 0.7} r={4.2} m={x.waste} />
       <GlassPane x0={-w / 2} x1={w / 2} y0={tray} y1={h} z0={d / 2 - 1 - g / 2} z1={d / 2 - 1 + g / 2} x={x} />
       {/* the meeting edge of the sliding door */}
@@ -551,12 +414,6 @@ function ShowerModel({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: E
       <ShowerRiser x={-side * w * 0.15} z={back} y0={95} y1={h - 5} m={m.metal} dark={x.dark} />
     </group>
   );
-}
-
-/** A low stone-resin tray: a rounded lip, then a floor that sits a little below it. */
-function Tray({ w, d, t, m }: { w: number; d: number; t: number; m: THREE.Material }) {
-  const at = (y: number, i: number): Level => ({ y, rx: w / 2 - i, rz: d / 2 - i, cx: 1.6, back: 1.6, front: 1.6 });
-  return <Shape id={`tray${[w, d, t]}`} make={() => moulded([at(0, 0), at(0, 0), at(t - 0.6, 0), at(t - 0.1, 0.25), at(t, 0.8), at(t, 3.4), at(t - 0.2, 4), at(t - 0.6, 4.7), at(t - 0.75, 5.4), at(t - 0.8, Math.min(w, d) / 2 - 2)], { top: true, seg: 40 })} m={m} />;
 }
 
 /** A quarter-circle tray in the corner at (cx, cz), sweeping towards +Z and towards `side`. */
@@ -588,12 +445,13 @@ function useChrome(given: BathroomMats): BathroomMats {
   return m;
 }
 
-export function BathroomModel({ p, m: given }: { p: FurniturePlacement; m: BathroomMats }) {
+export function BathroomModel({ p, m: given, ceilingCm }: { p: FurniturePlacement; m: BathroomMats; ceilingCm: number }) {
   const x = useExtras(p.color);
   const m = useChrome(given);
   const c = p.category as BathroomCategory;
   if (c === "toilet") return <ToiletModel p={p} m={m} x={x} />;
   if (c === "bath") return <BathModel p={p} m={m} x={x} />;
+  if (c === "shower" && bathroomKind(c, p.params) === "walkIn") return <WalkInShower p={p} m={m} x={x} ceilingCm={ceilingCm} />;
   if (c === "shower") return <ShowerModel p={p} m={m} x={x} />;
   return <Sink p={p} m={m} x={x} />;
 }

@@ -1,5 +1,6 @@
 import { garageLayout, garageTop, TOOL_BOARD, type GarageMat } from "./garage";
-import type { FurniturePlacement, PartId, PartLook, ProceduralParams } from "../types";
+import type { FurniturePlacement, PartId, PartLook, ProceduralParams, SurfaceFinishId } from "../types";
+import { walkInParts } from "./walkIn";
 import { cabinetLayout } from "./cabinets";
 import { mediaWallLayout } from "./mediaWall";
 import { hasShelfFronts, shelvingLayout } from "./shelving";
@@ -17,6 +18,8 @@ export interface PartDef {
   label: string;
   /** What it looks like until it is given its own: the main or second colour, or a fixed colour. */
   follows: "main" | "accent" | string;
+  /** With a fixed colour: the material it comes in. */
+  finish?: SurfaceFinishId;
 }
 
 type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">;
@@ -125,6 +128,8 @@ export function partsOf(f: Input): PartDef[] {
       return [{ id: "back", label: "Back", follows: "main" }];
     case "bathroomSink":
       return p.basin === "vanity" || p.basin === "wallVanity" ? [{ id: "basin", label: "Basin", follows: LINEN_WHITE }] : [];
+    case "shower":
+      return p.shower === "walkIn" ? walkInParts(f) : [];
     default:
       return [];
   }
@@ -136,7 +141,7 @@ export function partLook(f: Pick<FurniturePlacement, "category" | "params" | "co
   if (own) return { ...own, own: true };
   if (def.follows === "main") return { color: f.color, finish: f.finish?.main, polish: f.finish?.mainPolish, own: false };
   if (def.follows === "accent") return { color: f.accentColor, finish: f.finish?.accent, polish: f.finish?.accentPolish, own: false };
-  return { color: def.follows, own: false };
+  return { color: def.follows, finish: def.finish, own: false };
 }
 
 /** Give a part its own look, or (null) let it follow the piece again. */

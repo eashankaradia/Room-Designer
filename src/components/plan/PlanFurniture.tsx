@@ -11,6 +11,7 @@ import { stairLayout } from "@/lib/furniture/stairs";
 import { hasBack, isSeating, seatingLook } from "@/lib/furniture/seating";
 import { POST_CM, railLayout, type RailRun } from "@/lib/furniture/stairRail";
 import { sofaLayout } from "@/lib/furniture/sofa";
+import { LINING_LOOK, SEAT_LOOK, walkInLayout } from "@/lib/furniture/walkIn";
 import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { tableOutline } from "@/lib/furniture/dressingTable";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
@@ -719,13 +720,17 @@ function BathroomSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke
     </>
   );
   if (kind === "walkIn") {
-    const panel = Math.min(w - 50, Math.max(70, w * 0.62));
-    const x0 = p.params.fittingSide === "right" ? w / 2 - panel : -w / 2;
+    const l = walkInLayout(p);
+    const wall = p.params.parts?.lining?.color ?? LINING_LOOK.color;
+    const seat = l.seat;
     return (
       <>
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={ceramic} stroke={STROKE} strokeWidth={thin} />
         {cross}
-        <line x1={x0} y1={d / 2 - 4} x2={x0 + panel} y2={d / 2 - 4} stroke={glass} strokeWidth={sw * 1.6} />
+        {l.backT > 0 && <rect x={-w / 2} y={-d / 2} width={w} height={l.backT} fill={wall} stroke={STROKE} strokeWidth={thin} />}
+        {l.endT > 0 && <rect x={Math.min(l.endX, (l.s * w) / 2)} y={-d / 2} width={l.endT} height={d} fill={wall} stroke={STROKE} strokeWidth={thin} />}
+        {seat && <rect x={seat.x0} y={seat.z0} width={seat.x1 - seat.x0} height={seat.z1 - seat.z0} rx={1} fill={p.params.parts?.seat?.color ?? SEAT_LOOK.color} fillOpacity={0.55} stroke={STROKE} strokeWidth={thin} />}
+        {l.panes.map((g, i) => (g.along === "x" ? <line key={i} x1={g.from} y1={g.at} x2={g.to} y2={g.at} stroke={glass} strokeWidth={sw * 1.6} /> : <line key={i} x1={g.at} y1={g.from} x2={g.at} y2={g.to} stroke={glass} strokeWidth={sw * 1.6} />))}
       </>
     );
   }

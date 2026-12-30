@@ -51,7 +51,7 @@ export const BATHS: Record<BathKind, BathroomType> = {
 export const SHOWERS: Record<ShowerKind, BathroomType> = {
   enclosure: { label: "Square", name: "Shower enclosure", widthCm: 90, depthCm: 90, heightCm: 195, color: CERAMIC, accentColor: CHROME, params: { shower: "enclosure", fittingSide: "right" }, note: "Goes in a corner: glass on the front and one side." },
   quadrant: { label: "Quadrant", name: "Quadrant shower", widthCm: 90, depthCm: 90, heightCm: 195, color: CERAMIC, accentColor: CHROME, params: { shower: "quadrant", fittingSide: "right" }, note: "Goes in a corner, with a curved glass front." },
-  walkIn: { label: "Walk-in", name: "Walk-in shower", widthCm: 140, depthCm: 90, heightCm: 200, color: "#e4e1da", accentColor: CHROME, params: { shower: "walkIn", fittingSide: "left" }, note: "One fixed glass panel and an open end to walk in." },
+  walkIn: { label: "Walk-in", name: "Walk-in shower", widthCm: 140, depthCm: 90, heightCm: 200, color: "#e4e1da", accentColor: CHROME, params: { shower: "walkIn", fittingSide: "left" }, note: "Open at one end to walk in. Glass, tiles, seat and shower are under Shower design." },
 };
 
 /** The kinds for a bathroom category, in menu order. */
