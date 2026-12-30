@@ -156,6 +156,8 @@ export interface ProjectState {
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>, also?: Also) => void;
   /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
   updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
+  /** Pictures arranged as a gallery wall: the room's furniture as it should be, in one undo step. */
+  arrangeFurniture: (roomId: string, arrange: (room: Room) => FurniturePlacement[]) => void;
   /** Give every light in a garden this timer, or none. One undo step. */
   timeLights: (roomId: string, timer: LightSettings["timer"]) => void;
   /** Lock (or unlock) every piece in the room at once, as one undo step. */
@@ -650,6 +652,13 @@ export const useProjectStore = create<ProjectState>()(
         updateFurnitureMany: (roomId, patches) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (patches[f.id] ? { ...f, ...patches[f.id] } : f)) })),
+          })),
+        arrangeFurniture: (roomId, arrange) =>
+          set((s) => ({
+            rooms: mapRoom(s.rooms, roomId, (r) => {
+              const had = new Set(r.furniture.map((f) => f.id));
+              return { ...r, furniture: arrange(r).map((f) => (had.has(f.id) ? f : D.asAdded(r, f))) };
+            }),
           })),
         timeLights: (roomId, timer) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (isLight(f) ? { ...f, light: { ...lightOf(f), timer } } : f)) })) })),

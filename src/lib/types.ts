@@ -804,6 +804,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** The moulding of a mirror's, picture's or photo's frame (see lib/furniture/frames.ts). */
+export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "stepped" | "gallery" | "reeded" | "beaded" | "rope" | "ornate" | "scalloped" | "bamboo" | "rustic" | "sculptural" | "panes" | "sunburst" | "floating";
+
 /** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
 export type ShelfGlow = "below" | "above" | "both";
 
@@ -840,6 +843,21 @@ export interface ProceduralParams {
   bedThrow?: boolean;
   /** Mirrors: how wide the frame is. Pictures: the same, with "standard" as each frame's own width. */
   frameWidth?: "none" | "slim" | "standard" | "wide";
+  /** Frames: the design (left out, a plain one), an exact thickness (over `frameWidth`), and how deep it is on pieces that lean or stand. */
+  frameDesign?: FrameDesign;
+  frameCm?: number;
+  frameDepthCm?: number;
+  /** Mirrors: glass with a sloping polished edge. */
+  bevelledGlass?: boolean;
+  /** Frames: how far the corners are rounded off, and how two sides meet (left out, mitred). */
+  cornerCm?: number;
+  frameJoint?: "straight" | "blocks";
+  /** Pictures: how wide the mount is, a thin border inside the frame, and what is in front (left out, clear glass). */
+  mountCm?: number;
+  innerBorder?: string;
+  pictureGlass?: "soft" | "none";
+  /** Pictures hung together as one gallery wall share this. */
+  gallery?: string;
   /** Rugs: tassels at the short ends, and a deep pile. */
   fringe?: boolean;
   shaggy?: boolean;
@@ -889,7 +907,7 @@ export interface ProceduralParams {
   /** Overall depth of a seating run with its recliners open. */
   openDepthCm?: number;
   /** Tables, rugs, mirrors. Only mirrors can be arched. */
-  shape?: "rect" | "round" | "oval" | "arch";
+  shape?: "rect" | "round" | "oval" | "arch" | "organic";
   /** Cabinets: "doors" | "drawers" | "mixed" | "open". */
   fronts?: "doors" | "drawers" | "mixed" | "open";
   /** Number of doors or drawer columns. */
@@ -1694,7 +1712,7 @@ export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
 /** A row of books: all upright, leaning here and there, or with a few lying flat among them. */
 export type BookLay = "upright" | "leaning" | "mixed";
 /** Ready-made wall art pictures. */
-export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
+export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork" | "mistyHills" | "sunsetSea" | "dunes" | "moon";
 
 export type ApplianceKind = "washer" | "dryer" | "dishwasher" | "fridgeFreezer" | "microwave" | "coffeeMachine" | "kettle" | "toaster" | "hob" | "sink" | "extractor" | "cooker" | "wineCooler";
 

@@ -23,12 +23,14 @@ import { UnitBody } from "./UnitBody";
 import { StyledFront, frontStyle } from "./StyledFront";
 import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
-import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
+import { archOutline, type MirrorShape } from "@/lib/furniture/mirrorShape";
+import { frameDepthCm, hasFrame, usualFinish } from "@/lib/furniture/frames";
 import { MirrorGlass } from "./MirrorGlass";
 import { RugModel } from "./RugModel";
 import { PlantModel } from "./PlantModel";
 import { useFoldPlanes } from "./foldWalls";
 import { foldGeometry } from "@/lib/furniture/plantFold";
+import { FramedMirror } from "./frame/FramedMirror";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { CASE_CM, TABLE_TOP_CM, dressingMirror, dressingTop, hasMirrorLights, tableDef } from "@/lib/furniture/dressingTable";
@@ -106,8 +108,9 @@ type Mats = {
 const clothPart = (id: string, category: FurniturePlacement["category"]) => ["cushions", "scatter", "throw"].includes(id) || (id === "back" && ["diningChair", "barStool", "officeChair"].includes(category));
 
 function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
-  const mainId = p.finish?.main;
+  const mainId = p.finish?.main ?? usualFinish(p);
   const accentId = p.finish?.accent;
+  const framed = hasFrame(p);
   const mainPolish = p.finish?.mainPolish;
   const accentPolish = p.finish?.accentPolish;
   const own = p.params.parts;
@@ -140,9 +143,12 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       : make(p.color, mainId, { roughness: 0.95 });
     const softColor = "#" + main.clone().offsetHSL(0, -0.03, 0.05).getHexString();
     const darker = "#" + main.clone().offsetHSL(0, 0, -0.08).getHexString();
+    const gilt = make(p.color, mainId, { roughness: 0.6 });
+    // frames are gilded or lacquered rather than solid metal: with little to reflect, solid metal looks black on a wall
+    if (framed && gilt.metalness > 0.5) gilt.setValues({ metalness: gilt.metalness * 0.55, roughness: Math.max(0.3, gilt.roughness) });
     const accentPlain = { roughness: 0.45, metalness: isDark(p.accentColor) ? 0.3 : 0.05 };
     return {
-      main: make(p.color, mainId, { roughness: 0.6 }),
+      main: gilt,
       accent: make(p.accentColor, accentId, accentPlain, accentPolish),
       fabric,
       soft: photo ? fabric : make(softColor, mainId, { roughness: 0.95 }),
@@ -158,7 +164,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade]);
+  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade, framed]);
   React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
   // handles are drawn in `metal` by every model, so theirs is swapped here
   return React.useMemo(() => ({ ...mats, metal: parts.handles ?? mats.metal, part: (id, fallback) => parts[id] ?? fallback }), [mats, parts]);
@@ -565,14 +571,13 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
 /* ---------------------------------- Others ---------------------------------- */
 
 function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
   const h = p.heightCm;
   const leaning = p.params.mount === "leaning";
-  const t = leaning ? 3 : Math.max(1, p.depthCm);
+  const t = frameDepthCm(p);
   // a leaning mirror stands on the floor with its top against the wall: the tilt follows from the depth
   const tilt = leaning ? Math.asin(Math.min(0.5, Math.max(0, (p.depthCm - t) / h))) : 0;
   const body = (
-    <MirrorBody w={w} h={h} d={t} shape={mirrorShape(p)} m={m} band={mirrorBand(p)} />
+    <FramedMirror p={p} d={t} m={m} />
   );
   if (!leaning) return <group position={[0, 0, -p.depthCm / 2 + t / 2]}>{body}</group>;
   return (
@@ -580,13 +585,6 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {body}
     </group>
   );
-}
-
-/** Width of a mirror's frame, or undefined for the usual one. */
-function mirrorBand(p: FurniturePlacement) {
-  const small = Math.min(p.widthCm, p.heightCm);
-  const style = p.params.frameWidth ?? "standard";
-  return style === "none" ? 0.4 : style === "slim" ? Math.min(1.5, small * 0.04) : style === "wide" ? Math.min(9, small * 0.14) : undefined;
 }
 
 function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: number; shape: MirrorShape; m: Mats; band?: number }) {

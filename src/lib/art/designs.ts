@@ -1,6 +1,7 @@
 "use client";
 
 import type { ArtDesign } from "../types";
+import { SCENES } from "./scenes";
 export type { ArtDesign };
 
 /** Ready-made pictures for wall art: original, generic designs drawn on a canvas. */
@@ -13,6 +14,10 @@ export const ART_DESIGNS: Array<{ id: ArtDesign; name: string }> = [
   { id: "sunsetArch", name: "Sunset arches" },
   { id: "coastal", name: "Coastal" },
   { id: "brushwork", name: "Black and white brushwork" },
+  { id: "mistyHills", name: "Misty mountains" },
+  { id: "sunsetSea", name: "Sea at sunset" },
+  { id: "dunes", name: "Sand dunes" },
+  { id: "moon", name: "The moon" },
 ];
 
 /** Steady made-up numbers, 0 to 1. */
@@ -28,11 +33,15 @@ function seeded(seed: number) {
 }
 
 /** Draw a design to fill a canvas of the given aspect (width / height). */
-export function drawArt(design: ArtDesign, aspect: number, canvas: HTMLCanvasElement = document.createElement("canvas")) {
-  const long = 768;
+export function drawArt(design: ArtDesign, aspect: number, canvas: HTMLCanvasElement = document.createElement("canvas"), long = 768) {
   const W = (canvas.width = Math.round(aspect >= 1 ? long : long * aspect));
   const H = (canvas.height = Math.round(aspect >= 1 ? long / aspect : long));
   const ctx = canvas.getContext("2d")!;
+  const scene = SCENES[design];
+  if (scene) {
+    scene(ctx, W, H);
+    return canvas;
+  }
   const S = Math.min(W, H);
   const rand = seeded(design.length * 31 + 5);
   switch (design) {
