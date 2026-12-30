@@ -1,4 +1,4 @@
-import type { DoorDesign, FittingFinish, SurfaceFinishId, WindowFeature, WindowOpening } from "./types";
+import type { DoorDesign, FittingFinish, FrameWeight, GlassKind, SurfaceFinishId, WindowFeature, WindowOpening } from "./types";
 
 /* What doors, windows and curtains come in. */
 
@@ -44,6 +44,27 @@ export const TIMBERS: Array<{ value: Timber; label: string }> = [
   { value: "walnut", label: "Walnut" },
   { value: "darkOak", label: "Smoked oak" },
 ];
+
+/** Window frames also come in aluminium. */
+export type FrameMaterial = Timber | "aluminium";
+export const FRAME_MATERIALS: Array<{ value: FrameMaterial; label: string }> = [TIMBERS[0], { value: "aluminium", label: "Aluminium" }, ...TIMBERS.slice(1)];
+
+export const FRAME_WEIGHTS: Array<{ value: FrameWeight | "usual"; label: string }> = [
+  { value: "slim", label: "Slim" },
+  { value: "usual", label: "Usual" },
+  { value: "wide", label: "Wide" },
+];
+/** How much wider or narrower everything that holds the glass is. */
+export const heftOf = (f: { frame?: FrameWeight }) => (f.frame === "slim" ? 0.62 : f.frame === "wide" ? 1.4 : 1);
+
+export const GLASS_KINDS: Array<{ value: GlassKind | "clear"; label: string }> = [
+  { value: "clear", label: "Clear" },
+  { value: "tinted", label: "Tinted" },
+  { value: "frosted", label: "Frosted" },
+  { value: "leaded", label: "Leaded" },
+];
+/** The share of the light through clear glass that this kind lets in. */
+export const glassLets = (g: GlassKind | undefined) => (g === "tinted" ? 0.55 : g === "frosted" ? 0.88 : g === "leaded" ? 0.92 : 1);
 
 export const FITTINGS: Array<{ value: FittingFinish; label: string }> = [
   { value: "nickel", label: "Satin nickel" },
