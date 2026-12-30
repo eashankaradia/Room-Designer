@@ -238,8 +238,23 @@ function asPosed(o: THREE.SkinnedMesh) {
   const g = o.geometry.clone();
   const at = g.getAttribute("position");
   const p = new THREE.Vector3();
-  for (let i = 0; i < at.count; i++) at.setXYZ(i, ...o.getVertexPosition(i, p).toArray());
-  g.computeVertexNormals();
+  const n = new THREE.Vector3();
+  const from = g.getAttribute("normal");
+  // the normals turn with the bones: working them out afresh would show a seam wherever the pictures have one
+  const normal = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    n.fromBufferAttribute(from, i).multiplyScalar(0.01).add(p.fromBufferAttribute(at, i));
+    o.applyBoneTransform(i, n);
+    o.applyBoneTransform(i, p);
+    at.setXYZ(i, p.x, p.y, p.z);
+    n.sub(p).normalize().toArray(normal, i * 3);
+  }
+  g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  // only what is drawn
+  if (g.index && g.drawRange.count < g.index.count) {
+    g.setIndex(new THREE.BufferAttribute(g.index.array.slice(0, g.drawRange.count), 1));
+    g.setDrawRange(0, Infinity);
+  }
   return g;
 }
 
