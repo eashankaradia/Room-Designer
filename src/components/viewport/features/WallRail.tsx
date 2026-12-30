@@ -8,7 +8,7 @@ import type { BalconyFeature, RailingFeature, Room, WallId } from "@/lib/types";
 import { useUIStore } from "@/lib/store/uiStore";
 import { BALCONY_SLAB_CM, balconyLayout, isJuliet, railPieces, railingLayout, without, type Span } from "@/lib/wallRail";
 import { Rails, usePostMaterial } from "../furniture/StairRail";
-import { useHouseRoom } from "../houseContext";
+import { useHouseRoom, useWholeFloor } from "../houseContext";
 import { Box } from "../primitives";
 
 /** Beyond an opening with nothing drawn on the other side of it: dim, as beyond a door that leads nowhere. */
@@ -25,10 +25,11 @@ export function WallRail({ feature: f, room, thick, onClick }: { feature: Railin
   const key = JSON.stringify([f, thick.key, room.shape, room.lengthCm, room.widthCm, room.wells?.gaps, room.features.map((o) => [o.type, o.wall, o.offsetCm, o.widthCm])]);
   const { layout, pieces } = React.useMemo(() => ({ layout: railingLayout(room, f, t, thick.of), pieces: railPieces(room, f, thick.of) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const house = useHouseRoom();
+  const floor = !!useWholeFloor();
   const how = house ? house.stairs : "alone";
   // seen on its own, the room has nothing drawn beyond it but the stairs
   const seen = (how === "alone" && !house?.away ? (room.wells?.over ?? []) : []).filter((o) => o.featureId === f.id).map((o): Span => [o.x0, o.x1]);
-  const nothing = f.outside || how === "whole" ? [] : without([[f.offsetCm - 2, f.offsetCm + f.widthCm + 2]], seen).filter(([a, b]) => b - a > 2.5);
+  const nothing = f.outside || how === "whole" || floor ? [] : without([[f.offsetCm - 2, f.offsetCm + f.widthCm + 2]], seen).filter(([a, b]) => b - a > 2.5);
   // a rail in front of you hides nothing, so it stays when its wall would be cut away; hiding the wall by hand hides it too
   const ref = React.useRef<THREE.Group>(null);
   useFrame(() => {

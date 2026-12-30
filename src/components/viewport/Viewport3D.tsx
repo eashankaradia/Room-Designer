@@ -15,6 +15,9 @@ import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { wholeView } from "@/lib/garden/wholeOutside";
 import { useWholeOutside } from "./useWholeOutside";
+import { useWholeFloorOf } from "./useWholeFloor";
+import { FloorRooms } from "./FloorRooms";
+import { floorFrame, type FloorFrame } from "@/lib/floorView";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, ViewOutside } from "./garden/OutdoorLight";
@@ -94,7 +97,12 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const walking = useUIStore((s) => s.viewMode === "walk");
   const whole = useWholeOutside(room);
   const rooms = useProjectStore((s) => s.rooms);
-  const everything = React.useMemo(() => (whole ? wholeView(room, rooms) : null), [whole, room, rooms]);
+  const floor = useWholeFloorOf(room);
+  const viewMode = useUIStore((s) => s.viewMode);
+  const everything = React.useMemo<Everything>(
+    () => (whole ? wholeView(room, rooms) : floor ? floorFrame(room, floor.rooms, viewMode === "top" || viewMode === "dollhouse" ? viewMode : "orbit") : null),
+    [whole, floor, room, rooms, viewMode],
+  );
   const live = useUIStore((s) => s.live);
   // showing a garden off: as sharp as the screen, except on phones and tablets, which have the least to spare
   const sharp = useUIStore((s) => !!s.presenting) && !window.matchMedia?.("(pointer: coarse)").matches;
@@ -134,11 +142,11 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
         <group position={everything ? [everything.target[0], 0, everything.target[2]] : [0, 0, 0]}>
           <OutdoorLighting room={room} sky={settings.sky} open={walking} trees={walking} spanM={everything?.radius} />
         </group>
-      ) : <Lighting room={room} realistic={settings.realisticLighting} />}
+      ) : <Lighting room={room} realistic={settings.realisticLighting && !floor} floor={floor ? everything : null} />}
       {/* standing in a room, the windows look out on a real sky; from above, a plain backdrop keeps the plan clear */}
       {!garden && walking && <ViewOutside room={room} sky={settings.sky} />}
       <LightingContext.Provider value={lighting}>
-        <RoomScene room={room} wholeOutside={whole} />
+        {floor ? <FloorRooms open={room} floor={floor} /> : <RoomScene room={room} wholeOutside={whole} />}
         {garden && <GardenSurroundings garden={room} whole={whole} />}
       </LightingContext.Provider>
       {!garden && !walking && <mesh name={OUTDOOR_GROUND} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow={!settings.realisticLighting}>
@@ -277,9 +285,9 @@ export const SUN_PATCH_MAX_LUX = 1800;
 /** Sunlight indoors drawn no cooler than this (K): through glass, off a wooden floor, it reads warm. */
 export const SUN_INDOOR_MAX_K = 4600;
 
-export function Lighting({ room, realistic = false }: { room: Room; realistic?: boolean }) {
+export function Lighting({ room, realistic = false, floor = null }: { room: Room; realistic?: boolean; /** All of the floor to light, instead of only the room. */ floor?: Everything }) {
   if (realistic) return <RealisticLighting room={room} />;
-  return <ViewLighting room={room} />;
+  return <ViewLighting room={room} floor={floor} />;
 }
 
 /**
@@ -371,10 +379,11 @@ function RealisticLighting({ room }: { room: Room }) {
 
 const coloursOf = (room: Room): RoomColours => ({ wall: room.wallFinish.color, floor: floorMaterial(room.floorMaterial).swatch, ceiling: room.ceilingColor });
 
-function ViewLighting({ room }: { room: Room }) {
+function ViewLighting({ room, floor }: { room: Room; floor: Everything }) {
   const quality = useUIStore((s) => s.settings.quality);
   const L = room.lighting;
-  const span = Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
+  const span = floor ? floor.radius * 2 : Math.max(room.lengthCm, room.widthCm) / CM_PER_UNIT;
+  const [midX, , midZ] = floor?.target ?? [0, 0, 0];
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const moon = useUIStore((s) => (s.live ? MOONLIGHT : 0));
   const { gl } = useThree();
@@ -390,12 +399,16 @@ function ViewLighting({ room }: { room: Room }) {
     cam.near = 0.5;
     cam.far = 80;
     cam.updateProjectionMatrix();
-  }, [r, L.daylight > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+    l.target.position.set(midX, 0, midZ);
+    l.target.updateMatrixWorld();
+    l.shadow.needsUpdate = true;
+  }, [r, midX, midZ, L.daylight > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closing curtains and blinds dims the daylight that fills the room (the sun's
   // patches are blocked by the fabric itself, which casts shadows).
   const { glassM2, openness, blackout } = glazing(room);
   // some daylight is always left, to see the room by; behind blackout fabric only about half as much
-  const left = (share: number) => (glassM2 > 0 ? share * (1 - 0.55 * blackout) + (1 - share) * openness : 1);
+  // (a whole floor is lit evenly: one room's curtains don't darken the rest)
+  const left = (share: number) => (glassM2 > 0 && !floor ? share * (1 - 0.55 * blackout) + (1 - share) * openness : 1);
   const day = Math.min(1, L.daylight) * left(0.12);
   React.useEffect(() => {
     gl.toneMappingExposure = L.exposure;
@@ -403,10 +416,10 @@ function ViewLighting({ room }: { room: Room }) {
   useSettledShadows(lightRef);
   const mapSize = quality === "high" ? 4096 : 2048;
   // direction towards the sun: azimuth clockwise from plan north (-Z)
-  const az = THREE.MathUtils.degToRad(sunPlanAzimuth(L.sunAzimuthDeg, room.compass, room));
+  const az = THREE.MathUtils.degToRad(floor?.upDeg === undefined ? sunPlanAzimuth(L.sunAzimuthDeg, room.compass, room) : L.sunAzimuthDeg - floor.upDeg);
   const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
   const dist = span * 2 + 8;
-  const sunPos: [number, number, number] = [Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist];
+  const sunPos: [number, number, number] = [midX + Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, midZ - Math.cos(az) * Math.cos(el) * dist];
   const sunIntensity = 2.2 * L.daylight * Math.sqrt(Math.max(0.05, Math.sin(el)));
   // the plain view leaves out what lamps throw back off the walls; by lamplight all evening that is most of the light
   const lamps = React.useMemo(() => (moon ? Math.min(0.9, bounceLux(room, emittersOf(room, room.lighting)) / 70) : 0), [moon, room]);
@@ -506,7 +519,7 @@ function Cameras({ room, everything }: { room: Room; everything: Everything }) {
   );
 }
 
-type Everything = ReturnType<typeof wholeView> | null;
+type Everything = (ReturnType<typeof wholeView> & Partial<Pick<FloorFrame, "span" | "upDeg">>) | null;
 
 /** Positions the camera for the current view whenever the view, projection or room changes. */
 function Framer({ room, ortho, everything }: { room: Room; ortho: boolean; everything: Everything }) {
@@ -552,12 +565,13 @@ function Framer({ room, ortho, everything }: { room: Room; ortho: boolean; every
           : new THREE.Vector3(0.62, 0.45, 0.85);
     dir.normalize();
     // at a slant from above, all of the outside is flatter than a ball round it
-    const radius = everything ? everything.radius * 0.85 : 0.5 * Math.sqrt((L + t) ** 2 + (W + t) ** 2 + H ** 2);
+    const radius = everything ? everything.radius * (everything.span ? 0.95 : 0.85) : 0.5 * Math.sqrt((L + t) ** 2 + (W + t) ** 2 + H ** 2);
 
     if (camera instanceof THREE.OrthographicCamera) {
       camera.position.copy(target).addScaledVector(dir, 40);
-      const spanX = viewMode === "top" ? L + t + 1 : radius * 2.3;
-      const spanY = viewMode === "top" ? W + t + 1 : radius * 1.9;
+      const [wide, deep] = everything?.span ?? [L + t, W + t];
+      const spanX = viewMode === "top" ? wide + 1 : radius * 2.3;
+      const spanY = viewMode === "top" ? deep + 1 : radius * 1.9;
       camera.zoom = Math.max(5, Math.min(size.width / spanX, size.height / spanY));
       camera.updateProjectionMatrix();
     } else if (camera instanceof THREE.PerspectiveCamera) {

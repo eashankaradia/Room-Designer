@@ -7,7 +7,7 @@ import type { Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { isOutsideAt, outsideWallsOf, type WallBack } from "@/lib/outsideWalls";
 import { useShownRooms } from "@/lib/live/liveStore";
-import { useHouseRoom } from "./houseContext";
+import { useHouseRoom, useWholeFloor } from "./houseContext";
 
 /** A face that isn't drawn, though the solid behind it still stops the light: the next room's own wall is what you see there. */
 export const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -16,7 +16,8 @@ export const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 export function useWallBacks(room: Room): Record<WallId, WallBack> | undefined {
   const house = useHouseRoom();
   const rooms = useShownRooms();
-  const inHouse = house?.backs;
+  const floor = useWholeFloor();
+  const inHouse = house?.backs ?? floor?.backs.get(room.id);
   // the same answer comes back until a wall somewhere changes, so furniture on the move rebuilds nothing
   const alone = React.useMemo(() => (inHouse ? undefined : outsideWallsOf(rooms.filter((r) => r.projectId === room.projectId)).get(room.id)), [inHouse, rooms, room.projectId, room.id]);
   return React.useMemo(

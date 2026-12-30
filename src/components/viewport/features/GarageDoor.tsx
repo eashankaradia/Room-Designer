@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { DoorFeature, GarageDoorLook } from "@/lib/types";
 import { rollerSlats, sectionPlaces, trackRadius, upAndOverPlace } from "@/lib/garageDoor";
 import { Box, useStandardMaterial } from "../primitives";
-import { useHouseRoom } from "../houseContext";
+import { useBothSides } from "../houseContext";
 import { touchShadows } from "../redraw";
 import type { FeatureProps } from "./Features";
 import { doorNow, sendDoor } from "./doorMotion";
@@ -35,7 +35,7 @@ export function GarageDoorMesh({ feature: f, room, mats }: FeatureProps<DoorFeat
   const h = f.heightCm - LINING;
   const headroom = room.ceilingHeightCm - f.heightCm;
   // drawn by the garage when both sides are drawn at once
-  const drawLeaf = !(useHouseRoom() && f.sharedId && !inside);
+  const drawLeaf = !(useBothSides(f.sharedId) && !inside);
 
   const key = f.sharedId ?? f.id;
   const target = Math.min(1, Math.max(0, f.openAngleDeg / 90));

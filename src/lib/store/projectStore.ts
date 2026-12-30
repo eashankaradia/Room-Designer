@@ -165,6 +165,8 @@ export interface ProjectState {
   addFurnitureMany: (roomId: string, items: FurniturePlacement[]) => void;
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>, also?: Also) => void;
   /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
+  /** Move a piece, and whatever stands on it, into another room, to this place in that room's plan. False if it can't go there. */
+  moveToRoom: (fromId: string, id: string, toId: string, at: Partial<FurniturePlacement> & Pick<FurniturePlacement, "xCm" | "zCm" | "rotationDeg">) => boolean;
   updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
   /** Pictures arranged as a gallery wall: the room's furniture as it should be, in one undo step. */
   arrangeFurniture: (roomId: string, arrange: (room: Room) => FurniturePlacement[]) => void;
@@ -219,6 +221,11 @@ const withFeatures = (r: Room, featureId: string, features: ArchitecturalFeature
 /** Features moved along their walls, one at a time so what stands on each windowsill goes with it. */
 const moveAlong = (room: Room, to: Map<string, number>): Room =>
   [...to].reduce((r, [id, offsetCm]) => withFeatures(r, id, r.features.map((f) => (f.id === id ? { ...f, offsetCm } : f))), room);
+
+/** Further than any room is long. */
+const FAR_CM = 1e6;
+/** Stairs belong to their room, and so does what is locked in place. */
+export const canChangeRoom = (f: FurniturePlacement) => !f.locked && f.category !== "staircase";
 
 const mapRoom = (rooms: Room[], id: string, fn: (r: Room) => Room) =>
   rooms.map((r) => (r.id === id ? { ...fn(r), updatedAt: stamp() } : r));
@@ -694,6 +701,31 @@ export const useProjectStore = create<ProjectState>()(
               };
             }),
           })),
+        moveToRoom: (fromId, id, toId, at) => {
+          const { rooms } = get();
+          const from = rooms.find((r) => r.id === fromId);
+          const to = rooms.find((r) => r.id === toId);
+          const piece = from?.furniture.find((f) => f.id === id);
+          if (!from || !to || from === to || !piece || !canChangeRoom(piece) || D.activeLockedForMe(from) || D.activeLockedForMe(to)) return false;
+          // taken far away, what goes along with it goes too, and what it held up comes down
+          const far = { xCm: piece.xCm + FAR_CM, zCm: piece.zCm, rotationDeg: at.rotationDeg };
+          const after = settled(from, floating() ? from.furniture.map((f) => (f.id === id ? { ...f, ...far } : f)) : onSills(from, from.furniture, (all) => moveResting(all, id, far)), id);
+          const gone = (f: FurniturePlacement) => f.id === id || f.xCm > FAR_CM / 2;
+          const lead = after.find((f) => f.id === id)!;
+          const put = { ...lead, ...at };
+          const arrived = after.filter(gone).map((f): FurniturePlacement => ({
+            ...(f.id === id ? put : { ...f, xCm: f.xCm - lead.xCm + put.xCm, zCm: f.zCm - lead.zCm + put.zCm, elevationCm: Math.max(0, f.elevationCm - lead.elevationCm + put.elevationCm) }),
+            groupId: undefined,
+          }));
+          set((s) => ({
+            rooms: mapRoom(
+              mapRoom(s.rooms, fromId, (r) => ({ ...r, furniture: after.filter((f) => !gone(f)) })),
+              toId,
+              (r) => ({ ...r, furniture: settled(r, [...r.furniture, ...arrived.map((f) => D.asAdded(r, f))]) }),
+            ),
+          }));
+          return true;
+        },
         updateFurnitureMany: (roomId, patches) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (patches[f.id] ? { ...f, ...patches[f.id] } : f)) })),

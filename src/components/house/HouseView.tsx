@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
-import { Clapperboard, DoorOpen, Lock, Maximize, PenLine, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
+import { Clapperboard, DoorOpen, Lock, Maximize, PencilRuler, PenLine, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, cx, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -102,6 +102,12 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
     useUIStore.getState().setWholeOutside(true);
     openPlace(place, what, [0, 1, 2].map((i) => to[i] + (from[i] - to[i]) * near) as [number, number, number], to, window.innerHeight / tall);
   };
+  /** Every room of a floor together, all to be changed, from overhead. */
+  const openFloor = (l: number) => {
+    const there = rooms.filter((r) => storeyOf(r) === l);
+    useUIStore.getState().setWholeFloor(true);
+    open((there.find((r) => r.id === activeRoomId) ?? there[0]).id);
+  };
   const overlaps = overlappingRooms(rooms);
   const viewOnly = isViewOnly();
   const locked = viewOnly || !!project?.houseLocked;
@@ -128,6 +134,9 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   }, [asked]);
   const connections = useConnections(rooms, floorShown);
   const canCheck = plan && !viewOnly && level !== "outside" && !measuring && !drawing && rooms.some((r) => storeyOf(r) === level);
+  // the floor on show, when it has rooms enough to be worth opening together
+  const floorOnShow = plan ? (level === "outside" ? null : level) : mode === "3d" ? (floors.length === 1 ? floors[0] : floor) : null;
+  const editFloor = !viewOnly && !live && !drawing && !measuring && floorOnShow !== null && rooms.filter((r) => storeyOf(r) === floorOnShow).length > 1 ? floorOnShow : null;
   const showLevel = (l: Storey) => {
     drawn.clear();
     setLevel(l);
@@ -196,6 +205,11 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
                 options={[{ value: "all", label: "All floors" }, ...floors.map((l) => ({ value: String(l), label: levelName(l) }))]}
               />
             </div>
+          )}
+          {editFloor !== null && (
+            <Button className="pointer-events-auto" onClick={() => openFloor(editFloor)} data-testid="edit-floor">
+              <PencilRuler className="h-4 w-4" /> Edit this floor
+            </Button>
           )}
           {!live && !drawing && mode !== "outside" && <div className="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
             {rooms.length > 0 && <PlayButton />}

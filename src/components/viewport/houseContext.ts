@@ -43,6 +43,12 @@ export interface HouseRoomContextValue {
   stairs?: "whole" | "alone";
   /** With `stairs` "alone", in the whole-house view: the daylight the house stands in. */
   sun?: Room;
+  /**
+   * Another room of the floor being changed as a whole (see lib/floorView). Its walls step aside as the open room's do, and
+   * its lights are kept as the open room's are, so opening it changes nothing that builds the shaders again. These of its
+   * walls stand back to back with the open room's, and are cut low so they never hide it.
+   */
+  floor?: ReadonlySet<WallId>;
   /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
   still?: boolean;
 }
@@ -50,6 +56,26 @@ export const HouseRoomContext = React.createContext<HouseRoomContextValue | null
 /** Something in a room of the house was tapped. */
 export const openFrom = (house: HouseRoomContextValue, what: Selection) => (house.onPick ? house.onPick(what) : house.onOpen());
 export const useHouseRoom = () => React.useContext(HouseRoomContext);
+
+/** How a room's walls are cut away, for `wallHidden`: as the room you're in, as one beside it, or not at all. */
+export const cutFor = (house: HouseRoomContextValue | null) => house?.floor ?? (house?.cutaway ? "beside" : !!house);
+
+/** Set round every room, the open one too, while a whole floor is there to be changed. */
+export interface WholeFloor {
+  rooms: Room[];
+  backs: Map<string, Record<WallId, WallBack>>;
+  /** Doors drawn from both sides. */
+  doors: ReadonlySet<string>;
+}
+export const WholeFloorContext = React.createContext<WholeFloor | null>(null);
+export const useWholeFloor = () => React.useContext(WholeFloorContext);
+
+/** Is the other side of this shared door drawn too, so only the side it swings into draws the leaf? */
+export function useBothSides(sharedId?: string): boolean {
+  const house = useHouseRoom();
+  const floor = useWholeFloor();
+  return !!sharedId && (floor ? floor.doors.has(sharedId) : !!house);
+}
 
 /** The room's root group, used to put the camera into room coordinates for the wall cut-away. */
 export const RoomRootContext = React.createContext<React.RefObject<THREE.Group | null> | null>(null);

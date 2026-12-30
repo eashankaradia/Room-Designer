@@ -59,7 +59,7 @@ function Glow({ p, source: g, on }: { p: FurniturePlacement; source: GlowSource;
     if (spot.current && target.current) spot.current.target = target.current;
   });
   // off, it stays at no brightness, as every light does (see Bulb.tsx)
-  if (!cast || !(live ? !house || house.lit : on || !house)) return null;
+  if (!cast || !(live ? !house || house.lit : on || !house || house.floor)) return null;
   const level = on && !shut && !house?.away ? CANDELA_TO_SCENE : 0;
   const color = kelvinToHex(g.kelvin);
   if (g.kind === "panel") {

@@ -121,6 +121,7 @@ import { SideVisionBox, WalkBar } from "../viewport/WalkBar";
 import { SafeBoundary } from "../ui/SafeBoundary";
 import { OutsidePanel } from "../exterior/OutsidePanel";
 import { useCanShowOutside, useWholeOutside } from "../viewport/useWholeOutside";
+import { useCanShowFloor, useFloorShown } from "../viewport/useWholeFloor";
 
 const Viewport3D = dynamic(() => import("../viewport/Viewport3D"), {
   ssr: false,
@@ -288,6 +289,7 @@ export function Workspace() {
             <div className="flex flex-col items-start gap-2">
               <LockedDesignBar room={room} />
               <OutsideScope room={room} />
+              <FloorScope room={room} />
               <FlatWallBar room={room} />
               <WallViewPrompt room={room} />
               {!designLocked && <FurnitureTools />}
@@ -377,6 +379,20 @@ function OutsideScope({ room }: { room: Room }) {
   return (
     <Floating data-testid="outside-scope">
       <Segmented<"all" | "one"> ariaLabel="How much of the outside" value={whole ? "all" : "one"} onChange={(v) => setWhole(v === "all")} options={[{ value: "all", label: "Everything outside" }, { value: "one", label: `Just the ${placeNoun(room)}` }]} />
+    </Floating>
+  );
+}
+
+/** In the 3D and overhead views of a room: the whole floor together, or only this room. */
+function FloorScope({ room }: { room: Room }) {
+  const can = useCanShowFloor(room);
+  const shown = useUIStore((s) => (s.viewMode === "orbit" || s.viewMode === "dollhouse" || s.viewMode === "top") && !s.wallFlat);
+  const whole = useUIStore((s) => s.wholeFloor);
+  const setWhole = useUIStore((s) => s.setWholeFloor);
+  if (!can || !shown) return null;
+  return (
+    <Floating data-testid="floor-scope">
+      <Segmented<"one" | "all"> ariaLabel="How much of the floor" value={whole ? "all" : "one"} onChange={(v) => setWhole(v === "all")} options={[{ value: "one", label: "This room" }, { value: "all", label: "Whole floor" }]} />
     </Floating>
   );
 }
@@ -1474,6 +1490,7 @@ function BottomBar() {
   const viewMode = useUIStore((s) => s.viewMode);
   const flatWall = useUIStore((s) => !!s.wallFlat);
   const everything = useWholeOutside(room);
+  const floor = useFloorShown(room);
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 pr-36">
       {hintDismissed ? <span /> : (
@@ -1493,6 +1510,11 @@ function BottomBar() {
           <span>
             <span className="hidden md:inline">Drag to orbit · scroll to zoom · click a wall, window, roof, fence, plant or anything else outside to change it</span>
             <span className="md:hidden">Drag to orbit · tap the house, a fence, a plant or anything else outside to change it</span>
+          </span>
+        ) : floor ? (
+          <span>
+            <span className="hidden md:inline">You&apos;re in the {room.name} · click anything in any room to change it, then drag it, into another room too</span>
+            <span className="md:hidden">You&apos;re in the {room.name} · tap anything in any room to change it, then drag it</span>
           </span>
         ) : viewMode === "plan" ? (
           <span>

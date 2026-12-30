@@ -23,7 +23,7 @@ import { Box, Part, useStandardMaterial } from "../primitives";
 import { Balcony } from "./WallRail";
 import { GarageDoorMesh } from "./GarageDoor";
 import { WindowDressingMesh } from "./WindowDressing";
-import { useHouseRoom } from "../houseContext";
+import { useBothSides } from "../houseContext";
 import { useDoorMotion } from "./doorMotion";
 import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
 import { architraveSection, DOOR_FRAME, hinge, hingeHeights, insetGlass, kits, LEAF_SASH, leafGlass, leafParts, movingSashes, nosed, plateLever, sash, useParts, windowParts, withGrain, type LeafShape, type MovingSash, type WindowShape } from "./joinery";
@@ -114,7 +114,7 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
   });
   // a door shared with the room next door is drawn by both rooms: in the whole-house
   // view only the side it swings into draws the leaf, so it isn't drawn twice
-  const otherDrawsLeaf = !!useHouseRoom() && !!f.sharedId && f.swing === "outward";
+  const otherDrawsLeaf = useBothSides(f.sharedId) && f.swing === "outward";
   const leaves = otherDrawsLeaf
     ? []
     : f.leaves === 2

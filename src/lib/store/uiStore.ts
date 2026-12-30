@@ -148,6 +148,9 @@ interface UIState {
   /** In the 3D view of an outdoor place: the house and every other place outside are there too, all to be changed. Off: just the one place. */
   wholeOutside: boolean;
   setWholeOutside: (v: boolean) => void;
+  /** In the 3D and overhead views of a room: every other room of its floor is there too, all to be changed. Off: just the one room. */
+  wholeFloor: boolean;
+  setWholeFloor: (v: boolean) => void;
   /** What of the house was tapped from outdoors, instead of anything in `selection`, and how far a change to a wall reaches. */
   outsidePick: ExteriorPick | null;
   setOutsidePick: (p: ExteriorPick) => void;
@@ -297,6 +300,8 @@ export const useUIStore = create<UIState>()(
       selection: null,
       wholeOutside: true,
       setWholeOutside: (wholeOutside) => set((s) => ({ wholeOutside, outsidePick: null, frameRequest: s.frameRequest + 1 })),
+      wholeFloor: false,
+      setWholeFloor: (wholeFloor) => set((s) => ({ wholeFloor, askWall: null, frameRequest: s.frameRequest + 1 })),
       outsidePick: null,
       setOutsidePick: (outsidePick) => set((s) => (onlyLooking(s) ? s : { outsidePick, selection: null, askWall: null, picked: [], picking: false, storageSpace: null })),
       outsideReach: "side",
@@ -480,6 +485,7 @@ export const useUIStore = create<UIState>()(
         projection: s.projection,
         cutaway: s.cutaway,
         wholeOutside: s.wholeOutside,
+        wholeFloor: s.wholeFloor,
         settings: s.settings,
         showFurniture: s.showFurniture,
         showPeople: s.showPeople,

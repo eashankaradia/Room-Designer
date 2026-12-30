@@ -37,7 +37,7 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   });
   // while the day plays, the whole house has a few lights of its own (HouseLamps)
   if (house && live && !house.lit) return null;
-  if (house && !live && (set <= 0 || light.lumens <= 0)) return null;
+  if (house && !house.floor && !live && (set <= 0 || light.lumens <= 0)) return null;
   const shadows = shadowIds.has(p.id) && !source.soft;
   const lumens = light.lumens * source.share;
   const { at, dir } = source;
