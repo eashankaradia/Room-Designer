@@ -239,10 +239,11 @@ function Sink({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: Extras }
         {/* plinth set back, or nothing under a wall-hung unit */}
         {kind === "vanity" && <Bx x0={-w / 2 + 2} x1={w / 2 - 2} y0={0} y1={base} z0={back} z1={d / 2 - 5} m={m.main} />}
         {/* carcass: solid below the bowl, open sides and front up to the deck so the bowl shows from above */}
-        <Bx x0={-w / 2} x1={w / 2} y0={base} y1={top} z0={back} z1={d / 2 - 2} m={m.main} />
-        <Bx x0={-w / 2} x1={-w / 2 + 1.8} y0={top} y1={deckY} z0={back} z1={d / 2 - 2} m={m.main} />
-        <Bx x0={w / 2 - 1.8} x1={w / 2} y0={top} y1={deckY} z0={back} z1={d / 2 - 2} m={m.main} />
-        <Bx x0={-w / 2} x1={w / 2} y0={top} y1={deckY} z0={back} z1={back + 1.8} m={m.main} />
+        <Bx x0={-w / 2 + 1.8} x1={w / 2 - 1.8} y0={base} y1={top} z0={back} z1={d / 2 - 2} m={m.main} />
+        {/* each side is one board from top to bottom, so its grain runs unbroken */}
+        <Bx x0={-w / 2} x1={-w / 2 + 1.8} y0={base} y1={deckY} z0={back} z1={d / 2 - 2} m={m.main} />
+        <Bx x0={w / 2 - 1.8} x1={w / 2} y0={base} y1={deckY} z0={back} z1={d / 2 - 2} m={m.main} />
+        <Bx x0={-w / 2 + 1.8} x1={w / 2 - 1.8} y0={top} y1={deckY} z0={back} z1={back + 1.8} m={m.main} />
         {/* fronts */}
         <Bx x0={-w / 2} x1={w / 2} y0={base + 0.3} y1={deckY - 0.3} z0={d / 2 - 2} z1={d / 2} m={m.main} r={0.3} />
         {drawers ? (
