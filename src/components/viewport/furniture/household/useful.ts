@@ -2,30 +2,32 @@
 
 import * as THREE from "three";
 import type { HouseholdKind } from "@/lib/types";
+import { draped } from "../dressing/garments";
 import { dressKit, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
 import { BLACK, C, STEEL, bottle, front, openBox, pick, tube, type Recipe } from "./parts";
 
 /** Kitchen, bathroom, laundry, office and hallway pieces, and things that hang on the wall. */
 
 /** A towel over a bar that runs along X at (y, z): it hangs `len` down the front and a little less down the back. */
-function hungTowel(k: DressKit, mat: "accent" | "cloth", color: string, x0: number, x1: number, y: number, z: number, len: number, bar = 1.3) {
-  k.pad(mat, color, x0, x1, y - len, y + bar, z + bar, z + bar + 1.5, 0.7);
-  k.pad(mat, color, x0, x1, y - len * 0.8, y + bar, z - bar - 1.5, z - bar, 0.7);
-  k.pad(mat, color, x0, x1, y + bar - 0.4, y + bar + 1.3, z - bar - 1.4, z + bar + 1.4, 0.8);
-  for (const f of [0.1, 0.14]) k.box("cloth", "#ffffff", x0 + 0.2, x1 - 0.2, y - len * (1 - f), y - len * (1 - f) + 0.7, z + bar + 1.45, z + bar + 1.6);
+function hungTowel(k: DressKit, mat: "accent" | "knit", color: string, x0: number, x1: number, y: number, z: number, len: number, bar = 1.3) {
+  draped(k, { mat, color }, x0, x1, len, len * 0.8, { bar, thick: 0.9, folds: 0.55, band: 0.1, seed: Math.round(x1 * 3 + len), m: placeAt(0, y, z) });
 }
 
-/** Washing over a rail that runs along Z: a flat garment outline each side of it. */
+/** Washing over a rail that runs along Z: a towel or cloth, a T-shirt hung by its middle, or trousers. */
 function hungWashing(k: DressKit, color: string, x: number, y: number, z: number, wide: number, len: number, kind: number) {
-  const h = wide / 2;
-  const shapes: Array<Array<[number, number]>> = [
-    [[-h, 0], [h, 0], [h, -len], [-h, -len]],
-    [[-h * 0.62, 0], [h * 0.62, 0], [h, -len * 0.16], [h * 0.84, -len * 0.42], [h * 0.62, -len * 0.34], [h * 0.64, -len], [-h * 0.64, -len], [-h * 0.62, -len * 0.34], [-h * 0.84, -len * 0.42], [-h, -len * 0.16]],
-    [[-h * 0.6, 0], [h * 0.6, 0], [h * 0.68, -len], [h * 0.12, -len], [0, -len * 0.34], [-h * 0.12, -len], [-h * 0.68, -len]],
-  ];
-  const mat = color === "accent" ? "accent" : "cloth";
-  const c = color === "accent" ? C : color;
-  for (const s of [-1, 1]) slab(k, mat, c, shapes[kind % 3].map(([a, b]) => [a, s < 0 ? b * 0.7 : b] as [number, number]), 0.7, placeAt(x + s * 0.9 - 0.35, y + 0.6, z, Math.PI / 2), 0.2);
+  const cloth = { mat: color === "accent" ? ("accent" as const) : ("woven" as const), color: color === "accent" ? C : color };
+  const seed = Math.round(x * 3 + z);
+  const m = placeAt(x, y, z, Math.PI / 2);
+  const o = { bar: 0.6, thick: 0.45, folds: 0.45, seed, m };
+  if (kind % 3 === 2) {
+    // a leg either side of the middle
+    for (const s of [-1, 1]) draped(k, cloth, s > 0 ? 0.3 : -wide * 0.36, s > 0 ? wide * 0.36 : -0.3, len, len * 0.62, { ...o, seed: seed + s });
+  } else {
+    const w = kind % 3 === 1 ? wide * 0.68 : wide;
+    draped(k, cloth, -w / 2, w / 2, len * (kind % 3 === 1 ? 0.8 : 1), len * 0.66, o);
+    // sleeves, hanging from the half of it at the front
+    if (kind % 3 === 1) for (const s of [-1, 1]) draped(k, cloth, s > 0 ? w / 2 - 1.5 : -wide / 2, s > 0 ? wide / 2 : -w / 2 + 1.5, len * 0.38, 0.8, { ...o, bar: 0.4, seed: seed + s });
+  }
 }
 
 export const USEFUL = {
@@ -115,7 +117,7 @@ export const USEFUL = {
     k.rod("main", C, [x, 0, z], [x, 3, z], 2.4, 2.4, 16);
     if (!full) return;
     hungTowel(k, "accent", C, -x + 5, x - 5, h - 4, z + 0.6, h * 0.42, 1.8);
-    hungTowel(k, "cloth", "#8fa3a6", -x + 8, x - 12, h * 0.36, z + 0.6, h * 0.26, 1.8);
+    hungTowel(k, "knit", "#8fa3a6", -x + 8, x - 12, h * 0.36, z + 0.6, h * 0.26, 1.8);
   },
 
   toiletRollStand(k, { w, h }) {

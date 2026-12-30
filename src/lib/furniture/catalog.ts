@@ -289,6 +289,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "person-walking", name: "Guy", category: "person", widthCm: 51, depthCm: 30, heightCm: 177.8, color: "#5f7f8f", accentColor: "#3a3d44", params: { pose: "walk", figure: "guy" } },
   { id: "person-girl-standing", name: "Girl standing still", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#6f8a6b", accentColor: "#2f3640", params: { pose: "stand", figure: "girl" } },
   { id: "person-standing", name: "Guy standing still", category: "person", widthCm: 51, depthCm: 30, heightCm: 177.8, color: "#6f7f8f", accentColor: "#3c3f45", params: { pose: "stand", figure: "guy" } },
+  { id: "person-scale", name: "Plain figure for scale", category: "person", widthCm: 49, depthCm: 29, heightCm: 172.7, color: "#a9a7a2", accentColor: "#a9a7a2", params: { pose: "stand", figure: "guy", plain: true } },
   { id: "person-child", name: "Child", category: "person", widthCm: 34, depthCm: 20, heightCm: 119.4, color: "#d0a33f", accentColor: "#4a5a6a", params: { pose: "walk", figure: "girl" } },
 ];
 

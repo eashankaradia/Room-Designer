@@ -223,7 +223,9 @@ Every piece needs a picture (`public/previews`), or `tests/previews.test.ts` fai
 
 - **Snapping while dragging** (plan and 3D): pieces pull flush to a wall when close, and line up with the edges and centres of nearby pieces. Hold Alt to drag freely. Wall pieces (wall-mounted TVs, wall lamps, cabinets) slide along the wall they are on; a TV or table lamp dropped on a unit sits on top of it.
 - **Against a wall**: the inspector has one button per wall (north, east, south, west), so you choose the wall.
-- **People**: add a standing, walking or child figure from the furniture library. Drop one on a sofa, chair, stool or bed to sit them there, or use "Sit on ..." in the inspector. Walking people wander the free floor. "Hide people" / "Show people" toggles them. People are ignored by layout warnings.
+- **People**: add a standing, walking or child figure from the furniture library. Drop one on a sofa, chair, stool or bed to sit them there, or use "Sit on ..." in the inspector. Walking people wander the free floor. "Hide people" / "Show people" toggles them. People are ignored by layout warnings. "Plain figure, for scale" makes one all grey.
+  Their shapes and pictures (public/people) are built from public domain MakeHuman data by `scripts/people/build.py`; how to run it is at its top.
+- **Clothes**: `viewport/furniture/dressing/garments.ts` draws anything hung, draped over a bar or folded, and `shoes.ts` shoes. Wardrobes, dressing room units, storage and laundry pieces all use them.
 - **Labels**: hover a button with a mouse, or long-press it on a phone, to see what it does.
 - **Inspiration**: paste a Pinterest, Instagram or web link to save the post's picture, title and author (a copy of the picture is kept in this browser). Instagram usually hides posts from servers; add a screenshot instead and the link is kept. Tag a pin to a room, add a note, open the board, or use a pin as a room reference image.
 
