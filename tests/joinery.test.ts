@@ -120,3 +120,16 @@ describe("the list of curtains and blinds", () => {
     expect(defaultDressing("curtains", { ...defaultDressing("venetian"), wooden: true, finish: "oak" }).finish).toBeUndefined();
   });
 });
+
+describe("wood grain up a merged part", () => {
+  it("finds the shared surface shader's grain to turn", async () => {
+    const { grainUp } = await import("@/components/viewport/features/timber");
+    const three = await import("three");
+    const { makeTriplanar } = await import("@/components/viewport/surfaceMaterials");
+    const m = grainUp(makeTriplanar(new three.MeshStandardMaterial(), 60));
+    const shader = { uniforms: {}, vertexShader: three.ShaderLib.standard.vertexShader, fragmentShader: three.ShaderLib.standard.fragmentShader };
+    m.onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).toContain("const vec3 grain = vec3(1.0");
+    expect(shader.vertexShader).not.toContain("attribute vec3 grain");
+  });
+});
