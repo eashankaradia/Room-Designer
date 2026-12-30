@@ -36,7 +36,7 @@ export function Bar({ a, b, r0, r1 = r0, m, seg = 12 }: { a: [number, number, nu
 
 const rods = new Map<string, THREE.BufferGeometry>();
 /** An upright round bar, its grain along it. Shared between bars alike. */
-function rodGeometry(top: number, bottom: number, len: number, seg: number) {
+export function rodGeometry(top: number, bottom: number, len: number, seg: number) {
   return rod([top, bottom, len, seg], () => new THREE.CylinderGeometry(top, bottom, len, seg));
 }
 const turnedLeg = (size: number, h: number) => rod([size, h], () => new THREE.LatheGeometry(TURNED.map(([r, y]) => new THREE.Vector2((r * size) / 1.7, y * h)), 24));

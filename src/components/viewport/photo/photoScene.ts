@@ -7,8 +7,9 @@ import { wallFrame } from "@/lib/geometry/room";
 import { withCutawayShown } from "../cutaway";
 import { OUTDOOR_GROUND } from "../lightingContext";
 import { longestAxis, shiftAt, softenedBox, unitCm, withSizedUv } from "./photoGeometry";
+import { WEAVE_CM, weaveDepth, weaveTexture } from "../furniture/rugSurface";
 import { SurfaceStore, drawnRelief } from "./photoTextures";
-import { dress, finishOf, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
+import { dress, finishOf, flameInPhoto, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
 import { outsideTexture } from "./outside";
 
 /** Below this much sky (lux) the windows are dark and show the room instead of the view. */
@@ -79,7 +80,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
         const map = (m as THREE.MeshStandardMaterial).map;
         if (h.pileCm && map && !rugs.has(m)) {
           rugs.set(m, null);
-          loading.push(surfaces.rug(map, h.pileCm).then((r) => rugs.set(m, r)));
+          loading.push(surfaces.rug(map, h.pileCm, h.weave && h.weave !== "pile" ? { heights: weaveTexture(h.weave).image as HTMLCanvasElement, cm: WEAVE_CM } : undefined).then((r) => rugs.set(m, r)));
         }
       }
     });
@@ -92,14 +93,14 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
     let p = mats.get(m);
     if (p) return p;
     mats.set(m, (p = keep(photoMaterial(m))));
-    const { floor, tileCm } = hintsOf(m);
+    const { floor, tileCm, weave } = hintsOf(m);
     const finish = finishOf(m);
     const s = floor ? surfaces.floor(floor) : finish ? surfaces.finish(finish) : undefined;
     const rug = rugs.get(m);
     if (rug) {
       p.map = rug.map;
       p.bumpMap = rug.bump;
-      p.bumpScale = 0.5;
+      p.bumpScale = weave && weave !== "pile" ? weaveDepth(weave) : 0.5;
     } else if (s) {
       if (floor) p.color.set(floorMaterial(room.floorMaterial).swatch);
       dress(p, s, floor ? "floor" : finish!);
@@ -139,6 +140,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
     const structure = o.name.startsWith("wall-") || o.name === "floor" || o.name === "ceiling";
     let material: THREE.Material | THREE.Material[];
     if ((o as { isReflector?: boolean }).isReflector) material = keep(mirrorMaterial());
+    else if (hintsOf(first).flame) material = keep(flameInPhoto());
     else if ((first as THREE.ShaderMaterial).isShaderMaterial) {
       // a doorway into the next room; nothing else drawn this way belongs in a photo
       if (!(first as { blur?: number } & THREE.Material).type?.includes("Portal") && (first as unknown as { resolution?: unknown }).resolution === undefined) return;

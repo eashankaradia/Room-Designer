@@ -10,7 +10,7 @@ import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
 import { boardGeometry, type Grain } from "./board";
-import { Bar } from "./primitives";
+import { Bar, rodGeometry } from "./primitives";
 import { MirrorGlass } from "./MirrorGlass";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { SceneRoomContext } from "../houseContext";
@@ -265,6 +265,27 @@ function Bay({ x0, x1, y0, y1, z0, z1, fill, bare = false, m, x, seed, shelf = t
   );
 }
 
+let steel: THREE.MeshStandardMaterial | null = null;
+const hinges = new Map<number, THREE.BufferGeometry>();
+/** The sprung hinges on the back of an open door, `h` tall: a cup let into it and an arm to the side of the cabinet. x = 0 is its hinge edge, and the door runs towards +X. */
+export function Hinges({ h, left }: { h: number; left: boolean }) {
+  steel ??= new THREE.MeshStandardMaterial({ color: "#b9bcbf", metalness: 0.85, roughness: 0.32 });
+  const key = Math.round(h);
+  let g = hinges.get(key);
+  if (!g) {
+    const n = h > 160 ? 4 : h > 95 ? 3 : 2;
+    const in1 = Math.min(10, h * 0.16);
+    const parts = Array.from({ length: n }, (_, i) => in1 + (i * (h - 2 * in1)) / (n - 1)).flatMap((y) => [
+      new THREE.CylinderGeometry(1.75, 1.75, 0.3, 20).rotateX(Math.PI / 2).translate(2.4, y, -0.1),
+      new THREE.BoxGeometry(1.5, 1.3, 1).translate(1.5, y, -0.6),
+      new THREE.BoxGeometry(0.9, 1.7, 4.6).translate(0.75, y, -3.1),
+    ]);
+    hinges.set(key, (g = mergeGeometries(parts)!));
+    parts.forEach((q) => q.dispose());
+  }
+  return <mesh geometry={g} material={steel} rotation={[0, 0, left ? 0 : Math.PI]} position={[0, left ? 0 : h, 0]} dispose={null} receiveShadow />;
+}
+
 /** One door, hinged (swinging out about its hinge edge) or sliding on its track. */
 function Door({ dr, id, onSwing, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; id: string; onSwing: (door: number, open: boolean) => void; zF: number; y0: number; y1: number; lay: WardrobeLayout; m: WardrobeMats; x: Extras }) {
   const dw = dr.x1 - dr.x0;
@@ -287,6 +308,7 @@ function Door({ dr, id, onSwing, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; id
   }
   return (
     <group ref={swung} position={[left ? dr.x0 : dr.x1, y0, zF]} rotation={[0, at(dr.open ? 1 : 0), 0]}>
+      {dr.open && <Hinges h={dh} left={left} />}
       <group position={[left ? dw / 2 : -dw / 2, 0, 0]}>
         <Leaf w={dw - 0.4} h={dh - 0.4} style={dr.style} handle={lay.handle} handleSide={left ? "right" : "left"} handleY={Math.max(12, Math.min(dh - 12, 105 - y0))} m={m} x={x} />
       </group>
@@ -358,9 +380,7 @@ export function Leaf({ w, h, style, handle, handleSide, handleY, sliding = false
       <>
         <Box x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={0} z1={T - 0.6} m={m.main} />
         {Array.from({ length: n }, (_, i) => (
-          <mesh key={i} position={[-w / 2 + 0.5 + (i + 0.5) * step, h / 2, T - 0.6]} scale={[1, 1, 0.55]} material={m.main} castShadow receiveShadow>
-            <cylinderGeometry args={[step / 2, step / 2, h - 0.6, 10]} />
-          </mesh>
+          <mesh key={i} position={[-w / 2 + 0.5 + (i + 0.5) * step, h / 2, T - 0.6]} scale={[1, 1, 0.55]} geometry={rodGeometry(step / 2, step / 2, h - 0.6, 10)} material={m.main} dispose={null} castShadow receiveShadow />
         ))}
       </>
     );

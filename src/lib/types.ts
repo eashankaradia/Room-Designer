@@ -606,6 +606,8 @@ export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hair
 /** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
 export type ShelfGlow = "below" | "above" | "both";
 
+export type RugMade = "pile" | "loop" | "flat" | "jute";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -616,6 +618,11 @@ export interface ProceduralParams {
   armStyle?: "square" | "round" | "rolled";
   scatter?: number;
   throwOver?: boolean;
+  /** Where that throw lies (left out: the left arm, or the seat of a sofa without arms), and whether it is knitted. */
+  throwAt?: "left" | "right" | "seat";
+  throwKnit?: boolean;
+  /** Sofas made of separate units pushed together. (Cord sewn into the seams is `piping`.) */
+  modular?: boolean;
   /** Tables: what holds the top up (left out: legs, or a pedestal under a round top), its thickness, its corners, and a shelf underneath. */
   tableBase?: "legs" | "pedestal" | "tulip" | "drum" | "trestle" | "cross";
   topThickness?: "thin" | "standard" | "chunky";
@@ -696,6 +703,9 @@ export interface ProceduralParams {
   tvOn?: boolean;
   /** Anything else with a screen or a light in it: whether it is switched on (left out, as that kind of thing usually is). See lib/furniture/switches.ts. */
   on?: boolean;
+  /** Projectors: the size of the picture (its diagonal, in inches) and how high its middle is on the wall. Left out: as big as it comes from there, at eye level. See lib/furniture/projection.ts. */
+  pictureInches?: number;
+  pictureMidCm?: number;
   /** Computer monitors: an ultrawide screen (21:9), and a light bar along the top (its bulb is the piece's `light`). */
   screenWide?: boolean;
   lightBar?: boolean;
@@ -706,6 +716,9 @@ export interface ProceduralParams {
   tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
+  /** Rugs: what the top is (left out, cut wool pile; `shaggy` is a long one), and its edge (left out, bound in its own colour). */
+  rugMade?: RugMade;
+  rugEdge?: "bound" | "contrast" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
   legs?: LegStyle;
@@ -1137,6 +1150,7 @@ export type DecorKind =
   | "router"
   | "smartDisplay"
   | "projector"
+  | "portableProjector"
   | "robotVacuum"
   | "airPurifier"
   | "towerFan"

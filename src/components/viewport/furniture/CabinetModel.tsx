@@ -9,7 +9,7 @@ import { CURVED_TOP, archRise, cabinetLayout, type CabinetDoor, type CabinetLayo
 import { DOOR_T, seesThrough } from "@/lib/furniture/wardrobe";
 import { Legs } from "./primitives";
 import { BoardedBack, ShelfLights, TopSlab, WARM_LED, type StorageMats } from "./StorageParts";
-import { Box, Gap, Handle, Leaf, WardrobeLegs, useExtras, type Extras } from "./WardrobeModel";
+import { Box, Gap, Handle, Leaf, WardrobeLegs, useExtras, type Extras, Hinges } from "./WardrobeModel";
 import { ShelfFill, type FillKind } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
@@ -308,6 +308,7 @@ function Door({ dr, lay, p, m, x }: { dr: CabinetDoor; lay: CabinetLayout; p: Fu
   const handleY = p.params.mount === "wall" || dr.upper ? Math.min(14, h * 0.4) : Math.max(h * 0.3, Math.min(h - 14, 105 - dr.y0));
   return (
     <group position={[left ? dr.x0 : dr.x1, dr.y0, lay.zF]} rotation={[0, lay.open ? (left ? -OPEN : OPEN) : 0, 0]}>
+      {lay.open && lay.kind !== "arched" && <Hinges h={h} left={left} />}
       <group position={[left ? w / 2 : -w / 2, 0.2, 0]}>
         {lay.kind === "arched" ? (
           <ArchLeaf w={w - 0.4} h={h - 0.4} rise={archRise(p)} tallSide={left ? "right" : "left"} lay={lay} handleY={handleY} m={m} x={x} />

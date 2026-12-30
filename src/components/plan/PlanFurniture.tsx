@@ -18,6 +18,8 @@ import { shelvingLayout } from "@/lib/furniture/shelving";
 import { baysOf, garageAcross, garageKind, garageOnWall } from "@/lib/furniture/garage";
 import { TV_PANEL_CM, armLines, tvPose } from "@/lib/furniture/tvArm";
 import { ringRadius } from "@/lib/furniture/swivel";
+import { lensOf, onWall, projectionOf } from "@/lib/furniture/projection";
+import { isOn } from "@/lib/furniture/switches";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const STROKE = "#2a2724";
@@ -25,6 +27,27 @@ const SELECTED = "#b07a3e";
 const SEVERITY: Record<SpatialIssue["severity"], string> = { error: "#c2412d", warning: "#c48a2c", info: STROKE };
 
 type Px = (n: number) => number;
+
+/** The light of each projector that is on: from its lens to the picture on the wall. */
+export function PlanProjections({ room, pieces, px }: { room: Room; pieces: FurniturePlacement[]; px: Px }) {
+  return (
+    <g pointerEvents="none">
+      {pieces.map((p) => {
+        const t = isOn(p) ? projectionOf(room, p) : null;
+        if (!t) return null;
+        const [lx, , lz] = lensOf(p);
+        const r = (p.rotationDeg * Math.PI) / 180;
+        const [a, b] = [t.rect.x0, t.rect.x1].map((u) => onWall(t.wall, u, 0, 1));
+        return (
+          <g key={p.id} data-testid="plan-projection">
+            <polygon points={`${p.xCm + lx * Math.cos(r) - lz * Math.sin(r)},${p.zCm + lx * Math.sin(r) + lz * Math.cos(r)} ${a[0]},${a[2]} ${b[0]},${b[2]}`} fill="#6fa3c9" fillOpacity={0.16} />
+            <line x1={a[0]} y1={a[2]} x2={b[0]} y2={b[2]} stroke="#4f86ad" strokeWidth={px(4)} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
 
 /**
  * Top-down symbols for furniture. Each piece is drawn at its true footprint

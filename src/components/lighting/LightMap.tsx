@@ -4,12 +4,13 @@ import * as React from "react";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
-import { Lightbulb, LightbulbOff, SlidersHorizontal, Sun, X } from "lucide-react";
+import { Lightbulb, SlidersHorizontal, Sun, X } from "lucide-react";
 import { Button, IconButton, MinimiseButton, MinimisedChip, Segmented, Switch, cx } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { LUX_BANDS, bandOf, lightMap, luxColor, type LightMap } from "@/lib/lightMap";
-import { LAMP_META, effectiveLevel, isLight, lampOf, lightOf } from "@/lib/lighting";
+import { LAMP_META, effectiveLevel, isLight, isShining, lampOf, lightOf } from "@/lib/lighting";
+import { LightButtons } from "./LightChoices";
 import { lightLabel } from "@/lib/furniture/lights";
 import { isOn, lightsRoom, powerOf, switched } from "@/lib/furniture/switches";
 import { shutIn } from "@/lib/geometry/shelves";
@@ -216,9 +217,8 @@ export function LightSwitches({ room, above }: { room: Room; above?: boolean }) 
   const lm = useUIStore((s) => s.lightMap);
   const setLightMap = useUIStore((s) => s.setLightMap);
   const realisticOn = useUIStore((s) => s.settings.realisticLighting);
-  const switchLights = useProjectStore((s) => s.switchLights);
   const lights = room.furniture.filter(isLight);
-  const onCount = lights.filter((f) => lightOf(f).on).length;
+  const onCount = lights.filter((f) => isShining(f, room.lighting)).length;
   const screens = room.furniture.filter(lightsRoom);
   React.useEffect(() => {
     if (!open) return;
@@ -251,18 +251,10 @@ export function LightSwitches({ room, above }: { room: Room; above?: boolean }) 
             <span className="text-[12.5px] font-semibold text-ink">Lights in {room.name}</span>
             <span className="shrink-0 whitespace-nowrap text-[11.5px] text-muted">{onCount} of {lights.length} on</span>
           </div>
+          <LightButtons room={room} />
           {lights.length === 0 ? (
             <p className="text-[12px] text-muted">{isViewOnly() ? "No lights in this room." : "No lights yet. Add ceiling lights, lamps or spotlights with the Add button."}</p>
           ) : (
-            <>
-              <div className="mb-2 grid grid-cols-2 gap-1.5">
-                <Button size="sm" onClick={() => switchLights(room.id, null, true)}>
-                  <Lightbulb className="h-3.5 w-3.5" /> All on
-                </Button>
-                <Button size="sm" onClick={() => switchLights(room.id, null, false)}>
-                  <LightbulbOff className="h-3.5 w-3.5" /> All off
-                </Button>
-              </div>
               <ul className="max-h-[40vh] space-y-0.5 overflow-y-auto">
                 {lights.map((f) => {
                   const name = (x: FurniturePlacement) => lightLabel(x, LAMP_META[lampOf(x)].label);
@@ -275,7 +267,6 @@ export function LightSwitches({ room, above }: { room: Room; above?: boolean }) 
                   );
                 })}
               </ul>
-            </>
           )}
           {screens.length > 0 && (
             <ul className="mt-1 space-y-0.5 border-t border-line pt-1">
@@ -335,14 +326,15 @@ export function LightSwitches({ room, above }: { room: Room; above?: boolean }) 
 function LightRow({ room, id, label }: { room: Room; id: string; label: string }) {
   const f = room.furniture.find((x) => x.id === id)!;
   const light = lightOf(f);
+  const on = isShining(f, room.lighting);
   // what this light adds on average to the floor on its own
-  const own = React.useMemo(() => (light.on ? lightMap({ ...room, lighting: { ...room.lighting, fixtures: room.lighting.fixtures || 1, overhead: true } }, 0, f.id).average : 0), [room, f.id, light.on]);
+  const own = React.useMemo(() => (on ? lightMap({ ...room, lighting: { ...room.lighting, fixtures: room.lighting.fixtures || 1, overhead: true } }, 0, f.id).average : 0), [room, f.id, on]);
   return (
     <Switch
       label={label}
-      description={light.on ? `${light.lumens} lm · adds about ${Math.round(own)} lux to the floor` : `${light.lumens} lm · off`}
-      checked={light.on}
-      onChange={(on) => useProjectStore.getState().switchLights(room.id, f.id, on)}
+      description={on ? `${light.lumens} lm · adds about ${Math.round(own)} lux to the floor` : `${light.lumens} lm · off`}
+      checked={on}
+      onChange={(to) => useProjectStore.getState().switchLights(room.id, f.id, to, true)}
     />
   );
 }
