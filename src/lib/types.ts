@@ -292,6 +292,8 @@ export interface LightSettings {
   beamDeg?: number;
   /** Spotlights and wall lights: tilt from straight down (spot) or from the wall (wall light), degrees. */
   tiltDeg?: number;
+  /** Garden lights: when they come on by themselves, while switched on. Hours are clock time, 0 to 24. */
+  timer?: { from: "dusk" | number; to: "dawn" | number };
 }
 
 /** A saved camera position, so a view can be revisited and compared. */
@@ -721,7 +723,7 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit" | "fenceLight" | "pathLight" | "uplight" | "plantLight" | "pergolaLight" | "canopy" | "stringLights";
   /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
   lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
@@ -966,6 +968,26 @@ export interface ProceduralParams {
   outline?: AreaOutline;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
   boundary?: BoundaryStyle;
+  /** Garden areas that aren't flat on the lawn (see lib/garden/terrain.ts). */
+  terrain?: AreaTerrain;
+  /** Garden areas: what holds up the sides of a raised, sunken or sloping one, and its colour. */
+  sideWall?: SideWall;
+  sideWallColor?: string;
+  /** Garden steps: how many. Without one, as many as make comfortable risers. */
+  stepCount?: number;
+}
+
+/** What holds the ground up at the side of a garden area. */
+export type SideWall = "none" | "brick" | "stone" | "render" | "sleepers";
+
+/** How a garden area's surface lies, on top of its own thickness. Heights at its corners are on the outline's points. */
+export interface AreaTerrain {
+  /** Dug down this far below the ground round it, instead of standing on it. */
+  sunkCm?: number;
+  /** One straight slope. `towardsDeg`: the way up, in the piece's frame, clockwise from its back. */
+  slope?: { riseCm: number; towardsDeg: number };
+  /** The outer strip of it is a grassy bank this wide, running smoothly down (or up) to the ground round it. */
+  bankCm?: number;
 }
 
 /** A corner of a garden area's own outline, in the piece's frame. `bowCm`: how far the middle of the side after it curves out (negative: in). */
@@ -973,6 +995,8 @@ export interface AreaPoint {
   xCm: number;
   zCm: number;
   bowCm?: number;
+  /** The ground is this much higher here than the rest of the area (negative: lower). In between it runs smoothly. */
+  upCm?: number;
 }
 
 /** A garden area drawn to a shape of its own (see lib/geometry/areaShape.ts). */
@@ -984,7 +1008,7 @@ export interface AreaOutline {
   pathCm?: number;
 }
 
-export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
+export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond" | "steps";
 
 /** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
 export type GardenPlantKind =

@@ -3,9 +3,10 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { FloorMaterialId, FurniturePlacement } from "@/lib/types";
-import { areaRoundHouse, housesOn, liftOver, steppingStones } from "@/lib/garden/ground";
+import { areaRoundHouse, groundArea, groundAt, housesOn, liftOver, steppingStones } from "@/lib/garden/ground";
 import { isGarden } from "@/lib/garden/boundaries";
-import { areaPolygon, cutShape, inset, outlineOf } from "@/lib/geometry/areaShape";
+import { isShaped } from "@/lib/garden/terrain";
+import { areaPolygon, cutShape, inset, outlineOf, toPlan } from "@/lib/geometry/areaShape";
 import { distToSegment, pointInPolygon, type Pt } from "@/lib/geometry/shape";
 import { SceneRoomContext } from "../houseContext";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -19,12 +20,14 @@ import { Kit } from "./kit";
 import { BED_SEASON, seasonFor } from "@/lib/garden/seasons";
 import { KitModel } from "./KitModel";
 import { planting, tint } from "./plantForms";
+import { ShapedArea, Steps, goesUpAndDown } from "./ShapedArea";
 
 /** A patio, deck, path, lawn, flower bed, stepping stones or pond, in the piece's own frame (cm). */
 export function AreaModel({ p }: { p: FurniturePlacement }) {
   const garden = React.useContext(SceneRoomContext);
   const lift = garden ? liftOver(p, garden.furniture) : 0;
-  return lift ? <group position={[0, lift, 0]}>{model(p)}</group> : model(p);
+  const shown = goesUpAndDown(p, garden?.furniture ?? []) ? <ShapedArea p={p} /> : p.params.area === "steps" ? <Steps p={p} /> : model(p);
+  return lift ? <group position={[0, lift, 0]}>{shown}</group> : shown;
 }
 
 function model(p: FurniturePlacement) {
@@ -40,7 +43,7 @@ function model(p: FurniturePlacement) {
   }
 }
 
-const isRaised = (g: FloorMaterialId) => !["lawn", "meadow", "artificial-grass", "gravel", "bark", "soil", "decorative-stone"].includes(g);
+export const isRaised = (g: FloorMaterialId) => !["lawn", "meadow", "artificial-grass", "gravel", "bark", "soil", "decorative-stone"].includes(g);
 
 /** A flat top with cm UVs; round ones are ovals. */
 function topGeometry(w: number, d: number, round: boolean) {
@@ -70,7 +73,7 @@ function rim(pts: Pt[], t: number, h: number) {
 }
 
 /** The same for the pieces left round the house. */
-function cutGeometry(pieces: Pt[][]) {
+export function cutGeometry(pieces: Pt[][]) {
   const g = new THREE.ShapeGeometry(pieces.map(planShape)).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), -p.getZ(i));
@@ -124,7 +127,7 @@ function Plain({ p }: { p: FurniturePlacement }) {
 }
 
 /** The strip that holds in a bed, a lawn or gravel. */
-function edging(k: Kit, pts: Pt[], p: FurniturePlacement, top: number, holes: Pt[][] = [], out = 0) {
+export function edging(k: Kit, pts: Pt[], p: FurniturePlacement, top: number, holes: Pt[][] = [], out = 0) {
   const id = p.params.bedEdge ?? "none";
   const def = edgingDef(id);
   if (!def.widthCm) return;
@@ -257,10 +260,18 @@ function SteppingStones({ p }: { p: FurniturePlacement }) {
     });
   }, [w, d, h]);
   React.useEffect(() => () => stones.forEach((s) => s.g.dispose()), [stones]);
+  // on a slope each lies on the ground where it is
+  const others = React.useContext(SceneRoomContext)?.furniture.filter((o) => o.category === "gardenArea" && isShaped(o)) ?? [];
+  const lie = (q: Pt) => {
+    if (!others.length) return 0;
+    const at = toPlan(p, q);
+    const on = groundArea(at.x, at.z, others);
+    return on ? groundAt(at.x, at.z, others) - p.elevationCm : 0;
+  };
   return (
     <>
       {stones.map((s, i) => (
-        <mesh key={i} geometry={s.g} position={[s.x, 0, s.z]} material={groundAs(p.params.ground ?? "sandstone-paving", p.params.laying)} castShadow receiveShadow />
+        <mesh key={i} geometry={s.g} position={[s.x, lie(s), s.z]} material={groundAs(p.params.ground ?? "sandstone-paving", p.params.laying)} castShadow receiveShadow />
       ))}
     </>
   );

@@ -14,11 +14,11 @@ import { followed } from "../furniture/groups";
 import { nanoid } from "nanoid";
 import { isGarden } from "../garden/boundaries";
 import * as SE from "../geometry/shapeEdit";
-import type { RoomShape } from "../types";
+import type { LightSettings, RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
 import type { ArchitecturalFeature, Boundary, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
-import { defaultRoomLighting, switchLights } from "../lighting";
+import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
@@ -26,7 +26,7 @@ import { useUIStore } from "./uiStore";
 import { settleTvWalls } from "../furniture/mediaWallTv";
 import { settleTvShelves } from "../furniture/tvPlaces";
 import { followSill, onSills } from "../windowAlcove";
-import { moveResting, removeResting } from "../geometry/rest";
+import { addResting, moveResting, removeResting } from "../geometry/rest";
 
 /** Settings > Furniture > Let things float: off means moved pieces always come to rest on something. */
 const floating = () => useUIStore.getState().settings.floating;
@@ -139,6 +139,8 @@ export interface ProjectState {
   updateFurniture: (roomId: string, id: string, patch: Partial<FurniturePlacement>, also?: Also) => void;
   /** Change how several pieces look in one undo step, by piece id. For looks only: nothing is moved or settled. */
   updateFurnitureMany: (roomId: string, patches: Record<string, Partial<FurniturePlacement>>) => void;
+  /** Give every light in a garden this timer, or none. One undo step. */
+  timeLights: (roomId: string, timer: LightSettings["timer"]) => void;
   /** Lock (or unlock) every piece in the room at once, as one undo step. */
   setAllFurnitureLocked: (roomId: string, locked: boolean) => void;
   duplicateFurniture: (roomId: string, id: string) => string | null;
@@ -535,7 +537,7 @@ export const useProjectStore = create<ProjectState>()(
 
         // The starter room only holds what you own, so anything added to it is marked owned.
         addFurniture: (roomId, item, also) =>
-          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r, [...withAlso(r.furniture, also), D.asAdded(r, item)]) })) })),
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: settled(r, floating() ? [...withAlso(r.furniture, also), D.asAdded(r, item)] : addResting(withAlso(r.furniture, also), D.asAdded(r, item))) })) })),
         addArchitecturePiece: (roomId, item) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.addToEveryDesign(r, item)) })),
         addFurnitureMany: (roomId, items) =>
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
@@ -556,6 +558,8 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (patches[f.id] ? { ...f, ...patches[f.id] } : f)) })),
           })),
+        timeLights: (roomId, timer) =>
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (isLight(f) ? { ...f, light: { ...lightOf(f), timer } } : f)) })) })),
         setAllFurnitureLocked: (roomId, locked) =>
           set((s) => ({
             rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: r.furniture.map((f) => (!!f.locked === locked ? f : { ...f, locked })) })),

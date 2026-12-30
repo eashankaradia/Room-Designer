@@ -3,11 +3,13 @@
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import type { DoorFeature, Room, WallId } from "@/lib/types";
+import type { DoorFeature, FurniturePlacement, Room, WallId } from "@/lib/types";
 import { boundaryHeightAt, boundaryOf, boundaryThickness, isFenceSide } from "@/lib/garden/boundaries";
-import { coversGrass } from "@/lib/garden/ground";
+import { coversGrass, dugOutOf, groundArea, groundUnder } from "@/lib/garden/ground";
+import { sideWallDef, surfaceOf, terrainOf } from "@/lib/garden/terrain";
+import { areaPolygon, areaPolygonInPlan, cutShape, fromPlan } from "@/lib/geometry/areaShape";
 import { isOverhead } from "@/lib/garden/items";
-import { outline, pointInPolygon, wallsOf } from "@/lib/geometry/shape";
+import { distToSegment, outline, pointInPolygon, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { wallFrame } from "@/lib/geometry/room";
 import { mulberry32 } from "@/lib/materials/patterns";
@@ -28,10 +30,13 @@ type Select = (s: { kind: "wall"; wall: WallId } | { kind: "feature"; id: string
 
 /** The ground of a garden, with real blades of grass standing on a lawn. */
 export function GardenGround({ room, onSelect }: { room: Room; onSelect: () => void }) {
-  const key = JSON.stringify(outline(room));
+  // left out where the garden is dug down
+  const pits = dugOutOf(null, room.furniture).map(areaPolygonInPlan);
+  const key = JSON.stringify([outline(room), pits]);
   const house = useHouseRoom();
   const geometry = React.useMemo(() => {
-    const g = new THREE.ShapeGeometry(new THREE.Shape(outline(room).map((p) => new THREE.Vector2(p.x, -p.z))));
+    const shape = (pts: Pt[]) => new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z)));
+    const g = new THREE.ShapeGeometry(pits.length ? cutShape(outline(room), pits).map(shape) : shape(outline(room)));
     g.rotateX(-Math.PI / 2);
     return g;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,28 +44,47 @@ export function GardenGround({ room, onSelect }: { room: Room; onSelect: () => v
   return (
     <>
       <mesh name="floor" geometry={geometry} material={groundAs(room.floorMaterial, room.floorLaying)} receiveShadow onClick={clickHandler(onSelect)} />
-      {(room.floorMaterial === "lawn" || room.floorMaterial === "meadow") && !house && <Grass room={room} />}
+      {!house && <Grass room={room} />}
     </>
   );
 }
 
 const TUFT_CM = 7;
+const GRASSY: ReadonlySet<string> = new Set(["lawn", "meadow"]);
 
 /** Tufts of grass over the lawn, kept off patios, beds and anything standing on the ground. */
 function Grass({ room }: { room: Room }) {
   const ref = React.useRef<THREE.InstancedMesh>(null);
-  const key = JSON.stringify([outline(room), room.floorMaterial, room.furniture.filter((f) => f.elevationCm < 1 && f.category !== "person").map((f) => [f.xCm, f.zCm, f.rotationDeg, f.widthCm, f.depthCm, f.params.shape, f.params.area, f.params.outline])]);
+  const standing = room.furniture.filter((f) => f.category !== "person" && (f.category === "gardenArea" || f.elevationCm < 1 || Math.abs(f.elevationCm - groundUnder(f, room.furniture)) < 1));
+  const key = JSON.stringify([outline(room), room.floorMaterial, standing.map((f) => [f.xCm, f.zCm, f.rotationDeg, f.widthCm, f.depthCm, f.params.shape, f.params.area, f.params.outline, ...(f.category === "gardenArea" ? [f.heightCm, f.elevationCm, f.params.ground, f.params.terrain, f.params.sideWall, f.params.laying] : [])])]);
   const tufts = React.useMemo(() => {
+    const mown = GRASSY.has(room.floorMaterial);
+    if (!mown && !standing.some((f) => f.category === "gardenArea" && (GRASSY.has(f.params.ground ?? "") || f.params.terrain?.bankCm))) return [];
     const poly = outline(room);
     const rand = mulberry32(12);
     const area = room.lengthCm * room.widthCm;
     const n = Math.min(30000, Math.round(area / 36));
     const areas = room.furniture.filter((f) => f.category === "gardenArea");
-    const solid = room.furniture.filter((f) => f.category !== "gardenArea" && f.category !== "person" && f.elevationCm < 1 && !isOverhead(f) && f.params.shape !== "round").flatMap((f) => footprintParts(f));
-    const out: { x: number; z: number; s: number; r: number; c: number }[] = [];
+    const solid = standing.filter((f) => f.category !== "gardenArea" && !isOverhead(f) && f.params.shape !== "round").flatMap((f) => footprintParts(f));
+    // lawns laid on the garden grow too, wherever they are the top of what lies there
+    const lawns = areas.filter((a) => (a.params.area ?? "plain") === "plain" && (GRASSY.has(a.params.ground ?? "") || terrainOf(a).bankCm));
+    const out: { x: number; y: number; z: number; s: number; r: number; c: number; on?: FurniturePlacement }[] = [];
     for (let i = 0; i < n; i++) {
-      const q = { x: rand() * room.lengthCm, z: rand() * room.widthCm, s: 0.7 + rand() * 0.6, r: rand() * 6.3, c: rand() };
-      if (!pointInPolygon(poly, q, -2) || areas.some((a) => coversGrass(a, q.x, q.z)) || solid.some((s) => pointInPolygon(s, q, 0))) continue;
+      const q: (typeof out)[number] = { x: rand() * room.lengthCm, y: 0, z: rand() * room.widthCm, s: 0.7 + rand() * 0.6, r: rand() * 6.3, c: rand() };
+      if (!pointInPolygon(poly, q, -2)) continue;
+      const over = areas.filter((a) => coversGrass(a, q.x, q.z));
+      if (over.length) {
+        const on = groundArea(q.x, q.z, areas);
+        if (!on || !lawns.includes(on) || over.some((a) => a !== on && a.elevationCm + a.heightCm > on.elevationCm + surfaceOf(on).at(fromPlan(on, q)))) continue;
+        const margin = sideWallDef(on.params.sideWall).widthCm + 2;
+        const own = fromPlan(on, q);
+        const side = areaPolygon(on).reduce((n, a, k, all) => Math.min(n, distToSegment(own, a, all[(k + 1) % all.length])), Infinity);
+        const bank = terrainOf(on).bankCm;
+        if ((!bank && side < margin) || (bank && !GRASSY.has(on.params.ground ?? "") && side > bank - 2)) continue;
+        q.y = on.elevationCm + surfaceOf(on).at(own);
+        if (GRASSY.has(on.params.ground ?? "")) q.on = on;
+      } else if (!mown) continue;
+      if (solid.some((s) => pointInPolygon(s, q, 0))) continue;
       out.push(q);
     }
     return out;
@@ -84,12 +108,12 @@ function Grass({ room }: { room: Room }) {
     // the blades take the colour chosen for the lawn
     const chosen = groundAs(room.floorMaterial, room.floorLaying).color;
     tufts.forEach((t, i) => {
-      o.position.set(t.x, 0, t.z);
+      o.position.set(t.x, t.y, t.z);
       o.rotation.set(0, t.r, 0);
       o.scale.setScalar(t.s);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
-      m.setColorAt(i, c.setHSL(0.225 + t.c * 0.035, 0.52, 0.19 + ((t.c * 7) % 1) * 0.08).multiply(chosen));
+      m.setColorAt(i, c.setHSL(0.225 + t.c * 0.035, 0.52, 0.19 + ((t.c * 7) % 1) * 0.08).multiply(t.on ? groundAs(t.on.params.ground!, t.on.params.laying).color : chosen));
     });
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;

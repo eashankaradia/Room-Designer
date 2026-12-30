@@ -11,6 +11,8 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { sillPieces, withSills } from "@/lib/windowAlcove";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
+import { gardenLampOf } from "@/lib/garden/lamps";
+import { groundUnder } from "@/lib/garden/ground";
 import type { FurniturePlacement, Room } from "@/lib/types";
 
 /** Seats a new TV isn't put on just because one is selected; "Put on" still does it. */
@@ -54,6 +56,9 @@ export function startingPlace(preset: FurniturePreset, room: Room): FurniturePla
   else if (sill && item.category !== "tv" && sitsOnThings(item)) item = { ...item, ...placeOn(item, sill, room) };
   // unless things may float, a new piece rests on what is under it (a table lamp in the middle of the room goes on the coffee table, or the floor)
   else if (!useUIStore.getState().settings.floating && needsSupport(item)) item = { ...item, elevationCm: restHeight(item, withSills(room), { climb: isTopPiece(item) }) };
+  const roof = hungUnder(item, target, room);
+  if (roof) item = { ...item, ...roof };
+  if (item.category === "person") item = { ...item, elevationCm: groundUnder(item, room.furniture) };
   // a picture light added while a picture or mirror on the wall is selected goes just above it
   if (target && item.params.lamp === "picture" && isWallPiece(target)) {
     const rot = (target.rotationDeg * Math.PI) / 180;
@@ -64,6 +69,17 @@ export function startingPlace(preset: FurniturePreset, room: Room): FurniturePla
   // staircases run floor to ceiling
   if (item.category === "staircase") item = { ...item, heightCm: room.ceilingHeightCm };
   return item;
+}
+
+/** A light that hangs goes up under the pergola or gazebo that is selected, or that it would hang in the middle of. */
+function hungUnder(item: FurniturePlacement, target: FurniturePlacement | undefined, room: Room): Partial<FurniturePlacement> | null {
+  const lamp = gardenLampOf(item);
+  if (lamp?.goes !== "up") return null;
+  const roofs = room.furniture.filter((f) => f.params.garden === "pergola" || f.params.garden === "gazebo");
+  const roof = roofs.find((f) => f.id === target?.id) ?? roofs.find((f) => Math.abs(f.xCm - item.xCm) < f.widthCm / 2 && Math.abs(f.zCm - item.zCm) < f.depthCm / 2);
+  if (!roof) return null;
+  const under = roof.elevationCm + (roof.params.garden === "gazebo" ? roof.heightCm * 0.7 : roof.heightCm - 20);
+  return { xCm: roof.xCm, zCm: roof.zCm, rotationDeg: roof.rotationDeg, elevationCm: Math.round(Math.max(0, under - item.heightCm)), ...(item.params.lamp === "stringLights" ? { widthCm: Math.max(60, roof.widthCm - 30) } : {}) };
 }
 
 /** Place a library piece in the active room and select it. */

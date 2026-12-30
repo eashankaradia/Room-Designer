@@ -9,6 +9,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { myChair, press, release, releaseAll, spend, useWalkStore, walker, type WalkMove } from "@/lib/store/walkStore";
 import { buried, headingTo, seatOfView, seatToTake, sitPlaces, startSpot, step, turnBetween, walkFloor, type SitPlace } from "@/lib/walk";
 import type { Pt } from "@/lib/geometry/shape";
+import { groundAt } from "@/lib/garden/ground";
 import { touchShadows } from "./redraw";
 
 const KEYS: Record<string, WalkMove> = {
@@ -67,7 +68,11 @@ export function WalkControls({ room }: { room: Room }) {
 
   // where things stand; what they look like doesn't matter here
   const key = JSON.stringify([room.id, room.lengthCm, room.widthCm, room.shape, room.features, room.furniture.map((f) => [f.id, f.category, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, f.params])]);
-  const ground = React.useMemo(() => ({ room, floor: walkFloor(room) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ground = React.useMemo(() => {
+    const areas = room.furniture.filter((f) => f.category === "gardenArea");
+    // in a garden your eyes go up and down with the ground you are on
+    return { room, floor: walkFloor(room), eyes: (q: Pt) => eyeCm + (areas.length ? groundAt(q.x, q.z, areas) : 0) };
+  }, [key, eyeCm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaveSeat = React.useCallback(() => {
     seat.current = null;
@@ -108,7 +113,7 @@ export function WalkControls({ room }: { room: Room }) {
       useUIStore.getState().clearPendingView();
     } else {
       const start = startSpot(room, floor);
-      Object.assign(me.current, { x: start?.x ?? room.lengthCm / 2, z: start?.z ?? room.widthCm / 2, y: eyeCm, yaw: start?.heading ?? 0, pitch: 0 });
+      Object.assign(me.current, { x: start?.x ?? room.lengthCm / 2, z: start?.z ?? room.widthCm / 2, y: ground.eyes(start ?? { x: room.lengthCm / 2, z: room.widthCm / 2 }), yaw: start?.heading ?? 0, pitch: 0 });
     }
     invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,7 +164,7 @@ export function WalkControls({ room }: { room: Room }) {
       if (!s) return;
       const at = ground.floor.nearest(s.stand) ?? s.stand;
       const { yaw } = me.current;
-      go([], { ...at, y: eyeCm, yaw, pitch: 0 }, leaveSeat);
+      go([], { ...at, y: ground.eyes(at), yaw, pitch: 0 }, leaveSeat);
     };
     walker.sit = (pieceId) => {
       const from = seat.current;
@@ -258,7 +263,13 @@ export function WalkControls({ room }: { room: Room }) {
       const v = (speed * hurry) / Math.max(1, Math.hypot(f, s) / dt);
       Object.assign(m, step(ground.room, ground.floor, m, (sin * f + cos * s) * v, (-cos * f + sin * s) * v));
     }
-    if (!seat.current && !t) m.y = viewHeight.current ?? eyeCm;
+    if (!seat.current && !t) {
+      const y = viewHeight.current ?? ground.eyes(m);
+      // up and down steps as smoothly as you walk
+      const by = viewHeight.current === null && Math.abs(y - m.y) < 60 ? (y - m.y) * Math.min(1, dt * 9) : y - m.y;
+      m.y = Math.abs(y - m.y - by) < 0.3 ? y : m.y + by;
+      if (m.y !== y) invalidate();
+    }
     camera.position.set((m.x - room.lengthCm / 2) / CM_PER_UNIT, m.y / CM_PER_UNIT, (m.z - room.widthCm / 2) / CM_PER_UNIT);
     camera.rotation.set(-m.pitch, -m.yaw, 0, "YXZ");
   });
@@ -266,7 +277,7 @@ export function WalkControls({ room }: { room: Room }) {
   const travel = (m: Pose, t: Trip, dt: number) => {
     let left = t.speed * dt;
     // up from another seat first
-    if (t.way.length) m.y += (eyeCm - m.y) * Math.min(1, dt * 6);
+    if (t.way.length) m.y += (ground.eyes(m) - m.y) * Math.min(1, dt * 6);
     while (t.way.length && left > 0) {
       const next = t.way[0];
       const d = Math.hypot(next.x - m.x, next.z - m.z);

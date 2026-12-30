@@ -136,6 +136,7 @@ export interface GardenArea {
   heightCm: number;
   accentColor: string;
   round?: boolean;
+  params?: ProceduralParams;
 }
 
 /** Areas of ground laid on the garden: drag them into place and pull their edges to size. */
@@ -145,6 +146,14 @@ export const GARDEN_AREAS: GardenArea[] = [
   { id: "decking", name: "Decking", area: "plain", ground: "deck-softwood", widthCm: 400, depthCm: 300, heightCm: 15, accentColor: "#8f6c49" },
   { id: "path", name: "Path", area: "plain", ground: "block-paving", widthCm: 90, depthCm: 400, heightCm: 2.5, accentColor: "#8d7a6b" },
   { id: "parking", name: "Parking space", area: "plain", ground: "tarmac", widthCm: 300, depthCm: 550, heightCm: 2, accentColor: "#8f8d88" },
+  { id: "raised-patio", name: "Raised patio", area: "plain", ground: "sandstone-paving", widthCm: 400, depthCm: 300, heightCm: 45, accentColor: "#b9a88c", params: { sideWall: "stone" } },
+  { id: "sunken-seating", name: "Sunken seating area", area: "plain", ground: "porcelain-paving", widthCm: 360, depthCm: 360, heightCm: 3, accentColor: "#b9b5ad", params: { terrain: { sunkCm: 45 }, sideWall: "render" } },
+  { id: "raised-lawn", name: "Raised lawn", area: "plain", ground: "lawn", widthCm: 400, depthCm: 400, heightCm: 45, accentColor: "#5f7f3a", params: { sideWall: "sleepers" } },
+  { id: "grass-bank", name: "Grassy mound", area: "plain", ground: "lawn", widthCm: 500, depthCm: 400, heightCm: 60, accentColor: "#5f7f3a", round: true, params: { terrain: { bankCm: 150 } } },
+  { id: "ramp", name: "Ramp or slope", area: "plain", ground: "block-paving", widthCm: 120, depthCm: 400, heightCm: 2, accentColor: "#8d7a6b", params: { terrain: { slope: { riseCm: 33, towardsDeg: 0 } } } },
+  { id: "steps", name: "Garden steps", area: "steps", ground: "sandstone-paving", widthCm: 150, depthCm: 105, heightCm: 45, accentColor: "#b9a88c", params: { stepCount: 3 } },
+  { id: "steps-curved", name: "Curved steps", area: "steps", ground: "sandstone-paving", widthCm: 260, depthCm: 120, heightCm: 45, accentColor: "#b9a88c", round: true, params: { stepCount: 3 } },
+  { id: "raised-bed", name: "Raised planting bed", area: "flowerBed", ground: "soil", widthCm: 300, depthCm: 90, heightCm: 45, accentColor: "#e6799a", params: { bedEdge: "sleepers" } },
   { id: "stepping-stones", name: "Stepping stones", area: "steppingStones", ground: "sandstone-paving", widthCm: 60, depthCm: 400, heightCm: 2.5, accentColor: "#b9a88c" },
   { id: "gravel-area", name: "Gravel", area: "plain", ground: "gravel", widthCm: 300, depthCm: 200, heightCm: 2, accentColor: "#8f8a80" },
   { id: "lawn-area", name: "Lawn", area: "plain", ground: "lawn", widthCm: 400, depthCm: 400, heightCm: 2, accentColor: "#5f7f3a" },
@@ -174,7 +183,7 @@ export function gardenPresets() {
     return { id: `garden-${i.kind}`, name: i.name, category: "garden" as const, widthCm: i.widthCm, depthCm: i.depthCm, heightCm: i.heightCm, elevationCm: i.onWallCm ?? 0, color: i.color, accentColor: i.accentColor, params };
   });
   const areas = GARDEN_AREAS.map((a) => {
-    const params: ProceduralParams = { area: a.area, ground: a.ground, shape: a.round ? "round" : "rect" };
+    const params: ProceduralParams = { area: a.area, ground: a.ground, shape: a.round ? "round" : "rect", ...a.params };
     return { id: `garden-area-${a.id}`, name: a.name, category: "gardenArea" as const, widthCm: a.widthCm, depthCm: a.depthCm, heightCm: a.heightCm, elevationCm: 0, color: "#ffffff", accentColor: a.accentColor, params };
   });
   return [...areas, ...items];

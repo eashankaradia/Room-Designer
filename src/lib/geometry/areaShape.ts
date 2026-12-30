@@ -22,12 +22,15 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Outline coordinates keep hundredths: snapped corners of turned areas still meet to within a hair. */
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+/** A point's own height, kept when the outline is edited. */
+const up = (q: Pick<AreaPoint, "upCm">) => (q.upCm ? { upCm: q.upCm } : {});
+
 export const MIN_SIDE_CM = 5;
 export const PATH_LIMITS = { min: 20, max: 1000 } as const;
 
 export const outlineOf = (p: Pick<Area, "params">): AreaOutline | null => {
   const o = p.params.outline;
-  return o && o.points.length >= (o.pathCm ? 2 : 3) && p.params.area !== "steppingStones" ? o : null;
+  return o && o.points.length >= (o.pathCm ? 2 : 3) && p.params.area !== "steppingStones" && p.params.area !== "steps" ? o : null;
 };
 
 /** Number of sides: a closed edge has as many as corners, a path one fewer. */
@@ -174,7 +177,7 @@ function stretch(p: Pick<Area, "widthCm" | "depthCm">, b: ReturnType<typeof boun
 }
 
 /** The outline as it now is, with any stretching worked into its points. */
-function current(p: Area): AreaOutline {
+export function currentOutline(p: Pick<Area, "widthCm" | "depthCm" | "params">): AreaOutline {
   const o = outlineOf(p);
   if (!o) return startingOutline(p);
   const { sx, sz, cx, cz } = stretch(p, drawn(o).b);
@@ -183,7 +186,7 @@ function current(p: Area): AreaOutline {
   return {
     ...o,
     ...(o.pathCm ? { pathCm: r1(o.pathCm * mean) } : {}),
-    points: o.points.map((q) => ({ xCm: r2((q.xCm - cx) * sx), zCm: r2((q.zCm - cz) * sz), ...(q.bowCm ? { bowCm: r1(q.bowCm * mean) } : {}) })),
+    points: o.points.map((q) => ({ xCm: r2((q.xCm - cx) * sx), zCm: r2((q.zCm - cz) * sz), ...(q.bowCm ? { bowCm: r1(q.bowCm * mean) } : {}), ...up(q) })),
   };
 }
 
@@ -217,7 +220,7 @@ export const inArea = (p: Area, x: number, z: number, eps = 0.01): boolean => po
 
 /** Its outline with the points where they are in the garden, to edit on the plan. */
 export function outlineInPlan(p: Area): AreaOutline {
-  const o = current(p);
+  const o = currentOutline(p);
   return { ...o, points: o.points.map((q) => { const at = toPlan(p, { x: q.xCm, z: q.zCm }); return { ...q, xCm: at.x, zCm: at.z }; }) };
 }
 
@@ -232,7 +235,7 @@ export function placedOutline(p: Pick<Area, "rotationDeg" | "params">, o: AreaOu
   // measured from the rounded place, so nothing creeps
   const points: AreaPoint[] = o.points.map((q) => {
     const l = fromPlan(place, { x: q.xCm, z: q.zCm });
-    return { xCm: r2(l.x), zCm: r2(l.z), ...(q.bowCm && !o.smooth ? { bowCm: r1(q.bowCm) } : {}) };
+    return { xCm: r2(l.x), zCm: r2(l.z), ...(q.bowCm && !o.smooth ? { bowCm: r1(q.bowCm) } : {}), ...up(q) };
   });
   const outline: AreaOutline = { points, ...(o.smooth ? { smooth: true } : {}), ...(o.pathCm ? { pathCm: r1(o.pathCm) } : {}) };
   return { xCm: place.xCm, zCm: place.zCm, widthCm: r1(b.x1 - b.x0), depthCm: r1(b.z1 - b.z0), params: { ...p.params, shape: "rect", outline } };
@@ -278,7 +281,7 @@ export const setSideLength = (o: AreaOutline, i: number, cm: number): AreaOutlin
 export function bowSide(o: AreaOutline, i: number, cm: number): AreaOutline {
   const most = sideLength(o, i) * 0.6;
   const bowCm = r1(Math.max(-most, Math.min(most, cm)));
-  return { ...o, smooth: undefined, points: o.points.map((p, k) => (k === i ? { xCm: p.xCm, zCm: p.zCm, ...(bowCm ? { bowCm } : {}) } : p)) };
+  return { ...o, smooth: undefined, points: o.points.map((p, k) => (k === i ? { xCm: p.xCm, zCm: p.zCm, ...(bowCm ? { bowCm } : {}), ...up(p) } : p)) };
 }
 
 /** The middle of a side, on its curve, and the way out from there. */
@@ -312,14 +315,14 @@ export function splitSide(o: AreaOutline, i: number, atCm?: number): AreaOutline
   const R = s ? (len * len) / (8 * s) + s / 2 : 0;
   const half = s ? r1(R * (1 - Math.cos(Math.atan2(2 * s, len))) * Math.sign(bow)) : 0;
   const bowed = half ? { bowCm: half } : {};
-  return { ...o, points: [...o.points.slice(0, i), { xCm: a.xCm, zCm: a.zCm, ...bowed }, { xCm: r2(mid.x), zCm: r2(mid.z), ...bowed }, ...o.points.slice(i + 1)] };
+  return { ...o, points: [...o.points.slice(0, i), { xCm: a.xCm, zCm: a.zCm, ...bowed, ...up(a) }, { xCm: r2(mid.x), zCm: r2(mid.z), ...bowed, ...up({ upCm: r1((a.upCm ?? 0) + ((b.upCm ?? 0) - (a.upCm ?? 0)) * t) }) }, ...o.points.slice(i + 1)] };
 }
 
 export function removePoint(o: AreaOutline, i: number): AreaOutline {
   if (o.points.length <= (o.pathCm ? 2 : 3)) return o;
   const before = (i - 1 + o.points.length) % o.points.length;
   // the two sides become one straight one
-  return { ...o, points: o.points.map((p, k) => (k === before ? { xCm: p.xCm, zCm: p.zCm } : p)).filter((_, k) => k !== i) };
+  return { ...o, points: o.points.map((p, k) => (k === before ? { xCm: p.xCm, zCm: p.zCm, ...up(p) } : p)).filter((_, k) => k !== i) };
 }
 
 /* ----------------------------------- Measuring ---------------------------------- */

@@ -1,6 +1,7 @@
 import { mulberry32 } from "../materials/patterns";
 import { areaPolygonInPlan, fromPlan, inArea } from "../geometry/areaShape";
 import { distToSegment, outline, pointInPolygon, type Pt } from "../geometry/shape";
+import { groundUnder } from "./ground";
 import { gardenItemOf } from "./items";
 import type { FurniturePlacement, Room } from "../types";
 
@@ -109,7 +110,7 @@ function taken(p: Pt, room: Pick<Room, "furniture">, clear: number, ground: bool
   return room.furniture.some((f) => {
     if (isBed(f)) return (f.params.area === "pond" || (ground && f.params.area !== "flowerBed")) && inArea(f, p.x, p.z);
     // under a pergola or a tree there is room to plant
-    if (f.category === "person" || f.elevationCm > 60 || gardenItemOf(f)?.overhead) return false;
+    if (f.category === "person" || f.elevationCm - groundUnder(f, room.furniture) > 60 || gardenItemOf(f)?.overhead) return false;
     const q = fromPlan(f, p);
     return Math.abs(q.x) < f.widthCm / 2 + clear && Math.abs(q.z) < f.depthCm / 2 + clear;
   });
@@ -160,7 +161,8 @@ function freeSpots(plant: FurniturePlacement, where: PlantWhere, o: PlantOutOpti
 export function plantOut(plant: FurniturePlacement, where: PlantWhere, o: PlantOutOptions, room: Room, newId: () => string): FurniturePlacement[] {
   const spots = plantSpots(plant, where, o, room);
   const groupId = newId();
-  const wall = plant.elevationCm;
+  // each stands on the ground where it is; climbers hang where the first one does
+  const off = plant.elevationCm - groundUnder(plant, room.furniture);
   return spots.map((s, i) => {
     const seed = i % SIZES.length;
     const k = o.natural ? SIZES[seed] : 1;
@@ -172,7 +174,7 @@ export function plantOut(plant: FurniturePlacement, where: PlantWhere, o: PlantO
       owned: false,
       xCm: s.x,
       zCm: s.z,
-      elevationCm: wall,
+      elevationCm: r1(groundUnder({ xCm: s.x, zCm: s.z }, room.furniture) + off),
       rotationDeg: s.rotationDeg,
       widthCm: r1(plant.widthCm * k),
       depthCm: r1(plant.depthCm * k),

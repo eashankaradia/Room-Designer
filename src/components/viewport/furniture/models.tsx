@@ -49,6 +49,7 @@ import { EdgePiping, Stuffed } from "./cushion";
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingTableModel";
 import { DressingModel } from "./dressing/DressingModel";
+import { OUTDOOR_LAMPS } from "@/lib/garden/lamps";
 import { CurtainRail } from "../CurtainRail";
 import { GarageModel } from "./garage/GarageModel";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
@@ -887,7 +888,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   const tilt = ((lightOf(p).tiltDeg ?? 0) * Math.PI) / 180;
   const bulbAt = (y: number): [number, number, number] => [0, y, 0];
 
-  if (kind === "bollard" || kind === "lantern" || kind === "festoon" || kind === "firePit") return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
+  if (OUTDOOR_LAMPS.has(kind)) return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
   if (p.params.lampStyle || kind === "picture") return <StyledLamp p={p} m={m} ceilingCm={ceilingCm} />;
   if (kind === "spot") {
     const r = Math.min(w, d) / 2;

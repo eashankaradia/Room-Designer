@@ -196,7 +196,7 @@ export function AreaBar({ room }: { room: Room }) {
 }
 
 /** What can be drawn to its own shape, and how each is drawn. */
-export const DRAWN_AREAS = GARDEN_PRESETS.filter((p) => p.category === "gardenArea" && p.params.area !== "steppingStones" && p.id !== "garden-area-patio-round" && p.id !== "garden-area-parking");
+export const DRAWN_AREAS = GARDEN_PRESETS.filter((p) => p.category === "gardenArea" && p.params.area !== "steppingStones" && p.params.area !== "steps" && !p.params.terrain && !["garden-area-raised-patio", "garden-area-raised-lawn", "garden-area-raised-bed"].includes(p.id) && p.id !== "garden-area-patio-round" && p.id !== "garden-area-parking");
 export const drawNew = (presetId: string) => useUIStore.getState().editArea({ presetId, ...(presetId === "garden-area-path" ? { pathCm: 90 } : {}) }, "draw");
 
 /** What is being drawn: a patio, a lawn, a bed... */

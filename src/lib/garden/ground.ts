@@ -1,15 +1,17 @@
 import type { FurniturePlacement, Room } from "../types";
 import { roomToHouse } from "../house";
 import { turnY } from "../doorways";
-import { outerCorners, type Pt } from "../geometry/shape";
-import { areaPolygon, cutShape, fromPlan, inArea, outlineOf, polygonAreaCm2 } from "../geometry/areaShape";
+import { outerCorners, pointInPolygon, type Pt } from "../geometry/shape";
+import { areaPolygon, areaPolygonInPlan, cutShape, fromPlan, inArea, outlineOf, polygonAreaCm2, toPlan } from "../geometry/areaShape";
 import { isGarden } from "./boundaries";
 import { houseInRoom } from "./outside";
+import { digsIn, isGround, isShaped, sizeOf, stepOutline, surfaceOf } from "./terrain";
 
 /**
  * The height of the ground in a garden: 0 on the lawn, or the top of the
- * highest patio, path or deck laid under a point. Things stand on it, and go up
- * and down with it.
+ * highest patio, path or deck laid under a point, wherever on its slope or its
+ * steps that is. Things stand on it, and go up and down with it. How one area
+ * lies is in terrain.ts; how they lie on and in each other is here.
  */
 
 type Area = Pick<FurniturePlacement, "id" | "category" | "xCm" | "zCm" | "widthCm" | "depthCm" | "heightCm" | "elevationCm" | "rotationDeg" | "params">;
@@ -17,6 +19,7 @@ type Area = Pick<FurniturePlacement, "id" | "category" | "xCm" | "zCm" | "widthC
 /** Is a plan point on this area? Round ones are ovals; drawn ones are their own outline. */
 export function onArea(a: Area, x: number, z: number): boolean {
   if (outlineOf(a)) return inArea(a, x, z);
+  if (a.params.area === "steps" && a.params.shape === "round") return pointInPolygon(stepOutline(a, 0), fromPlan(a, { x, z }), 0.01);
   const r = (a.rotationDeg * Math.PI) / 180;
   const dx = x - a.xCm;
   const dz = z - a.zCm;
@@ -47,7 +50,7 @@ export function coversGrass(a: Area, x: number, z: number): boolean {
  * a hair for each, so the later one is seen and the two don't flicker.
  */
 export function liftOver(p: Area, all: Area[]): number {
-  const flush = (o: Area) => Math.abs(o.elevationCm + o.heightCm - p.elevationCm - p.heightCm) < 0.6;
+  const flush = (o: Area) => !isShaped(o) && !isShaped(p) && Math.abs(o.elevationCm + o.heightCm - p.elevationCm - p.heightCm) < 0.6;
   const at = all.findIndex((o) => o.id === p.id);
   if (p.category !== "gardenArea" || at < 0) return 0;
   const reach = (o: Area) => Math.hypot(o.widthCm, o.depthCm) / 2;
@@ -94,12 +97,88 @@ export function areaRoundHouse(p: Placed, garden: Room, rooms: Room[]): Pt[][] |
   return left < 100 || left > polygonAreaCm2(shape) - 1 ? null : out;
 }
 
+const covers = (a: Area, x: number, z: number) => isGround(a) && onArea(a, x, z);
+
+/** The part of the list that says what the ground is at a point: the highest area there, unless one dug into it leaves less. */
+export function groundArea<A extends Area>(x: number, z: number, areas: A[]): A | null {
+  const here = areas.filter((a) => a.category === "gardenArea" && covers(a, x, z));
+  if (!here.length) return null;
+  const height = (a: A) => a.elevationCm + surfaceOf(a).at(fromPlan(a, { x, z }));
+  const dug = here.filter(digsIn);
+  // inside a hollow, only what is in it counts: a deck or a flight of steps down there
+  const pit = dug.length ? dug.reduce((m, a) => (sizeOf(a) < sizeOf(m) ? a : m)) : null;
+  const left = pit ? here.filter((a) => a === pit || sizeOf(a) < sizeOf(pit)) : here;
+  return left.reduce((m, a) => (height(a) > height(m) ? a : m));
+}
+
+/** Height of the ground at a point (cm): 0 on the lawn. */
+export function groundAt(x: number, z: number, areas: Area[]): number {
+  const a = groundArea(x, z, areas);
+  if (!a) return 0;
+  const h = a.elevationCm + surfaceOf(a).at(fromPlan(a, { x, z }));
+  return digsIn(a) ? h : Math.max(0, h);
+}
+
+/** The height a piece stands at: that of the ground under its middle. */
 export function groundUnder(p: { id?: string; xCm: number; zCm: number }, others: Area[]): number {
-  let top = 0;
-  for (const o of others) {
-    if (o.category !== "gardenArea" || o.id === p.id) continue;
-    if (o.params.area && o.params.area !== "plain") continue; // beds, ponds and stepping stones have uneven ground
-    if (onArea(o, p.xCm, p.zCm)) top = Math.max(top, o.elevationCm + o.heightCm);
+  return Math.round(groundAt(p.xCm, p.zCm, others.filter((o) => o.id !== p.id)) * 10) / 10;
+}
+
+/** Edges in plan with a point about every `gap` cm. */
+function round(pts: Pt[], gap: number): Pt[] {
+  return pts.flatMap((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    const n = Math.max(1, Math.min(12, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / gap)));
+    return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }));
+  });
+}
+
+/** Does `p` lie wholly on `o`, a bigger area? */
+function liesOn(p: Area, o: Area): boolean {
+  if (o.id === p.id || !isGround(o) || sizeOf(o) <= sizeOf(p) || Math.hypot(o.xCm - p.xCm, o.zCm - p.zCm) > Math.hypot(o.widthCm, o.depthCm) / 2) return false;
+  return areaPolygonInPlan(p).every((q) => inArea(o, q.x, q.z, 1));
+}
+
+/** Least difference in height at which one area is laid on top of another; thinner ones just overlap, as they always did. */
+const LEVEL_CM = 5;
+
+/**
+ * The height an area is laid at: 0 on the garden's own ground, or the top of
+ * a raised or dug out area it lies wholly on. On a slope it is level with the
+ * highest ground under it, and is built up below. Steps start where their foot is.
+ */
+export function baseUnder(p: Area, all: Area[]): number {
+  if (p.category !== "gardenArea") return 0;
+  if (p.params.area === "steps") {
+    // steps stand where their foot is, however far their top reaches onto what they lead up to
+    const foot = toPlan(p, { x: 0, z: p.depthCm * 0.4 });
+    const h = groundAt(foot.x, foot.z, all.filter((o) => o.id !== p.id && o.params.area !== "steps"));
+    return Math.abs(h) >= LEVEL_CM ? Math.round(h * 10) / 10 : 0;
   }
-  return Math.round(top * 10) / 10;
+  const under = all.filter((o) => liesOn(p, o));
+  if (!under.length) return 0;
+  const hs = [{ x: p.xCm, z: p.zCm }, ...round(areaPolygonInPlan(p), 60)].map((q) => groundAt(q.x, q.z, under));
+  const h = Math.max(...hs);
+  return Math.abs(h) >= LEVEL_CM ? Math.round(h * 10) / 10 : 0;
+}
+
+/** Areas dug into this one, or into the garden's own ground (null): their outlines in plan, to leave out of it. */
+export function dugOutOf(p: Area | null, all: Area[]): Area[] {
+  if (p && !isGround(p)) return [];
+  return all.filter((o) => {
+    if (o.category !== "gardenArea" || o.id === p?.id || !digsIn(o)) return false;
+    if (!p) return o.elevationCm + surfaceOf(o).low < 0;
+    if (sizeOf(o) >= sizeOf(p) || Math.hypot(o.xCm - p.xCm, o.zCm - p.zCm) > (Math.hypot(o.widthCm, o.depthCm) + Math.hypot(p.widthCm, p.depthCm)) / 2) return false;
+    return o.elevationCm + surfaceOf(o).low < p.elevationCm + surfaceOf(p).top;
+  });
+}
+
+/** Does the ground round an area lie at any height but its own, so its sides have to reach it? */
+export function unevenRound(p: Area, all: Area[]): Area[] {
+  const reach = Math.hypot(p.widthCm, p.depthCm) / 2;
+  return all.filter((o) => {
+    if (o.id === p.id || !isGround(o) || Math.hypot(o.xCm - p.xCm, o.zCm - p.zCm) > reach + Math.hypot(o.widthCm, o.depthCm) / 2) return false;
+    if (sizeOf(o) <= sizeOf(p)) return false;
+    return isShaped(o) || Math.abs(o.elevationCm + surfaceOf(o).top - p.elevationCm) > 0.5;
+  });
 }

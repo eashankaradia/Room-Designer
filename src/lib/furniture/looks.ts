@@ -1,3 +1,4 @@
+import { OUTDOOR_LAMPS } from "../garden/lamps";
 import { seesThrough } from "./wardrobe";
 import type { DoorHandle, DoorStyle, FurnitureCategory, FurniturePlacement, LegStyle, PartLook, ProceduralParams, SurfaceFinishId } from "../types";
 
@@ -89,7 +90,7 @@ type Input = Pick<FurniturePlacement, "category" | "params">;
 const madeOf = (f: Input) => (f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
 
 /** Looks don't fit people, plants, pictures, screens, machines, bathroom china or anything outdoors. */
-export const hasLooks = (f: Input): boolean => !!madeOf(f) && !(f.category === "lighting" && ["bollard", "lantern", "festoon", "firePit"].includes(f.params.lamp ?? ""));
+export const hasLooks = (f: Input): boolean => !!madeOf(f) && !(f.category === "lighting" && OUTDOOR_LAMPS.has(f.params.lamp ?? ""));
 
 /** The two colours a look would give this piece, to show on its button. */
 export function lookColours(f: Input, l: Look): [string, string] {
