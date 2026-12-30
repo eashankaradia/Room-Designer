@@ -396,12 +396,13 @@ def body(c, cell):
     for _ in range(60):
         y -= np.clip(s.body.shell(np.zeros(1, F), y, np.full(1, z, F)), -2, 2) * 0.7
     top = float(y[0])
+    tall = min(5.4, c["height"] + 1.4 - top)
 
     def fin(X, Y, Z):
         k = np.clip((Y - top + 1) / 6.6, 0, 1)
         return (np.sqrt(np.square(X / (2.3 - 1.7 * k)) + np.square((Z - z - 3.2 * k) / (8.5 - 5.0 * k))) - 1) * 1.6
 
-    whole.solid(lambda X, Y, Z: smax(fin(X, Y, Z), Y - top - 5.4, 1), (-4, top - 2, z - 11), (4, top + 7, z + 11), 0.5, "paint")
+    whole.solid(lambda X, Y, Z: smax(fin(X, Y, Z), Y - top - tall, 1), (-4, top - 2, z - 11), (4, top + 7, z + 11), 0.5, "paint")
 
     # door handles and mirrors
     for z, y in c["handles"]:
