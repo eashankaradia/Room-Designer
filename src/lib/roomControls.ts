@@ -1,6 +1,7 @@
 import { OPEN_VALUE, doorsOf, isOpen } from "./doorways";
-import { isOn, switched } from "./furniture/switches";
-import { isLight, lightOf } from "./lighting";
+import { isOn, powerOf, switched } from "./furniture/switches";
+import { chooseLights, isLight, isOverheadLight, isShining, type LightChoice } from "./lighting";
+import { isProjector } from "./furniture/projection";
 import type { ArchitecturalFeature, FurniturePlacement, Room, WindowDressing } from "./types";
 
 /*
@@ -22,20 +23,23 @@ export const drawnTo = (d: WindowDressing, closedPct: number): WindowDressing =>
 export const isDrawn = (d: WindowDressing) => d.closedPct >= 50 || (!!d.blind && d.blind.kind !== "none" && d.blind.closedPct >= 50);
 
 const SCREENS = new Set<FurniturePlacement["category"]>(["tv", "monitor", "laptop"]);
-export const isScreen = (p: Pick<FurniturePlacement, "category">) => SCREENS.has(p.category);
+export const isScreen = (p: Pick<FurniturePlacement, "category" | "params" | "modelKind">) => SCREENS.has(p.category) || isProjector(p);
 
 export interface ControlState {
   count: number;
   /** How many are on, or open. */
   on: number;
 }
-export type ControlKind = "lights" | "screens" | "curtains" | "doors";
+export type ControlKind = "lights" | "candles" | "screens" | "curtains" | "doors";
 
 const tally = (all: boolean[]): ControlState => ({ count: all.length, on: all.filter(Boolean).length });
 
-export function roomControls(room: Pick<Room, "features" | "furniture">): Record<ControlKind, ControlState> {
+export const isCandle = (p: Pick<FurniturePlacement, "category" | "params" | "modelKind">) => p.params.decor === "candles" && !!powerOf(p);
+
+export function roomControls(room: Pick<Room, "features" | "furniture" | "lighting">): Record<ControlKind, ControlState> {
   return {
-    lights: tally(room.furniture.filter(isLight).map((f) => lightOf(f).on)),
+    lights: tally(room.furniture.filter(isLight).map((f) => isShining(f, room.lighting))),
+    candles: tally(room.furniture.filter(isCandle).map(isOn)),
     screens: tally(room.furniture.filter(isScreen).map(isOn)),
     // a pair of curtains can also be a piece of furniture
     curtains: tally([...dressedOf(room).map((f) => !isDrawn(f.dressing)), ...room.furniture.filter((f) => f.category === "curtains").map((f) => f.params.drawn !== "closed")]),
@@ -43,14 +47,27 @@ export function roomControls(room: Pick<Room, "features" | "furniture">): Record
   };
 }
 
+/** The ways to light this room, and which of them it is lit in now (null for a mix of its own). */
+export function lightChoices(room: Pick<Room, "furniture" | "lighting">): { choices: LightChoice[]; now: LightChoice | null } {
+  const lights = room.furniture.filter(isLight);
+  if (!lights.length) return { choices: [], now: null };
+  const lamps = lights.filter((f) => !isOverheadLight(f));
+  const mixed = lamps.length > 0 && lamps.length < lights.length;
+  const lit = lights.filter((f) => isShining(f, room.lighting));
+  const now = !lit.length ? "none" : lit.length === lights.length ? "all" : mixed && lit.length === lamps.length && !lit.some(isOverheadLight) ? "lamps" : null;
+  return { choices: mixed ? ["all", "lamps", "none"] : ["all", "none"], now };
+}
+
 export interface RoomChange {
+  lights?: LightChoice;
+  candlesOn?: boolean;
   curtainsOpen?: boolean;
   doorsOpen?: boolean;
   screensOn?: boolean;
 }
 
 /** The room with that done. Anything already so is left as the same object. */
-export function changeRoom(room: Room, { curtainsOpen, doorsOpen, screensOn }: RoomChange): Room {
+export function changeRoom(room: Room, { lights, candlesOn, curtainsOpen, doorsOpen, screensOn }: RoomChange): Room {
   const doors = new Set<ArchitecturalFeature>(doorsOf(room));
   const windows = new Set<ArchitecturalFeature>(dressedOf(room));
   const features = room.features.map((f): ArchitecturalFeature => {
@@ -68,9 +85,10 @@ export function changeRoom(room: Room, { curtainsOpen, doorsOpen, screensOn }: R
   });
   const furniture = room.furniture.map((f) => {
     if (screensOn !== undefined && isScreen(f) && isOn(f) !== screensOn) return { ...f, params: switched(f, screensOn) };
+    if (candlesOn !== undefined && isCandle(f) && isOn(f) !== candlesOn) return { ...f, params: switched(f, candlesOn) };
     const drawn = curtainsOpen ? "open" : "closed";
     if (curtainsOpen !== undefined && f.category === "curtains" && (f.params.drawn ?? "open") !== drawn) return { ...f, params: { ...f.params, drawn } as FurniturePlacement["params"] };
     return f;
   });
-  return { ...room, features, furniture };
+  return { ...room, features, furniture, ...(lights ? chooseLights(furniture, room.lighting, lights) : {}) };
 }

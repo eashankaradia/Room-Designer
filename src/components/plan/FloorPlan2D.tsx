@@ -27,7 +27,7 @@ import { activeIssues } from "@/lib/geometry/notices";
 import { foldPlanes } from "@/lib/geometry/plantWalls";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
-import { PlanGuides, PlanMeasurements, PlanPiece, PlanTurnRing } from "./PlanFurniture";
+import { PlanGuides, PlanMeasurements, PlanPiece, PlanProjections, PlanTurnRing } from "./PlanFurniture";
 import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
 import { commitTurn, previewTurn } from "@/lib/furniture/turning";
 import { activeLockedForMe } from "@/lib/designs";
@@ -548,6 +548,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       <clipPath id={`${planId}-room`}>
         <polygon points={outline(room).map((q) => `${q.x},${q.z}`).join(" ")} />
       </clipPath>
+      <PlanProjections room={room} pieces={pieces} px={px} />
       {pieces.map((f) => (
         // a plant's leaves fold back from the walls, so they stop at them here too
         <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} within={foldPlanes(room, f).length ? `url(#${planId}-room)` : undefined} />

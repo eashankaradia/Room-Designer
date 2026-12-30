@@ -1,5 +1,6 @@
-import type { DecorKind, FurniturePlacement, HouseholdKind, KitchenDesign, ProceduralParams } from "../types";
+import type { DecorKind, FurniturePlacement, HouseholdKind, KitchenDesign, ProceduralParams, Room } from "../types";
 import { mediaWallLayout } from "./mediaWall";
+import { lensOf, onWall, projectionOf } from "./projection";
 import { laptopLayout, monitorLayout } from "./screens";
 
 /**
@@ -42,6 +43,7 @@ const off = (noun: string): Power => ({ noun, usually: false });
 const DECOR: Partial<Record<DecorKind, Power>> = {
   candles: off("candles"),
   projector: off("projector"),
+  portableProjector: off("projector"),
   smartDisplay: on("screen"),
   gamesConsole: on("console"),
   router: on("router"),
@@ -114,14 +116,18 @@ const FRONT: Vec3 = [0, 0, 1];
 /** Lumens from a screen of this many nits. */
 const screenLumens = (nits: number, wCm: number, hCm: number) => (Math.PI * nits * wCm * hCm) / 10000;
 
+/** What a projector's picture sends back into the room: a portable one's light, less what the film leaves dark and the wall soaks up. */
+const PICTURE_LUMENS = 180;
+
 type Sized = Piece & Pick<FurniturePlacement, "widthCm" | "depthCm" | "heightCm">;
 
 /**
  * The light it gives out when it is on (whether or not it is now), or null for a
  * mere indicator or a painted glow. Typical real figures: an office monitor shows
  * about 160 nits, a candle gives 12 lumens, a cooker hood about 400.
+ * With its room, a projector's light comes from the picture on the wall.
  */
-export function glowOf(p: Sized): GlowSource | null {
+export function glowOf(p: Sized, room?: Partial<Room>): GlowSource | null {
   if (p.category === "tv" || !powerOf(p)) return null;
   const { widthCm: w, depthCm: d, heightCm: h, params: q } = p;
   if (p.category === "monitor") {
@@ -139,9 +145,21 @@ export function glowOf(p: Sized): GlowSource | null {
   if (q.appliance === "extractor") return { kind: "panel", at: [0, -1, d * 0.2], dir: DOWN, widthCm: w * 0.6, heightCm: 5, lumens: 420, kelvin: 3000 };
   switch (q.decor) {
     case "candles":
-      return { kind: "point", at: [0, h * 0.95, d / 2 + 4], dir: DOWN, widthCm: 0, heightCm: 0, lumens: 36, kelvin: 1900 };
+      return { kind: "point", at: [0, h + 8, 0], dir: DOWN, widthCm: 0, heightCm: 0, lumens: 36, kelvin: 2400 };
     case "projector":
-      return { kind: "spot", at: [w * 0.22, h / 2, d / 2 + 0.5], dir: [0, 0.17, 0.985], widthCm: 0, heightCm: 0, lumens: 700, kelvin: 6500, beamDeg: 34 };
+    case "portableProjector": {
+      const t = room?.lengthCm && "xCm" in p ? projectionOf(room as Room, p as FurniturePlacement) : null;
+      if (t) {
+        // from the room into the projector's own frame
+        const f = p as FurniturePlacement;
+        const r = (f.rotationDeg * Math.PI) / 180;
+        const own = (x: number, y: number, z: number): Vec3 => [x * Math.cos(r) + z * Math.sin(r), y, z * Math.cos(r) - x * Math.sin(r)];
+        const [x, y, z] = onWall(t.wall, (t.rect.x0 + t.rect.x1) / 2, t.midCm, 2);
+        return { kind: "panel", at: own(x - f.xCm, y - f.elevationCm, z - f.zCm), dir: own(t.wall.normal.x, 0, t.wall.normal.z), widthCm: t.rect.x1 - t.rect.x0, heightCm: t.rect.y1 - t.rect.y0, lumens: PICTURE_LUMENS, kelvin: 6500 };
+      }
+      const [x, y, z] = lensOf(p);
+      return { kind: "spot", at: [x, y, z + 0.5], dir: [0, 0.17, 0.985], widthCm: 0, heightCm: 0, lumens: 700, kelvin: 6500, beamDeg: 34 };
+    }
     case "smartDisplay":
       return { kind: "panel", at: [0, h * 0.54 + 0.6, d * 0.18 + 2], dir: [0, 0.2955, 0.9553], widthCm: w - 2, heightCm: h * 0.88 - 2, lumens: screenLumens(120, w - 2, h * 0.88 - 2), kelvin: 6500 };
     case "fishTank":
@@ -165,18 +183,19 @@ export const lightsRoom = (p: Sized): boolean => p.category === "tv" || !!glowOf
 
 /** The most of these that light a room for real: each light slows every pixel of it. The rest still look lit. */
 const MOST_GLOWS = 6;
+/** Places kept for candles, the faintest of all: by themselves in the dark, their light is the whole point. */
+const CANDLE_GLOWS = 2;
 
 /**
  * The pieces whose light is really cast in 3D, brightest first. Which they are
  * never depends on what is switched on: a change in the number of lights
  * rebuilds every shader in the room.
  */
-export const glowIds = (furniture: FurniturePlacement[]): Set<string> =>
-  new Set(
-    furniture
-      .map((p) => ({ id: p.id, lumens: glowOf(p)?.lumens ?? 0 }))
-      .filter((g) => g.lumens > 0)
-      .sort((a, b) => b.lumens - a.lumens || (a.id < b.id ? -1 : 1))
-      .slice(0, MOST_GLOWS)
-      .map((g) => g.id),
-  );
+export function glowIds(furniture: FurniturePlacement[]): Set<string> {
+  const all = furniture
+    .map((p) => ({ id: p.id, lumens: glowOf(p)?.lumens ?? 0, candle: p.params.decor === "candles" }))
+    .filter((g) => g.lumens > 0)
+    .sort((a, b) => b.lumens - a.lumens || (a.id < b.id ? -1 : 1));
+  const candles = all.filter((g) => g.candle).slice(0, CANDLE_GLOWS);
+  return new Set([...candles, ...all.filter((g) => !candles.includes(g))].slice(0, MOST_GLOWS).map((g) => g.id));
+}

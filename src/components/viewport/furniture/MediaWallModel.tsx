@@ -4,6 +4,7 @@ import * as React from "react";
 import * as THREE from "three";
 import type { FurniturePlacement, PartLook } from "@/lib/types";
 import { SHELF_BOARD_CM, around, mediaWallHollows, mediaWallLayout, type MediaWallLayout, type Opening } from "@/lib/furniture/mediaWall";
+import { glowWay, litFrom } from "@/lib/furniture/shelfGlow";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { FACE_OUT, facingGeometry, isMergedFace, isShaded, type MergedFace } from "./mediaFacing";
 import { Contents } from "./storage/Contents";
@@ -39,6 +40,9 @@ export function MediaWall({ p, m }: { p: FurniturePlacement; m: StorageMats }) {
   const feature = m.part("feature", middle === "panelled" ? m.main : m.accent);
   const fronts = { ...m, main: m.part("fronts", m.main) };
   const ledColor = q.ledColor ?? WARM_LED;
+  // a light with a colour chosen, or that glows up, glows over the back of every shelf; otherwise there is only a strip at the top
+  const way = glowWay(q);
+  const glowing = !!q.ledColor || way !== "below";
   // where the facing stops at the top, and the face behind each opening
   const cornice = q.topStyle === "cornice" ? 12 : 0;
   const frontAt = (o: { x0: number; x1: number }) => back + L.bodies.find((b) => o.x0 < b.x1 && o.x1 > b.x0)!.front;
@@ -85,15 +89,17 @@ export function MediaWall({ p, m }: { p: FurniturePlacement; m: StorageMats }) {
             <B key={y} x0={s.x0 + 0.5} x1={s.x1 - 0.5} y0={y - SHELF_BOARD_CM} y1={y} z0={back + s.depth} z1={frontAt(s) - 1} m={shelf} />
           ))}
           {s.rise > 0 && <ArchTop o={s} z0={back + s.depth} z1={frontAt(s)} m={m.main} />}
-          {lit && !q.ledColor && !s.rise && <B x0={s.x0 + 1} x1={s.x1 - 1} y0={s.y1 - 0.8} y1={s.y1} z0={frontAt(s) - 3} z1={frontAt(s) - 2} m={led} />}
+          {lit && !glowing && !s.rise && <B x0={s.x0 + 1} x1={s.x1 - 1} y0={s.y1 - 0.8} y1={s.y1} z0={frontAt(s) - 3} z1={frontAt(s) - 2} m={led} />}
         </group>
       ))}
       <Contents p={p} />
-      {/* a light with a colour chosen also glows down the back of every shelf */}
-      {lit && q.ledColor && <ShelfLights color={q.ledColor} areas={mediaWallHollows(p).map((h) => {
+      {lit && glowing && <ShelfLights color={ledColor} areas={mediaWallHollows(p).flatMap((h) => {
+        // the TV's alcove is no shelf: it is always lit from its top
+        if (h.key === "alcove" && !q.ledColor) return [];
         // under an arch the glow comes from the top of the arch
         const arch = L.shelves.find((s) => s.rise > 0 && h.x0 < s.x1 && h.x1 > s.x0 && h.y1 > s.y1 - s.rise - 1);
-        return { x0: h.x0, x1: h.x1, y0: h.y0, y1: arch ? arch.y1 : h.y1, noStrip: !!arch, z0: back + h.depth + 0.15, z1: h.key === "alcove" ? back + h.depth + 2 : back + h.front - 1 };
+        const area = { x0: h.x0, x1: h.x1, y0: h.y0, y1: arch ? arch.y1 : h.y1, noStrip: !!arch, z0: back + h.depth + 0.15, z1: h.key === "alcove" ? back + h.depth + 2 : back + h.front - 1 };
+        return h.key === "alcove" ? [area] : litFrom([area], way);
       })} />}
       {L.tv && lit && <B x0={L.tv.x0 + 0.5} x1={L.tv.x1 - 0.5} y0={L.tv.y1 - 0.8} y1={L.tv.y1} z0={back + L.tv.depth} z1={back + L.tv.depth + 1} m={led} />}
       {L.fronts.map((c) => (

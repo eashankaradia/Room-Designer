@@ -232,13 +232,11 @@ await toolbar.getByRole("button", { name: "Delete (Del)" }).click();
 await page.waitForTimeout(200);
 check((await furn()).length === 2, "on-screen Delete removes it without opening settings");
 await page.getByRole("button", { name: /^Three-seater sofa/ }).click();
-await toolbar.getByTestId("piece-more").click();
-await page.getByRole("menuitem", { name: "Keep it in place" }).click();
+await toolbar.getByTestId("lock-piece").click();
 await page.keyboard.press("Delete");
 await page.waitForTimeout(200);
 check((await furn()).length === 2 && (await furn())[0].locked, "a locked piece is not deleted");
-await toolbar.getByTestId("piece-more").click();
-await page.getByRole("menuitem", { name: "Let it move again" }).click();
+await toolbar.getByTestId("lock-piece").click();
 
 // gizmo modes render
 await page.getByRole("button", { name: "Rotate", exact: true }).click();

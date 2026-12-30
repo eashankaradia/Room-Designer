@@ -139,6 +139,10 @@ export interface WindowDressing {
   openWidthCm?: number;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
+  /** Fabric that lets no light through (see lib/blackout for which kinds come in it). */
+  blackout?: boolean;
+  /** Blackout only: the edges closed off too, by curtains that wrap to the wall or a blind in side channels. */
+  sealed?: boolean;
   /** Curtains only: a blind hung inside them, behind the fabric. */
   blind?: WindowDressing;
 }
@@ -589,6 +593,9 @@ export interface BedLinen {
 
 export type LegStyle = "tapered" | "block" | "metal" | "plinth" | "none" | "hairpin" | "splayed" | "turned" | "sled";
 
+/** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
+export type ShelfGlow = "below" | "above" | "both";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -679,6 +686,9 @@ export interface ProceduralParams {
   tvOn?: boolean;
   /** Anything else with a screen or a light in it: whether it is switched on (left out, as that kind of thing usually is). See lib/furniture/switches.ts. */
   on?: boolean;
+  /** Projectors: the size of the picture (its diagonal, in inches) and how high its middle is on the wall. Left out: as big as it comes from there, at eye level. See lib/furniture/projection.ts. */
+  pictureInches?: number;
+  pictureMidCm?: number;
   /** Computer monitors: an ultrawide screen (21:9), and a light bar along the top (its bulb is the piece's `light`). */
   screenWide?: boolean;
   lightBar?: boolean;
@@ -747,6 +757,8 @@ export interface ProceduralParams {
   led?: boolean;
   /** The colour of those lights, or of the ones over the shelves of a shelf, bookcase or cabinet (which are off unless `led`). */
   ledColor?: string;
+  /** Which side of each shelf those lights glow from (left out, below it). */
+  ledGlow?: ShelfGlow;
   /** TV panels: the style, which way its strips run, wider strips, and light glowing round the edge. */
   panelStyle?: PanelStyle;
   panelAcross?: boolean;
@@ -1118,6 +1130,7 @@ export type DecorKind =
   | "router"
   | "smartDisplay"
   | "projector"
+  | "portableProjector"
   | "robotVacuum"
   | "airPurifier"
   | "towerFan"

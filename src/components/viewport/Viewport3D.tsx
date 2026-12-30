@@ -10,6 +10,7 @@ import { Grid, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@rea
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
+import { isCandle } from "@/lib/roomControls";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
@@ -236,6 +237,8 @@ const MOON_LUX = 9;
 const MOONLIGHT = 1.1;
 const MOON_BLUE = new THREE.Color("#a9bbe0");
 const MOST_OPEN = 4;
+/** How much further the eye opens in a room lit by candles alone. */
+const CANDLELIT_OPEN = 9;
 /** The sun patch is drawn at most this bright (lux), so it reads as warm sunlight, not a white hole. */
 export const SUN_PATCH_MAX_LUX = 1800;
 /** Sunlight indoors drawn no cooler than this (K): through glass, off a wooden floor, it reads warm. */
@@ -268,14 +271,18 @@ function RealisticLighting({ room }: { room: Room }) {
   const doorways = useDoorwayGlow(room);
   // while the day plays there is always a little moonlight to see people by
   const moon = useUIStore((s) => (s.live ? MOON_LUX : 0));
-  const lit = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)) + doorways.bounce;
+  const emitters = emittersOf(room, L);
+  const lit = daylightBounce(room, setup) + bounceLux(room, emitters) + doorways.bounce;
+  // by candlelight eyes get used to the dark; the more any other light adds, the less they do
+  const candles = new Set(room.furniture.filter(isCandle).map((f) => f.id));
+  const byCandle = lit > 0 ? bounceLux(room, emitters.filter((e) => candles.has(e.id))) / lit : 0;
   const bounce = lit + moon;
   const warmth = React.useMemo(() => new THREE.Color(), []);
   const ambient = bounce * CANDELA_TO_SCENE;
   const sunIntensity = Math.min(setup.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE;
   // what the eye adjusts to: the even light in the room plus a share of the sky panels' glow
   // (and, while the day plays, further into the dark than a camera would)
-  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(150 / bounce))) : 1);
+  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(150 / bounce))) : 1 + (CANDLELIT_OPEN - 1) * byCandle * byCandle);
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;
@@ -351,8 +358,10 @@ function ViewLighting({ room }: { room: Room }) {
   }, [r, L.daylight > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closing curtains and blinds dims the daylight that fills the room (the sun's
   // patches are blocked by the fabric itself, which casts shadows).
-  const { glassM2, openness } = glazing(room);
-  const day = Math.min(1, L.daylight) * (glassM2 > 0 ? 0.12 + 0.88 * openness : 1);
+  const { glassM2, openness, blackout } = glazing(room);
+  // some daylight is always left, to see the room by; behind blackout fabric only about half as much
+  const left = (share: number) => (glassM2 > 0 ? share * (1 - 0.55 * blackout) + (1 - share) * openness : 1);
+  const day = Math.min(1, L.daylight) * left(0.12);
   React.useEffect(() => {
     gl.toneMappingExposure = L.exposure;
   }, [gl, L.exposure]);
@@ -370,8 +379,8 @@ function ViewLighting({ room }: { room: Room }) {
   const ground = new THREE.Color("#3a3530").lerp(new THREE.Color("#c79a6b"), Math.min(1, lamps * 2.2)).lerp(new THREE.Color("#e2d6c4"), day);
   return (
     <>
-      <hemisphereLight args={[sky, ground, (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * (glassM2 > 0 ? 0.25 + 0.75 * openness : 1)]} />
-      <ambientLight intensity={L.ambient * 0.3 * (glassM2 > 0 ? 0.3 + 0.7 * openness : 1)} color={sky} />
+      <hemisphereLight args={[sky, ground, (moon + lamps) * (1 - day) + 0.03 + L.ambient * (0.45 + 0.95 * day) * left(0.25)]} />
+      <ambientLight intensity={L.ambient * 0.3 * left(0.3)} color={sky} />
       {/* at night it stays, at no brightness: a change in the number of lights rebuilds every shader */}
       <directionalLight
         ref={lightRef}
