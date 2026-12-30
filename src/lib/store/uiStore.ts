@@ -100,6 +100,9 @@ interface UIState {
   presenting: PresentMoment | null;
   /** With `presenting`: it is the whole house from outside, not one garden. */
   presentingHouse: boolean;
+  /** Asked for from a menu: a driveway or garage to draw on the house plan, until the plan takes it up. */
+  drawOutside: "driveway" | "garage" | null;
+  askToDraw: (kind: "driveway" | "garage" | null) => void;
   /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
@@ -260,6 +263,7 @@ export const useUIStore = create<UIState>()(
       live: false,
       presenting: null,
       presentingHouse: false,
+      drawOutside: null,
       hintDismissed: false,
       moreTools: false,
       profileOpen: false,
@@ -364,6 +368,7 @@ export const useUIStore = create<UIState>()(
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
       present: (presenting, house) =>
         set((s) => (presenting && !s.presenting ? { presenting, presentingHouse: !!house, ...(house ? { viewMode: "house" as const } : { viewMode: "walk" as const, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode }), wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
+      askToDraw: (drawOutside) => set(drawOutside ? { drawOutside, page: "editor", viewMode: "house", wallFlat: null, askWall: null, planTool: "select", areaEdit: null, sidebarOpen: false } : { drawOutside }),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
