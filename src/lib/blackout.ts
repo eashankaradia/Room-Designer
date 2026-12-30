@@ -37,11 +37,12 @@ export function blackedOut(d: WindowDressing | undefined): number {
 }
 
 /** One entry in the list to choose from: a kind, or its blackout version. */
-export type DressingChoice = WindowDressingKind | `blackout:${WindowDressingKind}`;
+export type DressingChoice = WindowDressingKind | `blackout:${WindowDressingKind}` | "wooden:venetian";
 
-export const choiceOf = (d: Fabric | undefined): DressingChoice => (!d ? "none" : isBlackout(d) ? `blackout:${d.kind}` : d.kind);
+export const choiceOf = (d: (Fabric & Pick<WindowDressing, "wooden">) | undefined): DressingChoice => (!d ? "none" : d.kind === "venetian" && d.wooden ? "wooden:venetian" : isBlackout(d) ? `blackout:${d.kind}` : d.kind);
 
-export function readChoice(c: DressingChoice): { kind: WindowDressingKind; blackout: boolean } {
+export function readChoice(c: DressingChoice): { kind: WindowDressingKind; blackout: boolean; wooden?: boolean } {
+  if (c === "wooden:venetian") return { kind: "venetian", blackout: false, wooden: true };
   const blackout = c.startsWith("blackout:");
   return { kind: (blackout ? c.slice("blackout:".length) : c) as WindowDressingKind, blackout };
 }

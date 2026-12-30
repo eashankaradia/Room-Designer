@@ -170,6 +170,9 @@ export type SkirtingProfile = "square" | "bullnose" | "ogee";
 
 /** Curtains and blinds dressed on a window. */
 export type WindowDressingKind = "none" | "curtains" | "sheers" | "roman" | "roller" | "venetian" | "vertical" | "pleated" | "shutters";
+/** How a curtain is made at the top: pinched pleats, tight gathers, metal eyelets on the pole, or one even wave. */
+export type CurtainHeading = "pinch" | "pencil" | "eyelet" | "wave";
+
 export interface WindowDressing {
   kind: WindowDressingKind;
   color: string;
@@ -183,6 +186,16 @@ export interface WindowDressing {
   hanging?: "pole" | "track";
   /** Curtains: width of each one when drawn open (left out, worked out from the full width). */
   openWidthCm?: number;
+  /** Curtains: how the top is made (left out, pinched pleats). */
+  heading?: CurtainHeading;
+  /** Curtains: how much fabric there is for the width it covers (left out, twice as much). */
+  fullness?: number;
+  /** Curtains: how far the pole or track is above the window (left out, 12 cm for a pole and 8 for a track). */
+  aboveCm?: number;
+  /** Curtains and roman blinds: the fabric. Wooden blinds: the wood. Left out, linen. */
+  finish?: SurfaceFinishId;
+  /** Venetian blinds: wide wooden slats instead of slim metal ones. */
+  wooden?: boolean;
   /** Pole, rail or slat colour. */
   hardwareColor: string;
   /** Fabric that lets no light through (see lib/blackout for which kinds come in it). */
@@ -491,6 +504,12 @@ export interface DoorFeature extends FeatureBase {
   /** 0 = closed, 90 = fully open. */
   openAngleDeg: number;
   color: string;
+  /** The panels of the leaf (left out, two). */
+  design?: DoorDesign;
+  /** The wood it is made of. Missing means painted. */
+  finish?: SurfaceFinishId;
+  handle?: DoorHandleKind;
+  handleFinish?: FittingFinish;
   /** Glass in the door leaf (front doors, kitchen doors). Missing means solid. */
   glazing?: DoorGlazing;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
@@ -500,6 +519,13 @@ export interface DoorFeature extends FeatureBase {
   /** A garage door: it lifts up and back into the garage (the way `swing` says) instead of swinging. openAngleDeg 90 is fully up. */
   garage?: GarageDoor;
 }
+
+export type DoorDesign = "two" | "four" | "six" | "shaker" | "ladder" | "boarded" | "flush";
+export type DoorHandleKind = "lever" | "knob" | "pull";
+/** The metal of door and window handles. */
+export type FittingFinish = "nickel" | "chrome" | "brass" | "bronze" | "blackMetal";
+/** How a window opens: on hinges, two halves that slide past each other, or not at all. */
+export type WindowOpening = "casement" | "sash" | "fixed";
 
 /** How a garage door gets out of the way. */
 export type GarageDoorOpening = "sectional" | "upAndOver" | "roller";
@@ -528,8 +554,13 @@ export interface WindowFeature extends FeatureBase {
   leaves?: number;
   /** French doors: which way the leaves open. */
   swing?: "inward" | "outward";
-  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. */
+  /** French doors: 0 = closed, 90 = fully open. Sliding doors: per cent open. Windows: see lib/doorSwing.ts. */
   openAngleDeg?: number;
+  /** Plain windows: how they open. Missing means on hinges. */
+  opens?: WindowOpening;
+  /** The wood the frame is made of. Missing means painted. */
+  finish?: SurfaceFinishId;
+  handleFinish?: FittingFinish;
   /** Vertical glazing bars. */
   paneColumns: number;
   /** Horizontal glazing bars. */
@@ -548,6 +579,11 @@ export interface BayWindowFeature extends FeatureBase {
   type: "bayWindow";
   /** How far the bay projects outward beyond the wall's interior face. */
   projectionCm: number;
+  opens?: WindowOpening;
+  /** How far the windows at its sides are open (see lib/doorSwing.ts). */
+  openAngleDeg?: number;
+  finish?: SurfaceFinishId;
+  handleFinish?: FittingFinish;
   frameColor: string;
   dressing?: WindowDressing;
 }
@@ -776,6 +812,8 @@ export type RugMade = "pile" | "loop" | "flat" | "jute";
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
+  /** Separate curtains: how the top is made (left out, pinched pleats). */
+  curtainHeading?: CurtainHeading;
   /** Parts given their own colour and material. A part left out follows the piece's main or second colour. */
   parts?: Partial<Record<PartId, PartLook>>;
   /** Sofas and armchairs: the back (loose cushions unless set), the shape of the arms, scatter cushions, and a throw over the arm or seat. */

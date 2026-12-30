@@ -63,6 +63,7 @@ export function SettingsPanel() {
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Eye height" value={settings.eyeHeightCm} min={50} max={250} onCommit={(v) => update({ eyeHeightCm: v })} />
           <NumberField label="Walk speed" unit="cm/s" value={settings.walkSpeedCmPerSec} min={20} max={600} onCommit={(v) => update({ walkSpeedCmPerSec: v })} />
+          <NumberField label="Turning speed" unit="°/s" value={settings.walkTurnDegPerSec} min={20} max={240} onCommit={(v) => update({ walkTurnDegPerSec: v })} />
         </div>
       </Section>
       <Section title="Furniture">
@@ -168,7 +169,9 @@ function ViewSection() {
 
 const SHORTCUTS: Array<[string, string]> = [
   ["1 to 6", "3D, overhead, straight down, walk, plan, house"],
-  ["Arrows or W A S D", "Walk and turn, in the walk view (Shift to hurry)"],
+  ["Arrows or W A S D", "Walk and step sideways, in the walk view (Shift to hurry)"],
+  ["Q E, R F", "Turn your head left and right, up and down, when walking"],
+  ["Enter, M", "Use what you point at, and look with the mouse, when walking"],
   ["F", "Fit the room back in view"],
   ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"],
   ["Esc", "Deselect"],

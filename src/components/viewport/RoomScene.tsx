@@ -463,6 +463,8 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
   // where the finish starts and stops along the wall, and how high it goes
   const [from, to] = wm.span ?? [0, frame.length];
   const top = wm.split ?? H;
+  // the wall over and under an opening laps a hair into the wall beside it, or a thread of light shows down the joint
+  const lap = (r: Rect): Rect => (r.y1 - r.y0 > H - 0.01 ? r : { ...r, x0: Math.max(-ext, r.x0 - LAP_CM), x1: Math.min(frame.length + ext, r.x1 + LAP_CM) });
   const [parts, stubParts] = React.useMemo(() => {
     const paint = (rects: Rect[]) => (wm.upper ? finishParts(rects, { x0: from, x1: to, y1: top }).map(({ r, covered }) => ({ r, m: covered ? wm.lower : wm.upper! })) : rects.map((r) => ({ r, m: wm.lower })));
     return [paint(solids), paint(stub)];
@@ -497,7 +499,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
       <group ref={fullRef}>
         {parts.map(({ r, m }, i) => (
-          <Box key={i} uvCm name={`wall-${side}`} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r, m)} onClick={onClick} />
+          <Box key={i} uvCm name={`wall-${side}`} x0={lap(r).x0} x1={lap(r).x1} y0={r.y0} y1={r.y1} z0={-t} z1={lap(r) === r ? 0 : 0.015} material={solidMaterial(r, m)} onClick={onClick} />
         ))}
         {!!house?.riseCm && (
           <Box uvCm name={`wall-${side}`} x0={0} x1={frame.length} y0={H} y1={H + house.riseCm} z0={-t} z1={0} material={[mats.section, mats.section, mats.section, mats.section, mats.section, backMat]} onClick={onClick} />
@@ -518,7 +520,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
           <GapLining key={`gap${i}`} g={g} t={t} material={mats.skirting} />
         ))}
         {features.map((f) => (
-          <group key={f.id} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
+          <group key={f.id} name={`feature-${f.id}`} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
             {f.id.startsWith(SEEN_WINDOW) && <DarkInside f={f} t={t} />}
             <FeatureMesh feature={f} room={room} mats={isOutsideAt(backs, f.offsetCm + f.widthCm / 2) ? outsideMats : insideMats} />
           </group>
@@ -533,6 +535,9 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
     </group>
   );
 }
+
+/** How far wall pieces overlap at an opening. */
+const LAP_CM = 0.05;
 
 /** The wooden lining round an opening that stairs arrive through, with a flat trim on the room side. */
 function GapLining({ g, t, material }: { g: { x0: number; x1: number; heightCm: number }; t: number; material: THREE.Material }) {
