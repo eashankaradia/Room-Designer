@@ -40,6 +40,8 @@ export default function Page() {
   const [facing] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("front") === "1");
   const cols = facing ? list.length : Math.ceil(Math.sqrt(list.length * 1.6));
   // ?cat=wardrobe&open=1 shows the wardrobes with their doors open
+  // &evening=1 for lamplight instead of day
+  const [evening] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("evening") === "1");
   const [open] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("open") === "1");
   // ?cat=shelf, bookcase or cabinet; &filled=1 puts books on the shelves
   const [filled] = React.useState(() => typeof window !== "undefined" && new URLSearchParams(location.search).get("filled") === "1");
@@ -60,9 +62,9 @@ export default function Page() {
           <OutdoorLighting room={PREVIEW_GARDEN} sky="sunny" spanM={(cols * gap) / 100} />
         ) : (
           <>
-            <hemisphereLight args={["#ffffff", "#b8a990", lights ? 0.9 : 1.4]} />
-            <directionalLight position={[3, 6, 4]} intensity={lights ? 1 : 2.2} castShadow shadow-bias={-0.0003} shadow-normalBias={0.02} />
-            <Studio intensity={0.3} />
+            <hemisphereLight args={evening ? ["#ffd9ae", "#6b5138", 0.35] : ["#ffffff", "#b8a990", lights ? 0.9 : 1.4]} />
+            {evening ? <spotLight position={[1.4, 2.6, 2.4]} color="#ffc68a" intensity={26} angle={1} penumbra={1} castShadow shadow-bias={-0.0003} shadow-normalBias={0.02} /> : <directionalLight position={[3, 6, 4]} intensity={lights ? 1 : 2.2} castShadow shadow-bias={-0.0003} shadow-normalBias={0.02} />}
+            <Studio intensity={evening ? 0.08 : 0.3} />
           </>
         )}
         <group scale={0.01}>

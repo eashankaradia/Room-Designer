@@ -1302,8 +1302,8 @@ function PersonSection({ room, person, set, locked }: { room: Room; person: Furn
         <Switch label="Plain figure, for scale" description="All one grey, to judge sizes by." checked={!!person.params.plain} onChange={(plain) => param({ plain: plain || undefined })} />
         {!person.params.plain && (
           <>
-        <Swatches label="Skin" colours={SKIN_TONES} value={person.params.skin ?? DEFAULT_SKIN} disabled={locked} onPick={(skin) => param({ skin })} />
-        <Swatches label="Hair" colours={HAIR_COLOURS} value={person.params.hair ?? DEFAULT_HAIR} disabled={locked} onPick={(hair) => param({ hair })} />
+            <Swatches label="Skin" colours={SKIN_TONES} value={person.params.skin ?? DEFAULT_SKIN} disabled={locked} onPick={(skin) => param({ skin })} />
+            <Swatches label="Hair" colours={HAIR_COLOURS} value={person.params.hair ?? DEFAULT_HAIR} disabled={locked} onPick={(hair) => param({ hair })} />
           </>
         )}
         <Segmented<"stand" | "sit" | "walk">
