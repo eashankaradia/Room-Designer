@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { Check, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { Button, ColorField, cx, FieldLabel, IconButton, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
-import type { DoorGlazing, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room } from "@/lib/types";
+import { Button, ColorField, cx, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
+import type { DoorDesign, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room } from "@/lib/types";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, wallOf, wallsWithin, withWalls, type WallReach } from "@/lib/exterior/design";
 import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, SHEEN_NAMES } from "@/lib/exterior/walls";
 import { CANOPIES, detailBrick, HEADS, SILLS, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
+import { DOOR_DESIGNS } from "@/lib/joineryChoices";
+import { FittingsField, FrameWidthField, GlassField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterior/roof";
 import { roofSurface, wallSurface } from "@/lib/exterior/surface";
@@ -234,21 +236,43 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
   const f = room?.features.find((x) => x.id === picked.featureId);
   if (!room || !f || (f.type !== "window" && f.type !== "bayWindow" && f.type !== "door")) return null;
   const door = f.type === "door";
+  const set = (patch: Record<string, unknown>) => updateFeature(room.id, f.id, patch);
   return (
     <Section title={`${f.label}, ${room.name}`} fixed action={design.trims?.[f.id] ? <Button size="sm" variant="ghost" onClick={() => setExterior(room.projectId, (d) => withTrim(d, f.id, null))}><RotateCcw className="h-3.5 w-3.5" /> Reset details</Button> : undefined}>
       <div className="space-y-3">
+        {f.type === "window" && !f.style && <WindowStyleField f={f} set={set} />}
+        {!(door && f.garage) && <MaterialField f={f} set={set} />}
         <Colours name={door ? "Door colour" : "Frame colour"} value={door ? f.color : f.frameColor} colors={door ? DOORS : FRAMES} onChange={(hex) => updateFeature(room.id, f.id, door ? { color: hex } : { frameColor: hex })} />
         {!door && (
-          <Button size="sm" onClick={() => setOpenings(room.projectId, { frameColor: f.frameColor })}>
-            <Check className="h-3.5 w-3.5" /> Use on every window
-          </Button>
+          <>
+            <FrameWidthField f={f} set={set} />
+            <Button size="sm" onClick={() => setOpenings(room.projectId, { frameColor: f.frameColor, finish: f.finish, metal: f.metal, frame: f.frame })}>
+              <Check className="h-3.5 w-3.5" /> Use this frame on every window
+            </Button>
+            {f.type === "window" && (
+              <div className="grid grid-cols-2 gap-3">
+                <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} validate={whole} onCommit={(paneColumns) => set({ paneColumns })} />
+                <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} validate={whole} onCommit={(paneRows) => set({ paneRows })} />
+              </div>
+            )}
+            <GlassField f={f} set={set} />
+          </>
         )}
         {door && f.garage && <GarageDoorFields value={f.garage} onChange={(garage) => updateFeature(room.id, f.id, { garage })} />}
         {door && !f.garage && (
+          <>
+          <Select<DoorDesign> label="Design" value={f.design ?? "two"} options={DOOR_DESIGNS} onChange={(design) => set({ design })} />
           <div>
             <FieldLabel>Glass in the door</FieldLabel>
             <Segmented<DoorGlazing> ariaLabel="Glass in the door" value={f.glazing ?? "none"} onChange={(glazing) => updateFeature(room.id, f.id, { glazing })} options={GLASS} />
           </div>
+          {f.glazing && f.glazing !== "none" && <GlassField f={f} set={set} />}
+          <div>
+            <FieldLabel>Handle</FieldLabel>
+            <Segmented<DoorHandleKind> ariaLabel="Door handle" value={f.handle ?? "lever"} onChange={(handle) => set({ handle })} options={[{ value: "lever", label: "Lever" }, { value: "knob", label: "Knob" }, { value: "pull", label: "Bar" }]} />
+          </div>
+          <FittingsField f={f} set={set} />
+          </>
         )}
         <p className="text-[11.5px] text-muted">The inside of the {door ? "door" : "window"} changes with it.</p>
         <Details design={design} rooms={rooms} room={room} f={f} change={(d) => setExterior(room.projectId, d)} />
@@ -257,6 +281,7 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
   );
 }
 
+const whole = (v: number) => (Number.isInteger(v) ? null : "Whole number");
 const GLASS: { value: DoorGlazing; label: string }[] = [{ value: "none", label: "None" }, { value: "top", label: "Top" }, { value: "half", label: "Half" }, { value: "full", label: "Full" }, { value: "strip", label: "Strip" }];
 const STONES = [{ name: "Buff stone", hex: "#cfc6b8" }, { name: "Pale stone", hex: "#e2dccf" }, { name: "Grey stone", hex: "#a5a39d" }, { name: "White", hex: "#eeece6" }];
 const TIMBERS = [{ name: "Oak", hex: "#a87a4c" }, { name: "Brown", hex: "#8a623f" }, { name: "Dark oak", hex: "#6d4c33" }, { name: "Black", hex: "#2f2a26" }];

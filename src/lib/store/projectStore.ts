@@ -19,7 +19,7 @@ import * as SE from "../geometry/shapeEdit";
 import type { LightSettings, RoomShape } from "../types";
 import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
-import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId } from "../types";
+import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
@@ -71,7 +71,7 @@ export interface ProjectState {
   /** Use another scheme. The one put away keeps its windows and doors. */
   switchExterior: (projectId: string, id: string) => void;
   /** Give every window of the home the same look, in one step. */
-  setOpenings: (projectId: string, look: Pick<OpeningLook, "frameColor">) => void;
+  setOpenings: (projectId: string, look: Pick<WindowFeature, "frameColor" | "finish" | "metal" | "frame">) => void;
   renameExterior: (projectId: string, id: string, name: string) => void;
   deleteExterior: (projectId: string, id: string) => void;
 

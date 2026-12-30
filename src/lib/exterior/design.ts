@@ -1,4 +1,4 @@
-import type { BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorScheme, ExteriorWall, HouseFacing, OpeningLook, Project, Room, WallId, WindowFeature } from "../types";
+import type { BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorScheme, ExteriorWall, HouseFacing, OpeningLook, Project, Room, SurfaceFinishId, WallId, WindowFeature } from "../types";
 import type { OutsideRoom, OutsideWall } from "../garden/outside";
 import { isGarden } from "../garden/boundaries";
 import { houseWalls } from "../sharedDoors";
@@ -47,6 +47,23 @@ export function frontOf(rooms: Room[], chosen?: HouseFacing): HouseFacing {
     if (at) return at;
   }
   return "south";
+}
+
+/** The front door: the middle of it on the outside of its wall (house plan, cm), and the way it faces. One on the front of the house if there is one. */
+export function entranceOf(outside: OutsideRoom[], front: HouseFacing): { x: number; z: number; way: HouseFacing } | null {
+  const doors = outside
+    .filter((r) => r.room.house.level === 0 && !r.room.outside)
+    .flatMap((r) =>
+      r.walls.flatMap((w) =>
+        w.features.flatMap((f) => {
+          if (f.type !== "door" || f.garage) return [];
+          const { a, dir, normal } = w.wall;
+          const u = f.offsetCm + f.widthCm / 2;
+          return [{ x: a.x + dir.x * u - normal.x * w.thick, z: a.z + dir.z * u - normal.z * w.thick, way: facing({ x: -normal.x, z: -normal.z }) }];
+        }),
+      ),
+    );
+  return doors.find((q) => q.way === front) ?? doors[0] ?? null;
 }
 
 /** The side of the house a facing is, as you stand looking at the front: left is on your left. */
@@ -102,7 +119,7 @@ export type OutsideFeature = WindowFeature | BayWindowFeature | DoorFeature;
 /** A window, or a door that shows from outside: not one between two rooms. */
 export const isOutsideOpening = (f: Room["features"][number]): f is OutsideFeature => f.type === "window" || f.type === "bayWindow" || (f.type === "door" && (!f.sharedId || !!f.toGarden));
 
-const lookOf = (f: OutsideFeature): OpeningLook => (f.type === "door" ? { color: f.color } : { frameColor: f.frameColor });
+const lookOf = (f: OutsideFeature): OpeningLook => (f.type === "door" ? { color: f.color, finish: f.finish ?? null } : { frameColor: f.frameColor, finish: f.finish ?? null, metal: f.metal ?? null, frame: f.frame ?? null });
 
 /** How every window and outside door looks now, to put away with a scheme. */
 export function openingLooks(rooms: Room[]): Record<string, OpeningLook> {
@@ -119,9 +136,9 @@ export function withOpeningLooks(rooms: Room[], looks: Record<string, OpeningLoo
     let changed = false;
     const features = r.features.map((f) => {
       const look = isOutsideOpening(f) || isGarden(r) ? (looks[f.id] ?? (f.sharedId ? shared.get(f.sharedId) : undefined)) : undefined;
-      if (!look || Object.entries(look).every(([k, v]) => (f as unknown as Record<string, unknown>)[k] === v)) return f;
+      if (!look || Object.entries(look).every(([k, v]) => ((f as unknown as Record<string, unknown>)[k] ?? null) === v)) return f;
       changed = true;
-      return { ...f, ...look } as typeof f;
+      return { ...f, ...Object.fromEntries(Object.entries(look).map(([k, v]) => [k, v ?? undefined])) } as typeof f;
     });
     return changed ? { ...r, features } : r;
   });
@@ -134,15 +151,18 @@ export interface ReadyMade {
   name: string;
   design: ExteriorDesign;
   windows: string;
+  /** Windows and doors of this wood, or aluminium windows, rather than painted. */
+  wood?: SurfaceFinishId;
+  metal?: true;
   door: string;
 }
 
 export const READY_MADE: ReadyMade[] = [
   { id: "red-white", name: "Red brick, white windows", design: { wall: { material: "redBrick", color: "#a4553c", pattern: "flemish" } }, windows: "#f4f3ef", door: "#2f4a3e" },
   { id: "red-anthracite", name: "Red brick, anthracite windows", design: { wall: { material: "redBrick", color: "#95503a" } }, windows: "#383e42", door: "#383e42" },
-  { id: "render-dark", name: "Light render, dark windows", design: { wall: { material: "smoothRender", color: "#eceae3" } }, windows: "#2b2d2f", door: "#2b2d2f" },
-  { id: "grey-brick", name: "Contemporary grey brick", design: { wall: { material: "greyBrick", color: "#8b8a86", pattern: "stack" } }, windows: "#232527", door: "#232527" },
-  { id: "stone-timber", name: "Natural stone and timber", design: { wall: { material: "rubbleStone", color: "#b9a988" } }, windows: "#7d5a3c", door: "#7d5a3c" },
+  { id: "render-dark", name: "Light render, dark windows", design: { wall: { material: "smoothRender", color: "#eceae3" } }, windows: "#2b2d2f", door: "#2b2d2f", metal: true },
+  { id: "grey-brick", name: "Contemporary grey brick", design: { wall: { material: "greyBrick", color: "#8b8a86", pattern: "stack" } }, windows: "#232527", door: "#232527", metal: true },
+  { id: "stone-timber", name: "Natural stone and timber", design: { wall: { material: "rubbleStone", color: "#b9a988" } }, windows: "#7d5a3c", door: "#7d5a3c", wood: "oak" },
   { id: "warm-neutral", name: "Warm neutral", design: { wall: { material: "texturedRender", color: "#d6c8ae" } }, windows: "#e9e0cb", door: "#6f7a68" },
 ];
 
@@ -154,6 +174,6 @@ export function readyMadeFor(r: ReadyMade, rooms: Room[], outside: OutsideRoom[]
     const up = outside.filter((o) => o.room.house.level > 0).flatMap((o) => o.walls.filter(isSeen).map((w) => [wallKey(o.room.id, w.wall.id), boards] as const));
     if (up.length) design.walls = Object.fromEntries(up);
   }
-  const openings = Object.fromEntries(rooms.filter((x) => !isGarden(x)).flatMap((x) => x.features.filter(isOutsideOpening).map((f) => [f.id, f.type === "door" ? { color: r.door } : { frameColor: r.windows }] as const)));
+  const openings = Object.fromEntries(rooms.filter((x) => !isGarden(x)).flatMap((x) => x.features.filter(isOutsideOpening).map((f) => [f.id, f.type === "door" ? { color: r.door, finish: r.wood ?? null } : { frameColor: r.windows, finish: r.wood ?? null, metal: r.metal ?? null }] as const)));
   return { design, openings };
 }
