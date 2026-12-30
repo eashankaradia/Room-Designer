@@ -12,7 +12,7 @@ import { hasBack, isSeating, seatingLook } from "@/lib/furniture/seating";
 import { POST_CM, railLayout, type RailRun } from "@/lib/furniture/stairRail";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { LINING_LOOK, SEAT_LOOK, walkInLayout } from "@/lib/furniture/walkIn";
-import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
+import { bathLayout, bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { tableOutline } from "@/lib/furniture/dressingTable";
 import { wardrobeLayout } from "@/lib/furniture/wardrobe";
 import { shelvingLayout } from "@/lib/furniture/shelving";
@@ -744,12 +744,14 @@ function BathroomSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke
           <circle cx={side * (w / 2 - 14)} cy={0} r={2.2} fill="none" stroke={STROKE} strokeWidth={thin} />
         </>
       );
+    const { tub, shelf } = bathLayout(p);
     return (
       <>
         <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={ceramic} stroke={stroke} strokeWidth={sw} />
-        <rect x={-w / 2 + 7} y={-d / 2 + 7} width={w - 14} height={d - 14} rx={12} fill="none" stroke={STROKE} strokeWidth={thin} />
-        <circle cx={side * (w / 2 - 15)} cy={0} r={2.2} fill="none" stroke={STROKE} strokeWidth={thin} />
-        {p.params.showerScreen && <line x1={side > 0 ? w / 2 - 80 : -w / 2} y1={d / 2 - 3.5} x2={side > 0 ? w / 2 : -w / 2 + 80} y2={d / 2 - 3.5} stroke="#4f8fa0" strokeWidth={sw * 1.4} />}
+        {shelf && <rect x={shelf.x0} y={shelf.z0} width={shelf.x1 - shelf.x0} height={d} fill={p.params.parts?.shelf?.color ?? p.color} stroke={stroke} strokeWidth={sw} />}
+        <rect x={tub.x0 + 7} y={-d / 2 + 7} width={tub.x1 - tub.x0 - 14} height={d - 14} rx={12} fill="none" stroke={STROKE} strokeWidth={thin} />
+        <circle cx={side > 0 ? tub.x1 - 15 : tub.x0 + 15} cy={0} r={2.2} fill="none" stroke={STROKE} strokeWidth={thin} />
+        {p.params.showerScreen && <line x1={side > 0 ? tub.x1 - 80 : -w / 2} y1={d / 2 - 3.5} x2={side > 0 ? w / 2 : tub.x0 + 80} y2={d / 2 - 3.5} stroke="#4f8fa0" strokeWidth={sw * 1.4} />}
       </>
     );
   }

@@ -1,4 +1,4 @@
-import type { BasinKind, BathKind, FurnitureCategory, ProceduralParams, ShowerKind, ToiletKind } from "../types";
+import type { BasinKind, BathKind, FurnitureCategory, FurniturePlacement, ProceduralParams, ShowerKind, ToiletKind } from "../types";
 
 /**
  * Bathroom pieces: sinks, toilets, baths and showers, at typical UK sizes.
@@ -44,7 +44,7 @@ export const TOILETS: Record<ToiletKind, BathroomType> = {
 };
 
 export const BATHS: Record<BathKind, BathroomType> = {
-  builtIn: { label: "Built in", name: "Bath", widthCm: 170, depthCm: 70, heightCm: 55, color: "#f3f1ec", accentColor: CHROME, params: { bath: "builtIn", showerScreen: false, fittingSide: "left" }, note: "Fits between walls with a front panel. Main finish is the panel." },
+  builtIn: { label: "Built in", name: "Bath", widthCm: 170, depthCm: 70, heightCm: 55, color: "#f3f1ec", accentColor: CHROME, params: { bath: "builtIn", showerScreen: false, fittingSide: "left" }, note: "Panelled on every side, and can have a shelf built in at one end. Main finish is the panels." },
   freestanding: { label: "Freestanding", name: "Freestanding bath", widthCm: 170, depthCm: 75, heightCm: 60, color: CERAMIC, accentColor: CHROME, params: { bath: "freestanding", fittingSide: "left" }, note: "A roll-top bath that stands on its own. Main finish is the outside." },
 };
 
@@ -73,7 +73,26 @@ export function bathroomType(c: BathroomCategory, p: ProceduralParams): Bathroom
   return bathroomTypes(c).find(([k]) => k === kind)?.[1] ?? bathroomTypes(c)[0][1];
 }
 
-/** Presets for the catalogue, plus a bath with a shower screen. */
+const TUB_MIN = 100;
+const SHELF_MIN = 8;
+/** The narrowest and widest an end shelf can be, leaving enough bath to lie in. */
+export const endShelfRange = (f: Pick<FurniturePlacement, "widthCm">): [number, number] => [SHELF_MIN, Math.max(SHELF_MIN, Math.min(60, Math.floor(f.widthCm - TUB_MIN)))];
+
+/** Where a built-in bath's tub is along its length, and the shelf at one end of it if it has one. */
+export function bathLayout(f: Pick<FurniturePlacement, "widthCm" | "depthCm" | "params">): { tapEnd: 1 | -1; tub: { x0: number; x1: number }; shelf: { x0: number; x1: number; z0: number; z1: number } | null } {
+  const { widthCm: w, depthCm: d, params: p } = f;
+  const tapEnd = p.fittingSide === "right" ? 1 : -1;
+  const whole = { x0: -w / 2, x1: w / 2 };
+  if (bathroomKind("bath", p) !== "builtIn" || !p.endShelf || w < TUB_MIN + SHELF_MIN) return { tapEnd, tub: whole, shelf: null };
+  const [lo, hi] = endShelfRange(f);
+  const s = Math.min(hi, Math.max(lo, p.endShelfCm ?? 20));
+  const z = { z0: -d / 2, z1: d / 2 };
+  return (p.endShelf === "taps" ? tapEnd : -tapEnd) > 0
+    ? { tapEnd, tub: { x0: -w / 2, x1: w / 2 - s }, shelf: { x0: w / 2 - s, x1: w / 2, ...z } }
+    : { tapEnd, tub: { x0: -w / 2 + s, x1: w / 2 }, shelf: { x0: -w / 2, x1: -w / 2 + s, ...z } };
+}
+
+/** Presets for the catalogue, plus a bath with a shower screen and one with a shelf at the end. */
 export function bathroomPresets() {
   const out = BATHROOM_CATEGORIES.flatMap((category) =>
     bathroomTypes(category).map(([kind, t]) => ({
@@ -90,6 +109,6 @@ export function bathroomPresets() {
     })),
   );
   const bath = out.findIndex((p) => p.id === "bath-bath-builtIn");
-  out.splice(bath + 1, 0, { ...out[bath], id: "bath-bath-shower", name: "Bath with shower screen", params: { ...out[bath].params, showerScreen: true } });
+  out.splice(bath + 1, 0, { ...out[bath], id: "bath-bath-shower", name: "Bath with shower screen", params: { ...out[bath].params, showerScreen: true } }, { ...out[bath], id: "bath-bath-shelf", name: "Bath with a shelf at one end", widthCm: 190, params: { ...out[bath].params, endShelf: "far" } });
   return out;
 }
