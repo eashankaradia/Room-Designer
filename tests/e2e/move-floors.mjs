@@ -61,6 +61,14 @@ await page.keyboard.press("Control+z");
 await page.waitForTimeout(600);
 check((await houses(page)).Kitchen.level === 0, "undo brings it back");
 
+// the room switcher at the top groups them the same way
+await page.getByRole("button", { name: "Switch room" }).click();
+const upstairs = page.getByRole("group", { name: "First floor" });
+check((await page.getByRole("menu").getByRole("group").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).join() === "First floor,Ground floor", "the room switcher goes floor by floor, top floor first");
+check((await upstairs.getByRole("menuitem").allTextContents()).join() === "Bedroom", "with each room under its own floor");
+await page.screenshot({ path: "/tmp/floors-2b-switcher.png" });
+await page.keyboard.press("Escape");
+
 // 3. the house plan
 await openPanel(page, "home");
 await page.getByRole("button", { name: "Open the house view" }).click();
@@ -89,5 +97,9 @@ await phone.waitForTimeout(600);
 now = await houses(phone);
 check(now.Bedroom.level === 1, "a tap in the Rooms list moves a room on a phone");
 await phone.screenshot({ path: "/tmp/floors-5-phone-list.png" });
+await phone.reload();
+await phone.getByRole("button", { name: "Switch room" }).tap();
+await phone.getByRole("group", { name: "First floor" }).waitFor();
+await phone.screenshot({ path: "/tmp/floors-6-phone-switcher.png" });
 check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 await browser.close();
