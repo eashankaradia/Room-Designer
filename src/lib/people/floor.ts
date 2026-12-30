@@ -13,7 +13,7 @@ import { distToSegment, outline, pointInPolygon, pointInRoom, type Pt } from "..
  * through here, so they can't leave the room or walk through a sofa.
  */
 
-export type FloorRoom = Pick<Room, "lengthCm" | "widthCm" | "features" | "furniture"> & Partial<Pick<Room, "shape" | "wallNames" | "kind" | "boundary" | "boundaries">>;
+export type FloorRoom = Pick<Room, "lengthCm" | "widthCm" | "features" | "furniture"> & Partial<Pick<Room, "shape" | "wallNames" | "kind" | "boundary" | "boundaries" | "wells">>;
 
 /** Room a person needs round their middle: from a wall, and from furniture. */
 const FROM_WALL = 24;
@@ -87,6 +87,8 @@ export class Floor {
     const blocks = [
       ...room.furniture.filter(inTheWay).flatMap((f) => footprintParts(f).map((shape) => ({ shape, r: f.elevationCm + f.heightCm <= LOW ? keep.low : keep.piece }))),
       ...builtIn(room).map((shape) => ({ shape, r: keep.piece })),
+      // nobody steps into the opening the stairs come up through
+      ...(room.wells?.up ?? []).flatMap((w) => w.parts.map((shape) => ({ shape, r: keep.piece }))),
     ];
     for (let i = 0; i < this.nx; i++)
       for (let k = 0; k < this.nz; k++) {

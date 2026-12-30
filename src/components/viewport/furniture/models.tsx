@@ -1968,8 +1968,10 @@ function Staircase({ p, m }: { p: FurniturePlacement; m: Mats }) {
         const ang = Math.atan2(rise, len);
         const cx = (a.x + b.x) / 2;
         const cz = (a.z + b.z) / 2;
-        const inX = along ? 0 : Math.sign(-a.x || 1) * 3;
-        const inZ = along ? Math.sign(-a.z || 1) * 3 : 0;
+        // in from the edge, under the treads
+        const t0 = f.treads[0];
+        const inX = along ? 0 : Math.sign((t0.x0 + t0.x1) / 2 - a.x) * 3;
+        const inZ = along ? Math.sign((t0.z0 + t0.z1) / 2 - a.z) * 3 : 0;
         parts.push(
           <mesh key={`s${fi}${a.x}${a.z}`} position={[cx + inX, (f.y0 + f.y1) / 2 - 8, cz + inZ]} rotation={along ? [0, 0, f.dir.x > 0 ? ang : -ang] : [f.dir.z < 0 ? ang : -ang, 0, 0]} material={m.accent} castShadow>
             <boxGeometry args={along ? [Math.hypot(len, rise), 22, 4] : [4, 22, Math.hypot(len, rise)]} />

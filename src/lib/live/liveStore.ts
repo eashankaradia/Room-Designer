@@ -6,6 +6,7 @@ import type { Room, Season } from "../types";
 import { presentHome } from "../garden/present";
 import { useProjectStore } from "../store/projectStore";
 import { useUIStore } from "../store/uiStore";
+import { connected } from "../stairwells";
 import type { Plan } from "./cast";
 import { VIBES, hourSeconds, isNight, seasonOf, wrapHour, type Moment, type Vibe } from "./day";
 import { DAYS, homeAt, householdOf, type Household } from "./house";
@@ -160,5 +161,5 @@ export function useShownRooms(): Room[] {
   const live = useLive((s) => (s.on ? s.rooms : null));
   const presenting = useUIStore((s) => s.presenting);
   const season = useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId)?.lighting.sunTime?.season);
-  return live ?? (presenting ? presentHome(rooms, presenting, season) : rooms);
+  return connected(live ?? (presenting ? presentHome(rooms, presenting, season) : rooms));
 }

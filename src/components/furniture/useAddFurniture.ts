@@ -13,6 +13,7 @@ import { sillPieces, withSills } from "@/lib/windowAlcove";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { gardenLampOf } from "@/lib/garden/lamps";
 import { groundUnder } from "@/lib/garden/ground";
+import { connected } from "@/lib/stairwells";
 import type { FurniturePlacement, Room } from "@/lib/types";
 
 /** Seats a new TV isn't put on just because one is selected; "Put on" still does it. */
@@ -86,7 +87,7 @@ function hungUnder(item: FurniturePlacement, target: FurniturePlacement | undefi
 export function useAddFurniture() {
   return (preset: FurniturePreset) => {
     const { rooms, activeRoomId, addFurniture, addArchitecturePiece } = useProjectStore.getState();
-    const room = rooms.find((r) => r.id === activeRoomId);
+    const room = connected(rooms).find((r) => r.id === activeRoomId);
     if (!room) return;
     const inside = openCupboardFor(preset, room);
     const item = { ...startingPlace(preset, room), ...inside?.patch };
