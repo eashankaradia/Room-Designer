@@ -48,6 +48,7 @@ describe("the Add menu", () => {
     has("bathroom", /towel rail/i);
     has("laundry", /airer/i);
     has("christmas", /christmas tree/i);
+    for (const name of [/treadmill/i, /power rack/i, /kettlebells/i, /punch bag on a stand/i, /yoga mat/i, /gym floor/i]) has("gym", name);
   });
 
   it("finds pieces by the heading they are under", () => {

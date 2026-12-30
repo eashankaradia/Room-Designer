@@ -98,6 +98,11 @@ describe("household pieces", () => {
     expect(cat("Extra thick yoga mat")).toBe("rug");
     for (const [n, c] of [["Freestanding bath", "bath"], ["Opal globe pendant light", "lighting"], ["Oak wine cabinet", "cabinet"], ["Folding dining chair", "diningChair"], ["Toilet", "toilet"], ["Velvet office chair", "officeChair"], ["Marble coffee table", "coffeeTable"]] as const) expect(cat(n), n).toBe(c);
     expect(guessHousehold("Children's play tent")).toBe("teepee");
+    for (const [n, kind] of [["Concept rowing machine", "rowingMachine"], ["Adjustable weight bench", "weightBench"], ["Olympic barbell set", "barbell"], ["Cast iron kettlebell 16kg", "kettlebells"], ["Assault bike", "airBike"], ["Wall mounted pull up bar", "pullUpBar"], ["Folding treadmill", "treadmill"], ["Adjustable dumbbells", "adjustableDumbbells"]] as const) {
+      expect(cat(n), n).toBe("household");
+      expect(guessHousehold(n), n).toBe(kind);
+    }
+    expect(cat("Rubber gym flooring")).toBe("rug");
     const draft = draftFromExtraction({ name: "Large station wall clock", category: "household", dimensions: {}, images: [], colours: [], materials: [], sources: {}, retailer: "Shop", url: "https://example.com", status: "ok" } as never);
     expect(draft.params).toMatchObject({ household: "wallClock", mount: "wall" });
   });

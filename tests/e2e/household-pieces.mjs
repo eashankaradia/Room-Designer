@@ -48,6 +48,20 @@ await page.waitForTimeout(300);
 check((await last()).params.filled === false, "a tree's baubles and lights can be turned off");
 check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 
+// the home gym has a section of its own
+await page.getByRole("button", { name: "Add furniture or a product" }).click();
+await page.getByRole("textbox", { name: "Search products and furniture" }).fill("home gym");
+await page.waitForTimeout(400);
+check(await page.getByRole("menuitem").filter({ hasText: /^Home gym/ }).count() === 1, "searching for a home gym offers its section");
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+const rack = await add("power rack", "Power rack with barbell");
+check(rack.params.household === "powerRack" && rack.elevationCm === 0, "a power rack is found and stands on the floor");
+await openPieceDetails(page);
+await page.getByRole("switch", { name: /Show weights on the bar/ }).click();
+await page.waitForTimeout(300);
+check((await last()).params.filled === false, "its weights can be taken off");
+
 /** Furnish the room with [name, x, z, turn, elevation], names as in the preset list. */
 const furnish = async (kinds) => {
   await page.evaluate((list) => {
@@ -113,6 +127,26 @@ const scenes = {
     ["household", "stepladder", 140, W - 50, 200, 0, [48, 82, 142], "#b9bcbe", "#2d2a27"],
     ["household", "stickVacuum", L - 20, 160, 90, 0, [28, 30, 118], "#7a5c8a", "#c2473d"],
   ],
+  gym: [
+    ["rug", "gym-floor", 130, 100, 0, 0, [240, 190, 1.5], "#34373a", "#5c6165", { shape: "rect", rugPattern: "dots" }],
+    ["household", "powerRack", 130, 85, 0, 0, [220, 150, 215], "#2f3133", "#b23a34"],
+    ["household", "resistanceBands", 290, 5, 0, 75, [66, 10, 105], "#b58d62", "#b98ab0", wall],
+    ["household", "wallBars", L - 90, 10, 0, 8, [90, 20, 222], "#b58d62", "#c9a679", wall],
+    ["household", "weightBench", 300, 115, 0, 0, [60, 130, 112], "#2f3133", "#26282a"],
+    ["household", "kettlebells", L - 60, 95, 90, 0, [100, 48, 72], "#2f3133", "#b9bcbe"],
+    ["household", "medicineBalls", L - 60, 175, 90, 0, [42, 42, 150], "#2f3133", "#5f7f8f"],
+    ["household", "rowingMachine", 135, W - 65, 270, 0, [61, 244, 110], "#2f3133", "#3a3d40", { on: true }],
+    ["household", "airBike", 345, W - 75, 270, 0, [60, 130, 130], "#2f3133", "#c2473d", { on: true }],
+    ["household", "plyoBox", L - 50, W - 60, 0, 0, [51, 61, 76], "#cfa877", "#a87f50"],
+  ],
+  machines: [
+    ["household", "cableMachine", 100, 50, 0, 0, [165, 90, 212], "#2f3133", "#b23a34"],
+    ["household", "multiGym", 260, 89, 0, 0, [110, 175, 208], "#e4e3df", "#26282a"],
+    ["household", "crossTrainer", 375, 88, 0, 0, [65, 165, 165], "#2f3133", "#b9bcbe", { on: true }],
+    ["household", "plateTree", 455, 60, 0, 0, [66, 58, 108], "#2f3133", "#2f3133"],
+    ["household", "reformer", 145, W - 80, 270, 0, [68, 240, 62], "#b58d62", "#e4dfd5"],
+    ["household", "benchPress", 385, W - 71, 0, 0, [200, 140, 125], "#2f3133", "#26282a"],
+  ],
 };
 const only = process.env.SCENE?.split(",");
 for (const [name, list] of Object.entries(scenes)) {
@@ -121,6 +155,15 @@ for (const [name, list] of Object.entries(scenes)) {
   await toView(page, "dollhouse");
   await page.waitForTimeout(6000);
   await page.screenshot({ path: `${shots}/household-${name}.png` });
+  if (name === "gym" || name === "machines") {
+    // seen square on from the plan, too
+    await page.keyboard.press("5");
+    await page.locator('[data-select^="furniture:"]').first().waitFor();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${shots}/household-${name}-plan.png` });
+    await toView(page, "dollhouse");
+    await page.waitForTimeout(500);
+  }
   check((await furniture()).length === list.length, `the ${name} room keeps its ${list.length} pieces`);
 }
 await page.keyboard.press("5");

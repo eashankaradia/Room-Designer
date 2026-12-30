@@ -175,6 +175,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "rug-flatweave", name: "Flat-woven striped rug", category: "rug", widthCm: 240, depthCm: 170, heightCm: 0.8, color: "#e6dfd0", accentColor: "#5f7482", params: { shape: "rect", rugMade: "flat", rugPattern: "stripes", fringe: true } },
   { id: "rug-runner", name: "Hallway runner 70 × 240", category: "rug", widthCm: 240, depthCm: 70, heightCm: 1.2, color: "#a9886a", accentColor: "#4d3b2e", params: { shape: "rect" } },
   { id: "bath-mat", name: "Bath mat 80 × 50", category: "rug", widthCm: 80, depthCm: 50, heightCm: 2, color: "#e4e2da", accentColor: "#c9cfcc", params: { shape: "rect" } },
+  { id: "gym-floor", name: "Gym floor mat 200 × 200", category: "rug", widthCm: 200, depthCm: 200, heightCm: 1.5, color: "#34373a", accentColor: "#5c6165", params: { shape: "rect", rugPattern: "dots" } },
   { id: "yoga-mat", name: "Yoga mat", category: "rug", widthCm: 183, depthCm: 61, heightCm: 0.6, color: "#8f86a8", accentColor: "#8f86a8", params: { shape: "rect" } },
   { id: "lamp-floor", name: "Floor lamp", category: "lighting", widthCm: 40, depthCm: 40, heightCm: 160, color: "#f1e7d6", accentColor: BLACK, params: { lamp: "floor", shade: "drum" } },
   { id: "lamp-table", name: "Table lamp", category: "lighting", widthCm: 30, depthCm: 30, heightCm: 50, elevationCm: 55, color: "#efe4d0", accentColor: "#c7b59a", params: { lamp: "table", shade: "drum" } },
