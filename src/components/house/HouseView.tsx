@@ -95,7 +95,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
   const floorShown = level === "outside" ? 0 : level;
   const [wantsToDraw, setDrawing] = React.useState(false);
   const drawing = plan && wantsToDraw && level !== "outside" && !viewOnly;
-  const drawn = useRoomDrawing(rooms, floorShown);
+  const drawn = useRoomDrawing(rooms, floorShown, locked);
   const connections = useConnections(rooms, floorShown);
   const [checking, setChecking] = React.useState(false);
   const canCheck = plan && !viewOnly && level !== "outside" && !measuring && !drawing && rooms.some((r) => storeyOf(r) === level);
@@ -416,7 +416,8 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
     onMeasuring?.(on);
   };
 
-  const placed = (r: Room): Room => (drag?.id === r.id ? { ...r, house: { ...r.house, xCm: drag.x, zCm: drag.z } } : r);
+  // a room being changed is drawn as it will be, with everything in it
+  const placed = (r: Room): Room => (drawing?.target?.id === r.id && drawing.draft ? { ...drawing.draft.room, name: r.name } : drag?.id === r.id ? { ...r, house: { ...r.house, xCm: drag.x, zCm: drag.z } } : r);
 
   return (
     <div className="relative h-full w-full">
@@ -474,7 +475,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
             <line key={i} y1={g.z} y2={g.z} x1={shown.x} x2={shown.x + shown.w} stroke="#b07a3e" strokeWidth={3} strokeDasharray="10 8" />
           ),
         )}
-        {connections && camera && <ConnectionMarks connections={connections} pxPerCm={camera.scale} />}
+        {connections && camera && !drawing?.target && <ConnectionMarks connections={connections} pxPerCm={camera.scale} />}
         {drawing && camera && <DrawnRoom drawing={drawing} pxPerCm={camera.scale} shown={shown} />}
         {ruler && camera && <PlanRuler ruler={ruler} pxPerCm={camera.scale} shown={shown} onNudge={(part, by) => setRuler(moveRuler(ruler, part, by, [], 0))} />}
       </svg>
