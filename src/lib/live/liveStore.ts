@@ -3,6 +3,7 @@
 import * as React from "react";
 import { create } from "zustand";
 import type { Room, Season } from "../types";
+import { presentHome } from "../garden/present";
 import { useProjectStore } from "../store/projectStore";
 import { useUIStore } from "../store/uiStore";
 import type { Plan } from "./cast";
@@ -153,9 +154,11 @@ export function useLiveClock() {
   }, [on, playing, speed, hour, jump]);
 }
 
-/** The home's rooms as they should be drawn: as designed, or as they are at this hour while the day plays. */
+/** The home's rooms as they should be drawn: as designed, as they are at this hour while the day plays, or at the time a garden is being shown off. */
 export function useShownRooms(): Room[] {
   const rooms = useProjectStore((s) => s.rooms);
   const live = useLive((s) => (s.on ? s.rooms : null));
-  return live ?? rooms;
+  const presenting = useUIStore((s) => s.presenting);
+  const season = useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId)?.lighting.sunTime?.season);
+  return live ?? (presenting ? presentHome(rooms, presenting, season) : rooms);
 }

@@ -23,6 +23,9 @@ import { BoundaryPicker } from "./BoundaryPicker";
 import { groundOptions } from "./GardenForm";
 import { PlantViewSection } from "./PlantSections";
 import { LayingFields } from "./LayingSection";
+import { PresentButton } from "./PresentBar";
+import { GardenStylesButton } from "./GardenStyles";
+import { SizesSection } from "./SizesAndCosts";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -37,11 +40,12 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
   const designLocked = useDesignLock(room).locked;
   return (
     <div data-testid="garden-inspector">
-      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<DesignCycler room={room} className="mt-3" />} />
+      <PanelHeader eyebrow={placeName(room)} title={room.name} below={<><DesignCycler room={room} className="mt-3" /><GardenStylesButton room={room} className="mt-2 w-full" /></>} />
       <Section title="Sun and time of day">
         <div className="space-y-2.5">
           <SunTimeSection room={room} />
           <WeatherSwitch />
+          <PresentButton />
           <Button size="sm" className="w-full" onClick={() => useUIStore.getState().openSection("lighting")}>
             Which way it faces, and lights
           </Button>
@@ -87,6 +91,7 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
         </div>
       </Section>
       <StreetSection room={room} />
+      <SizesSection room={room} />
       <Section title="Size and name">
         <div className="space-y-3">
           <p className="text-[12.5px] tabular-nums text-ink-soft" data-testid="garden-size">

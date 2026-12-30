@@ -1725,6 +1725,8 @@ export interface Room {
   street?: Street;
   /** A garden: how its plants are shown. */
   plantView?: PlantView;
+  /** A garden: what you've been quoted for its materials, in pounds for one of each (see lib/garden/quantities.ts). Every design uses the same ones. */
+  prices?: Record<string, number>;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are

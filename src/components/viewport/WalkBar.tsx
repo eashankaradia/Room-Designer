@@ -15,7 +15,8 @@ const floating = "pointer-events-auto border border-line bg-surface/92 shadow-so
 export function WalkBar({ room }: { room: Room }) {
   const sittingOn = useWalkStore((s) => s.sittingOn);
   const selected = useUIStore((s) => (s.selection?.kind === "furniture" ? s.selection.id : null));
-  const player = useLive((s) => (s.on ? (s.minimised ? "small" : "big") : null));
+  const presenting = useUIStore((s) => (s.presenting ? "small" : null));
+  const player = useLive((s) => (s.on ? (s.minimised ? "small" : "big") : null)) ?? presenting;
   const hintDismissed = useUIStore((s) => s.hintDismissed);
   const picked = React.useMemo(() => {
     const p = room.furniture.find((f) => f.id === selected);
@@ -44,7 +45,7 @@ export function WalkBar({ room }: { room: Room }) {
             </button>
           )}
         </div>
-        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Walk">
+        <div className={cx("grid-cols-3 gap-1.5", presenting ? "hidden pointer-coarse:grid" : "grid")} role="group" aria-label="Walk">
           <Hold move="turnLeft" label="Turn left" icon={CornerUpLeft} />
           <Hold move="forward" label="Walk forward" icon={ArrowUp} />
           <Hold move="turnRight" label="Turn right" icon={CornerUpRight} />

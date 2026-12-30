@@ -10,6 +10,7 @@ import { changeRoom, type RoomChange } from "../roomControls";
 import * as D from "../designs";
 import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
+import { gardenStyle, layOut, restyle, type GardenStyleId } from "../garden/styles";
 import { followed } from "../furniture/groups";
 import { nanoid } from "nanoid";
 import { isGarden } from "../garden/boundaries";
@@ -99,6 +100,8 @@ export interface ProjectState {
 
   /** Designs: furniture, finishes and lighting vary; architecture is shared. */
   addDesign: (roomId: string, name: string, from: DesignSource) => string | null;
+  /** A new design of a garden in a ready-made style: the layout on screen in its materials, or one laid out afresh. */
+  addStyledDesign: (roomId: string, style: GardenStyleId, layout: "mine" | "new") => string | null;
   switchDesign: (roomId: string, designId: string) => void;
   renameDesign: (roomId: string, designId: string, name: string) => void;
   deleteDesign: (roomId: string, designId: string) => void;
@@ -464,6 +467,14 @@ export const useProjectStore = create<ProjectState>()(
           if (!r) return null;
           const res = D.addDesign(r, name, from);
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => res.room) }));
+          return res.id;
+        },
+        addStyledDesign: (roomId, style, layout) => {
+          const r = get().rooms.find((x) => x.id === roomId);
+          if (!r || !isGarden(r)) return null;
+          const res = D.addDesign(r, gardenStyle(style).name, "current");
+          const look = layout === "mine" ? restyle(res.room, style) : layOut(res.room, get().rooms.filter((x) => x.projectId === r.projectId), style, nanoid);
+          set((s) => ({ rooms: mapRoom(s.rooms, roomId, () => ({ ...res.room, ...look })) }));
           return res.id;
         },
         switchDesign: (roomId, designId) => set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => D.switchDesign(r, designId)) })),

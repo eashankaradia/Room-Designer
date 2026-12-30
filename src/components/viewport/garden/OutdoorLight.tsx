@@ -132,7 +132,10 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
 export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads, pits }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[]; pits?: Pt[][] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
-  const { o, sunDir, exposure } = outdoorState(room, sky);
+  const { o, sunDir, exposure: seen } = outdoorState(room, sky);
+  // shown off at night, as a photograph would be: the shutter open a little longer than the eye
+  const presenting = useUIStore((s) => !!s.presenting);
+  const exposure = seen * (presenting ? 1 + Math.max(0, 1 - o.day * 6) * 1.1 : 1);
   const own = useRoads(room);
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const targetRef = React.useRef<THREE.Object3D>(null);

@@ -4,6 +4,7 @@ import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./s
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { isGarden, placeNoun } from "../garden/boundaries";
+import { GROUND_LAMPS } from "../garden/lamps";
 import { gardenTop, isOverhead, isPlanting } from "../garden/items";
 import { areaPolygon, cutShape, outlineOf, toPlan } from "./areaShape";
 import { wallFrame, wallToPlan } from "./room";
@@ -466,6 +467,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       // paths cross lawns, and you sit under a parasol or a tree
       if (a.category === "gardenArea" || b.category === "gardenArea" || isOverhead(a) || isOverhead(b)) continue;
       if (isPlanting(a) && isPlanting(b)) continue;
+      // lights are put in among the plants
+      if ((isPlanting(a) && GROUND_LAMPS.has(b.params.lamp ?? "")) || (isPlanting(b) && GROUND_LAMPS.has(a.params.lamp ?? ""))) continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;

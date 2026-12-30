@@ -1,7 +1,7 @@
 import type { FurniturePlacement, Room } from "../types";
 import { roomToHouse } from "../house";
 import { turnY } from "../doorways";
-import { outerCorners, pointInPolygon, type Pt } from "../geometry/shape";
+import { outerCorners, pointInPolygon, type Pt, type Wall } from "../geometry/shape";
 import { areaPolygon, areaPolygonInPlan, cutShape, fromPlan, inArea, outlineOf, polygonAreaCm2, toPlan } from "../geometry/areaShape";
 import { isGarden } from "./boundaries";
 import { houseInRoom } from "./outside";
@@ -70,6 +70,33 @@ export function houseOutlines(garden: Room, rooms: Room[]): Pt[][] {
         return { x: g.x + at.x, z: g.z + at.z };
       }),
     );
+}
+
+/** The stretches of a garden's side, along it in cm, where a room of the house stands in place of the fence. */
+export function houseAlong(wall: Pick<Wall, "a" | "dir" | "normal" | "length">, houses: Pt[][]): [number, number][] {
+  // a little outside the line, where a fence would stand
+  const at = (t: number): Pt => ({ x: wall.a.x + wall.dir.x * t - wall.normal.x * 4, z: wall.a.z + wall.dir.z * t - wall.normal.z * 4 });
+  const start = at(0);
+  const out: [number, number][] = [];
+  for (const h of houses) {
+    const hits = h.flatMap((p, i) => {
+      const q = h[(i + 1) % h.length];
+      const off = (r: Pt) => (r.x - start.x) * wall.normal.x + (r.z - start.z) * wall.normal.z;
+      const [a, b] = [off(p), off(q)];
+      if (a > 0 === b > 0) return [];
+      const k = a / (a - b);
+      return [(p.x + (q.x - p.x) * k - start.x) * wall.dir.x + (p.z + (q.z - p.z) * k - start.z) * wall.dir.z];
+    });
+    const cuts = [0, ...hits.filter((t) => t > 0 && t < wall.length), wall.length].sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) if (cuts[i] - cuts[i - 1] > 1 && pointInPolygon(h, at((cuts[i] + cuts[i - 1]) / 2))) out.push([cuts[i - 1], cuts[i]]);
+  }
+  // rooms side by side make one stretch
+  return out.sort((a, b) => a[0] - b[0]).reduce<[number, number][]>((m, [f, t]) => {
+    const last = m[m.length - 1];
+    if (last && f - last[1] < 60) last[1] = Math.max(last[1], t);
+    else m.push([f, t]);
+    return m;
+  }, []);
 }
 
 type Placed = Pick<FurniturePlacement, "xCm" | "zCm" | "widthCm" | "depthCm" | "rotationDeg"> & Partial<Pick<FurniturePlacement, "params">>;

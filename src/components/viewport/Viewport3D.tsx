@@ -84,6 +84,8 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const garden = isGarden(room);
   const walking = useUIStore((s) => s.viewMode === "walk");
   const live = useUIStore((s) => s.live);
+  // showing a garden off: as sharp as the screen, except on phones and tablets, which have the least to spare
+  const sharp = useUIStore((s) => !!s.presenting) && !window.matchMedia?.("(pointer: coarse)").matches;
   const outdoor = outdoorColours(room.lighting.daylight, live ? (settings.realisticLighting ? "#1c2338" : "#39456b") : undefined);
   const { canvasKey, watch } = useContextRecovery();
   return (
@@ -94,7 +96,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       frameloop={paused ? "never" : rendering ? "always" : "demand"}
       // "percentage" is what three.js draws for "soft" too, after marking every material as changed, on every edit
       shadows={settings.shadows || rendering ? "percentage" : false}
-      dpr={settings.quality === "high" ? [1, 2] : [1, 1.5]}
+      dpr={settings.quality === "high" || sharp ? [1, 2] : [1, 1.5]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       events={visiblePointerEvents}
       onPointerMissed={(e) => e.button === 0 && select(null)}

@@ -5,13 +5,14 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { DoorFeature, FurniturePlacement, Room, WallId } from "@/lib/types";
 import { boundaryHeightAt, boundaryOf, boundaryThickness, isFenceSide } from "@/lib/garden/boundaries";
-import { coversGrass, dugOutOf, groundArea, groundUnder } from "@/lib/garden/ground";
+import { coversGrass, dugOutOf, groundArea, groundUnder, houseAlong, houseOutlines } from "@/lib/garden/ground";
 import { sideWallDef, surfaceOf, terrainOf } from "@/lib/garden/terrain";
 import { areaPolygon, areaPolygonInPlan, cutShape, fromPlan } from "@/lib/geometry/areaShape";
 import { isOverhead } from "@/lib/garden/items";
-import { distToSegment, outline, pointInPolygon, wallsOf, type Pt } from "@/lib/geometry/shape";
+import { distToSegment, outline, pointInPolygon, wallById, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { footprintParts } from "@/lib/geometry/furniture";
 import { wallFrame } from "@/lib/geometry/room";
+import { useProjectStore } from "@/lib/store/projectStore";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { clickHandler } from "../primitives";
 import { RoomRootContext, useHouseRoom } from "../houseContext";
@@ -132,8 +133,14 @@ export function FenceSide({ room, side, select, hidden }: { room: Room; side: Wa
   const house = useHouseRoom();
   useFrame(({ camera }) => hideButKeepShadow(ref.current, hidden(camera, root, room, side, house?.cutaway ? "beside" : !!house)));
   const gates = room.features.filter((f): f is DoorFeature => f.type === "door" && f.wall === side);
-  const gaps = gates.map((f): [number, number] => [f.offsetCm, f.offsetCm + f.widthCm]);
-  const corner = outsideCorner(room, side);
+  const rooms = useProjectStore((s) => s.rooms);
+  const behind = React.useMemo(() => {
+    const wall = wallById(room, side);
+    return wall ? houseAlong(wall, houseOutlines(room, rooms)) : [];
+  }, [room, side, rooms]);
+  // where a room of the house stands on the line, that is what's there
+  const gaps = [...gates.map((f): [number, number] => [f.offsetCm, f.offsetCm + f.widthCm]), ...behind];
+  const corner = behind.some(([from]) => from < 1) ? 0 : outsideCorner(room, side);
   // sides overlap where they meet at a corner: a hair's difference in height, so their tops don't flicker
   const hair = 1 + (wallsOf(room).findIndex((w) => w.id === side) % 3) * 0.0008;
   if (b.style === "open" || b.style === "house") return null;

@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
+import type { PresentMoment } from "../garden/present";
 import type { ProceduralParams, SavedView, WallId } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
@@ -71,6 +72,9 @@ export interface Browsing {
   piece: string | null;
 }
 
+/** The day is playing or the garden is being shown off: nothing can be selected or changed. */
+export const onlyLooking = (s: Pick<UIState, "live" | "presenting">) => s.live || !!s.presenting;
+
 interface UIState {
   viewMode: ViewMode;
   projection: Projection;
@@ -86,6 +90,8 @@ interface UIState {
   controlsHidden: boolean;
   /** The day is playing (see lib/live): only for looking at, so nothing can be selected. */
   live: boolean;
+  /** The garden is being shown off at this time of day (see lib/garden/present): only for looking at too. */
+  presenting: PresentMoment | null;
   /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
@@ -187,6 +193,8 @@ interface UIState {
   setProfileOpen: (v: boolean) => void;
   nudgeLock: () => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
+  /** Start showing the garden off (from eye level), change the time of day, or stop. */
+  present: (m: PresentMoment | null) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
   setPreview: (p: UIState["preview"]) => void;
@@ -241,6 +249,7 @@ export const useUIStore = create<UIState>()(
       whose: "everyone",
       controlsHidden: false,
       live: false,
+      presenting: null,
       hintDismissed: false,
       moreTools: false,
       profileOpen: false,
@@ -341,6 +350,8 @@ export const useUIStore = create<UIState>()(
       setProfileOpen: (profileOpen) => set({ profileOpen }),
       nudgeLock: () => set((s) => ({ lockNudge: s.lockNudge + 1 })),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
+      present: (presenting) =>
+        set((s) => (presenting && !s.presenting ? { presenting, viewMode: "walk", wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
@@ -357,7 +368,7 @@ export const useUIStore = create<UIState>()(
       setShoppingList: (shoppingList) => set({ shoppingList }),
       select: (selection) =>
         set((s) => {
-          if (s.live && selection) return s;
+          if (onlyLooking(s) && selection) return s;
           const piece = selection?.kind === "furniture" ? selection.id : null;
           // choosing several: another piece joins them; anything else ends it
           const picked = piece && s.picking ? [...new Set([...s.picked, piece])] : piece && s.picked.includes(piece) ? s.picked : [];
@@ -372,7 +383,7 @@ export const useUIStore = create<UIState>()(
           return { picked, selection: at ? { kind: "furniture", id: at } : s.selection, askWall: null, storageSpace: null };
         }),
       setPicked: (picked) => set({ picked }),
-      offerWallView: (wall) => set((s) => (s.live ? s : { selection: { kind: "wall", wall }, askWall: wall })),
+      offerWallView: (wall) => set((s) => (onlyLooking(s) ? s : { selection: { kind: "wall", wall }, askWall: wall })),
       dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

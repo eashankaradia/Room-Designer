@@ -67,12 +67,18 @@ export function AppShell() {
   const viewMode = useUIStore((s) => s.viewMode);
   // the day plays in 3D: going to the plan, the home page or anywhere else ends it
   const live = useUIStore((s) => s.live);
+  const presenting = useUIStore((s) => !!s.presenting);
+  // nothing but the view, while the day plays or a garden is being shown off
+  const bare = live || presenting;
   React.useEffect(() => {
     if (live && (page !== "editor" || viewMode === "plan")) useLive.getState().stop();
   }, [live, page, viewMode]);
   React.useEffect(() => () => useLive.getState().stop(), []);
+  React.useEffect(() => {
+    if (presenting && (page !== "editor" || viewMode === "plan" || viewMode === "house")) useUIStore.getState().present(null);
+  }, [presenting, page, viewMode]);
   // The properties panel is about the room on screen, so it shows only in the room editor.
-  const showRight = !live && !firstRun && page === "editor" && viewMode !== "house";
+  const showRight = !bare && !firstRun && page === "editor" && viewMode !== "house";
   // opening a room goes to the editor; switching homes (which changes the room too) stays on the home view
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const lastRoom = React.useRef({ room: activeRoomId, project: activeProjectId });
@@ -87,7 +93,7 @@ export function AppShell() {
     return (
       <TooltipProvider>
         <div className="flex h-dvh flex-col bg-canvas text-ink" data-testid="view-only">
-          {!live && <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />}
+          {!bare && <TopBar bare viewOnly onToggleLeft={() => {}} onToggleRight={() => {}} />}
           <div className="relative flex min-h-0 flex-1">
             <main className="relative min-w-0 flex-1">
               <Workspace />
@@ -102,9 +108,9 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-dvh flex-col bg-canvas text-ink">
-        {!live && <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />}
+        {!bare && <TopBar bare={firstRun} showRight={showRight} onToggleLeft={() => setLeftOpen(!leftOpen)} onToggleRight={() => setRightOpen((v) => !v)} />}
         <div className="relative flex min-h-0 flex-1">
-          {!firstRun && !live && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
+          {!firstRun && !bare && <LeftSidebar open={leftOpen} onClose={() => setLeftOpen(false)} />}
           <main className="relative min-w-0 flex-1">
             <Workspace />
             {page === "home" && hasRooms && <HomePage />}
@@ -132,6 +138,13 @@ function useKeyboardShortcuts() {
       const mod = e.metaKey || e.ctrlKey;
       // the page of pieces to add covers the room: keys there mustn't change it
       if (useUIStore.getState().browse) return;
+      if (useUIStore.getState().presenting) {
+        // walking has its own keys; nothing here may change the garden
+        if (typing || mod || e.altKey || document.querySelector("[role=dialog]")) return;
+        if (e.key === "Escape") useUIStore.getState().present(null);
+        else if (VIEW_KEYS[e.key]) useUIStore.getState().setViewMode(VIEW_KEYS[e.key]);
+        return;
+      }
       const day = useLive.getState();
       if (day.on) {
         // only for looking at: play, pause, leave and change the view, and nothing else

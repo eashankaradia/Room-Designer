@@ -6,6 +6,7 @@ import { finishDef, isCustomLaid, layTile, layingOf } from "@/lib/garden/laying"
 import { drawLaid } from "@/lib/materials/grounds";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { MATT } from "./gardenMaterials";
+import { NOISE, TINT } from "./variation";
 
 /**
  * Ground outdoors: the material's own picture at real size, with broad, soft
@@ -13,15 +14,6 @@ import { MATT } from "./gardenMaterials";
  * world), so a large lawn or patio doesn't look like a repeated tile.
  * Geometry UVs are in centimetres.
  */
-
-const NOISE = /* glsl */ `
-varying vec3 vGroundPos;
-float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float gNoise(vec2 p) {
-  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-`;
 
 /** How strongly the patches show. Grass and soil vary a lot; paving a little. */
 const patchiness = (id: FloorMaterialId) => (id === "lawn" || id === "meadow" || id === "soil" || id === "bark" ? 0.34 : id === "artificial-grass" ? 0.08 : 0.14);
@@ -105,19 +97,24 @@ export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color 
 function make(id: FloorMaterialId, map: THREE.Texture, roughness: number, bumpScale: number, fade?: { value: THREE.Color }, holes?: { value: THREE.Vector4[] }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale, roughness, metalness: 0 });
   const amount = patchiness(id).toFixed(3);
+  const worn = !growing(id) && id !== "artificial-grass";
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vGroundPos;${holes ? "varying vec2 vGroundOwn;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvGroundPos = (modelMatrix * vec4(position, 1.0)).xyz;${holes ? "vGroundOwn = position.xz;" : ""}`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\n${NOISE}${fade ? "uniform vec3 uFar;" : ""}${holes ? `uniform vec4 uHoles[${MAX_ROADS}]; varying vec2 vGroundOwn;` : ""}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vGroundPos;\n${NOISE}${TINT}${fade ? "uniform vec3 uFar;" : ""}${holes ? `uniform vec4 uHoles[${MAX_ROADS}]; varying vec2 vGroundOwn;` : ""}`)
       .replace(
         "#include <map_fragment>",
         `${holes ? `for (int i = 0; i < ${MAX_ROADS}; i++) if (vGroundOwn.x > uHoles[i].x && vGroundOwn.y > uHoles[i].y && vGroundOwn.x < uHoles[i].z && vGroundOwn.y < uHoles[i].w) discard;` : ""}
         #include <map_fragment>
         float gp = gNoise(vGroundPos.xz * 0.55) * 0.5 + gNoise(vGroundPos.xz * 1.7 + 9.0) * 0.32 + gNoise(vGroundPos.xz * 5.0 + 3.0) * 0.18;
-        diffuseColor.rgb *= 1.0 + (gp - 0.5) * 2.0 * ${amount};`,
+        diffuseColor.rgb *= gTint((gp - 0.5) * 2.0 * ${amount});${worn ? `
+        // where rain has stood: a darker bloom with a soft edge, a little smoother than the dry stone round it
+        float gStain = smoothstep(0.56, 0.8, gNoise(vGroundPos.xz * 1.15 + 21.0) * 0.7 + gNoise(vGroundPos.xz * 6.3) * 0.3);
+        diffuseColor.rgb *= 1.0 - gStain * 0.13;` : ""}`,
       );
+    if (worn) s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - gStain * 0.16;");
     if (growing(id)) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", MATT);
     if (holes) s.uniforms.uHoles = holes;
     if (fade) {
@@ -125,6 +122,6 @@ function make(id: FloorMaterialId, map: THREE.Texture, roughness: number, bumpSc
       s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, uFar, smoothstep(30.0, 165.0, length(vGroundPos.xz)));\n#include <opaque_fragment>");
     }
   };
-  m.customProgramCacheKey = () => `ground:${amount}:${!!fade}:${!!holes}:${growing(id)}`;
+  m.customProgramCacheKey = () => `ground:${amount}:${!!fade}:${!!holes}:${growing(id)}:${worn}`;
   return m;
 }
