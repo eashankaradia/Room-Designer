@@ -39,9 +39,97 @@ export function sill(k: Kit, t: Required<OpeningTrim>, wall: ExteriorWall, x0: n
   else k.box(t.sill === "painted" ? "plastic" : "render", t.sillColor, x0, x1, y - 5, y, front, back, { vary: 0 });
 }
 
+/** Bricks spreading out from the middle like a fan, in a bed of mortar. */
+function fanned(k: Kit, color: string, x0: number, x1: number, y: number, h: number, face: number) {
+  const out = (h / SOLDIER) * 11;
+  const slab = (mat: "render", c: string, pts: [number, number][], front: number, vary: number) => k.add(mat, c, new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, v]) => new THREE.Vector2(x, v))), { depth: face + 8 - front, bevelEnabled: false }).translate(0, 0, front), vary);
+  slab("render", "#c9c0b0", [[x0, y], [x1, y], [x1 + out, y + h], [x0 - out, y + h]], face - 0.4, 0);
+  const n = Math.max(5, Math.round((x1 - x0) / 7.5) | 1);
+  const [low, high] = [(x1 - x0) / n, (x1 - x0 + 2 * out) / n];
+  for (let i = 0; i < n; i++) slab("render", color, [[x0 + i * low + 0.4, y + 0.4], [x0 + (i + 1) * low - 0.4, y + 0.4], [x0 - out + (i + 1) * high - 0.4, y + h - 0.2], [x0 - out + i * high + 0.4, y + h - 0.2]], face - 1, 0.12);
+}
+
+/** A moulded ledge over an opening, with a low gable on it for a pediment. */
+function ledge(k: Kit, t: Required<OpeningTrim>, x0: number, x1: number, y: number, room: number, face: number) {
+  const c = t.headColor;
+  const still = { vary: 0 };
+  const past = t.surround === "none" ? 8 : t.surroundCm + 2;
+  const [a, b] = [x0 - past, x1 + past];
+  const frieze = Math.min(9, room - 6);
+  k.box("plastic", c, a + 2, b - 2, y, y + frieze, face - 2, face + 6, still);
+  k.box("plastic", c, a, b, y + frieze, y + frieze + 2.5, face - 6, face + 6, still);
+  k.box("plastic", c, a - 3, b + 3, y + frieze + 2.5, y + frieze + 5.5, face - 10, face + 6, still);
+  const rise = Math.min(((b - a) / 2) * 0.42, room - frieze - 9);
+  if (t.head !== "pediment" || rise < 8) return;
+  const [m, foot] = [(a + b) / 2, y + frieze + 5.5];
+  const gable = (pts: [number, number][], front: number) => k.add("plastic", c, new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, v]) => new THREE.Vector2(x, v))), { depth: face + 6 - front, bevelEnabled: false }).translate(0, 0, front), 0);
+  gable([[a, foot], [b, foot], [m, foot + rise]], face - 3);
+  for (const s of [-1, 1]) k.beam("plastic", c, [s < 0 ? a - 2 : b + 2, foot + 1.2, face - 3], [m, foot + rise + 1.2, face - 3], 3.4, 13, still);
+}
+
+/** Shutters folded back on the wall. `reach`: how much clear wall there is on the left and the right. */
+function shutters(k: Kit, f: WindowFeature, t: Required<OpeningTrim>, face: number, reach: readonly [number, number]) {
+  const gap = t.surround === "none" ? 1.5 : t.surroundCm + 1.5;
+  const wide = Math.min(f.widthCm / 2, 55, reach[0] - gap - 1, reach[1] - gap - 1);
+  // a pair, or none: one on its own looks like a mistake
+  if (wide < 14) return;
+  const c = t.shutterColor;
+  const still = { vary: 0 };
+  const [y0, y1] = [f.elevationCm, f.elevationCm + f.heightCm];
+  const [front, back] = [face - 5, face - 1];
+  for (const a of [f.offsetCm - gap - wide, f.offsetCm + f.widthCm + gap]) {
+    const b = a + wide;
+    if (t.shutters === "boarded") {
+      const n = Math.max(2, Math.round(wide / 11));
+      for (let i = 0; i < n; i++) k.box("plastic", c, a + (wide * i) / n + 0.3, a + (wide * (i + 1)) / n - 0.3, y0, y1, front + 1.5, back, { vary: 0.04 });
+      for (const y of [y0 + f.heightCm * 0.14, y0 + f.heightCm * 0.78]) k.box("plastic", c, a + 1, b - 1, y, y + 9, front, front + 1.6, still);
+    } else {
+      const edge = Math.min(6, wide * 0.18);
+      const mid = y0 + f.heightCm * 0.48;
+      for (const x of [a, b - edge]) k.box("plastic", c, x, x + edge, y0, y1, front, back, still);
+      for (const [p, q] of [[y0, y0 + 9], [mid - 3.5, mid + 3.5], [y1 - 7, y1]]) k.box("plastic", c, a + edge, b - edge, p, q, front, back, still);
+      for (const [p, q] of [[y0 + 9, mid - 3.5], [mid + 3.5, y1 - 7]]) {
+        if (t.shutters === "panelled") {
+          k.box("plastic", `#${new THREE.Color(c).multiplyScalar(0.7).getHexString()}`, a + edge, b - edge, p, q, front + 2.6, back, still);
+          k.box("plastic", c, a + edge + 2, b - edge - 2, p + 2, q - 2, front + 0.8, back, still);
+          continue;
+        }
+        k.box("plastic", `#${new THREE.Color(c).multiplyScalar(0.45).getHexString()}`, a + edge, b - edge, p, q, back - 0.6, back, still);
+        const n = Math.max(1, Math.round((q - p) / 4.6));
+        for (let i = 0; i < n; i++) k.box("plastic", c, a + edge, b - edge, p + ((i + 0.5) * (q - p)) / n - 0.5, p + ((i + 0.5) * (q - p)) / n + 0.5, front + 0.2, back - 0.2, { ...still, rot: [-0.7, 0, 0] });
+      }
+    }
+    // what holds it back
+    k.box("metal", "#2b2d2f", (a + b) / 2 - 1.2, (a + b) / 2 + 1.2, y0 - 3, y0 + 3, front - 0.8, front, still);
+  }
+}
+
+/** A box of flowers on brackets, just under the sill. */
+function windowBox(k: Kit, f: WindowFeature, t: Required<OpeningTrim>, face: number) {
+  const still = { vary: 0 };
+  const [x0, x1] = [f.offsetCm + 2, f.offsetCm + f.widthCm - 2];
+  const top = f.elevationCm - 7;
+  const [front, back] = [face - 24, face - 3];
+  k.box("plastic", t.boxColor, x0, x1, top - 17, top, front, back, still);
+  k.box("plastic", t.boxColor, x0 - 1, x1 + 1, top - 2.5, top + 0.5, front - 1, back, still);
+  k.box("soil", "#3a2f27", x0 + 1.5, x1 - 1.5, top, top + 1, front + 1.5, back - 1.5, still);
+  for (const x of [x0 + 12, x1 - 12]) k.box("metal", "#2b2d2f", x - 1.2, x + 1.2, top - 21, top - 17, front + 3, face, still);
+  // small leaves and heads, thickest along the front and spilling over it
+  const n = Math.round((x1 - x0) / 0.9);
+  const greens = ["#4f7a3a", "#648f45", "#3f6733"];
+  for (let i = 0; i < n; i++) {
+    const over = k.random() < 0.35;
+    const at: [number, number, number] = [k.between(x0 + 2, x1 - 2), over ? top - k.between(0, 9) : top + k.between(1, 9), over ? front - k.between(1, 4) : k.between(front, back - 4)];
+    k.ball("fabric", greens[i % 3], at, [k.between(2, 3.6), k.between(1, 2), k.between(1.6, 2.8)], 5, { rot: [k.between(-1, 1), k.between(0, 3), k.between(-1, 1)], vary: 0.2 });
+    if (i % 2) k.ball("fabric", t.flowerColor, [at[0] + k.between(-3, 3), at[1] + k.between(1.5, 4), at[2] - k.between(0.5, 2.5)], k.between(1.5, 2.6), 6, { vary: 0.15 });
+  }
+}
+
 function head(k: Kit, t: Required<OpeningTrim>, wall: ExteriorWall, x0: number, x1: number, y: number, room: number, face: number) {
   const h = Math.min(t.head === "soldier" ? SOLDIER : 18, room);
   if (t.head === "none" || h < 7) return;
+  if (t.head === "fanned") return fanned(k, detailBrick(wall, t.headColor).color, x0, x1, y, Math.min(SOLDIER, room), face);
+  if (t.head === "hood" || t.head === "pediment") return ledge(k, t, x0, x1, y, room, face);
   if (t.head === "soldier") return onEnd(k, wall, t.headColor, x0 - 7.5, x1 + 7.5, y, y + h, face - 0.8, face + 10);
   if (t.head === "timber") return void k.box("wood", t.headColor, x0 - 18, x1 + 18, y, y + h, face - 2, face + 10);
   k.box("render", t.headColor, x0 - 14, x1 + 14, y, y + h, face - 1.5, face + 10, { vary: 0 });
@@ -54,7 +142,7 @@ function head(k: Kit, t: Required<OpeningTrim>, wall: ExteriorWall, x0: number, 
 
 /** Where a canopy sits: over whatever spans the top of the door. */
 function canopyAt(t: Required<OpeningTrim>, f: Opening) {
-  const over = t.surround === "pilasters" ? 30 : t.head !== "none" ? 24 : t.surround === "band" ? 14 : 8;
+  const over = t.surround === "pilasters" ? 30 : t.head === "pediment" ? 52 : t.head !== "none" ? 24 : t.surround !== "none" ? t.surroundCm + 4 : 8;
   const [x0, x1] = [f.offsetCm - 24, f.offsetCm + f.widthCm + 24];
   const y = f.elevationCm + f.heightCm + over;
   const deep = t.canopy === "porch" ? 125 : t.canopy === "pitched" ? 80 : 75;
@@ -128,16 +216,44 @@ function canopy(k: Kit, t: Required<OpeningTrim>, f: Opening, design: ExteriorDe
 }
 
 /** Everything round a plain opening but its frame. `top` is where its wall ends. */
-export function trimmings(k: Kit, f: WindowFeature | DoorFeature, t: Required<OpeningTrim>, wall: ExteriorWall, design: ExteriorDesign, face: number, top: number) {
+export function trimmings(k: Kit, f: WindowFeature | DoorFeature, t: Required<OpeningTrim>, wall: ExteriorWall, design: ExteriorDesign, face: number, top: number, reach: readonly [number, number]) {
   const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
   const [y0, y1] = [f.elevationCm, f.elevationCm + f.heightCm];
   const c = t.surroundColor;
   const room = top - y1 - 0.5;
   const still = { vary: 0 };
+  const w = Math.min(t.surroundCm, reach[0], reach[1]);
+  // the surround goes over the top too, unless something else does
+  const over = t.head === "none" && room > 3 ? Math.min(w, room) : 0;
+  if (f.type === "window" && t.shutters !== "none") shutters(k, f, t, face, reach);
+  if (f.type === "window" && t.box) windowBox(k, f, t, face);
   if (t.surround !== "pilasters") head(k, t, wall, x0, x1, y1, room, face);
   if (t.surround === "band") {
-    for (const [a, b] of [[x0 - 10, x0], [x1, x1 + 10]]) k.box("render", c, a, b, y0, y1, face - 2.5, face + 6, still);
-    if (t.head === "none" && room > 3) k.box("render", c, x0 - 10, x1 + 10, y1, y1 + Math.min(10, room), face - 2.5, face + 6, still);
+    for (const [a, b] of [[x0 - w, x0], [x1, x1 + w]]) k.box("render", c, a, b, y0, y1, face - 2.5, face + 6, still);
+    if (over) k.box("render", c, x0 - w, x1 + w, y1, y1 + over, face - 2.5, face + 6, still);
+  } else if (t.surround === "moulded") {
+    // flat, with a raised edge outside and a small step beside the frame
+    for (const [from, to, out] of [[0, w, 2.5], [w * 0.68, w, 5], [0, w * 0.18, 3.6]]) {
+      for (const [a, b] of [[x0 - to, x0 - from], [x1 + from, x1 + to]]) k.box("plastic", c, a, b, y0, over ? y1 + Math.min(from, over) : y1, face - out, face + 6, still);
+      if (over > from) k.box("plastic", c, x0 - to, x1 + to, y1 + from, y1 + Math.min(to, over), face - out, face + 6, still);
+    }
+  } else if (t.surround === "blocks") {
+    const n = Math.max(2, Math.round((y1 - y0) / 24));
+    for (let i = 0; i < n; i++) {
+      const long = w * (i % 2 ? 1 : 1.7);
+      const [a, b] = [y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n - 0.8];
+      for (const [p, q] of [[x0 - long, x0], [x1, x1 + long]]) k.box("render", c, p, q, a, b, face - 2.5, face + 6, { vary: 0.05 });
+    }
+    if (over) k.box("render", c, x0 - w * 1.7, x1 + w * 1.7, y1, y1 + over, face - 2.5, face + 6, still);
+  } else if (t.surround === "brick") {
+    const brick = detailWall(wall, c);
+    const n = Math.max(1, Math.round((y1 - y0) / 22.5));
+    for (let i = 0; i < n; i++) {
+      const long = w * (i % 2 ? 1 : 1.7);
+      const [a, b] = [y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n];
+      for (const [p, q] of [[x0 - long, x0], [x1, x1 + long]]) faced(k, brick, p, q, a, b, face - 1.5, face + 6);
+    }
+    if (over > 7) onEnd(k, wall, c, x0 - w * 1.7, x1 + w * 1.7, y1, y1 + Math.min(SOLDIER, room), face - 1.5, face + 8);
   } else if (t.surround === "pilasters") {
     for (const [a, b] of [[x0 - 16, x0 - 1], [x1 + 1, x1 + 16]]) {
       k.box("plastic", c, a, b, y0, y1, face - 5, face + 4, still);

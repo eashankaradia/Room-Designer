@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, HALVES=1 of a different top and bottom (SIDES=1 from every side), WINDOWS=1 of window frames and glass, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, HALVES=1 of a different top and bottom (SIDES=1 from every side), WINDOWS=1 of window frames and glass, DETAIL=1 of lines on the glass, shutters, boxes and surrounds, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -139,6 +139,43 @@ if (process.env.TRIMS === "1") {
   await browser.close();
   process.exit(0);
 }
+if (process.env.DETAIL === "1") {
+  // lines on the glass, and what goes round windows on the wall
+  const sets = [
+    { wall: { material: "redBrick", color: "#a4553c" }, trims: [{ shutters: "louvred", head: "fanned" }, { shutters: "panelled", head: "pediment", shutterColor: "#263248" }, { shutters: "boarded", head: "hood", box: true, shutterColor: "#8a2f2a" }], lines: ["grid", "top", "sunburst"] },
+    { wall: { material: "smoothRender", color: "#eceae3" }, trims: [{ surround: "brick", box: true }, { surround: "blocks", head: "keystone" }, { surround: "moulded", surroundCm: 14, surroundColor: "#8f9d86" }], lines: ["diamond", "border", "level"] },
+  ];
+  for (const [i, s] of sets.entries()) {
+    await page.evaluate((s) => {
+      const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+      const { rooms, projects } = raw.state;
+      const p = projects.find((x) => x.id === rooms[0].projectId);
+      const w = (id, offsetCm, n) => ({ ...rooms.find((r) => r.id === "small").features[0], id, label: id, offsetCm, widthCm: 80, elevationCm: 80, heightCm: 115, paneColumns: 1, paneRows: 1, frameColor: "#f4f3ef", lines: { pattern: s.lines[n] } });
+      rooms.find((r) => r.id === "living").features = [w("a", 55, 0), w("b", 285, 1)];
+      rooms.find((r) => r.id === "bed").features = [w("c", 55, 2), w("d", 285, 0)];
+      p.exteriors = [{ id: "t", name: "Detail", createdAt: "", design: { wall: s.wall, front: "south", trims: { a: s.trims[0], b: s.trims[1], c: s.trims[2], d: s.trims[1] } } }];
+      p.activeExteriorId = "t";
+      localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+    }, s);
+    await page.reload();
+    await settle(2500);
+    if (!(await page.getByTestId("exterior-canvas").count())) {
+      await page.getByRole("button", { name: "House", exact: true }).first().click();
+      await page.getByRole("radio", { name: "Exterior" }).click();
+    }
+    await settle(3000);
+    await shot(`detail-${i}-corner`);
+    await from("Front");
+    const b = await canvas.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    for (let n = 0; n < 5; n++) await page.mouse.wheel(0, -400);
+    await settle(2500);
+    await shot(`detail-${i}-front`);
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
 if (process.env.WINDOWS === "1") {
   // window and door choices as they look from outside
   await page.evaluate(() => {
@@ -262,7 +299,25 @@ await panel.getByRole("button", { name: "Use this frame on every window" }).clic
 await settle(600);
 const bathroom = await feature("Bathroom window");
 check(bathroom.metal === true && bathroom.frame === "slim" && !bathroom.glass, "so can its material and thickness, while its glass stays its own");
+const lines = page.getByTestId("glass-lines");
+await lines.getByRole("button", { name: "Diamonds", exact: true }).click();
+await lines.getByRole("button", { name: "White", exact: true }).click();
+await settle(600);
+await shot("lines");
+await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}lines-page.png` });
+await lines.getByRole("button", { name: "Use these lines on every window" }).click();
+await settle(600);
+const living = (await feature("Living window")).lines;
+check(living?.pattern === "diamond" && living.color === "#f4f3ef" && !(await feature("front")).lines, "lines on the glass can go on every window, and not the doors");
 const details = page.getByTestId("exterior-details");
+await details.getByRole("radiogroup", { name: "Shutters" }).getByRole("radio", { name: "Slatted" }).click();
+await details.getByRole("switch", { name: "Window box" }).click();
+await details.getByLabel("Surround", { exact: true }).click();
+await page.getByRole("option", { name: "Moulded" }).click();
+await settle(800);
+await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}dressed-page.png` });
+const dressed = Object.values((await design()).design.trims).find((t) => t.shutters);
+check(dressed?.shutters === "louvred" && dressed.box && dressed.surround === "moulded", "a window can have shutters, a box and a surround");
 for (const [name, choice] of [["Above it", "Upright bricks"], ["Outside sill", "Brick on edge"]]) {
   await details.getByLabel(name).click();
   await page.getByRole("option", { name: choice }).click();
