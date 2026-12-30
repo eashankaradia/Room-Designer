@@ -35,7 +35,8 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   React.useLayoutEffect(() => {
     if (spotRef.current && targetRef.current) spotRef.current.target = targetRef.current;
   });
-  // while the day plays, the whole house has a few lights of its own (HouseLamps)
+  // the whole house has a few lights of its own (HouseLamps)
+  if (house?.sharedLight) return null;
   if (house && live && !house.lit) return null;
   if (house && !live && (set <= 0 || light.lumens <= 0)) return null;
   const shadows = shadowIds.has(p.id) && !source.soft;

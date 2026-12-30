@@ -132,6 +132,8 @@ export function useSettledShadows(ref: React.RefObject<THREE.DirectionalLight | 
 
 /** Give up waiting and draw anyway after this long. */
 const MAX_WAIT_MS = 10000;
+/** And after this long even if it is still finding out what it needs: pictures that keep arriving start that again each time. */
+const MAX_ASK_MS = 20000;
 
 /**
  * How often a material has changed. three.js marks two-sided see-through ones as
@@ -239,8 +241,8 @@ class ShaderGate {
       if (!this.todo.length) this.raiseFence(gl);
     }
     const [done, total] = programsDone(gl);
-    const late = performance.now() - this.since > MAX_WAIT_MS;
-    if (!this.todo.length && ((this.passed(gl) && done === total) || late)) queue.delete(this);
+    const waited = performance.now() - this.since;
+    if (this.todo.length ? waited > MAX_ASK_MS : (this.passed(gl) && done === total) || waited > MAX_WAIT_MS) queue.delete(this);
     return !queue.has(this);
   }
 
