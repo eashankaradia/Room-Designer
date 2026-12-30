@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { cardsGeometry, stripsGeometry, type Card, type Strip } from "./foliage";
+import { longestRun, setGrain } from "../furniture/board";
 import { leafMaterial, matFor, type LeafLook, type MatName } from "./gardenMaterials";
 
 /**
@@ -37,7 +38,11 @@ export class Kit<M extends string = MatName> {
   private rand: () => number;
   private foliage: BuiltPart[] = [];
 
-  constructor(seed = 1) {
+  /** `grained`: parts of this material also tell the furniture finishes which way their grain runs (see furniture/board.ts). */
+  constructor(
+    seed = 1,
+    private grained?: M,
+  ) {
     this.rand = mulberry32(seed);
   }
 
@@ -63,6 +68,7 @@ export class Kit<M extends string = MatName> {
       geo.setAttribute("color", new THREE.BufferAttribute(arr, 3));
     }
     geo = geo as THREE.BufferGeometry;
+    if (mat === this.grained) setGrain(geo, longestRun(geo), this.rand() * 60, this.rand() * 60);
     // brick and the house's own finishes carry their colour in their picture (the mortar is another colour), so it's one mesh per colour
     const own = mat === "brick" || mat === "skin" || mat === "roofing";
     const key = own ? `${mat}:${color}` : mat;

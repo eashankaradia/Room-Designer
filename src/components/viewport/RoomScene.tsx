@@ -20,6 +20,7 @@ import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/
 import { decomposeWall, floorRuns, runsAtHeight, finishParts, uprightRuns } from "@/lib/geometry/walls";
 import { useFloorPicture } from "./surfaceMaterials";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
+import { WEAVE_CM, addWeave } from "./furniture/rugSurface";
 import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -204,8 +205,12 @@ function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
   }, [room.floorMaterial, def.tileCm, def.rotation]);
   useFloorPicture(room.floorMaterial, texture);
   const material = React.useMemo(
-    () => new THREE.MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: def.group === "Carpet" ? 1.2 : 0.6, roughness: def.roughness, metalness: 0, userData: { floor: def.id } }),
-    [texture, def.roughness, def.group, def.id],
+    () => {
+      const look = { map: texture, roughness: def.roughness, metalness: 0, userData: { floor: def.id } };
+      if (def.group === "Carpet") return addWeave(new THREE.MeshStandardMaterial(look), "pile", new THREE.Vector2(1, 1).multiplyScalar(def.tileCm / WEAVE_CM));
+      return new THREE.MeshStandardMaterial({ ...look, bumpMap: texture, bumpScale: 0.6 });
+    },
+    [texture, def.roughness, def.group, def.id, def.tileCm],
   );
   React.useEffect(() => () => material.dispose(), [material]);
   return <mesh name="floor" geometry={geometry} material={material} receiveShadow onClick={clickHandler(onSelect)} />;
