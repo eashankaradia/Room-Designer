@@ -156,11 +156,22 @@ def bake(F, fine, cards, PARTS, OUT):
         m.a["inside"] = (np.arange(len(m.v)) >= before).astype(float)
     flat = lay_flat(F, low)
 
-    scene = trimesh.Trimesh(np.concatenate([fine[k].v for k in ("skin", "top", "bottom", "shoe", "eye")]), np.concatenate([fine[k].f + o for k, o in zip(("skin", "top", "bottom", "shoe", "eye"), np.cumsum([0] + [len(fine[k].v) for k in ("skin", "top", "bottom", "shoe")]))]), process=False)
+    # arms swing, so they and the body don't darken each other: that would stay behind like a stain
+    arm = {k: m.a["w"][:, [B[b + s] for b in ("arm", "fore", "hand", "fingers") for s in "LR"]].sum(1) if "w" in m.a else np.zeros(len(m.v)) for k, m in fine.items()}
+    solid = ("skin", "top", "bottom", "shoe", "eye")
+    from_ = np.cumsum([0] + [len(fine[k].v) for k in solid])
+    faces = np.concatenate([fine[k].f + o for k, o in zip(solid, from_)])
+    limb = np.concatenate([arm[k] for k in solid])[faces].mean(1) > 0.5
+    arms, trunk = (trimesh.Trimesh(np.concatenate([fine[k].v for k in solid]), faces[pick], process=False) for pick in (limb, ~limb))
     for k, (m, n) in look.items():
         far = {"skin": 0.7, "eye": 0.25, "top": 0.9, "bottom": 0.9, "shoe": 0.5, "hair": 0.5}[k] * u
         step = np.arange(0, len(m.v), 1 if len(m.v) < 60000 else 3)
-        s = shade_of(m.v[step], n[step], scene, far)
+        w = np.clip(arm[k][step], 0, 1)
+        s = np.zeros(len(step))
+        for scene, share in ((arms, w), (trunk, 1 - w)):
+            on = share > 0.01
+            if on.any():
+                s[on] += share[on] * shade_of(m.v[step][on], n[step][on], scene, far)
         if len(step) < len(m.v):
             d, i = cKDTree(m.v[step]).query(m.v, k=3, workers=-1)
             s = (s[i] / (d + 0.02)).sum(1) / (1 / (d + 0.02)).sum(1)

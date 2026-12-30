@@ -56,11 +56,29 @@ function unpack(buffer: ArrayBuffer, [colour, relief, rough]: THREE.Texture[]): 
   geometry.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(buffer, from("skinWeight"), size("skinWeight")), 4, true));
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, from("index"), size("index")), 1));
   const part = new Uint8Array(buffer, from("part"), size("part"));
+  tuck(geometry, part, file);
   const index = geometry.getIndex()!;
   const hair = file.parts.indexOf("hair");
   let hairFrom = 0;
   while (hairFrom < index.count && part[index.getX(hairFrom)] !== hair) hairFrom += 3;
   return { file, geometry, part, shade: new Uint8Array(buffer, from("shade"), size("shade")), hairFrom, colour, relief, rough };
+}
+
+/** Trousers sit closer to the body where a top hides them, so a lifted thigh doesn't come through its hem. */
+function tuck(g: THREE.BufferGeometry, part: Uint8Array, { parts, joints }: FigureFile) {
+  const top = parts.indexOf("top");
+  const bottom = parts.indexOf("bottom");
+  const at = g.getAttribute("position");
+  let hem = Infinity;
+  part.forEach((p, i) => p === top && (hem = Math.min(hem, at.getY(i))));
+  part.forEach((p, i) => {
+    if (p !== bottom) return;
+    // towards the middle of the body, not along the normal: pockets and creases face every way
+    const x = at.getX(i);
+    const z = at.getZ(i) - joints.hips[2];
+    const k = (0.012 * THREE.MathUtils.smoothstep(at.getY(i), hem - 0.008, hem + 0.016)) / Math.max(0.03, Math.hypot(x, z));
+    if (k) at.setXYZ(i, x * (1 - k), at.getY(i), at.getZ(i) - z * k);
+  });
 }
 
 async function picture(url: string, colours = false): Promise<THREE.Texture> {
