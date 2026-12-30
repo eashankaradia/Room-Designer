@@ -1,6 +1,6 @@
 import type { ArchitecturalFeature, Room } from "../types";
 import { FEATURE_META } from "../defaults";
-import { OPEN_TOP_CM, featureDepth, openingRect, rectsOverlap, wallLength, type Rect } from "./room";
+import { featureDepth, featureFootprint, openingRect, rectsOverlap, wallLength } from "./room";
 
 export interface FeatureWarning {
   featureId: string;
@@ -11,14 +11,6 @@ export interface FeatureWarning {
   severity: "error" | "warning";
   message: string;
 }
-
-const footprint = (f: ArchitecturalFeature): Rect => ({
-  x0: f.offsetCm,
-  x1: f.offsetCm + f.widthCm,
-  y0: f.type === "bayWindow" ? 0 : f.elevationCm,
-  // nothing can hang where the wall is gone
-  y1: f.type === "railing" ? OPEN_TOP_CM : f.elevationCm + f.heightCm,
-});
 
 /**
  * Checks features against the room and each other. Results are advisory: the
@@ -76,7 +68,7 @@ export function validateFeatures(room: Room): FeatureWarning[] {
         const b = list[j];
         // a balcony is on the other side of the wall, and its doors belong there
         if (a.type === "balcony" || b.type === "balcony") continue;
-        if (!rectsOverlap(footprint(a), footprint(b))) continue;
+        if (!rectsOverlap(featureFootprint(a), featureFootprint(b))) continue;
         const aOpen = openingRect(a) !== null;
         const bOpen = openingRect(b) !== null;
         // A radiator or socket inside a chimney breast/cupboard footprint, etc.
