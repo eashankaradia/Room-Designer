@@ -6,7 +6,7 @@ import { Button, ColorField, cx, FieldLabel, IconButton, NumberField, Section, S
 import type { DoorDesign, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room } from "@/lib/types";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
-import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withHalves, withWalls, type HouseHalf, type WallReach } from "@/lib/exterior/design";
+import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withFront, withHalves, wayOut, withWalls, type HouseHalf, type WallReach } from "@/lib/exterior/design";
 import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, secondColour, SHEEN_NAMES } from "@/lib/exterior/walls";
 import { BAND_TIMBER, CANOPIES, detailBrick, HEADS, plinthWall, SILLS, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
 import { DOOR_DESIGNS } from "@/lib/joineryChoices";
@@ -16,6 +16,7 @@ import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterio
 import { roofSurface, wallSurface } from "@/lib/exterior/surface";
 import { levelName, storeyHeights } from "@/lib/house";
 import { isGarden } from "@/lib/garden/boundaries";
+import { houseWalls } from "@/lib/sharedDoors";
 import { useExterior } from "../viewport/garden/useExterior";
 import type { ExteriorPick } from "./ExteriorView";
 
@@ -111,9 +112,9 @@ function WallSection({ projectId, rooms, outside, picked, reach, onReach }: { pr
       <div className="space-y-4">
         <div>
           <span className={label}>Change</span>
-          <div className="mt-1 [&_button]:px-2"><Segmented<WallReach> ariaLabel="How much of the house" value={far} onChange={onReach} options={reaches.map((r) => (r.value === "half" ? { ...r, label: `All of the ${stretch.half}` } : r))} /></div>
+          <div className="mt-1 [&_button]:px-2"><Segmented<WallReach> ariaLabel="How much of the house" value={far} onChange={onReach} options={reaches.map((r) => (r.value === "half" ? { ...r, label: stretch.half === "rest" ? "All other sides" : `All of the ${stretch.half}` } : r))} /></div>
           {far === "floor" && <p className="mt-1 text-[11.5px] text-muted">{levelName(on.room.house.level)}</p>}
-          {design.upper && far !== "half" && <p className="mt-1 text-[11.5px] text-muted">Only the {stretch.half} half changes.</p>}
+          {design.upper && far !== "half" && stretch.half !== "rest" && <p className="mt-1 text-[11.5px] text-muted">Only the {stretch.half} half changes.</p>}
         </div>
         <FinishFields key={stretch.key} value={stretch.wall} onChange={set} />
       </div>
@@ -174,16 +175,42 @@ function Halves({ projectId, rooms, outside }: { projectId: string; rooms: Room[
   const highest = Math.max(200, ...outside.map((r) => r.floor + r.top));
   const change = (patch: Partial<ExteriorDesign>) => setExterior(projectId, (d) => ({ ...d, ...patch }));
   const start = Math.round(Math.min(...outside.filter((r) => r.room.house.level > 0).map((r) => r.floor), highest / 2) / 5) * 5;
-  const halves = [{ half: "top" as const, name: "Top", wall: design.upper }, { half: "bottom" as const, name: "Bottom", wall: design.wall }];
+  const front = frontOf(rooms, design.front);
+  const sides = design.splitSides;
+  const halves = [
+    { half: "top" as const, name: "Top", of: "Top half", wall: design.upper },
+    { half: "bottom" as const, name: "Bottom", of: "Bottom half", wall: design.wall },
+    ...(sides ? [{ half: "rest" as const, name: "Other sides", of: "Other sides", wall: design.rest ?? design.wall }] : []),
+  ];
+  const shown = open === "top" ? design.upper : open === "rest" ? (design.rest ?? design.wall) : design.wall;
+  const turn = (way: HouseFacing) => {
+    const next = sides!.includes(way) ? sides!.filter((w) => w !== way) : [...sides!, way];
+    // on every side is all the way round, and on none is not two halves at all
+    if (next.length) change({ splitSides: next.length === HOUSE_SIDES.length ? undefined : next });
+    if (next.length === HOUSE_SIDES.length && open === "rest") setOpen(null);
+  };
   return (
     <Section title="Top and bottom" fold="exterior-halves">
       <div className="space-y-3" data-testid="exterior-halves">
         <Switch label="Different top and bottom" description="Two finishes, such as brick with render above" checked={!!design.upper} onChange={(on) => { setExterior(projectId, (d) => withHalves(d, on, upstairs)); setOpen(on ? "top" : null); }} />
         {design.upper && (
           <>
-            <div className="overflow-hidden rounded-lg border border-line">
-              {halves.map(({ half, name, wall }) => (
-                <button key={half} type="button" aria-label={`${name} half`} aria-expanded={open === half} onClick={() => setOpen(open === half ? null : half)} className={cx("flex w-full items-center gap-3 p-1.5 text-left", half === "top" && "border-b border-line", open === half && "bg-panel")}>
+            <div>
+              <FieldLabel>Which sides</FieldLabel>
+              <Segmented ariaLabel="Which sides" value={sides ? "some" : "all"} onChange={(v) => { change({ splitSides: v === "all" ? undefined : [front] }); if (open === "rest") setOpen(null); }} options={[{ value: "all", label: "All the way round" }, { value: "some", label: "Some sides" }]} />
+              {sides && (
+                <div role="group" aria-label="Sides with two finishes" className="mt-2 flex flex-wrap gap-1.5">
+                  {HOUSE_SIDES.map((s) => {
+                    const way = facingOf(s, front);
+                    const on = sides.includes(way);
+                    return <button key={s} type="button" aria-pressed={on} disabled={on && sides.length === 1} onClick={() => turn(way)} className={cx("rounded-md px-2.5 py-1.5 text-[12px] font-medium", on ? "bg-ink text-canvas" : "bg-panel text-ink-soft hover:text-ink")}>{SIDE_NAMES[s]}</button>;
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+              {halves.map(({ half, name, of, wall }) => (
+                <button key={half} type="button" aria-label={of} aria-expanded={open === half} onClick={() => setOpen(open === half ? null : half)} className={cx("flex w-full items-center gap-3 p-1.5 text-left", open === half && "bg-panel")}>
                   <SurfacePicture wall={wall!} className="h-12 w-20 shrink-0 rounded" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[12.5px] font-medium text-ink">{name}</span>
@@ -193,7 +220,7 @@ function Halves({ projectId, rooms, outside }: { projectId: string; rooms: Room[
                 </button>
               ))}
             </div>
-            {open && <FinishFields key={open} value={open === "top" ? design.upper : design.wall} onChange={(wall) => setExterior(projectId, (d) => withHalf(d, outside, open, wall))} />}
+            {open && <FinishFields key={open} value={shown!} onChange={(wall) => setExterior(projectId, (d) => withHalf(d, outside, open, wall))} />}
             <Button size="sm" onClick={() => setExterior(projectId, swapHalves)}><ArrowUpDown className="h-3.5 w-3.5" /> Swap top and bottom</Button>
             <div>
               <FieldLabel>They meet</FieldLabel>
@@ -396,7 +423,7 @@ function Details({ design, rooms, room, f, change }: { design: ExteriorDesign; r
   const t = trimOf(design, f, level);
   const set = (patch: OpeningTrim) => change((d) => withTrim(d, f.id, patch));
   const floor = storeyHeights(rooms.filter((r) => !isGarden(r))).get(level) ?? 0;
-  const at = stretchAt(stretchesOf(design, room.id, f.wall, { level, y0: floor, y1: floor + room.ceilingHeightCm }), floor + f.elevationCm).wall;
+  const at = stretchAt(stretchesOf(design, room.id, f.wall, { level, way: wayOut(houseWalls(room).find((w) => w.id === f.wall)!), y0: floor, y1: floor + room.ceilingHeightCm }), floor + f.elevationCm).wall;
   const brick = detailBrick(at).color;
   const colours = (made: string) => (/soldier|brick/.test(made) ? BRICKS : made === "timber" ? TIMBERS : made === "slate" ? undefined : made === "painted" ? TRIMS : STONES);
   return (
@@ -538,7 +565,7 @@ function FrontChoice({ projectId, rooms }: { projectId: string; rooms: Room[] })
   return (
     <Section title="Front of the house" fold="exterior-front">
       <FieldLabel>The front is what is now called</FieldLabel>
-      <Select<HouseFacing> ariaLabel="Front of the house" value={front} onChange={(way) => setExterior(projectId, (d) => ({ ...d, front: way }))} options={HOUSE_SIDES.map((s) => ({ value: facingOf(s, front), label: SIDE_NAMES[s] }))} />
+      <Select<HouseFacing> ariaLabel="Front of the house" value={front} onChange={(way) => setExterior(projectId, (d) => withFront(d, front, way))} options={HOUSE_SIDES.map((s) => ({ value: facingOf(s, front), label: SIDE_NAMES[s] }))} />
     </Section>
   );
 }

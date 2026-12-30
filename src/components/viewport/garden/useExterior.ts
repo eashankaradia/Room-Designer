@@ -2,12 +2,11 @@
 
 import * as React from "react";
 import type * as THREE from "three";
-import type { ExteriorDesign, Room, WallId } from "@/lib/types";
-import { activeExterior, mainStretch, stretchesOf } from "@/lib/exterior/design";
+import type { ExteriorDesign, HouseFacing, Room, WallId } from "@/lib/types";
+import { activeExterior, mainStretch, stretchesOf, wayOut } from "@/lib/exterior/design";
 import { boundaryOf, isGarden } from "@/lib/garden/boundaries";
 import { outsideFinish, wallBehind } from "@/lib/garden/outside";
 import { storeyHeights } from "@/lib/house";
-import { wallsOf } from "@/lib/geometry/shape";
 import { houseWalls } from "@/lib/sharedDoors";
 import type { RoomMaterials } from "../materials";
 import { exteriorWallMaterial } from "./exteriorMaterial";
@@ -27,10 +26,10 @@ export function useOutsideFinishes(room: Room, mats: RoomMaterials): RoomMateria
   const floor = useProjectStore((s) => (design?.splitCm === undefined ? 0 : (storeyHeights(s.rooms.filter((r) => r.projectId === room.projectId && !isGarden(r))).get(room.house.level) ?? 0)));
   const { level } = room.house;
   const top = floor + room.ceilingHeightCm;
-  const ids = wallsOf(room).map((w) => w.id).join();
+  const ids = houseWalls(room).map((w) => `${w.id}:${wayOut(w)}`).join();
   return React.useMemo(() => {
     if (!design) return mats;
-    const exteriors = Object.fromEntries(ids.split(",").map((id) => [id, exteriorWallMaterial(mainStretch(stretchesOf(design, room.id, id, { level, y0: floor, y1: top })).wall, false)])) as Record<WallId, THREE.MeshStandardMaterial>;
+    const exteriors = Object.fromEntries(ids.split(",").map((x) => x.split(":") as [WallId, HouseFacing]).map(([id, way]) => [id, exteriorWallMaterial(mainStretch(stretchesOf(design, room.id, id, { level, way, y0: floor, y1: top })).wall, false)])) as Record<WallId, THREE.MeshStandardMaterial>;
     return { ...mats, exterior: exteriorWallMaterial(design.wall, false), exteriors };
   }, [design, ids, room.id, level, floor, top, mats]);
 }
@@ -44,7 +43,9 @@ export function useHouseWallFinish(garden: Room, rooms: Room[], mats: RoomMateri
     for (const w of houseWalls(garden)) {
       if (boundaryOf(garden, w.id).style !== "house") continue;
       const behind = wallBehind(garden, w, rooms);
-      const [low, high] = stretchesOf(design, behind?.roomId ?? "", behind?.wall ?? "", { level: garden.house.level, y0: 0, y1: garden.ceilingHeightCm });
+      // the house faces into the garden here
+      const way = wayOut({ normal: { x: -w.normal.x, z: -w.normal.z } });
+      const [low, high] = stretchesOf(design, behind?.roomId ?? "", behind?.wall ?? "", { level: garden.house.level, way, y0: 0, y1: garden.ceilingHeightCm });
       walls[w.id] = { ...walls[w.id], lower: exteriorWallMaterial(low.wall, false), upper: high ? exteriorWallMaterial(high.wall, false) : null, split: high ? high.from : null, span: null, rail: null, railBars: [] };
     }
     return { ...mats, walls };

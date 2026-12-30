@@ -374,6 +374,10 @@ export interface ExteriorDesign {
   upper?: ExteriorWall;
   /** Where the two halves meet, cm above the ground. Left out, where the upstairs starts. */
   splitCm?: number;
+  /** The sides of the house with the two halves. Left out, all the way round. */
+  splitSides?: HouseFacing[];
+  /** The other sides, all in one finish from top to bottom. Left out, the same as the bottom half. */
+  rest?: ExteriorWall;
   /** Stones or bricks up the corners of the house. */
   corners?: { style: "stone" | "brick"; color?: string };
   /** A course round the foot of the house. */

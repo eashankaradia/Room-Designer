@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { houseFromOutside } from "../src/lib/garden/outside";
-import { entranceOf, facingOf, frontOf, isSeen, openingLooks, READY_MADE, readyMadeFor, sideFacing, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withHalves, withOpeningLooks, withWalls, type WallReach } from "../src/lib/exterior/design";
+import { entranceOf, facingOf, frontOf, isSeen, openingLooks, READY_MADE, readyMadeFor, sideFacing, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withFront, withHalf, withHalves, withOpeningLooks, withWalls, type WallReach } from "../src/lib/exterior/design";
 import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
 import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
 import { completeRoof, LEAN_RISE_CM, roofParts, slopeOf } from "../src/lib/exterior/roof";
@@ -17,7 +17,7 @@ const win = (id: string, wall: string) => ({ type: "window", id, wall, label: id
 const door = (id: string, wall: string) => ({ type: "door", id, wall, label: id, offsetCm: 20, widthCm: 90, elevationCm: 0, heightCm: 205, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#112233", leadsOutside: true }) as Room["features"][number];
 
 const home = () => [room("a", 0, 0, { features: [win("w1", "south"), door("front", "west")] }), room("b", 412), room("up", 0, 1, { features: [win("w2", "north")] })];
-const finish = (d: ExteriorDesign, id: string, wall: string, level = 0) => stretchesOf(d, id, wall, { level, y0: 0, y1: 240 })[0].wall;
+const finish = (d: ExteriorDesign, id: string, wall: string, level = 0) => stretchesOf(d, id, wall, { level, way: "south", y0: 0, y1: 240 })[0].wall;
 const red: ExteriorDesign = { wall: { material: "redBrick", color: "#a4553c" } };
 
 describe("the sides of the house", () => {
@@ -244,12 +244,12 @@ describe("a top and a bottom half", () => {
   it("meets between the floors unless given a height", () => {
     expect(finish(two, "a", "south").material).toBe("redBrick");
     expect(finish(two, "up", "south", 1).material).toBe("smoothRender");
-    const cut = stretchesOf({ ...two, splitCm: 120 }, "a", "south", { level: 0, y0: -4, y1: 240 });
+    const cut = stretchesOf({ ...two, splitCm: 120 }, "a", "south", { level: 0, way: "south", y0: -4, y1: 240 });
     expect(cut.map((s) => [s.from, s.to, s.half, s.wall.material])).toEqual([[-4, 120, "bottom", "redBrick"], [120, 240, "top", "smoothRender"]]);
     expect(stretchAt(cut, 119).half).toBe("bottom");
     expect(stretchAt(cut, 121).half).toBe("top");
     // the whole of an upstairs wall is above it
-    expect(stretchesOf({ ...two, splitCm: 120 }, "up", "south", { level: 1, y0: 246, y1: 500 })).toHaveLength(1);
+    expect(stretchesOf({ ...two, splitCm: 120 }, "up", "south", { level: 1, way: "south", y0: 246, y1: 500 })).toHaveLength(1);
   });
 
   it("changes on one half never reach the other", () => {
@@ -263,7 +263,7 @@ describe("a top and a bottom half", () => {
     const green = { material: "tileHanging" as const, color: "#9c523a" };
     const own = withWalls(d, side, "side", green);
     expect(own.wall).toEqual(red.wall);
-    expect(stretchesOf(own, "a", "south", { level: 0, y0: 0, y1: 240 }).map((s) => s.wall.material)).toEqual(["redBrick", "tileHanging"]);
+    expect(stretchesOf(own, "a", "south", { level: 0, way: "south", y0: 0, y1: 240 }).map((s) => s.wall.material)).toEqual(["redBrick", "tileHanging"]);
     // all of the top takes it, and none of its walls keeps another
     const all = withHalf(own, outside(), "top", white);
     expect(all).toMatchObject({ wall: red.wall, upper: white, walls: undefined });
@@ -278,6 +278,30 @@ describe("a top and a bottom half", () => {
     expect(swapHalves(two)).toMatchObject({ wall: white, upper: red.wall });
     const off = withHalves({ ...two, splitCm: 120, walls: { "a/south^": white, "a/north": white } }, false, true);
     expect(off).toMatchObject({ wall: red.wall, upper: undefined, splitCm: undefined, walls: { "a/north": white } });
+  });
+
+  it("can be on some sides only, with the others in one finish", () => {
+    const d: ExteriorDesign = { ...two, splitSides: ["south"] };
+    const of = (x: ExteriorDesign, id: string, wall: string) => {
+      const r = outside().find((o) => o.room.id === id)!;
+      return stretchesOf(x, id, wall, placeOf(r, r.walls.find((w) => w.wall.id === wall)!)).map((s) => `${s.half} ${s.wall.material}`);
+    };
+    expect(of(d, "up", "south")).toEqual(["top smoothRender"]);
+    expect(of(d, "up", "north")).toEqual(["rest redBrick"]);
+    expect(of({ ...d, splitCm: 120 }, "a", "south")).toHaveLength(2);
+    expect(of({ ...d, splitCm: 120 }, "a", "north")).toHaveLength(1);
+    // the others can have a finish of their own, without touching the front
+    const stone = { material: "ashlarStone" as const, color: "#cfc6b8" };
+    const own = withHalf(d, outside(), "rest", stone);
+    expect(of(own, "up", "north")).toEqual(["rest ashlarStone"]);
+    expect(own).toMatchObject({ wall: red.wall, upper: white });
+    const reached = stretchesWithin(outside(), d, { roomId: "up", wall: "north", y: 300 }, "half", "south");
+    expect(reached.every((s) => s.half === "rest")).toBe(true);
+    expect(withWalls(d, reached, "half", stone)).toMatchObject({ rest: stone, wall: red.wall, upper: white });
+    // swapping leaves them, another front takes its sides with it, and off is off
+    expect(swapHalves(d)).toMatchObject({ rest: red.wall, wall: white });
+    expect(withFront(d, "south", "west")).toMatchObject({ front: "west", splitSides: ["west"] });
+    expect(withHalves(own, false, true)).toMatchObject({ splitSides: undefined, rest: undefined });
   });
 
   it("finds the corners of the house, and not where two rooms' walls meet in a line", () => {
