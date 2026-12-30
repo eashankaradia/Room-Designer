@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { FurniturePlacement } from "@/lib/types";
-import { bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
+import { bathLayout, bathroomKind, type BathroomCategory } from "@/lib/furniture/bathroom";
 import { Shape, block, drum, moulded, smooth, tube, turned, type Level, type P3 } from "./shaping";
 import { Bx, GlassPane, ShowerRiser, Tray, Waste, useExtras, type BathroomMats, type Extras } from "./bathroomParts";
 import { WalkInShower } from "./WalkInShower";
@@ -319,19 +319,25 @@ function BathModel({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: Ext
     );
   }
   const rim = 3;
+  const lip = 0.6;
   const inset = 7;
-  const innerW = w - 2 * inset;
+  const { tub, shelf } = bathLayout(p);
+  // the tub, moved along to make room for the shelf
+  const tubW = tub.x1 - tub.x0;
+  const tubX = (tub.x0 + tub.x1) / 2;
+  const innerW = tubW - 2 * inset;
   const innerD = d - 2 * inset;
   const floorY = Math.max(5, h - 45);
   const screen = !!p.params.showerScreen;
   const ceilingish = h + 150;
   return (
     <group>
+      <group position={[tubX, 0, 0]}>
       {/* one acrylic shell: a soft-edged deck, rounded into a tub that slopes at the end you lie back on */}
       <Shape
-        id={`shell${[w, d, h, tapEnd]}`}
+        id={`shell${[tubW, d, h, tapEnd]}`}
         make={() => {
-          const out = (y: number, i: number, c = 1.5): Level => ({ y, rx: w / 2 - i, rz: d / 2 - i, cx: c, back: c, front: c });
+          const out = (y: number, i: number, c = 1.5): Level => ({ y, rx: tubW / 2 - i, rz: d / 2 - i, cx: c, back: c, front: c });
           const deep = h - floorY;
           const inn = (t: number, i: number, slope: number): Level => ({ y: h - deep * t, x: (tapEnd * slope) / 2, rx: innerW / 2 - i - slope / 2, rz: innerD / 2 - i, cx: 16 - i * 0.3, back: 13 - i * 0.3, front: 13 - i * 0.3 });
           return moulded([out(h - rim, 0), out(h - rim, 0), out(h - 1, 0), out(h - 0.3, 0.3), out(h, 1.1), out(h, 1.1), inn(0, -1.2, 0), inn(0, -1.2, 0), inn(0.008, -0.5, 0), inn(0.03, 0, 0), inn(0.3, 0.7, 5), inn(0.6, 1.8, 13), inn(0.82, 3.4, 21), inn(0.94, 6, 27), inn(0.99, 10, 31), inn(1, 14, 33), inn(1, innerD / 2 - 1, 40)], { seg: 96, top: true });
@@ -340,19 +346,28 @@ function BathModel({ p, m, x }: { p: FurniturePlacement; m: BathroomMats; x: Ext
       />
       <Waste x={tapEnd * (innerW / 2 - 18)} y={floorY} r={2.6} m={m.metal} />
       <Overflow at={[tapEnd * (innerW / 2 - 0.9), h - (h - floorY) * 0.3, 0]} dir={[-tapEnd, 0.1, 0]} m={m.metal} />
-      {/* bath panel along the front, end panels in case an end is open */}
-      <Bx x0={-w / 2} x1={w / 2} y0={0} y1={h - rim} z0={d / 2 - 2.6} z1={d / 2 - 0.6} m={m.main} r={0.3} />
-      {/* the plinth under it, in shadow */}
-      <Bx x0={-w / 2 + 0.4} x1={w / 2 - 0.4} y0={9.6} y1={10} z0={d / 2 - 0.65} z1={d / 2 - 0.57} m={x.seam} />
-      <Bx x0={-w / 2} x1={-w / 2 + 2} y0={0} y1={h - rim} z0={-d / 2} z1={d / 2 - 2.6} m={m.main} />
-      <Bx x0={w / 2 - 2} x1={w / 2} y0={0} y1={h - rim} z0={-d / 2} z1={d / 2 - 2.6} m={m.main} />
-      <Tap x={tapEnd * (w / 2 - inset / 2 - 1)} z={0} y={h} h={11} reach={11} dir={tapEnd > 0 ? "left" : "right"} m={m.metal} />
+      <Tap x={tapEnd * (tubW / 2 - inset / 2 - 1)} z={0} y={h} h={11} reach={11} dir={tapEnd > 0 ? "left" : "right"} m={m.metal} />
+      {screen && <ShowerRiser x={tapEnd * (tubW / 2 - 30)} z={-d / 2} y0={h + 30} y1={ceilingish} m={m.metal} dark={x.dark} />}
+      </group>
+      {/* panels on every side, as any of them may face the room, each tucked just under the rim */}
+      <Bx x0={-w / 2 + lip} x1={w / 2 - lip} y0={0} y1={h - rim} z0={d / 2 - lip - 2} z1={d / 2 - lip} m={m.main} r={0.3} />
+      <Bx x0={-w / 2 + lip} x1={w / 2 - lip} y0={0} y1={h - rim} z0={-d / 2 + lip} z1={-d / 2 + lip + 2} m={m.main} r={0.3} />
+      <Bx x0={-w / 2 + lip} x1={-w / 2 + lip + 2} y0={0} y1={h - rim} z0={-d / 2 + lip} z1={d / 2 - lip} m={m.main} r={0.3} />
+      <Bx x0={w / 2 - lip - 2} x1={w / 2 - lip} y0={0} y1={h - rim} z0={-d / 2 + lip} z1={d / 2 - lip} m={m.main} r={0.3} />
+      {/* the top of the plinth, a thin shadow all the way round */}
+      {[-1, 1].map((e) => (
+        <React.Fragment key={e}>
+          <Bx x0={-w / 2 + lip} x1={w / 2 - lip} y0={9.6} y1={10} z0={e * (d / 2 - lip) - 0.05} z1={e * (d / 2 - lip) + 0.05} m={x.seam} />
+          <Bx x0={e * (w / 2 - lip) - 0.05} x1={e * (w / 2 - lip) + 0.05} y0={9.6} y1={10} z0={-d / 2 + lip} z1={d / 2 - lip} m={x.seam} />
+        </React.Fragment>
+      ))}
+      {/* the shelf at one end: a slab level with the rim, a hair away from the bath */}
+      {shelf && <Bx x0={shelf.x0 + (shelf.x0 > 0 ? 0.15 : 0)} x1={shelf.x1 - (shelf.x0 > 0 ? 0 : 0.15)} y0={h - rim} y1={h} z0={shelf.z0} z1={shelf.z1} m={m.part("shelf", m.main)} r={0.4} />}
       {screen && (
         <group>
-          {/* hinged glass screen standing on the rim at the tap end, and a shower on the back wall */}
-          <GlassPane x0={tapEnd > 0 ? w / 2 - 80 : -w / 2 + 2} x1={tapEnd > 0 ? w / 2 - 2 : -w / 2 + 80} y0={h + 0.6} y1={h + 140} z0={d / 2 - inset / 2 - 0.4} z1={d / 2 - inset / 2 + 0.4} x={x} />
+          {/* hinged glass screen standing on the rim at the tap end, reaching past any shelf there */}
+          <GlassPane x0={tapEnd > 0 ? tub.x1 - 80 : -w / 2 + 2} x1={tapEnd > 0 ? w / 2 - 2 : tub.x0 + 80} y0={h + 0.6} y1={h + 140} z0={d / 2 - inset / 2 - 0.4} z1={d / 2 - inset / 2 + 0.4} x={x} />
           <Bx x0={tapEnd > 0 ? w / 2 - 3 : -w / 2 + 2} x1={tapEnd > 0 ? w / 2 - 2 : -w / 2 + 3} y0={h} y1={h + 140} z0={d / 2 - inset / 2 - 1} z1={d / 2 - inset / 2 + 1} m={m.metal} />
-          <ShowerRiser x={tapEnd * (w / 2 - 30)} z={-d / 2} y0={h + 30} y1={ceilingish} m={m.metal} dark={x.dark} />
         </group>
       )}
     </group>

@@ -1,5 +1,6 @@
 import { garageLayout, garageTop, TOOL_BOARD, type GarageMat } from "./garage";
 import type { FurniturePlacement, PartId, PartLook, ProceduralParams, SurfaceFinishId } from "../types";
+import { bathLayout } from "./bathroom";
 import { walkInParts } from "./walkIn";
 import { cabinetLayout } from "./cabinets";
 import { mediaWallLayout } from "./mediaWall";
@@ -128,6 +129,8 @@ export function partsOf(f: Input): PartDef[] {
       return [{ id: "back", label: "Back", follows: "main" }];
     case "bathroomSink":
       return p.basin === "vanity" || p.basin === "wallVanity" ? [{ id: "basin", label: "Basin", follows: LINEN_WHITE }] : [];
+    case "bath":
+      return bathLayout(f).shelf ? [{ id: "shelf", label: "End shelf", follows: "main" }] : [];
     case "shower":
       return p.shower === "walkIn" ? walkInParts(f) : [];
     default:
