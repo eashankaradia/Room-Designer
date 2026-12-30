@@ -10,6 +10,8 @@ import type { Surface } from "./photoTextures";
 export interface PhotoHints {
   /** The finish's pattern covers this much (cm), laid on by position rather than by the mesh's own texture coordinates. */
   tileCm?: number;
+  /** Tinted window glass: how far its colour gives way to clear, rather than the usual 0.75. */
+  tint?: number;
   /** The fabric or glass round a bulb: light glows through it. */
   shade?: boolean;
   /** The bulb itself. */
@@ -22,6 +24,10 @@ export interface PhotoHints {
   floor?: string;
   /** The top of a rug, this big (cm). */
   pileCm?: [number, number];
+  /** The axis its grain runs along (0 x, 1 y, 2 z), when that isn't the way it is longest. */
+  grain?: 0 | 1 | 2;
+  /** Its vertex colours are shade in the folds, which real light makes by itself. */
+  foldShade?: boolean;
   /** What it is made of (see rugSurface). */
   weave?: RugMade | "shaggy";
   /** A candle flame, drawn by a shader of its own. */
@@ -46,7 +52,7 @@ export function photoMaterial(source: THREE.Material): THREE.MeshPhysicalMateria
   for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "bumpMap", "emissiveMap", "alphaMap"] as const) if (s[k]) out[k] = s[k];
   if (s.normalScale) out.normalScale.copy(s.normalScale);
   if (s.bumpMap) out.bumpScale = s.bumpScale;
-  out.vertexColors = s.vertexColors;
+  out.vertexColors = s.vertexColors && !hintsOf(s).foldShade;
   out.flatShading = !!s.flatShading;
   out.alphaTest = s.alphaTest;
   if (s.isMeshBasicMaterial) {
@@ -78,7 +84,7 @@ export function photoMaterial(source: THREE.Material): THREE.MeshPhysicalMateria
       out.thickness = 0;
       out.roughness = Math.min(0.03, s.roughness);
       out.metalness = 0;
-      out.color.lerp(new THREE.Color(1, 1, 1), 0.75);
+      out.color.lerp(new THREE.Color(1, 1, 1), hintsOf(s).tint ?? 0.75);
     } else {
       out.transparent = true;
       out.opacity = s.opacity;

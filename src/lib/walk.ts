@@ -1,6 +1,8 @@
-import type { FurniturePlacement, Room } from "./types";
+import { groundAt } from "./garden/ground";
+import type { ArchitecturalFeature, FurniturePlacement, Room, SavedView } from "./types";
 import { seatsIn, type Seat } from "./furniture/people";
 import { footprintParts } from "./geometry/furniture";
+import { wallFrame, wallToPlan } from "./geometry/room";
 import { pointInPolygon, pointInRoom, type Pt } from "./geometry/shape";
 import { distanceToWall } from "./views";
 import { seatedChair } from "./people/chairs";
@@ -174,4 +176,36 @@ export const SIGHT = { side: 100, up: 60, down: 70 };
 /** Is something this far to the side and up (degrees, from straight ahead) in sight? */
 export function inSight(side: number, up: number): boolean {
   return (side / SIGHT.side) ** 2 + (up / (up > 0 ? SIGHT.up : SIGHT.down)) ** 2 <= 1;
+}
+
+/* --------------------------------- Pace ----------------------------------- */
+
+/**
+ * Getting up to speed and slowing down again: the speed after `dt` seconds of
+ * heading for `target`, and how far that takes you. Worked out exactly, so it
+ * comes to the same however many pictures a second are drawn.
+ */
+export function pace(speed: number, target: number, dt: number, settle: number): { speed: number; moved: number } {
+  const left = Math.exp(-dt / settle);
+  return { speed: target + (speed - target) * left, moved: target * dt + (speed - target) * settle * (1 - left) };
+}
+
+/* ----------------------------- To the next room ---------------------------- */
+
+/** How far inside the next room you come to a stand (cm). */
+const STEP_IN = 75;
+
+/** Just inside the door `twin` of the next room, looking in: a view to walk on from. */
+export function viewThrough(next: Room, twin: ArchitecturalFeature, eyeHeightCm: number): SavedView {
+  const frame = wallFrame(next, twin.wall);
+  const u = twin.offsetCm + twin.widthCm / 2;
+  const door = wallToPlan(frame, u, 0);
+  const into = wallToPlan(frame, u, 100);
+  const inside = wallToPlan(frame, u, STEP_IN);
+  const at = walkFloor(next).nearest(inside) ?? inside;
+  // a terrace outside the door may be raised
+  const under = groundAt(at.x, at.z, next.furniture.filter((f) => f.category === "gardenArea"));
+  const y = (Math.min(eyeHeightCm, next.ceilingHeightCm - 10) + under) / 100;
+  const scene = (p: Pt): [number, number, number] => [(p.x - next.lengthCm / 2) / 100, y, (p.z - next.widthCm / 2) / 100];
+  return { id: "through", name: "", mode: "walk", projection: "perspective", position: scene(at), target: scene({ x: at.x + into.x - door.x, z: at.z + into.z - door.z }), createdAt: "" };
 }

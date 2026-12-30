@@ -9,17 +9,19 @@ import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { planUpBearing } from "@/lib/daylight";
-import { defaultRoomLighting } from "@/lib/lighting";
+import { CANDELA_TO_SCENE, defaultRoomLighting } from "@/lib/lighting";
 import { houseBounds, houseRect } from "@/lib/house";
 import { isGarden } from "@/lib/garden/boundaries";
 import { houseFromOutside, type OutsideRoom, type OutsideWall } from "@/lib/garden/outside";
 import { openingRect } from "@/lib/geometry/room";
+import { trimOf } from "@/lib/exterior/trim";
 import { houseTop } from "@/lib/exterior/roof";
-import { FACING_DIR, facingOf, frontOf, wallKey, type HouseSide } from "@/lib/exterior/design";
+import { entranceOf, FACING_DIR, facingOf, frontOf, wallKey, type HouseSide } from "@/lib/exterior/design";
 import { RoomScene } from "../viewport/RoomScene";
 import { HouseRoomContext, type HouseRoomContextValue } from "../viewport/houseContext";
 import { LightingContext } from "../viewport/lightingContext";
-import { OutdoorLighting, outdoorState } from "../viewport/garden/OutdoorLight";
+import type { PresentMoment } from "@/lib/garden/present";
+import { OutdoorLighting, outdoorState, pitsBeside, roadsBeside } from "../viewport/garden/OutdoorLight";
 import type { SkyKind } from "@/lib/realisticLight";
 import { buildHouse, showParts } from "../viewport/garden/buildHouse";
 import { useExterior } from "../viewport/garden/useExterior";
@@ -32,8 +34,21 @@ export type ExteriorPick = { kind: "wall"; roomId: string; wall: WallId } | { ki
 
 /** Where to look from: straight at one side, or from the front corner. A new object moves the camera even to the same place. */
 export interface ExteriorShot {
-  from: HouseSide | "corner" | "property";
+  from: HouseSide | "corner" | "property" | PresentShot;
 }
+
+/** Where a photographer would stand to show the house off. */
+export type PresentShot = "approach" | "street" | "garden" | "entrance" | "above";
+export const PRESENT_SHOTS: { id: PresentShot; label: string }[] = [
+  { id: "approach", label: "Corner" },
+  { id: "street", label: "Front" },
+  { id: "entrance", label: "Front door" },
+  { id: "garden", label: "Back" },
+  { id: "above", label: "From above" },
+];
+export type Shutter = () => Promise<Blob | null>;
+/** Eye level, in metres. */
+const EYE = 1.65;
 
 const noop = () => {};
 /** A finger or mouse that moved further than this was turning the view. */
@@ -41,7 +56,7 @@ const TAP_SLIP = 6;
 const FOV = 38;
 
 /** The whole house from outside, standing among its gardens, drive and road. The same model the garden shows. */
-export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room[]; picked: ExteriorPick | null; /** Walls to outline, by key. */ lit: string[]; onPick: (p: ExteriorPick | null) => void; shot: ExteriorShot }) {
+export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = null, turning = false, onCamera }: { /** Shown off at this time of day, out in the open: only to look at. */ presenting?: PresentMoment | null; /** Going slowly round it. */ turning?: boolean; /** Hands over the way to take a picture of the view. */ onCamera?: (take: Shutter | null) => void; rooms: Room[]; picked: ExteriorPick | null; /** Walls to outline, by key. */ lit: string[]; onPick: (p: ExteriorPick | null) => void; shot: ExteriorShot }) {
   const { canvasKey, watch } = useContextRecovery();
   const shadows = useUIStore((s) => s.settings.shadows);
   const quality = useUIStore((s) => s.settings.quality);
@@ -52,17 +67,20 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
   const gardens = rooms.filter(isGarden);
   // the garden's own time of day, but never so golden that a colour can't be judged
   const daylight = React.useMemo(() => {
-    const l = gardens[0]?.lighting ?? defaultRoomLighting();
+    const l = (gardens[0] ?? (presenting ? rooms[0] : undefined))?.lighting ?? defaultRoomLighting();
+    if (presenting) return l;
     return { ...l, sunKelvin: Math.max(l.sunKelvin, 5900) };
-  }, [gardens[0]?.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gardens[0]?.lighting, presenting, presenting && rooms[0]?.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
   const b = houseBounds(rooms);
   const [cx, cz] = [(b.x0 + b.x1) / 200, (b.z0 + b.z1) / 200];
   const oriented = rooms.find((r) => r.compass);
-  const up = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : null;
+  // a home whose compass was never set is shown off with the sun on its front
+  const up = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : presenting ? 212 - { north: 0, east: 90, south: 180, west: 270 }[front] : null;
   const sunRoom = React.useMemo(
-    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, lighting: daylight, features: [], furniture: [], compass: up === null ? undefined : { wall: "north", bearingDeg: up } }) as unknown as Room,
+    () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, house: { xCm: b.x0, zCm: b.z0, rotationDeg: 0, level: 0 }, lighting: daylight, features: [], furniture: [], compass: up === null ? undefined : { wall: "north", bearingDeg: up } }) as unknown as Room,
     [b.x0, b.x1, b.z0, b.z1, daylight, up],
   );
+  const around = React.useMemo(() => (presenting ? { roads: roadsBeside(sunRoom, rooms.filter(isGarden), rooms), pits: pitsBeside(sunRoom, rooms.filter(isGarden)) } : null), [presenting, sunRoom, rooms]);
   return (
     <Canvas
       key={canvasKey}
@@ -72,7 +90,7 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
       events={visiblePointerEvents}
       onPointerMissed={(e) => e.type === "click" && onPick(null)}
       shadows={shadows ? "percentage" : false}
-      dpr={quality === "high" ? [1, 2] : [1, 1.5]}
+      dpr={quality === "high" || presenting ? [1, 2] : [1, 1.5]}
       gl={{ antialias: true }}
       camera={{ position: [cx, 6, cz + 20], fov: FOV, near: 0.1, far: 600 }}
     >
@@ -80,16 +98,19 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
       <DrawOnChange />
       <SmoothRender />
       <SteadyCoast />
-      <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2 - 0.02} minDistance={0.6} maxDistance={120} />
+      <OrbitControls makeDefault enableDamping maxPolarAngle={presenting ? 1.8 : Math.PI / 2 - 0.02} autoRotate={turning} autoRotateSpeed={-0.7} minDistance={0.6} maxDistance={120} />
       <Shots outside={outside} rooms={rooms} front={front} highest={houseTop(outside, design)} shot={shot} />
       <group position={[cx, 0, cz]}>
-        <Judging room={sunRoom} sky={sky} />
-        <OutdoorLighting room={sunRoom} sky={sky} open={false} expose={false} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
+        {!presenting && <Judging room={sunRoom} sky={sky} />}
+        <OutdoorLighting room={sunRoom} sky={sky} open={!!presenting} expose={!!presenting} reflect={!!presenting} roads={around?.roads} pits={around?.pits} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
-      <House outside={outside} projectId={rooms[0]?.projectId ?? null} onPick={onPick} />
+      <House outside={outside} projectId={rooms[0]?.projectId ?? null} onPick={presenting ? noop : onPick} lit={presenting === "night"} />
+      {presenting === "night" && <PorchLight outside={outside} front={front} />}
+      {presenting && <Standing turning={turning} />}
+      {onCamera && <Camera onReady={onCamera} />}
       <Outline outside={outside} picked={picked} lit={lit} />
       {gardens.map((g) => (
-        <GardenInPlace key={g.id} garden={g} />
+        <GardenInPlace key={g.id} garden={g} standing={!!presenting} />
       ))}
     </Canvas>
   );
@@ -118,10 +139,10 @@ export function useOutsideRooms(rooms: Room[]): OutsideRoom[] {
   return React.useMemo(() => houseFromOutside(rooms, rooms.filter(isGarden), true), [rooms]);
 }
 
-function GardenInPlace({ garden }: { garden: Room }) {
+function GardenInPlace({ garden, standing }: { garden: Room; /** You are out there with it: its road runs off into the distance. */ standing: boolean }) {
   const rect = houseRect(garden);
   const lighting = React.useMemo(() => ({ room: garden.lighting, shadowIds: new Set<string>() }), [garden.lighting]);
-  const house = React.useMemo<HouseRoomContextValue>(() => ({ onOpen: noop }), []);
+  const house = React.useMemo<HouseRoomContextValue>(() => ({ onOpen: noop, ...(standing && { lit: true, houseDrawn: true }) }), [standing]);
   return (
     <group position={[(rect.x0 + rect.x1) / 200, 0, (rect.z0 + rect.z1) / 200]} rotation={[0, -THREE.MathUtils.degToRad(garden.house.rotationDeg), 0]}>
       <HouseRoomContext.Provider value={house}>
@@ -133,12 +154,12 @@ function GardenInPlace({ garden }: { garden: Room }) {
   );
 }
 
-function House({ outside, projectId, onPick }: { outside: OutsideRoom[]; projectId: string | null; onPick: (p: ExteriorPick) => void }) {
+function House({ outside, projectId, onPick, lit }: { /** After dark, with the lights on. */ lit: boolean; outside: OutsideRoom[]; projectId: string | null; onPick: (p: ExteriorPick) => void }) {
   const design = useExterior(projectId);
   // furniture moving about indoors changes nothing out here
-  const key = JSON.stringify([outside.map((r) => [r.room.id, r.floor, r.top, r.under, r.edge, r.walls.map((w) => [w.wall.id, w.x0, w.x1, w.y0, w.y1, w.thick, w.gaps, w.features])]), design]);
+  const key = JSON.stringify([outside.map((r) => [r.room.id, r.floor, r.top, r.under, r.edge, r.walls.map((w) => [w.wall.id, w.x0, w.x1, w.y0, w.y1, w.thick, w.gaps, w.features])]), design, lit]);
   const house = React.useMemo(() => {
-    const built = buildHouse(outside, design);
+    const built = buildHouse(outside, design, lit);
     showParts(built.meshes, built.parts.map(() => true));
     return built;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -161,8 +182,11 @@ function House({ outside, projectId, onPick }: { outside: OutsideRoom[]; project
     const { a, dir } = wall.wall;
     const u = (p.x - a.x) * dir.x + (p.z - a.z) * dir.z;
     const y = p.y - room.floor;
+    // a canopy or porch stands well clear of the wall, over and beside its door
+    const clear = -((p.x - a.x) * wall.wall.normal.x + (p.z - a.z) * wall.wall.normal.z) - wall.thick > 6;
     const f = wall.features.find((x) => {
       const r = openingRect(x)!;
+      if (clear && trimOf(design, x, room.room.house.level).canopy !== "none" && u > r.x0 - 36 && u < r.x1 + 36 && y < r.y1 + 110) return true;
       return u > x.offsetCm - 3 && u < x.offsetCm + x.widthCm + 3 && y > r.y0 - 6 && y < r.y1 + 1;
     });
     onPick(f ? { kind: "opening", roomId: room.room.id, featureId: f.id } : { kind: "wall", roomId: room.room.id, wall: wall.wall.id });
@@ -174,6 +198,39 @@ function House({ outside, projectId, onPick }: { outside: OutsideRoom[]; project
       ))}
     </group>
   );
+}
+
+/** The lamp over the front door, after dark. */
+function PorchLight({ outside, front }: { outside: OutsideRoom[]; front: HouseFacing }) {
+  const at = entranceOf(outside, front);
+  if (!at) return null;
+  const out = FACING_DIR[at.way];
+  return <pointLight position={[at.x / 100 + out.x * 0.75, 2.05, at.z / 100 + out.z * 0.75]} color="#ffcf94" intensity={42 * CANDELA_TO_SCENE} decay={2} distance={14} />;
+}
+
+/** Keeps you above the ground, and the frames coming while the view turns by itself. */
+function Standing({ turning }: { turning: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
+  React.useEffect(() => void (turning && invalidate()), [turning, invalidate]);
+  useFrame(({ camera }) => {
+    if (camera.position.y < 0.5) camera.position.y = 0.5;
+    if (turning) invalidate();
+  });
+  return null;
+}
+
+function Camera({ onReady }: { onReady: (take: Shutter | null) => void }) {
+  const get = useThree((s) => s.get);
+  React.useEffect(() => {
+    onReady(() => {
+      const { gl, scene, camera } = get();
+      // what is on screen is gone by the time it could be read, so it is drawn again
+      gl.render(scene, camera);
+      return new Promise((done) => gl.domElement.toBlob(done, "image/jpeg", 0.95));
+    });
+    return () => onReady(null);
+  }, [onReady, get]);
+  return null;
 }
 
 /* -------------------------------- Selection ------------------------------- */
@@ -245,13 +302,43 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
     const target = c.clone().setY(top * 0.42 + lift(far));
     return { target, position: target.clone().addScaledVector(dir, far) };
   }
-  const n = FACING_DIR[facingOf(from, front)];
+  // shown off, the buttons are along the bottom
+  const under = (far: number) => far * halfV * 0.12;
+  if (from === "approach" || from === "garden") {
+    const f = FACING_DIR[from === "garden" ? facingOf("back", front) : front];
+    const r = FACING_DIR[facingOf("right", front)];
+    const dir = new THREE.Vector3(f.x + r.x * 0.62, 0, f.z + r.z * 0.62).normalize();
+    const far = fit(Math.hypot(w, d) * 0.9, top) * 1.06 + Math.min(w, d) * 0.3;
+    const target = c.clone().setY(top * 0.44 - under(far));
+    // over the garden fence at the back
+    return { target, position: c.clone().addScaledVector(dir, far).setY(from === "garden" ? 2.7 : EYE) };
+  }
+  if (from === "above") {
+    const f = FACING_DIR[front];
+    const r = FACING_DIR[facingOf("left", front)];
+    const dir = new THREE.Vector3(f.x + r.x * 0.8, 0.62, f.z + r.z * 0.8).normalize();
+    const target = c.clone().setY(top * 0.35);
+    const far = fit(Math.hypot(w, d), top) * 1.05 + Math.min(w, d) * 0.3;
+    target.y -= under(far);
+    return { target, position: target.clone().addScaledVector(dir, far) };
+  }
+  if (from === "entrance") {
+    const at = entranceOf(outside, front);
+    if (at) {
+      const out = FACING_DIR[at.way];
+      const side = FACING_DIR[facingOf("right", at.way)];
+      const far = Math.max(5.6, 3.4 / aspect / halfV / 2);
+      const target = new THREE.Vector3(at.x / 100, 0, at.z / 100).setY(1.05);
+      return { target, position: target.clone().add(new THREE.Vector3(out.x * far + side.x * far * 0.14, EYE - 1.05, out.z * far + side.z * far * 0.14)) };
+    }
+  }
+  const n = FACING_DIR[facingOf(from === "street" || from === "entrance" ? "front" : from, front)];
   const [wide, deep] = n.x ? [d, w] : [w, d];
   // from the near wall of the house, a little above eye level
   const back = fit(wide, top);
   const far = deep / 2 + back;
-  const target = c.clone().setY(top / 2 + lift(back));
-  return { target, position: new THREE.Vector3(c.x + n.x * far, Math.max(1.7, top * 0.42), c.z + n.z * far) };
+  const target = c.clone().setY(from === "street" || from === "entrance" ? top / 2 - under(back) : top / 2 + lift(back));
+  return { target, position: new THREE.Vector3(c.x + n.x * far, from === "street" || from === "entrance" ? EYE : Math.max(1.7, top * 0.42), c.z + n.z * far) };
 }
 
 function Shots({ outside, rooms, front, highest, shot }: { highest: number; outside: OutsideRoom[]; rooms: Room[]; front: HouseFacing; shot: ExteriorShot }) {

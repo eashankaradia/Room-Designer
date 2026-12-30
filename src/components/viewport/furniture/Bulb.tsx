@@ -7,6 +7,7 @@ import { styledSources, type LightSource } from "@/lib/furniture/lights";
 import { CANDELA_TO_SCENE, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
 import { useSceneLighting } from "../lightingContext";
 import { useHouseRoom } from "../houseContext";
+import { endFade, fade } from "../motion";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const BAR_M = 0.02;
@@ -104,8 +105,16 @@ export function useGlow(p: FurniturePlacement, m: { glow: THREE.MeshStandardMate
   const level = effectiveLevel(p, room);
   React.useEffect(() => {
     m.glow.emissive.set(kelvinToHex(light.kelvin));
-    m.glow.emissiveIntensity = level > 0 && light.lumens > 0 ? 0.25 + 0.5 * Math.min(1.5, level * (light.lumens / 800)) : 0;
+    const to = (mat: THREE.MeshStandardMaterial, v: number) => fade(mat, mat.emissiveIntensity, v, (now) => void (mat.emissiveIntensity = now));
+    to(m.glow, level > 0 && light.lumens > 0 ? 0.25 + 0.5 * Math.min(1.5, level * (light.lumens / 800)) : 0);
     m.bulb.emissive.set(kelvinToHex(light.kelvin));
-    m.bulb.emissiveIntensity = level > 0 && light.lumens > 0 ? 2.5 * Math.min(1.5, level) : 0;
+    to(m.bulb, level > 0 && light.lumens > 0 ? 2.5 * Math.min(1.5, level) : 0);
   }, [m, light.kelvin, light.lumens, level]);
+  React.useEffect(
+    () => () => {
+      endFade(m.glow);
+      endFade(m.bulb);
+    },
+    [m],
+  );
 }

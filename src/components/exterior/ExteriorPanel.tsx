@@ -2,12 +2,16 @@
 
 import * as React from "react";
 import { Check, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { Button, ColorField, cx, FieldLabel, IconButton, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
-import type { ExteriorRoof, ExteriorWall, HouseFacing, RoofCoveringId, Room } from "@/lib/types";
+import { Button, ColorField, cx, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
+import type { DoorDesign, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room } from "@/lib/types";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
-import { activeExterior, facingOf, frontOf, HOUSE_SIDES, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, wallOf, wallsWithin, withWalls, type WallReach } from "@/lib/exterior/design";
+import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, wallOf, wallsWithin, withWalls, type WallReach } from "@/lib/exterior/design";
 import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, SHEEN_NAMES } from "@/lib/exterior/walls";
+import { CANOPIES, detailBrick, HEADS, SILLS, SURROUNDS, trimOf, trimsFor, withTrim, withTrimOnWindows } from "@/lib/exterior/trim";
+import { DOOR_DESIGNS } from "@/lib/joineryChoices";
+import { FittingsField, FrameWidthField, GlassField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
+import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterior/roof";
 import { roofSurface, wallSurface } from "@/lib/exterior/surface";
 import { levelName } from "@/lib/house";
@@ -29,6 +33,7 @@ export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReac
       )}
       <Schemes projectId={projectId} rooms={rooms} outside={outside} />
       {picked?.kind !== "roof" && <RoofSection projectId={projectId} picked={false} />}
+      <FloorBand projectId={projectId} rooms={rooms} />
       <FrontChoice projectId={projectId} rooms={rooms} />
     </div>
   );
@@ -225,20 +230,122 @@ const DOORS = [{ name: "Green", hex: "#2f4a3e" }, { name: "Navy", hex: "#263248"
 function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<ExteriorPick, { kind: "opening" }> }) {
   const updateFeature = useProjectStore((s) => s.updateFeature);
   const setOpenings = useProjectStore((s) => s.setOpenings);
+  const setExterior = useProjectStore((s) => s.setExterior);
+  const design = useExterior(rooms[0]?.projectId ?? null);
   const room = rooms.find((r) => r.id === picked.roomId);
   const f = room?.features.find((x) => x.id === picked.featureId);
   if (!room || !f || (f.type !== "window" && f.type !== "bayWindow" && f.type !== "door")) return null;
   const door = f.type === "door";
+  const set = (patch: Record<string, unknown>) => updateFeature(room.id, f.id, patch);
   return (
-    <Section title={`${f.label}, ${room.name}`} fixed>
+    <Section title={`${f.label}, ${room.name}`} fixed action={design.trims?.[f.id] ? <Button size="sm" variant="ghost" onClick={() => setExterior(room.projectId, (d) => withTrim(d, f.id, null))}><RotateCcw className="h-3.5 w-3.5" /> Reset details</Button> : undefined}>
       <div className="space-y-3">
+        {f.type === "window" && !f.style && <WindowStyleField f={f} set={set} />}
+        {!(door && f.garage) && <MaterialField f={f} set={set} />}
         <Colours name={door ? "Door colour" : "Frame colour"} value={door ? f.color : f.frameColor} colors={door ? DOORS : FRAMES} onChange={(hex) => updateFeature(room.id, f.id, door ? { color: hex } : { frameColor: hex })} />
         {!door && (
-          <Button size="sm" onClick={() => setOpenings(room.projectId, { frameColor: f.frameColor })}>
-            <Check className="h-3.5 w-3.5" /> Use on every window
-          </Button>
+          <>
+            <FrameWidthField f={f} set={set} />
+            <Button size="sm" onClick={() => setOpenings(room.projectId, { frameColor: f.frameColor, finish: f.finish, metal: f.metal, frame: f.frame })}>
+              <Check className="h-3.5 w-3.5" /> Use this frame on every window
+            </Button>
+            {f.type === "window" && (
+              <div className="grid grid-cols-2 gap-3">
+                <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} validate={whole} onCommit={(paneColumns) => set({ paneColumns })} />
+                <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} validate={whole} onCommit={(paneRows) => set({ paneRows })} />
+              </div>
+            )}
+            <GlassField f={f} set={set} />
+          </>
+        )}
+        {door && f.garage && <GarageDoorFields value={f.garage} onChange={(garage) => updateFeature(room.id, f.id, { garage })} />}
+        {door && !f.garage && (
+          <>
+          <Select<DoorDesign> label="Design" value={f.design ?? "two"} options={DOOR_DESIGNS} onChange={(design) => set({ design })} />
+          <div>
+            <FieldLabel>Glass in the door</FieldLabel>
+            <Segmented<DoorGlazing> ariaLabel="Glass in the door" value={f.glazing ?? "none"} onChange={(glazing) => updateFeature(room.id, f.id, { glazing })} options={GLASS} />
+          </div>
+          {f.glazing && f.glazing !== "none" && <GlassField f={f} set={set} />}
+          <div>
+            <FieldLabel>Handle</FieldLabel>
+            <Segmented<DoorHandleKind> ariaLabel="Door handle" value={f.handle ?? "lever"} onChange={(handle) => set({ handle })} options={[{ value: "lever", label: "Lever" }, { value: "knob", label: "Knob" }, { value: "pull", label: "Bar" }]} />
+          </div>
+          <FittingsField f={f} set={set} />
+          </>
         )}
         <p className="text-[11.5px] text-muted">The inside of the {door ? "door" : "window"} changes with it.</p>
+        <Details design={design} rooms={rooms} room={room} f={f} change={(d) => setExterior(room.projectId, d)} />
+      </div>
+    </Section>
+  );
+}
+
+const whole = (v: number) => (Number.isInteger(v) ? null : "Whole number");
+const GLASS: { value: DoorGlazing; label: string }[] = [{ value: "none", label: "None" }, { value: "top", label: "Top" }, { value: "half", label: "Half" }, { value: "full", label: "Full" }, { value: "strip", label: "Strip" }];
+const STONES = [{ name: "Buff stone", hex: "#cfc6b8" }, { name: "Pale stone", hex: "#e2dccf" }, { name: "Grey stone", hex: "#a5a39d" }, { name: "White", hex: "#eeece6" }];
+const TIMBERS = [{ name: "Oak", hex: "#a87a4c" }, { name: "Brown", hex: "#8a623f" }, { name: "Dark oak", hex: "#6d4c33" }, { name: "Black", hex: "#2f2a26" }];
+const BRICKS = [{ name: "Red", hex: "#a4553c" }, { name: "Blue grey", hex: "#4c5058" }, { name: "Buff", hex: "#c7a977" }, { name: "Cream", hex: "#d9cdb0" }];
+
+/** The trimmings only seen from outdoors: sill, top, surround and canopy. */
+function Details({ design, rooms, room, f, change }: { design: ExteriorDesign; rooms: Room[]; room: Room; f: Extract<Room["features"][number], { type: "window" | "bayWindow" | "door" }>; change: (d: (now: ExteriorDesign) => ExteriorDesign) => void }) {
+  const level = room.house.level;
+  const can = trimsFor(f, level);
+  const t = trimOf(design, f, level);
+  const set = (patch: OpeningTrim) => change((d) => withTrim(d, f.id, patch));
+  const brick = detailBrick(wallOf(design, room.id, f.wall)).color;
+  const colours = (made: string) => (/soldier|brick/.test(made) ? BRICKS : made === "timber" ? TIMBERS : made === "slate" ? undefined : made === "painted" ? TRIMS : STONES);
+  return (
+    <div className="space-y-4 border-t border-line pt-3" data-testid="exterior-details">
+      {can.sill && (
+        <div className="space-y-2">
+          <FieldLabel>Outside sill</FieldLabel>
+          <Select ariaLabel="Outside sill" value={t.sill} onChange={(sill) => set({ sill, sillColor: undefined })} options={SILLS} />
+          {t.sill !== "none" && <Colours name="Sill colour" value={t.sillColor || brick} colors={colours(t.sill)} onChange={(sillColor) => set({ sillColor })} />}
+        </div>
+      )}
+      {can.head && t.surround !== "pilasters" && (
+        <div className="space-y-2">
+          <FieldLabel>Above it</FieldLabel>
+          <Select ariaLabel="Above it" value={t.head} onChange={(head) => set({ head, headColor: undefined })} options={HEADS} />
+          {t.head !== "none" && <Colours name="Colour above" value={t.headColor || brick} colors={colours(t.head)} onChange={(headColor) => set({ headColor })} />}
+        </div>
+      )}
+      {can.surrounds.length > 0 && (
+        <div className="space-y-2">
+          <FieldLabel>Surround</FieldLabel>
+          <Segmented ariaLabel="Surround" value={t.surround} onChange={(surround) => set({ surround })} options={SURROUNDS.filter((x) => can.surrounds.includes(x.value))} />
+          {t.surround !== "none" && <Colours name="Surround colour" value={t.surroundColor} colors={TRIMS} onChange={(surroundColor) => set({ surroundColor })} />}
+        </div>
+      )}
+      {can.canopies.length > 0 && (
+        <div className="space-y-2">
+          <FieldLabel>Canopy</FieldLabel>
+          <Segmented ariaLabel="Canopy" value={t.canopy} onChange={(canopy) => set({ canopy })} options={CANOPIES.filter((x) => can.canopies.includes(x.value))} />
+          {t.canopy !== "none" && <Colours name="Canopy colour" value={t.canopyColor} colors={TRIMS} onChange={(canopyColor) => set({ canopyColor })} />}
+        </div>
+      )}
+      {f.type !== "door" && (
+        <Button size="sm" onClick={() => change((d) => withTrimOnWindows(d, f.id, rooms.flatMap((r) => r.features.filter((x) => x.type === "window" || x.type === "bayWindow").map((x) => x.id))))}>
+          <Check className="h-3.5 w-3.5" /> Use these details on every window
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A course of brick or stone along the walls between floors. */
+function FloorBand({ projectId, rooms }: { projectId: string; rooms: Room[] }) {
+  const design = useExterior(projectId);
+  const setExterior = useProjectStore((s) => s.setExterior);
+  if (!rooms.some((r) => r.house.level > 0)) return null;
+  const set = (band: ExteriorDesign["band"]) => setExterior(projectId, (d) => ({ ...d, band }));
+  const band = design.band;
+  return (
+    <Section title="Band between floors" fold="exterior-band">
+      <div className="space-y-3" data-testid="exterior-band">
+        <Segmented ariaLabel="Band between floors" value={band?.style ?? "none"} onChange={(v) => set(v === "none" ? undefined : { style: v })} options={[{ value: "none", label: "None" }, { value: "brick", label: "Brick" }, { value: "stone", label: "Stone" }]} />
+        {band && <Colours name="Band colour" value={band.color ?? (band.style === "brick" ? detailBrick(design.wall).color : STONES[0].hex)} colors={band.style === "brick" ? BRICKS : STONES} onChange={(color) => set({ ...band, color })} />}
       </div>
     </Section>
   );
@@ -292,7 +399,7 @@ function Schemes({ projectId, rooms, outside }: { projectId: string; rooms: Room
             <button key={r.id} type="button" onClick={() => {
               // which way the house faces and the shape of its roof are the house's own, whatever it is dressed in
               const made = readyMadeFor(r, rooms, outside);
-              addExterior(projectId, r.name, { ...made, design: { ...made.design, front: design.front, roof: design.roof } });
+              addExterior(projectId, r.name, { ...made, design: { ...made.design, ...houseParts(design) } });
             }} className="overflow-hidden rounded-lg border border-line text-left hover:border-line-strong">
               <span className="relative block">
                 <SurfacePicture wall={r.design.wall} className="h-14 w-full" />

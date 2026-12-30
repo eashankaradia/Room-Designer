@@ -267,7 +267,7 @@ export class Kit<M extends string = MatName> {
     for (const { mat, color, geos } of this.parts.values()) {
       const geometry = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
-      if (geometry) out.push({ geometry, mat, color, shadow: mat !== "glass" && mat !== "water" && mat !== "glow" });
+      if (geometry) out.push({ geometry, mat, color, shadow: mat !== "glass" && !mat.startsWith("pane") && mat !== "water" && mat !== "glow" });
     }
     this.parts.clear();
     return out;

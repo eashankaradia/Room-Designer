@@ -14,7 +14,6 @@ const extras = () =>
     glass: new THREE.MeshStandardMaterial({ color: "#c9d3d4", roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false }),
     cane: surfaceMaterial("#dcc296", "rattan", { roughness: 0.7 }),
     shadow: new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.9 }),
-    clothes: [],
   });
 
 /** A drawer can't be see-through or a mirror: beside doors that are, it is plain. */

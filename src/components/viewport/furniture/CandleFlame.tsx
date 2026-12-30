@@ -1,9 +1,12 @@
 "use client";
 
+import * as React from "react";
 import * as THREE from "three";
+import { useThree } from "@react-three/fiber";
 import { FLICKER_GLSL } from "@/lib/furniture/flicker";
 import type { PhotoHints } from "../photo/photoMaterials";
-import { lessMotion } from "../motion";
+import { endFade, fade, lessMotion } from "../motion";
+import { airNow } from "@/lib/furniture/air";
 import { inView } from "./screens";
 
 /**
@@ -13,8 +16,8 @@ import { inView } from "./screens";
  * here, and each finds its own rhythm from where it stands.
  */
 
-/** Clock and brightness, the same for every candle. */
-const shared = { uTime: { value: 0 }, uBoost: { value: 1 } };
+/** Clock, brightness and how much the air is moving, the same for every candle. */
+const shared = { uTime: { value: 0 }, uBoost: { value: 1 }, uAir: { value: 0 } };
 
 /** Its height above the wick's foot (cm); the shape is drawn this size, so a photo has a flame too. */
 const HEIGHT = 3.4;
@@ -27,6 +30,7 @@ const GLOW = new THREE.PlaneGeometry(2 * GLOW_CM, 2 * GLOW_CM);
 
 const PHASE = /* glsl */ `
   uniform float uTime;
+  uniform float uAir;
   ${FLICKER_GLSL}
   float phaseHere() { return dot(modelMatrix[3].xyz, vec3(37.0, 11.0, 23.0)); }
 `;
@@ -55,6 +59,10 @@ const flameMaterial = new THREE.ShaderMaterial({
       float bend = vUp * vUp;
       p.x += bend * (0.3 * sin(uTime * 1.9 + phase) + 0.12 * sin(uTime * 7.3 + phase * 2.0 - vUp * 3.0));
       p.z += bend * (0.24 * sin(uTime * 1.5 + phase * 1.7) + 0.1 * sin(uTime * 6.1 + phase - vUp * 3.0));
+      // in moving air it is blown to one side, trembles and burns lower
+      p.x += bend * uAir * (1.0 + 0.45 * sin(uTime * 8.7 + phase));
+      p.z += bend * uAir * (0.5 + 0.35 * sin(uTime * 10.3 + phase * 1.3));
+      p.y *= 1.0 - 0.16 * uAir;
       vec4 at = modelViewMatrix * vec4(p, 1.0);
       vec3 n = normalize(normalMatrix * normal);
       vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-at.xyz);
@@ -148,6 +156,7 @@ const WAX = new THREE.CylinderGeometry(1, 1, 1, 24).translate(0, 0.5, 0);
 const ON_SCREEN = 1.3;
 const tick = (gl: THREE.WebGLRenderer) => {
   shared.uTime.value = lessMotion() ? 0 : (performance.now() / 1000) % 3600;
+  shared.uAir.value = lessMotion() ? 0 : airNow();
   shared.uBoost.value = ON_SCREEN / Math.max(0.05, gl.toneMappingExposure);
 };
 const seen = inView("flame", true);
@@ -157,8 +166,23 @@ const seen = inView("flame", true);
  * the scene unlit: lighting a candle then has no new shaders to wait for.
  */
 export function CandleFlame({ x, y, z = 0, r, waxCm, lit }: { x: number; y: number; z?: number; r: number; waxCm: number; lit: boolean }) {
+  const ref = React.useRef<THREE.Group>(null);
+  const size = React.useRef(lit ? 1 : 0);
+  const invalidate = useThree((s) => s.invalidate);
+  // it grows from the wick when it is lit, and sinks back when it is put out
+  React.useLayoutEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    fade(g, size.current, lit ? 1 : 0, (v) => {
+      size.current = v;
+      g.visible = v > 0.01;
+      g.scale.setScalar(Math.max(0.01, v));
+    });
+    invalidate();
+    return () => endFade(g);
+  }, [lit, invalidate]);
   return (
-    <group position={[x, y, z]} visible={lit}>
+    <group ref={ref} position={[x, y, z]}>
       <mesh position={[0, 0.5, 0]} scale={[1.6, 1.25, 1.6]} geometry={FLAME} material={flameMaterial} renderOrder={3} raycast={() => null} onBeforeRender={(gl) => { tick(gl); seen(); }} />
       <mesh position={[0, 2.6, 0]} geometry={GLOW} material={glowMaterial} renderOrder={4} raycast={() => null} onBeforeRender={tick} />
       <mesh position={[0, -waxCm + 0.05, 0]} scale={[r + 0.05, waxCm, r + 0.05]} geometry={WAX} material={waxMaterial} renderOrder={2} raycast={() => null} onBeforeRender={tick} />

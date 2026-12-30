@@ -12,7 +12,6 @@ import { PersonBody } from "../people/Person";
 import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { DoorHandle, DoorStyle, FurniturePlacement, PartId, SurfaceFinishId } from "@/lib/types";
 import { HEADBOARD_OAK, LINEN_WHITE } from "@/lib/furniture/parts";
 import { bedFrame, linenLook } from "@/lib/furniture/bedding";
@@ -24,12 +23,14 @@ import { UnitBody } from "./UnitBody";
 import { StyledFront, frontStyle } from "./StyledFront";
 import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
-import { archOutline, mirrorShape, type MirrorShape } from "@/lib/furniture/mirrorShape";
+import { archOutline, type MirrorShape } from "@/lib/furniture/mirrorShape";
+import { frameDepthCm, hasFrame, usualFinish } from "@/lib/furniture/frames";
 import { MirrorGlass } from "./MirrorGlass";
 import { RugModel } from "./RugModel";
 import { PlantModel } from "./PlantModel";
 import { useFoldPlanes } from "./foldWalls";
 import { foldGeometry } from "@/lib/furniture/plantFold";
+import { FramedMirror } from "./frame/FramedMirror";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { CASE_CM, TABLE_TOP_CM, dressingMirror, dressingTop, hasMirrorLights, tableDef } from "@/lib/furniture/dressingTable";
@@ -54,6 +55,8 @@ import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingT
 import { DressingModel } from "./dressing/DressingModel";
 import { OUTDOOR_LAMPS } from "@/lib/garden/lamps";
 import { CurtainRail } from "../CurtainRail";
+import { clothMaterial, hungFrom } from "../features/cloth";
+import { FOLD_REACH, pleatGeometry } from "../features/WindowDressing";
 import { GarageModel } from "./garage/GarageModel";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
 import { CarModel } from "../car/CarModel";
@@ -65,7 +68,7 @@ import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { showsLikely } from "@/lib/materials/likely";
 import { naturalMaterial, surfaceMaterial } from "../surfaceMaterials";
 import { SceneRoomContext, useHouseRoom } from "../houseContext";
-import { drapeAt, drapeRows, drapedByPiece, touching, type DrapedBox, type Hang } from "@/lib/drape";
+import { drapedByPiece, touching, type DrapedBox, type Hang } from "@/lib/drape";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CANDELA_TO_SCENE, TV_NITS, TV_PEAK_NITS, tvScreenIntensity, lightOf } from "@/lib/lighting";
 
@@ -105,8 +108,9 @@ type Mats = {
 const clothPart = (id: string, category: FurniturePlacement["category"]) => ["cushions", "scatter", "throw"].includes(id) || (id === "back" && ["diningChair", "barStool", "officeChair"].includes(category));
 
 function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
-  const mainId = p.finish?.main;
+  const mainId = p.finish?.main ?? usualFinish(p);
   const accentId = p.finish?.accent;
+  const framed = hasFrame(p);
   const mainPolish = p.finish?.mainPolish;
   const accentPolish = p.finish?.accentPolish;
   const own = p.params.parts;
@@ -139,9 +143,12 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       : make(p.color, mainId, { roughness: 0.95 });
     const softColor = "#" + main.clone().offsetHSL(0, -0.03, 0.05).getHexString();
     const darker = "#" + main.clone().offsetHSL(0, 0, -0.08).getHexString();
+    const gilt = make(p.color, mainId, { roughness: 0.6 });
+    // frames are gilded or lacquered rather than solid metal: with little to reflect, solid metal looks black on a wall
+    if (framed && gilt.metalness > 0.5) gilt.setValues({ metalness: gilt.metalness * 0.55, roughness: Math.max(0.3, gilt.roughness) });
     const accentPlain = { roughness: 0.45, metalness: isDark(p.accentColor) ? 0.3 : 0.05 };
     return {
-      main: make(p.color, mainId, { roughness: 0.6 }),
+      main: gilt,
       accent: make(p.accentColor, accentId, accentPlain, accentPolish),
       fabric,
       soft: photo ? fabric : make(softColor, mainId, { roughness: 0.95 }),
@@ -157,7 +164,7 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade]);
+  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade, framed]);
   React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
   // handles are drawn in `metal` by every model, so theirs is swapped here
   return React.useMemo(() => ({ ...mats, metal: parts.handles ?? mats.metal, part: (id, fallback) => parts[id] ?? fallback }), [mats, parts]);
@@ -410,10 +417,10 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const d = p.depthCm;
   const h = p.heightCm;
   const panelW = w * useGlide(DRAWN[p.params.drawn ?? "open"], { seconds: 1.6, whole: DRAWN.closed - DRAWN.open });
+  const sheer = !!p.params.sheer;
   // thin fabric lets the view and the light through
-  const net = React.useMemo(() => new THREE.MeshStandardMaterial({ color: p.color, roughness: 1, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }), [p.color]);
-  React.useEffect(() => () => net.dispose(), [net]);
-  const fabric = p.params.sheer ? net : m.fabric;
+  const fabric = React.useMemo(() => (sheer ? clothMaterial(p.color, { sheer }) : hungFrom(m.fabric)), [sheer, p.color, m.fabric]);
+  React.useEffect(() => () => fabric.dispose(), [fabric]);
   // the same folds however far they are drawn
   const folds = Math.max(3, Math.round((w * DRAWN.closed) / 9));
   const r = Math.min(d * 0.35, panelW / folds / 1.6);
@@ -421,40 +428,22 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const room = React.useContext(SceneRoomContext);
   // as text, so moving something elsewhere in the room doesn't make the fabric again
   const boxes = JSON.stringify(room ? drapedByPiece(room, p) : []);
-  // over a radiator or anything else in the way, all the folds of a curtain are one shape that bends over it
-  const draped = React.useMemo(() => {
-    const hang: Hang = { z: 4 + r, foldCm: r * 1.75, top: h - 4, bottom: 0 };
+  const depth = r * 2.4;
+  const heading = p.params.curtainHeading ?? "pinch";
+  const mid = w / 2 - panelW / 2;
+  const geos = React.useMemo(() => {
+    const hang: Hang = { z: z + d / 2, foldCm: depth * FOLD_REACH, top: h - 4, bottom: 0 };
     const over = touching(JSON.parse(boxes) as DrapedBox[], hang);
-    if (!over.length) return null;
-    const rows = drapeRows(over, hang);
-    return [-1, 1].map((side) => {
-      const mid = side * (w / 2 - panelW / 2);
-      const parts = Array.from({ length: folds }, (_, i) => {
-        const g = new THREE.CylinderGeometry(r, r * 1.15, h - 4, 10, rows.length - 1, true);
-        const x = mid - panelW / 2 + (i + 0.5) * (panelW / folds);
-        const pos = g.attributes.position;
-        const perRow = pos.count / rows.length;
-        for (let j = 0; j < pos.count; j++) {
-          const y = rows[Math.floor(j / perRow)];
-          const wide = (r * (1 + 0.15 * (1 - y / (h - 4)))) / Math.hypot(pos.getX(j), pos.getZ(j));
-          const px = x + pos.getX(j) * wide;
-          const lie = drapeAt(over, hang, px, y);
-          pos.setXYZ(j, px, y, z + (pos.getZ(j) * wide + (i % 2) * r * 0.6) * lie.folds + lie.out);
-          g.attributes.uv.setY(j, y / (h - 4));
-        }
-        return g;
-      });
-      const all = mergeGeometries(parts);
-      parts.forEach((g) => g.dispose());
-      all.computeVertexNormals();
-      return all;
-    });
-  }, [boxes, w, h, r, z, panelW, folds]);
-  React.useEffect(() => () => draped?.forEach((g) => g.dispose()), [draped]);
+    // the two sides are the same shape unless something is in the way
+    if (!over.length) return [pleatGeometry(panelW, h - 4, folds, depth, undefined, heading)];
+    return [-mid, mid].map((x) => pleatGeometry(panelW, h - 4, folds, depth, { boxes: over, hang, x }, heading));
+  }, [heading, boxes, h, d, z, depth, panelW, folds, mid]);
+  React.useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
   return (
     <group>
       <CurtainRail
-        hanging={p.params.curtainRail ?? "pole"}
+        hanging={heading === "eyelet" ? "pole" : (p.params.curtainRail ?? "pole")}
+        heading={heading}
         x0={-w / 2}
         x1={w / 2}
         min={-w / 2}
@@ -467,15 +456,8 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
         folds={folds}
         material={p.params.curtainRail === "track" ? m.accent : m.metal}
       />
-      {draped?.map((g, i) => <mesh key={i} geometry={g} material={fabric} castShadow={!p.params.sheer} receiveShadow />)}
-      {!draped && [-1, 1].map((side) => (
-        <group key={side} position={[side * (w / 2 - panelW / 2), 0, z]}>
-          {Array.from({ length: folds }, (_, i) => (
-            <mesh key={i} position={[-panelW / 2 + (i + 0.5) * (panelW / folds), (h - 4) / 2, (i % 2) * r * 0.6]} material={fabric} castShadow={!p.params.sheer} receiveShadow>
-              <cylinderGeometry args={[r, r * 1.15, h - 4, 10, 1, true]} />
-            </mesh>
-          ))}
-        </group>
+      {[-mid, mid].map((x, i) => (
+        <mesh key={i} geometry={geos[i] ?? geos[0]} material={fabric} position={[x, (h - 4) / 2, z]} castShadow={!sheer} receiveShadow />
       ))}
     </group>
   );
@@ -589,14 +571,13 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
 /* ---------------------------------- Others ---------------------------------- */
 
 function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
   const h = p.heightCm;
   const leaning = p.params.mount === "leaning";
-  const t = leaning ? 3 : Math.max(1, p.depthCm);
+  const t = frameDepthCm(p);
   // a leaning mirror stands on the floor with its top against the wall: the tilt follows from the depth
   const tilt = leaning ? Math.asin(Math.min(0.5, Math.max(0, (p.depthCm - t) / h))) : 0;
   const body = (
-    <MirrorBody w={w} h={h} d={t} shape={mirrorShape(p)} m={m} band={mirrorBand(p)} />
+    <FramedMirror p={p} d={t} m={m} />
   );
   if (!leaning) return <group position={[0, 0, -p.depthCm / 2 + t / 2]}>{body}</group>;
   return (
@@ -604,13 +585,6 @@ function Mirror({ p, m }: { p: FurniturePlacement; m: Mats }) {
       {body}
     </group>
   );
-}
-
-/** Width of a mirror's frame, or undefined for the usual one. */
-function mirrorBand(p: FurniturePlacement) {
-  const small = Math.min(p.widthCm, p.heightCm);
-  const style = p.params.frameWidth ?? "standard";
-  return style === "none" ? 0.4 : style === "slim" ? Math.min(1.5, small * 0.04) : style === "wide" ? Math.min(9, small * 0.14) : undefined;
 }
 
 function MirrorBody({ w, h, d, shape, m, band }: { w: number; h: number; d: number; shape: MirrorShape; m: Mats; band?: number }) {

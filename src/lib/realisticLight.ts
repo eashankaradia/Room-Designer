@@ -1,8 +1,9 @@
-import type { ArchitecturalFeature, DoorGlazing, Room, RoomLighting, WindowDressing } from "./types";
+import type { ArchitecturalFeature, DoorGlazing, GlassKind, Room, RoomLighting, WindowDressing } from "./types";
 import { surfaceM2, wallsOf, type ShapeRoom } from "./geometry/shape";
 import { wallFrame, type Rect, type WallFrame } from "./geometry/room";
 import { dressingOpenness, sunPlanAzimuth } from "./daylight";
 import { alcoveOf } from "./windowAlcove";
+import { glassLets } from "./joineryChoices";
 
 /**
  * Realistic daylight: only what comes in through the glass.
@@ -41,8 +42,10 @@ export interface Aperture {
   wall: string;
   /** Glass rectangle on the wall, wall-local cm (u along the wall, y up). */
   rect: Rect;
-  /** Share of light that gets past curtains and blinds, 0..1. */
+  /** Share of light that gets past curtains, blinds and any tint in the glass, 0..1. */
   openness: number;
+  /** The same for curtains and blinds alone, when the glass isn't clear. */
+  uncovered?: number;
   /** Blinds come down from the top; curtains close in from the sides. */
   closesFrom: "top" | "sides" | null;
   /** How far behind the wall's face the glass is, for a window in an alcove: its sides then get in the way of light from the side. */
@@ -63,14 +66,16 @@ function closesFrom(d: WindowDressing | undefined): Aperture["closesFrom"] {
   return BLINDS.has(d.kind) ? "top" : "sides";
 }
 
+const letIn = (uncovered: number, glass: GlassKind | undefined) => (glass ? { openness: uncovered * glassLets(glass), uncovered } : { openness: uncovered });
+
 /** Every pane of glass in the room that lets daylight in. */
 export function apertures(room: Pick<Room, "features">): Aperture[] {
   const out: Aperture[] = [];
   for (const f of room.features as ArchitecturalFeature[]) {
     if (f.type === "window") {
-      out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing), ...(alcoveOf(f) ? { setBackCm: alcoveOf(f) } : {}) });
+      out.push({ featureId: f.id, kind: "window", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, ...letIn(dressingOpenness(f.dressing), f.glass), closesFrom: closesFrom(f.dressing), ...(alcoveOf(f) ? { setBackCm: alcoveOf(f) } : {}) });
     } else if (f.type === "bayWindow") {
-      out.push({ featureId: f.id, kind: "bay", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, openness: dressingOpenness(f.dressing), closesFrom: closesFrom(f.dressing) });
+      out.push({ featureId: f.id, kind: "bay", wall: f.wall, rect: { x0: f.offsetCm, x1: f.offsetCm + f.widthCm, y0: f.elevationCm, y1: f.elevationCm + f.heightCm }, ...letIn(dressingOpenness(f.dressing), f.glass), closesFrom: closesFrom(f.dressing) });
     } else if (f.type === "door" && ((f.leadsOutside && !f.sharedId) || f.toGarden) && f.glazing && f.glazing !== "none") {
       // only a front or back door lets daylight in; a door into the rest of the house doesn't
       // leaves as the 3D model builds them: inside the lining, split evenly
@@ -81,7 +86,7 @@ export function apertures(room: Pick<Room, "features">): Aperture[] {
       for (let i = 0; i < f.leaves; i++) {
         const cx = f.offsetCm + lining + leafW * (i + 0.5);
         const half = (leafW * g.w) / 2;
-        out.push({ featureId: f.id, kind: "door", wall: f.wall, rect: { x0: cx - half, x1: cx + half, y0: f.elevationCm + 1 + leafH * g.y0, y1: f.elevationCm + 1 + leafH * g.y1 }, openness: 1, closesFrom: null });
+        out.push({ featureId: f.id, kind: "door", wall: f.wall, rect: { x0: cx - half, x1: cx + half, y0: f.elevationCm + 1 + leafH * g.y0, y1: f.elevationCm + 1 + leafH * g.y1 }, ...letIn(1, f.glass), closesFrom: null });
       }
     }
   }
@@ -95,12 +100,13 @@ export function apertures(room: Pick<Room, "features">): Aperture[] {
  * light is stopped.
  */
 export function uncoveredRect(a: Aperture): Rect | null {
-  if (a.openness >= 0.999 || !a.closesFrom) return a.rect;
-  if (a.openness <= 0.02) return null;
+  const open = a.uncovered ?? a.openness;
+  if (open >= 0.999 || !a.closesFrom) return a.rect;
+  if (open <= 0.02) return null;
   const { x0, x1, y0, y1 } = a.rect;
-  if (a.closesFrom === "top") return { x0, x1, y0, y1: y0 + (y1 - y0) * a.openness };
+  if (a.closesFrom === "top") return { x0, x1, y0, y1: y0 + (y1 - y0) * open };
   const mid = (x0 + x1) / 2;
-  const half = ((x1 - x0) / 2) * a.openness;
+  const half = ((x1 - x0) / 2) * open;
   return { x0: mid - half, x1: mid + half, y0, y1 };
 }
 

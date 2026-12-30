@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { houseFromOutside } from "../src/lib/garden/outside";
-import { facingOf, frontOf, isSeen, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withWalls } from "../src/lib/exterior/design";
+import { entranceOf, facingOf, frontOf, isSeen, openingLooks, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withOpeningLooks, withWalls } from "../src/lib/exterior/design";
 import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
 import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
 import { completeRoof, LEAN_RISE_CM, roofParts, slopeOf } from "../src/lib/exterior/roof";
+import { detailBrick, trimOf, trimsFor, withTrim, withTrimOnWindows } from "../src/lib/exterior/trim";
 import { useProjectStore } from "../src/lib/store/projectStore";
-import type { ExteriorDesign, Room } from "../src/lib/types";
+import { daylightLux, glazing } from "../src/lib/daylight";
+import { apertures, uncoveredRect } from "../src/lib/realisticLight";
+import type { ExteriorDesign, Room, WindowFeature } from "../src/lib/types";
 
 const room = (id: string, xCm: number, level = 0, over: Partial<Room> = {}): Room => ({ ...createRoom("home", { ...DEFAULT_ROOM_INPUT, name: id, lengthCm: 400, widthCm: 300, ceilingHeightCm: 240 }), id, house: { xCm, zCm: 0, rotationDeg: 0, level }, wallThicknessCm: 12, features: [], ...over });
 const win = (id: string, wall: string) => ({ type: "window", id, wall, label: id, offsetCm: 100, widthCm: 120, elevationCm: 90, heightCm: 110, paneColumns: 2, paneRows: 1, sillDepthCm: 4, frameColor: "#ffffff" }) as Room["features"][number];
@@ -23,6 +26,15 @@ describe("the sides of the house", () => {
     expect(sideFacing("west", "south")).toBe("left");
     expect(sideFacing("east", "south")).toBe("right");
     for (const s of ["front", "back", "left", "right"] as const) expect(sideFacing(facingOf(s, "east"), "east")).toBe(s);
+  });
+
+  it("finds the front door, on the outside of its wall", () => {
+    const outside = houseFromOutside(home(), [], true);
+    const at = entranceOf(outside, "south")!;
+    expect(at.way).toBe("west");
+    expect(at.x).toBeCloseTo(-12);
+    expect(at.z).toBeGreaterThan(0);
+    expect(entranceOf(outside.filter((r) => r.room.id === "b"), "south")).toBeNull();
   });
 
   it("reaches the walls that are seen, and never one between two rooms", () => {
@@ -153,5 +165,69 @@ describe("schemes", () => {
     state().addExterior("home", "x", readyMadeFor(READY_MADE[4], state().rooms, houseFromOutside(state().rooms, [], true)));
     state().setOpenings("home", { frameColor: "#000000" });
     expect(JSON.stringify(sizes())).toBe(before);
+  });
+});
+
+describe("trimmings", () => {
+  const w1 = win("w1", "south") as Extract<Room["features"][number], { type: "window" }>;
+  const w2 = win("w2", "north") as typeof w1;
+  const front = door("front", "west") as Extract<Room["features"][number], { type: "door" }>;
+
+  it("a house nobody has trimmed keeps its stone sills and nothing else", () => {
+    expect(trimOf(red, w1, 0)).toMatchObject({ sill: "stone", head: "none", surround: "none", canopy: "none" });
+    expect(trimOf(red, front, 0)).toMatchObject({ sill: "none", head: "none", canopy: "none" });
+  });
+
+  it("only offers and draws what an opening can have", () => {
+    expect(trimsFor(w1, 0).canopies).toEqual([]);
+    expect(trimsFor(front, 0).canopies).toContain("porch");
+    // nothing for its posts to stand on upstairs
+    expect(trimOf(withTrim(red, "front", { canopy: "porch" }), front, 1).canopy).toBe("none");
+    expect(trimOf(withTrim(red, "w1", { sill: "slate" }), { ...w1, elevationCm: 0 }, 0).sill).toBe("none");
+  });
+
+  it("one window's details can go on all of them, and leave the doors and their canopies alone", () => {
+    const doors = { ...w1, id: "patio", style: "frenchDoors" as const, elevationCm: 0 };
+    let d = withTrim(withTrim(withTrim(red, "w1", { head: "soldier", sill: "brick" }), "w2", { head: "stone" }), "front", { surround: "pilasters" });
+    d = withTrim(d, "patio", { canopy: "flat", head: "stone" });
+    d = withTrimOnWindows(d, "w1", ["w1", "w2", "patio"]);
+    for (const w of [w1, w2]) expect(trimOf(d, w, 0)).toMatchObject({ head: "soldier", sill: "brick" });
+    expect(trimOf(d, front, 0)).toMatchObject({ surround: "pilasters", head: "none" });
+    expect(trimOf(d, doors, 0)).toMatchObject({ canopy: "flat", head: "soldier" });
+    expect(withTrim(withTrim(red, "w1", { head: "stone" }), "w1", null).trims).toBeUndefined();
+  });
+
+  it("detail bricks match a brick wall, and are red on any other", () => {
+    expect(detailBrick({ material: "buffBrick", color: "#c7a977" })).toMatchObject({ material: "buffBrick", color: "#c7a977" });
+    expect(detailBrick({ material: "smoothRender", color: "#ffffff" }).material).toBe("redBrick");
+  });
+});
+
+describe("frames and glass", () => {
+  const w1 = home()[0].features[0] as WindowFeature;
+  it("a scheme puts back the material of its windows, and never touches their glass", () => {
+    const rooms = home().map((r) => ({ ...r, features: r.features.map((f) => (f.type === "window" ? { ...f, finish: "oak" as const, frame: "slim" as const, glass: "frosted" as const } : f)) }));
+    const looks = openingLooks(rooms);
+    const grey = READY_MADE.find((r) => r.metal)!;
+    const dressed = withOpeningLooks(rooms, readyMadeFor(grey, rooms, houseFromOutside(rooms, [], true)).openings);
+    expect(dressed[0].features[0]).toMatchObject({ metal: true, frame: "slim", glass: "frosted", frameColor: grey.windows });
+    expect((dressed[0].features[0] as WindowFeature).finish).toBeUndefined();
+    const back = withOpeningLooks(dressed, JSON.parse(JSON.stringify(looks)));
+    expect(back[0].features[0]).toMatchObject({ finish: "oak", frame: "slim", glass: "frosted" });
+    expect((back[0].features[0] as WindowFeature).metal).toBeUndefined();
+    // schemes saved before there were materials leave them as they are
+    expect(withOpeningLooks(rooms, { w1: { frameColor: "#ffffff" } })[0]).toBe(rooms[0]);
+  });
+
+  it("tinted glass lets in less light, but is no less uncovered", () => {
+    const r = home()[0];
+    const tinted = { ...r, features: [{ ...w1, glass: "tinted" as const }] };
+    const clear = { ...r, features: [w1] };
+    expect(daylightLux(tinted, 1).lux / daylightLux(clear, 1).lux).toBeCloseTo(0.55);
+    expect(glazing(tinted).openness).toBe(1);
+    const [a] = apertures(tinted);
+    expect(a.openness).toBeCloseTo(0.55);
+    expect(uncoveredRect({ ...a, closesFrom: "top" })).toEqual(a.rect);
+    expect(apertures(clear)[0]).not.toHaveProperty("uncovered");
   });
 });

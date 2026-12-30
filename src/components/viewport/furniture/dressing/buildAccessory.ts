@@ -102,7 +102,7 @@ const RECIPES: Record<DressingDecor, Recipe> = {
 
   foldedClothes(k, { w, d, h }) {
     const others = ["#e9e2d5", "#7d2f35", "#39463d"];
-    foldedStack(k, 0, 0, 0, w, d, h, (i) => (i % 2 === 0 ? { mat: "fabric", color: C } : i % 4 === 1 ? { mat: "accent", color: C } : { mat: "cloth", color: others[i % 3] }));
+    foldedStack(k, 0, 0, 0, w, d, h, (i) => (i % 2 === 0 ? { mat: "fabric", color: C } : i % 4 === 1 ? { mat: "accent", color: C } : { mat: "knit", color: others[i % 3] }));
   },
 
   jewelleryBox(k, { w, d, h }) {

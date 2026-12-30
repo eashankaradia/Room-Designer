@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { DressingKind, FurniturePlacement } from "@/lib/types";
 import { CLEAR_UNDER_COATS, DRESSING_BY_KIND, dressingShelving } from "@/lib/furniture/dressing";
+import { CUTS, draped, garment } from "./garments";
 import { DARK, GOLD, bag, bagColor, clothesColor, dressKit, foldedStack, hangRow, hat, loft, pair, placeAt, shoeRow, slab, type DressKit, type DressMat, type V3 } from "./shapes";
 
 /**
@@ -60,7 +61,7 @@ const unit: Recipe = (k, s, p) => {
   }
   if (!s.full) return;
   const half = Math.min(21, s.d / 2 - 3);
-  const jumper = (seed: number) => (i: number) => ({ mat: "cloth" as const, color: clothesColor(seed + i * 5) });
+  const jumper = (seed: number) => (i: number) => ({ mat: (seed + i) % 3 === 2 ? ("woven" as const) : ("knit" as const), color: clothesColor(seed + i * 5) });
   lay.rails.forEach((r, i) => {
     const kinds = kind === "unitLong" ? (["coat", "dress"] as const) : i === 0 ? (["shirt"] as const) : (["trousers", "shirt"] as const);
     // over the shoes on the floor of a long unit
@@ -185,8 +186,7 @@ const RECIPES: Record<DressingKind, Recipe> = {
       else if (what === 1) hat(k, new THREE.Matrix4().compose(new THREE.Vector3(x, y - 8, back + 2.4), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), new THREE.Vector3(1, 1, 1)), 31, 29, 11, { mat: "cloth", color: "#d3bc97" }, { mat: "cloth", color: DARK });
       else if (what === 2) {
         // a scarf, over the peg
-        for (const [dx, len, dz] of [[-2.2, h - board - 1, 0.6], [2, (h - board) * 0.8, -0.8]] as const) slab(k, "cloth", "#7d2f35", [[-2.6, 0], [2.6, 0], [3.4, -len], [-3.4, -len]], 1.4, placeAt(x + dx, y + 1.6, z + dz), 0.4);
-        k.pad("cloth", "#7d2f35", x - 5, x + 5, y - 1, y + 3.2, z - 1.4, z + 2.4, 1.6);
+        draped(k, { mat: "knit", color: "#7d2f35" }, -4.6, 4.6, h - board - 1, (h - board) * 0.78, { bar: 1.1, thick: 0.8, folds: 0.7, seed: i, m: placeAt(x, y + 1.4, z + 0.8) });
       } else if (what === 3) hung(k, x, y + 1, z, bagColor(2), Math.min(26, h * 0.5));
       else {
         // belts
@@ -250,9 +250,7 @@ const RECIPES: Record<DressingKind, Recipe> = {
     for (let i = 0; i < 3; i++) hook((i / 3) * Math.PI * 2 + Math.PI / 2, h * 0.6, r * 0.6);
     if (!full) return;
     // a coat on one side, a bag on the other, a hat on top of a hook
-    const coat = dressKit(3);
-    slab(coat, "cloth", "#b08c63", [[-6, 0], [6, 0], [15, -6], [18, -58], [13, -60], [11, -20], [14, -98], [-14, -98], [-11, -20], [-13, -60], [-18, -58], [-15, -6]], 7, placeAt(0, 0, -3.5), 2.4);
-    k.absorb(coat, new THREE.Matrix4().compose(new THREE.Vector3(-r * 0.42, h - 14, r * 0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.85, 0)), new THREE.Vector3(0.86, 1, 1)));
+    garment(k, "coat", "#b08c63", Math.min(19, r * 0.86), Math.min(100, h - 30), new THREE.Matrix4().compose(new THREE.Vector3(-r * 0.42, h - 13, r * 0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.85, 0)), new THREE.Vector3(1, 1, 1)), 4, 1.3);
     hung(k, r * 0.55, h - 14, r * 0.35, bagColor(1), 32);
     hat(k, new THREE.Matrix4().compose(new THREE.Vector3(r * 0.1, h - 13, r * 0.62), new THREE.Quaternion().setFromEuler(new THREE.Euler(1.1, 0, 0)), new THREE.Vector3(1, 1, 1)), 28, 27, 11, { mat: "cloth", color: "#5a5048" }, { mat: "cloth", color: "#2b2523" });
   },
@@ -314,12 +312,15 @@ const RECIPES: Record<DressingKind, Recipe> = {
     for (const s of [-1, 1]) k.rod("metal", C, [s * x, 2, d * 0.18], [s * x, 7, d * 0.18], 0.8);
     k.box("main", C, -x - 2, x + 2, h * 0.7, h * 0.7 + 1.4, -d * 0.2, d * 0.18);
     for (const z of [-d * 0.2, d * 0.18 - 0.8]) k.box("main", C, -x - 2, x + 2, h * 0.7, h * 0.7 + 3, z, z + 0.8);
-    slab(k, "main", C, [[-w / 2, -8], [-w / 2 + 3, -9.4], [-6, -2.6], [6, -2.6], [w / 2 - 3, -9.4], [w / 2, -8], [6, 0], [-6, 0]], 4.6, placeAt(0, h, -d * 0.16 - 2.3), 0.8);
+    // narrower under a jacket, which is then as wide as the stand
+    const arm = full ? w / 2 - 5.5 : w / 2;
+    const drop = full ? 6.4 : 8;
+    slab(k, "main", C, [[-arm, -drop], [-arm + 3, -drop - 1.4], [-6, -2.6], [6, -2.6], [arm - 3, -drop - 1.4], [arm, -drop], [6, 0], [-6, 0]], full ? 3 : 4.6, placeAt(0, full ? h - 1.4 : h, -d * 0.16 - (full ? 1.5 : 2.3)), 0.8);
     if (!full) return;
     // tomorrow's outfit: a jacket, trousers over the bar, shoes and a watch
     const z = -d * 0.16;
-    slab(k, "cloth", "#39434f", [[-5, 0], [5, 0], [w / 2 - 2.6, -8], [w / 2 - 1.2, -52], [w / 2 - 6, -52], [w / 2 - 8, -20], [w / 2 - 6, -66], [-w / 2 + 6, -66], [-w / 2 + 8, -20], [-w / 2 + 6, -52], [-w / 2 + 1.2, -52], [-w / 2 + 2.6, -8]], 6.4, placeAt(0, h - 1.6, z - 4.6 - 2.6), 1.6);
-    slab(k, "cloth", "#6b7480", [[-x + 3, 0], [x - 3, 0], [x - 4, -h * 0.42], [-x + 4, -h * 0.42]], 3.4, placeAt(0, h * 0.58 + 1.6, z + 0.6), 0.7);
+    garment(k, { ...CUTS.jacket, slope: 6 }, "#39434f", w / 2, 68, placeAt(0, h + 0.4, z), 3, 2.2);
+    draped(k, { mat: "woven", color: "#6b7480" }, -x + 4, x - 4, h * 0.42, h * 0.38, { bar: 1.1, thick: 0.9, folds: 0.25, seed: 5, crease: true, m: placeAt(0, h * 0.58, z) });
     pair(k, "flats", 0, 3, d * 0.1, 27, { mat: "leather", color: "#5b3420" }, { mat: "leather", color: "#2a1d16" }, 5.4);
     k.ring("leather", "#3a2a20", [x * 0.4, h * 0.7 + 2.2, 0], 2.6, 0.55, { rot: [Math.PI / 2, 0, 0], seg: 20 });
     k.drum("shiny", GOLD, [x * 0.4, h * 0.7 + 2.2, 2.6], 1.5, 0.7, 16);

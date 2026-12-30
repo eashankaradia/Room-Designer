@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { useLiveOpen } from "../people/liveOpen";
 import { ease, easeLights, lessMotion, pictureHeld } from "../motion";
 import { touchShadows } from "../redraw";
+import { stirAir } from "@/lib/furniture/air";
 
 /**
  * Doors take a moment to open and shut. Where each one is right now is kept
@@ -55,6 +56,7 @@ export function sendDoor(key: string, to: number, seconds = GARAGE_SECONDS) {
   if (!m || lessMotion()) return void doors.set(key, { from: to, to, gone: Infinity, counted: null, seconds });
   doors.set(key, { from: doorNow(key, to).open, to, gone: 0, counted: null, seconds });
   easeLights();
+  stirAir(0.9);
   setClosing(key, to < 0.01);
 }
 

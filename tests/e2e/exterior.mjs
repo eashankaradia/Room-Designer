@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// ROOFS=1 only takes pictures of roofs, LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, WINDOWS=1 of window frames and glass, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -69,6 +69,102 @@ if (process.env.ROOFS === "1") {
   await browser.close();
   process.exit(0);
 }
+if (process.env.TRIMS === "1") {
+  const sets = [
+    { wall: "redBrick", color: "#a4553c", band: { style: "stone" }, roof: { shape: "gable", covering: "slate" }, windowTrim: { sill: "stone", head: "keystone" }, trims: { front: { canopy: "porch", head: "stone" } }, look: "georgian" },
+    { wall: "buffBrick", color: "#c7a977", band: { style: "brick" }, roof: { shape: "hip" }, windowTrim: { sill: "brick", head: "soldier" }, trims: { front: { canopy: "pitched", head: "soldier" } }, look: "boarded" },
+    { wall: "smoothRender", color: "#eceae3", windowTrim: { sill: "slate", surround: "band", surroundColor: "#a5a39d" }, trims: { front: { surround: "pilasters", canopy: "none" } }, look: "ribbed" },
+    { wall: "redBrick", color: "#a4553c", windowTrim: { sill: "timber", head: "timber" }, trims: { front: { canopy: "flat", canopyColor: "#383e42" } }, look: "smooth" },
+  ];
+  for (const [i, s] of sets.entries()) {
+    await page.evaluate((s) => {
+      const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+      const { rooms, projects } = raw.state;
+      const { wall, color, look, ...design } = s;
+      const p = projects.find((x) => x.id === rooms[0].projectId);
+      p.exteriors = [{ id: "t", name: "Trims", createdAt: "", design: { wall: { material: wall, color }, front: "south", ...design } }];
+      p.activeExteriorId = "t";
+      const living = rooms.find((r) => r.id === "living");
+      living.features = [{ type: "door", id: "garage", label: "Garage door", wall: "south", offsetCm: 80, widthCm: 240, heightCm: 210, elevationCm: 0, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#e6e4dd", garage: { opens: "sectional", look, windows: look === "georgian" }, leadsOutside: true }];
+      localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+    }, s);
+    await page.reload();
+    await settle(2500);
+    if (!(await page.getByTestId("exterior-canvas").count())) {
+      await page.getByRole("button", { name: "House", exact: true }).first().click();
+      await page.getByRole("radio", { name: "Exterior" }).click();
+    }
+    await settle(3500);
+    await shot(`trims-${i}-corner`);
+    await from("Front");
+    await shot(`trims-${i}-front`);
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
+if (process.env.WINDOWS === "1") {
+  // window and door choices as they look from outside
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+    const { rooms, projects } = raw.state;
+    const p = projects.find((x) => x.id === rooms[0].projectId);
+    p.exteriors = [{ id: "t", name: "Windows", createdAt: "", design: { wall: { material: "redBrick", color: "#a4553c" }, front: "south" } }];
+    p.activeExteriorId = "t";
+    const of = (id) => rooms.find((r) => r.id === id);
+    const w = (id, offsetCm, more) => ({ ...of("small").features[0], id, label: id, offsetCm, widthCm: 110, elevationCm: 80, heightCm: 130, frameColor: "#f4f3ef", ...more });
+    of("living").features = [w("slim", 20, { frame: "slim", metal: true, frameColor: "#383e42" }), w("oak", 155, { frame: "wide", finish: "oak", frameColor: "#c19a6b", glass: "frosted" }), w("leaded", 290, { glass: "leaded" })];
+    of("bed").features = [w("georgian", 20, { paneColumns: 4, paneRows: 3 }), w("sash", 155, { opens: "sash", paneColumns: 1, paneRows: 2 }), w("tinted", 290, { glass: "tinted", opens: "fixed", paneColumns: 1 })];
+    Object.assign(of("hall").features[0], { design: "six", finish: "oak", color: "#a87a4c", handle: "knob", handleFinish: "brass", glazing: "top", glass: "leaded" });
+    localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+  });
+  await page.reload();
+  await settle(2500);
+  if (!(await page.getByTestId("exterior-canvas").count())) {
+    await page.getByRole("button", { name: "House", exact: true }).first().click();
+    await page.getByRole("radio", { name: "Exterior" }).click();
+  }
+  await settle(3500);
+  await from("Front");
+  const b = await canvas.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -400);
+  await settle(2500);
+  await shot("windows-front");
+  await from("Back");
+  await shot("windows-back");
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
+if (process.env.PRESENT) {
+  // PRESENT=<moment> takes the pictures at that time of day only
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+    const p = raw.state.projects.find((x) => x.id === raw.state.rooms[0].projectId);
+    p.exteriors = [{ id: "t", name: "Shown", createdAt: "", design: { wall: { material: "redBrick", color: "#a4553c", pattern: "flemish" }, front: "south", roof: { shape: "gable", covering: "slate", chimneys: 1 }, windowTrim: { head: "stone" }, trims: { front: { canopy: "porch" } } } }];
+    p.activeExteriorId = "t";
+    localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+  });
+  await page.reload();
+  await settle(2500);
+  if (!(await page.getByTestId("exterior-canvas").count())) {
+    await page.getByRole("button", { name: "House", exact: true }).first().click();
+    await page.getByRole("radio", { name: "Exterior" }).click();
+  }
+  await page.getByRole("button", { name: "Present", exact: true }).click();
+  const bar = page.getByTestId("house-present-bar");
+  await bar.getByRole("radio", { name: process.env.PRESENT }).click();
+  await settle(3000);
+  for (const s of ["Corner", "Front", "Front door", "Back", "From above"]) {
+    await bar.getByRole("button", { name: s, exact: true }).click();
+    await settle(3000);
+    await shot(`present-${process.env.PRESENT}-${s}`.toLowerCase().replaceAll(" ", "-"));
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
 if (looks) {
   for (const s of phone ? ["Front", "Left"] : ["Front", "Back", "Left", "Right"]) { await from(s); await shot(`plain-${s.toLowerCase()}`); }
   await from("Corner");
@@ -119,9 +215,30 @@ check(!(await design()).design.walls, "reset puts them back to the rest of the h
 check(await tapUntil(/(window|door), (living|hall|bed|small)/i, grid), "tapping a window or door opens its colour");
 check(await tapUntil(/window, (living|bed|small)/i, grid), "a window can be tapped");
 await panel.getByRole("group", { name: "Frame colour" }).getByRole("button", { name: "Anthracite grey", exact: true }).click();
-await panel.getByRole("button", { name: "Use on every window" }).click();
+await panel.getByRole("button", { name: "Use this frame on every window" }).click();
 await settle(600);
 check((await feature("Bathroom window")).frameColor === "#383e42" && (await feature("Living window")).frameColor === "#383e42", "a frame colour can go on every window");
+await panel.getByRole("combobox", { name: "Material" }).click();
+await page.getByRole("option", { name: "Aluminium" }).click();
+await panel.getByRole("radio", { name: "Slim" }).click();
+await panel.getByRole("radio", { name: "Frosted" }).click();
+await panel.getByRole("button", { name: "Use this frame on every window" }).click();
+await settle(600);
+const bathroom = await feature("Bathroom window");
+check(bathroom.metal === true && bathroom.frame === "slim" && !bathroom.glass, "so can its material and thickness, while its glass stays its own");
+const details = page.getByTestId("exterior-details");
+for (const [name, choice] of [["Above it", "Upright bricks"], ["Outside sill", "Brick on edge"]]) {
+  await details.getByLabel(name).click();
+  await page.getByRole("option", { name: choice }).click();
+}
+await panel.getByRole("button", { name: "Use these details on every window" }).click();
+await settle(600);
+check((await design()).design.windowTrim.head === "soldier" && (await design()).design.windowTrim.sill === "brick", "bricks over a window and a brick sill can go on every window");
+check(await tapUntil(/front door, hall/i, [0.7, 0.65, 0.6, 0.75].flatMap((v) => [0.65, 0.7, 0.6, 0.75].map((u) => [u, v]))), "the front door can be tapped");
+await details.getByRole("radio", { name: "Porch" }).click();
+await settle(600);
+check((await design()).design.trims.front.canopy === "porch" && !(await design()).design.trims["Living window"], "a porch goes on that door only");
+await shot("porch");
 const first = await design();
 
 await panel.getByRole("button", { name: /Light render/i }).click();
@@ -144,6 +261,20 @@ await settle();
 d = await design();
 check(d.design.roof.shape === "gable" && d.design.roof.covering === "slate", "the roof can be given a shape and slates");
 for (const s of ["Back", "Left", "Right", "Everything"]) { await from(s); await shot(s.toLowerCase()); }
+const kept = JSON.stringify((await saved()).rooms);
+await page.getByRole("button", { name: "Present", exact: true }).click();
+const bar = page.getByTestId("house-present-bar");
+await bar.waitFor();
+check((await panel.count()) === 0 && (await page.getByRole("radio", { name: "Exterior" }).isVisible()) === false, "presenting leaves only the house and its own buttons");
+await bar.getByRole("radio", { name: "Night" }).click();
+await bar.getByRole("button", { name: "Front door", exact: true }).click();
+await settle(3000);
+await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}present.png` });
+const [file] = await Promise.all([page.waitForEvent("download"), bar.getByRole("button", { name: "Save a picture" }).click()]);
+check(/\.jpg$/.test(file.suggestedFilename()), "a picture of the view can be saved");
+await page.keyboard.press("Escape");
+await panel.waitFor();
+check(JSON.stringify((await saved()).rooms) === kept, "Escape goes back to designing, and nothing about the home has changed");
 await page.getByRole("radio", { name: "All rooms in 3D" }).click();
 await settle(9000);
 await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}rooms.png` });
