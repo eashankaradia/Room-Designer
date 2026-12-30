@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
 import { turnSitters } from "../furniture/swivel";
+import { combinedRooms } from "../garden/combine";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import { changeRoom, type RoomChange } from "../roomControls";
@@ -91,6 +92,8 @@ export interface ProjectState {
   setBoundary: (roomId: string, wall: WallId | null, boundary: Boundary) => void;
   updateRoom: (id: string, patch: Partial<Omit<Room, "id" | "projectId" | "features">>) => void;
   duplicateRoom: (id: string) => string | null;
+  /** Make a front garden and a driveway one place, the driveway being one already there or one just drawn. False when they don't meet. */
+  combineOutside: (gardenId: string, drive: Room) => boolean;
   deleteRoom: (id: string) => void;
   setActiveRoom: (id: string | null) => void;
   /** Set the default finish (wall = null) or one wall's override (finish = null removes the override). */
@@ -476,6 +479,14 @@ export const useProjectStore = create<ProjectState>()(
           };
           set((s) => ({ rooms: [...s.rooms, copy], activeRoomId: copy.id }));
           return copy.id;
+        },
+        combineOutside: (gardenId, drive) => {
+          const { rooms } = get();
+          const there = rooms.some((r) => r.id === drive.id);
+          const next = combinedRooms(there ? rooms : [...rooms, drive], gardenId, drive.id, !there);
+          if (!next) return false;
+          set((s) => ({ rooms: next, activeRoomId: gardenId, inspiration: s.inspiration.map((p) => (p.roomId === drive.id ? { ...p, roomId: gardenId } : p)) }));
+          return true;
         },
         deleteRoom: (id) =>
           set((s) => {
