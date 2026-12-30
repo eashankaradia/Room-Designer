@@ -936,6 +936,15 @@ export interface ProceduralParams {
   hanging?: boolean;
   /** Home items (decoration): what the thing is. Left out, a plain vase. */
   decor?: DecorKind;
+  /** Vases and flowers, candles, ornaments, fruit bowls: which one (left out, the first of each list in lib/furniture/ornaments.ts). */
+  vaseShape?: VaseShape;
+  flowerKind?: FlowerKind;
+  candleKind?: CandleKind;
+  ornament?: OrnamentKind;
+  bowlFill?: BowlFill;
+  /** Books: how a row of them stands, and how many are in a stack. */
+  bookLay?: BookLay;
+  bookCount?: number;
   /** Things for every room of the house (household): what the piece is. */
   household?: HouseholdKind;
   /** Garage storage: which kind (see lib/furniture/garage.ts). Its bays, lockers or bikes across are `sections`, its shelves or drawers high `shelves`. */
@@ -1233,6 +1242,7 @@ export type DecorKind =
   | "booksRow"
   | "photoFrame"
   | "vase"
+  | "ornament"
   | "flowers"
   | "candles"
   | "bowl"
@@ -1500,7 +1510,14 @@ export type PlantSpecies =
   | "succulents"
   | "cactus";
 export type PlantSize = "small" | "medium" | "tall";
-export type PotStyle = "cylinder" | "tapered" | "terracotta" | "basket" | "bowl" | "tray";
+export type PotStyle = "cylinder" | "tapered" | "ribbed" | "rounded" | "square" | "footed" | "terracotta" | "basket" | "bowl" | "tray";
+export type VaseShape = "classic" | "bottle" | "cylinder" | "globe" | "urn" | "ribbed";
+export type FlowerKind = "roses" | "tulips" | "daisies" | "eucalyptus" | "pampas";
+export type CandleKind = "pillars" | "dinner" | "jars" | "tealights";
+export type OrnamentKind = "knot" | "arches" | "stones" | "birds" | "ball";
+export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
+/** A row of books: all upright, leaning here and there, or with a few lying flat among them. */
+export type BookLay = "upright" | "leaning" | "mixed";
 /** Ready-made wall art pictures. */
 export type ArtDesign = "abstract" | "botanical" | "landscape" | "geometric" | "lineArt" | "sunsetArch" | "coastal" | "brushwork";
 
