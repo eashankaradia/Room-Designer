@@ -49,6 +49,23 @@ export function frontOf(rooms: Room[], chosen?: HouseFacing): HouseFacing {
   return "south";
 }
 
+/** The front door: the middle of it on the outside of its wall (house plan, cm), and the way it faces. One on the front of the house if there is one. */
+export function entranceOf(outside: OutsideRoom[], front: HouseFacing): { x: number; z: number; way: HouseFacing } | null {
+  const doors = outside
+    .filter((r) => r.room.house.level === 0 && !r.room.outside)
+    .flatMap((r) =>
+      r.walls.flatMap((w) =>
+        w.features.flatMap((f) => {
+          if (f.type !== "door" || f.garage) return [];
+          const { a, dir, normal } = w.wall;
+          const u = f.offsetCm + f.widthCm / 2;
+          return [{ x: a.x + dir.x * u - normal.x * w.thick, z: a.z + dir.z * u - normal.z * w.thick, way: facing({ x: -normal.x, z: -normal.z }) }];
+        }),
+      ),
+    );
+  return doors.find((q) => q.way === front) ?? doors[0] ?? null;
+}
+
 /** The side of the house a facing is, as you stand looking at the front: left is on your left. */
 export function sideFacing(way: HouseFacing, front: HouseFacing): HouseSide {
   const turn = (FACINGS.indexOf(way) - FACINGS.indexOf(front) + 4) % 4;

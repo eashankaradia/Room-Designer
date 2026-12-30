@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
-import { DoorOpen, Lock, Maximize, PenLine, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
+import { Clapperboard, DoorOpen, Lock, Maximize, PenLine, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
 import { isViewOnly } from "@/lib/share/viewOnly";
 import { Badge, Button, cx, IconButton, MinimiseButton, MinimisedChip, NumberField, Segmented } from "@/components/ui";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -32,9 +32,10 @@ import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { PlanRuler } from "./PlanRuler";
 import { ConnectionMarks, ConnectionsButton, ConnectionsPanel, useConnections } from "./Connections";
-import { ExteriorView, useOutsideRooms, type ExteriorPick, type ExteriorShot } from "../exterior/ExteriorView";
+import { ExteriorView, useOutsideRooms, type ExteriorPick, type ExteriorShot, type Shutter } from "../exterior/ExteriorView";
+import { ExteriorPresentBar } from "../exterior/ExteriorPresentBar";
 import { ExteriorPanel } from "../exterior/ExteriorPanel";
-import { frontOf, HOUSE_SIDES, SIDE_NAMES, wallsWithin, type WallReach } from "@/lib/exterior/design";
+import { entranceOf, frontOf, HOUSE_SIDES, SIDE_NAMES, wallsWithin, type WallReach } from "@/lib/exterior/design";
 import { useExterior } from "../viewport/garden/useExterior";
 import { boundsOf } from "@/lib/drawShapes";
 import { DrawnLength, DrawnRoom, DrawPanel, useRoomDrawing, type RoomDrawing } from "./RoomDrawing";
@@ -104,7 +105,22 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
     setLevel(l);
   };
   const outdoors = useOutdoors(rooms, projectId);
-  const designing = mode === "outside" && !viewOnly;
+  const presenting = useUIStore((s) => (s.presentingHouse ? s.presenting : null));
+  const present = useUIStore((s) => s.present);
+  const [turning, setTurning] = React.useState(false);
+  const shutter = React.useRef<Shutter | null>(null);
+  const onCamera = React.useCallback((take: Shutter | null) => void (shutter.current = take), []);
+  const { setShot } = outdoors;
+  const wasPresenting = React.useRef(false);
+  React.useEffect(() => {
+    // back from being shown off: to where the walls are chosen from
+    if (wasPresenting.current && !presenting) {
+      setShot({ from: "corner" });
+      setTurning(false);
+    }
+    wasPresenting.current = !!presenting;
+  }, [presenting, setShot]);
+  const designing = mode === "outside" && !viewOnly && !presenting;
   const shownCount = onShow === null ? rooms.length : rooms.filter((r) => r.house.level === onShow).length;
 
   return (
@@ -113,11 +129,12 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       {mode === "plan" ? (
         <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} onMeasuring={setMeasuring} drawing={drawing ? drawn : undefined} connections={drawing || (canCheck && checking) ? connections : undefined} />
       ) : mode === "outside" ? (
-        <ExteriorView rooms={rooms} {...outdoors.view} />
+        <ExteriorView rooms={rooms} {...outdoors.view} picked={presenting ? null : outdoors.view.picked} presenting={presenting} turning={!!presenting && turning} onCamera={onCamera} />
       ) : (
         <House3D rooms={rooms} floor={floor} onOpen={open} />
       )}
-      <div className="@container pointer-events-none absolute inset-x-3 top-3">
+      {presenting && <ExteriorPresentBar moment={presenting} name={project?.name ?? "House"} hasDoor={outdoors.hasDoor} turning={turning} onTurn={setTurning} onShot={outdoors.setShot} onSave={() => shutter.current?.() ?? Promise.resolve(null)} />}
+      <div className={cx("@container pointer-events-none absolute inset-x-3 top-3", presenting && "hidden")}>
         <div className="flex flex-wrap items-start gap-2">
           {!drawing && switcher}
           {!live && !drawing && <div className="pointer-events-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur">
@@ -137,6 +154,11 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
             </div>
           )}
           {mode === "outside" && <ShotButtons onShot={outdoors.setShot} />}
+          {mode === "outside" && !live && (
+            <Button className="pointer-events-auto" onClick={() => (outdoors.setShot({ from: "approach" }), present("midday", true))}>
+              <Clapperboard className="h-4 w-4" /> Present
+            </Button>
+          )}
           {mode === "3d" && floors.length > 1 && (
             <div className="pointer-events-auto max-w-full overflow-x-auto rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur [&_button]:whitespace-nowrap">
               <Segmented<string>
@@ -165,7 +187,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
           </div>}
         </div>
       </div>
-      {!live && !drawing && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
+      {!live && !drawing && !presenting && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
         <div className={cx("pointer-events-auto rounded-xl border border-line bg-surface/92 px-3 py-2 text-[12px] text-ink-soft shadow-soft backdrop-blur", canCheck && checking && "max-sm:hidden", designing && "hidden")}>
           <strong className="font-medium text-ink">{project?.name ?? "Home"}</strong> · {onShow === null ? "" : `${levelName(onShow)} · `}{shownCount} {shownCount === 1 ? "room" : "rooms"}
           {mode === "plan" ? (measuring ? " · drag the ruler or either end; the ends catch on walls and furniture" : locked ? " · double-tap a room to open it" : " · drag rooms to arrange them; they snap to share a wall · double-tap a room to open it") : mode === "outside" ? (viewOnly ? " · drag to look round it" : " · tap a wall, window or door to change it") : " · click a room to open it"}
@@ -196,7 +218,8 @@ function useOutdoors(rooms: Room[], projectId: string | null) {
   const [reach, onReach] = React.useState<WallReach>("side");
   const [shot, setShot] = React.useState<ExteriorShot>({ from: "corner" });
   const lit = React.useMemo(() => (picked?.kind === "wall" ? wallsWithin(outside, picked, reach, frontOf(rooms, design.front)) : []), [picked, reach, outside, rooms, design.front]);
-  return { setShot, view: { picked, lit, onPick, shot }, panel: { outside, picked, reach, onReach } };
+  const hasDoor = !!entranceOf(outside, frontOf(rooms, design.front));
+  return { setShot, hasDoor, view: { picked, lit, onPick, shot }, panel: { outside, picked, reach, onReach } };
 }
 
 /** Stand in front of each side of the house, at its corner, or back far enough for everything round it. */

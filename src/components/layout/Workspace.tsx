@@ -187,8 +187,9 @@ export function Workspace() {
   const live = useUIStore((s) => s.live);
   const presenting = useUIStore((s) => s.presenting);
   const looking = live || !!presenting;
-  // only gardens are shown off: anything else on screen (undone, or opened another way) ends it
-  const wrong = !!presenting && (!room || !isGarden(room));
+  const presentingHouse = useUIStore((s) => s.presentingHouse);
+  // only gardens and the house from outside are shown off: anything else on screen (undone, or opened another way) ends it
+  const wrong = !!presenting && !presentingHouse && (!room || !isGarden(room));
   React.useEffect(() => {
     if (wrong) useUIStore.getState().present(null);
   }, [wrong]);

@@ -5,6 +5,7 @@ import { completeRoof } from "@/lib/exterior/roof";
 import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
 import { decomposeWall } from "@/lib/geometry/walls";
+import type { Behind } from "./buildHouse";
 import type { Kit } from "./kit";
 
 /**
@@ -168,7 +169,7 @@ export function floorBand(k: Kit, w: OutsideWall, holes: { x0: number; x1: numbe
 }
 
 /** The front of a closed garage door, in the pattern it was given. */
-export function garageFront(k: Kit, garage: GarageDoor, color: string, x0: number, x1: number, y0: number, y1: number, face: number) {
+export function garageFront(k: Kit, garage: GarageDoor, color: string, x0: number, x1: number, y0: number, y1: number, face: number, behind: Behind) {
   const still = { vary: 0 };
   const roller = garage.opens === "roller";
   const rows = roller ? Math.round((y1 - y0) / 7.7) : 5;
@@ -186,8 +187,8 @@ export function garageFront(k: Kit, garage: GarageDoor, color: string, x0: numbe
       plain();
       for (let n = 0; n < cells; n++) {
         const [p, q] = [x0 + n * cw + 9, x0 + (n + 1) * cw - 9];
-        k.box("felt", "#1b2024", p, q, a + 8, b - 9, face + 6.6, face + 7, still);
-        k.box("glass", "#ffffff", p, q, a + 8, b - 9, face + 6, face + 6.4);
+        k.box(...behind, p, q, a + 8, b - 9, face + 6.6, face + 7, still);
+        k.box("pane", "#ffffff", p, q, a + 8, b - 9, face + 6, face + 6.4);
       }
     } else if (garage.look === "ribbed") {
       const n = Math.max(2, Math.round(h / 11));

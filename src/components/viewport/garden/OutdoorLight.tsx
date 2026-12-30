@@ -38,7 +38,7 @@ void main() {
 
 const SKY_FRAG = /* glsl */ `
 uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uGround; uniform vec3 uSun;
-uniform float uK; uniform float uDisc; uniform float uCloud; uniform float uStars;
+uniform float uK; uniform float uDisc; uniform float uCloud; uniform float uStars; uniform float uTrees;
 varying vec3 vDir;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -57,6 +57,13 @@ void main() {
   c = mix(c, lit * (0.8 + 0.3 * fbm(q * 3.0)), k * smoothstep(0.02, 0.2, up) * mix(0.62, 0.85, uCloud));
   c += uGlow * uDisc * smoothstep(0.99985, 0.99996, s);
   c += uStars * step(0.9985, h3(floor(d * 190.0))) * smoothstep(0.05, 0.3, up) * vec3(0.9, 0.95, 1.0);
+  if (uTrees > 0.5) {
+    // a far line of trees, hazy with distance
+    vec2 w = normalize(d.xz);
+    float top = 0.016 + 0.05 * fbm(w * 7.0 + 3.0) + 0.012 * n2(w * 70.0);
+    vec3 leaf = uGround * (0.55 + 0.5 * n2(vec2(w.x * 60.0 + w.y * 41.0, d.y * 90.0)));
+    c = mix(c, mix(leaf, uHorizon * 0.8, 0.3), smoothstep(top + 0.003, top - 0.004, d.y));
+  }
   c = mix(c, uGround, smoothstep(0.0, -0.02, d.y));
   gl_FragColor = vec4(c * uK, 1.0);
   #include <tonemapping_fragment>
@@ -80,7 +87,7 @@ const softened = (c: Rgb): Rgb => {
   return [c[0] * 0.6 + y, c[1] * 0.6 + y, c[2] * 0.6 + y];
 };
 
-function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: number; scale: number; room: Room; sky: SkyKind; disc: boolean; fill?: boolean }) {
+function SkyDome({ radius, scale, room, sky, disc, fill = false, trees = false }: { trees?: boolean; radius: number; scale: number; room: Room; sky: SkyKind; disc: boolean; fill?: boolean }) {
   const { o, sunDir } = outdoorState(room, sky);
   const seen = skyColours(o);
   const c = fill ? { zenith: softened(seen.zenith), horizon: softened(seen.horizon), glow: seen.glow } : seen;
@@ -88,7 +95,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
   const L = ((o.skyLux * CANDELA_TO_SCENE) / Math.PI) * scale;
   const G = ((groundLux(o) * CANDELA_TO_SCENE) / Math.PI) * scale;
   const night = Math.max(0, 1 - o.day * 6);
-  const key = JSON.stringify([o, sunDir, scale, disc, fill]);
+  const key = JSON.stringify([o, sunDir, scale, disc, fill, trees]);
   // one material for good, with new colours as the day goes on: a new one would have its shader built again
   const material = React.useMemo(
     () =>
@@ -97,7 +104,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
         fragmentShader: SKY_FRAG,
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: Object.fromEntries([...["uK", "uDisc", "uCloud", "uStars"].map((k) => [k, { value: 1 }]), ...["uZenith", "uHorizon", "uGlow", "uGround", "uSun"].map((k) => [k, { value: new THREE.Vector3() }])]),
+        uniforms: Object.fromEntries([...["uK", "uDisc", "uCloud", "uStars", "uTrees"].map((k) => [k, { value: 1 }]), ...["uZenith", "uHorizon", "uGlow", "uGround", "uSun"].map((k) => [k, { value: new THREE.Vector3() }])]),
       }),
     [],
   );
@@ -110,6 +117,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
       uSun: new THREE.Vector3(...sunDir),
       uDisc: disc && !o.overcast ? 60 : 0,
       uCloud: o.overcast ? 1 : 0.18,
+      uTrees: trees ? 1 : 0,
       uStars: disc && !o.overcast ? night * L * 6 : 0,
     };
     for (const [k, v] of Object.entries(now)) material.uniforms[k].value = v;
@@ -129,7 +137,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
  * is for standing in it: the sky is there, and grass to the horizon. Without it
  * you look at the place as a model, and whatever nobody has designed is left empty.
  */
-export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads, pits }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[]; pits?: Pt[][] }) {
+export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads, pits, reflect = false }: { /** For glass that shows the sky and trees round it: a sharper picture of them, and trees on the horizon. */ reflect?: boolean; room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[]; pits?: Pt[][] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
   const { o, sunDir, exposure: seen } = outdoorState(room, sky);
@@ -175,9 +183,9 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
   const horizon = skyColours(o).horizon;
   const L = ((o.skyLux * CANDELA_TO_SCENE) / Math.PI) * scale;
   far.value.setRGB(horizon[0] * L * 0.8, horizon[1] * L * 0.84, horizon[2] * L * 0.8, THREE.LinearSRGBColorSpace);
-  const skyKey = JSON.stringify([o, scale, sunDir.map((v) => Math.round(v * 30))]);
+  const skyKey = JSON.stringify([o, scale, reflect, sunDir.map((v) => Math.round(v * 30))]);
   // the same element until the sky changes: a new one makes Drei draw and blur the whole sky again (see Studio)
-  const surroundings = React.useMemo(() => <SkyDome radius={50} scale={scale} room={room} sky={sky} disc={false} fill />, [skyKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const surroundings = React.useMemo(() => <SkyDome radius={50} scale={scale} room={room} sky={sky} disc={false} fill trees={reflect} />, [skyKey]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <object3D ref={targetRef} />
@@ -192,10 +200,10 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
         shadow-normalBias={0.025}
         shadow-radius={sunny ? 2.5 : 14}
       />
-      <Environment key={skyKey} resolution={64} frames={1} environmentIntensity={1}>
+      <Environment key={skyKey} resolution={reflect ? 256 : 64} frames={1} environmentIntensity={1}>
         {surroundings}
       </Environment>
-      {open && <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />}
+      {open && <SkyDome radius={190} scale={scale} room={room} sky={sky} disc trees={reflect} />}
       {open && <FarGround far={far} roads={roads ?? own} pits={pits ?? pitsBeside(room, [room])} />}
     </>
   );

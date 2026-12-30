@@ -103,6 +103,34 @@ if (process.env.TRIMS === "1") {
   await browser.close();
   process.exit(0);
 }
+if (process.env.PRESENT) {
+  // PRESENT=<moment> takes the pictures at that time of day only
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
+    const p = raw.state.projects.find((x) => x.id === raw.state.rooms[0].projectId);
+    p.exteriors = [{ id: "t", name: "Shown", createdAt: "", design: { wall: { material: "redBrick", color: "#a4553c", pattern: "flemish" }, front: "south", roof: { shape: "gable", covering: "slate", chimneys: 1 }, windowTrim: { head: "stone" }, trims: { front: { canopy: "porch" } } } }];
+    p.activeExteriorId = "t";
+    localStorage.setItem("room-designer:v1", JSON.stringify(raw));
+  });
+  await page.reload();
+  await settle(2500);
+  if (!(await page.getByTestId("exterior-canvas").count())) {
+    await page.getByRole("button", { name: "House", exact: true }).first().click();
+    await page.getByRole("radio", { name: "Exterior" }).click();
+  }
+  await page.getByRole("button", { name: "Present", exact: true }).click();
+  const bar = page.getByTestId("house-present-bar");
+  await bar.getByRole("radio", { name: process.env.PRESENT }).click();
+  await settle(3000);
+  for (const s of ["Corner", "Front", "Front door", "Back", "From above"]) {
+    await bar.getByRole("button", { name: s, exact: true }).click();
+    await settle(3000);
+    await shot(`present-${process.env.PRESENT}-${s}`.toLowerCase().replaceAll(" ", "-"));
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
 if (looks) {
   for (const s of phone ? ["Front", "Left"] : ["Front", "Back", "Left", "Right"]) { await from(s); await shot(`plain-${s.toLowerCase()}`); }
   await from("Corner");

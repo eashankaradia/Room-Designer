@@ -30,6 +30,10 @@ import { Kit } from "./kit";
 const SKIN = 24;
 const LAP = 0.2;
 const DARK = "#1b2024";
+/** Lamplight in a room, seen from out in the dark. */
+const LAMPLIT = ["#e8b877", "#dba765", "#efc68c"];
+/** What is behind the glass: a dark room, or one with its lights on. */
+export type Behind = readonly [MatName, string];
 const STONE = "#cfc6b8";
 const WHITE = "#eeece6";
 
@@ -90,17 +94,17 @@ function glazed(k: Kit, color: string, x0: number, x1: number, y0: number, y1: n
     const y = y0 + ((y1 - y0) * i) / rows;
     k.box("plastic", color, x0 + bar, x1 - bar, y - 2, y + 2, a + 1, b - 1);
   }
-  k.box("glass", "#ffffff", x0 + bar, x1 - bar, y0 + bar, y1 - bar, a + 2.5, a + 3);
+  k.box("pane", "#ffffff", x0 + bar, x1 - bar, y0 + bar, y1 - bar, a + 2.5, a + 3);
 }
 
 const isOpen = (f: DoorFeature | WindowFeature) => (f.openAngleDeg ?? 0) > 0;
 
-function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Required<OpeningTrim>, wall: ExteriorWall) {
+function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Required<OpeningTrim>, wall: ExteriorWall, behind: Behind) {
   const x0 = f.offsetCm;
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
   const y1 = y0 + f.heightCm;
-  k.box("felt", DARK, x0, x1, y0, y1, face + SKIN - 2, face + SKIN - 1);
+  k.box(...behind, x0, x1, y0, y1, face + SKIN - 2, face + SKIN - 1);
   if (f.type === "window") {
     const glassDoors = f.style === "frenchDoors" || f.style === "slidingDoors";
     // open doors leave a clear way in
@@ -115,7 +119,7 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
   k.box("render", STONE, x0 - 2, x1 + 2, -4, Math.max(0.5, y0), face - 6, face + 12);
   if (isOpen(f)) return;
   if (f.garage) {
-    garageFront(k, f.garage, f.color, x0 + 6, x1 - 6, y0, y1 - 6, face);
+    garageFront(k, f.garage, f.color, x0 + 6, x1 - 6, y0, y1 - 6, face, behind);
     return;
   }
   const leaves = Math.max(1, f.leaves);
@@ -131,7 +135,7 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
       const gx0 = (a + b) / 2 - gw / 2;
       const [gy0, gy1] = [y0 + h * g.y0, y0 + h * g.y1];
       for (const r of decomposeWall(a, b, y0 + h, [{ x0: gx0, x1: gx0 + gw, y0: gy0, y1: gy1 }])) k.box("plastic", f.color, r.x0, r.x1, Math.max(y0 + 1, r.y0), r.y1, z, z + 4, { vary: 0 });
-      k.box("glass", "#ffffff", gx0, gx0 + gw, gy0, gy1, z + 1.8, z + 2.2);
+      k.box("pane", "#ffffff", gx0, gx0 + gw, gy0, gy1, z + 1.8, z + 2.2);
     } else {
       k.box("plastic", f.color, a, b, y0 + 1, y0 + h, z, z + 4, { vary: 0 });
       // two raised panels
@@ -143,13 +147,13 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
 }
 
 /** A window in an alcove: boxed out from the house when the alcove is deeper than the wall, or further forward in a thick wall. */
-function setBack(k: Kit, f: WindowFeature, t: number, look: [MatName, string], trim: Required<OpeningTrim>, wall: ExteriorWall) {
+function setBack(k: Kit, f: WindowFeature, t: number, look: [MatName, string], trim: Required<OpeningTrim>, wall: ExteriorWall, behind: Behind) {
   const back = wallBackAt(f, t);
   // the frame sits 5 cm in from the face it is given
   const face = -alcoveOf(f) - 12;
   const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
   const [y0, y1] = [f.elevationCm, f.elevationCm + f.heightCm];
-  k.box("felt", DARK, x0, x1, y0, y1, face + 13, face + 14);
+  k.box(...behind, x0, x1, y0, y1, face + 13, face + 14);
   // the sides: out to the box's face, or lining the opening as far as the frame
   const from = -back;
   const to = Math.max(-t + SKIN, face + 14);
@@ -159,7 +163,7 @@ function setBack(k: Kit, f: WindowFeature, t: number, look: [MatName, string], t
   sill(k, trim, wall, x0 - 4, x1 + 4, y0 + 0.2, -back - 5, face + 6);
 }
 
-function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string], trim: Required<OpeningTrim>, wall: ExteriorWall) {
+function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string], trim: Required<OpeningTrim>, wall: ExteriorWall, behind: Behind) {
   const out = Math.max(10, t * 0.75);
   const d = Math.max(1, f.projectionCm);
   const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
@@ -172,7 +176,7 @@ function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string], tr
     const side = new Kit(11 + i);
     side.box(look[0], look[1], 0, len, -4, f.elevationCm, -out, 0);
     sill(side, trim, wall, -2, len + 2, f.elevationCm, -out - 4, 0);
-    side.box("felt", DARK, 0, len, f.elevationCm, top, -1, -0.5);
+    side.box(...behind, 0, len, f.elevationCm, top, -1, -0.5);
     glazed(side, f.frameColor, 0, len, f.elevationCm, top, -out, len > 110 ? 2 : 1, 1);
     k.absorb(side, new THREE.Matrix4().makeRotationY(Math.atan2(-(b.z - a.z), b.x - a.x)).setPosition(a.x, 0, a.z));
   }
@@ -230,7 +234,7 @@ function skin(w: OutsideWall, holes: Rect[], face: number, floor: number): THREE
   return g;
 }
 
-function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign): Kit | null {
+function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behind: Behind): Kit | null {
   const floor = room.floor;
   const level = room.room.house.level;
   const finish = wallOf(design, room.room.id, w.wall.id);
@@ -245,18 +249,18 @@ function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign): Kit
   if (design.band && level > 0) floorBand(k, w, holes, finish, design.band, face);
   for (const f of w.features) {
     const trim = trimOf(design, f, level);
-    if (f.type === "bayWindow") bay(k, f, t, look, trim, finish);
-    else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look, trim, finish);
+    if (f.type === "bayWindow") bay(k, f, t, look, trim, finish, behind);
+    else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look, trim, finish, behind);
     else {
-      opening(k, f, face, trim, finish);
+      opening(k, f, face, trim, finish, behind);
       trimmings(k, f, trim, finish, design, face, w.y1);
     }
   }
   return k;
 }
 
-/** Everything seen of the house from outdoors, in house plan centimetres. */
-export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign): { meshes: HouseMesh[]; parts: HousePart[] } {
+/** Everything seen of the house from outdoors, in house plan centimetres. `lit`: after dark, with the lights on indoors. */
+export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign, lit = false): { meshes: HouseMesh[]; parts: HousePart[] } {
   const parts: HousePart[] = [];
   const by = new Map<string, { material: THREE.Material; geos: THREE.BufferGeometry[]; runs: HouseMesh["runs"]; at: number }>();
   const take = (kit: Kit, part: HousePart) => {
@@ -274,9 +278,10 @@ export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign): { mesh
   const look = completeRoof(design.roof);
   const sloping = look.shape !== "flat";
   const covering = JSON.stringify({ covering: look.covering, color: look.color, weathering: look.weathering });
-  for (const room of rooms) {
+  for (const [i, room] of rooms.entries()) {
+    const behind: Behind = lit ? ["glow", LAMPLIT[i % LAMPLIT.length]] : ["felt", DARK];
     for (const wall of room.walls) {
-      const k = wallKit(wall, room, design);
+      const k = wallKit(wall, room, design, behind);
       if (!k) continue;
       const placed = new Kit(1);
       const { a, dir } = wall.wall;
