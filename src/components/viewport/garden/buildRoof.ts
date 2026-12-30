@@ -6,6 +6,9 @@ import { stretchesOf } from "@/lib/exterior/design";
 import { chimneyBrick, roofParts, slopeOf, wallUnder, type RoofPart } from "@/lib/exterior/roof";
 import { Kit } from "./kit";
 
+/** The way each end of a roof faces. */
+const WAY = { x0: "west", x1: "east", z0: "north", z1: "south" } as const;
+
 /**
  * Sloping roofs, in house plan centimetres: the covering, ridge tiles, the
  * boards along the edges, gutters with their downpipes, gable walls and
@@ -101,8 +104,8 @@ function oneRoof(p: RoofPart, rooms: OutsideRoom[], design: ExteriorDesign, roof
     const side = `${p.along}${end}` as "x0" | "x1" | "z0" | "z1";
     const w = wallUnder(rooms, p, side);
     // it carries on from the top of the wall under it
-    const under = w && stretchesOf(design, w.roomId, w.wall, { level: w.level, y0: p.base - 200, y1: p.base });
-    return skinOf(under ? under[under.length - 1].wall : (design.upper ?? design.wall));
+    const under = stretchesOf(design, w?.roomId ?? "", w?.wall ?? "", { level: w?.level ?? 1, way: WAY[side], y0: p.base - 200, y1: p.base });
+    return skinOf(under[under.length - 1].wall);
   };
   const wallUv = (n: 0 | 1) => (_: number, y: number, v: number): [number, number] => [v * (n ? 1 : -1), y];
 

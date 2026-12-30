@@ -288,7 +288,7 @@ function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behi
   if (solids.length) for (const s of stretches) k.add(...wallLook(s.wall), skin(w, holes, face, floor, [s.from - from, s.to - from]), 0);
   if (design.band) {
     // where the halves meet, or else where each floor starts
-    const at = design.upper && design.splitCm !== undefined ? design.splitCm - from : level > 0 ? 0 : -1;
+    const at = stretches[0].half === "rest" ? -1 : design.upper && design.splitCm !== undefined ? design.splitCm - from : level > 0 ? 0 : -1;
     if (at >= 0 && at < w.y1 - w.y0 - 5) band(k, w, holes, stretches[0].wall, design.band, face, at);
   }
   if (design.plinth && level === 0) plinth(k, w, holes, stretches[0].wall, design.plinth, face);

@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, HALVES=1 of a different top and bottom, WINDOWS=1 of window frames and glass, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, HALVES=1 of a different top and bottom (SIDES=1 from every side), WINDOWS=1 of window frames and glass, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -76,8 +76,12 @@ if (process.env.HALVES === "1") {
     { wall: { material: "multiBrick", color: "#9a5b45" }, upper: { material: "tudorFrame", color: "#ece5d3" }, band: { style: "timber" }, roof: { shape: "gable" }, plinth: { style: "brick", heightCm: 40 } },
     { wall: { material: "flint", color: "#7d7f80" }, upper: { material: "smoothRender", color: "#b9c8cf" }, splitCm: 120, band: { style: "brick" }, corners: { style: "brick" }, plinth: { style: "painted", heightCm: 30 } },
     { wall: { material: "smoothRender", color: "#c8c8c4" }, upper: { material: "timberSlats", color: "#a8744a" }, splitCm: 370, band: { style: "stone" }, plinth: { style: "stone", heightCm: 45 } },
+    // on the front only, and the others in the bottom's finish or one of their own
+    { wall: { material: "redBrick", color: "#a4553c" }, upper: { material: "smoothRender", color: "#eceae3" }, splitSides: ["south"], roof: { shape: "gable", covering: "slate" }, band: { style: "stone" } },
+    { wall: { material: "redBrick", color: "#a4553c" }, upper: { material: "smoothRender", color: "#b9c8cf" }, rest: { material: "buffBrick", color: "#c9a878" }, splitSides: ["south", "north"], splitCm: 120 },
   ];
   for (const [i, s] of sets.entries()) {
+    if (process.env.SIDES === "1" && i !== 0 && i < 4) continue;
     await page.evaluate((s) => {
       const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
       const p = raw.state.projects.find((x) => x.id === raw.state.rooms[0].projectId);
@@ -95,6 +99,7 @@ if (process.env.HALVES === "1") {
     await shot(`halves-${i}-corner`);
     await from(i % 2 ? "Left" : "Front");
     await shot(`halves-${i}-flat`);
+    if (process.env.SIDES === "1") for (const s of ["Front", "Back", "Left", "Right"]) { await from(s); await shot(`halves-${i}-${s}`); }
   }
   check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
   await browser.close();
@@ -294,6 +299,16 @@ await settle();
 d = await design();
 check(d.design.upper.material === "tileHanging" && d.design.wall.material === "smoothRender", "the top can be finished differently from the bottom");
 await shot("halves");
+await halves.getByRole("radio", { name: "Some sides" }).click();
+await halves.getByRole("button", { name: "Back", exact: true }).click();
+await halves.getByRole("button", { name: "Other sides" }).click();
+await halves.getByRole("tab", { name: "Brick" }).click();
+await halves.getByRole("button", { name: /Buff brick/ }).click();
+await settle();
+d = await design();
+check(d.design.splitSides.join() === "south,north" && d.design.rest.material === "buffBrick" && d.design.upper.material === "tileHanging", "some sides can have the two, and the others one of their own");
+await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}sides-page.png` });
+await halves.getByRole("radio", { name: "All the way round" }).click();
 await halves.getByRole("radio", { name: "At a height" }).click();
 await halves.getByRole("radio", { name: "Stone", exact: true }).click();
 await settle(800);
