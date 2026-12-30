@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createFeature, createRoom } from "../src/lib/defaults";
-import { floorChoices, floorsInUse, overlappingRooms, placeOnLevel } from "../src/lib/house";
+import { floorChoices, floorsInUse, overlappingRooms, placeOnLevel, roomOptions, roomsByFloor } from "../src/lib/house";
 import { useProjectStore } from "../src/lib/store/projectStore";
 import type { HousePlacement, Room } from "../src/lib/types";
 
@@ -87,5 +87,22 @@ describe("rooms that overlap", () => {
   it("still finds ones that really cross", () => {
     expect(overlappingRooms([at("kitchen", 400, 400, 0, 0, bay), at("garden", 500, 400, 270, 0, round)])).toHaveLength(1);
     expect(overlappingRooms([at("a", 300, 300, 0, 0), at("b", 300, 300, 290, 0)])).toHaveLength(1);
+  });
+});
+
+describe("rooms listed by floor", () => {
+  const attic = mk("Attic", { level: 2 });
+  const bed = mk("Bedroom", { level: 1 });
+  const garden = { ...mk("Garden"), kind: "garden" as const };
+  const garage = { ...mk("Garage"), outside: "garage" as never };
+
+  it("goes from the top floor down, with outside last and rooms in their own order", () => {
+    const floors = roomsByFloor([garden, mk("Kitchen"), bed, garage, attic, mk("Hall"), mk("Cellar", { level: -1 })]);
+    expect(floors.map((f) => `${f.name}: ${f.rooms.map((r) => r.name).join(", ")}`)).toEqual(["Second floor: Attic", "First floor: Bedroom", "Ground floor: Kitchen, Hall", "Basement: Cellar", "Outside: Garden, Garage"]);
+  });
+
+  it("names the floors in a drop-down only when there's more than one", () => {
+    expect(roomOptions([mk("Kitchen"), bed]).map((o) => o.group)).toEqual(["First floor", "Ground floor"]);
+    expect(roomOptions([mk("Kitchen"), mk("Hall")]).map((o) => o.group)).toEqual([undefined, undefined]);
   });
 });
