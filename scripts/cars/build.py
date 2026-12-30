@@ -12,7 +12,7 @@ from body import Body
 from cars import CARS
 from surface import F, Line, Outline, cut, mesh, normals, outline, outwards, settle, smax, smin
 
-PARTS = ["paint", "glass", "gloss", "trim", "chrome", "alloy", "lens", "lamp", "light", "red", "rubber", "inside", "seat", "plateFront", "plateRear", "steel", "amber", "glassy"]
+PARTS = ["paint", "glass", "gloss", "trim", "chrome", "alloy", "lens", "lamp", "light", "red", "rubber", "inside", "seat", "plateFront", "plateRear", "steel", "amber", "glassy", "bowl", "ember", "rearClear", "caliper"]
 
 
 class Bag:
@@ -70,6 +70,39 @@ class Bag:
         i, j = np.arange(sides), (np.arange(sides) + 1) % sides
         t = np.concatenate([np.c_[i, j, i + sides], np.c_[j, j + sides, i + sides], np.c_[i + 2 * sides, j + 2 * sides, np.full(sides, 3 * sides)]])
         self.add(p, n, outwards(p, n, t), part)
+
+
+def turned(bag, centre, out, profile, part, sides=28):
+    """A round shape turned about `out`, from (radius, how far out) points: a lamp's dish or lens."""
+    out = np.asarray(out, float) / np.linalg.norm(out)
+    u = np.cross([0, 1, 0], out)
+    u /= np.linalg.norm(u)
+    v = np.cross(out, u)
+    q = np.asarray(profile, float)
+    g = np.gradient(q, axis=0)
+    # the side seen from in front
+    nr, no = -g[:, 1], g[:, 0]
+    flip = np.where(no < 0, -1, 1)
+    k = np.hypot(nr, no)
+    nr, no = nr * flip / k, no * flip / k
+    a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    ring = np.cos(a)[:, None] * u + np.sin(a)[:, None] * v
+    p = np.concatenate([np.asarray(centre, float) + ring * r + out * h for r, h in q])
+    n = np.concatenate([ring * x + out * y for x, y in zip(nr, no)])
+    m = np.arange(len(q) - 1)[:, None] * sides
+    i, j = np.arange(sides), (np.arange(sides) + 1) % sides
+    t = np.concatenate([np.c_[(m + i).ravel(), (m + j).ravel(), (m + i).ravel() + sides], np.c_[(m + j).ravel(), (m + j).ravel() + sides, (m + i).ravel() + sides]])
+    bag.add(p, n, outwards(p, n, t), part)
+
+
+def lamp_unit(bag, centre, out, r, lens=True):
+    """A deep bright dish with a lens (or a bulb) in the middle and a ring round it."""
+    a = np.linspace(0.12, 1, 9)
+    turned(bag, centre, out, [(r * k, r * (0.75 * k * k - 0.75)) for k in a], "bowl" if lens else "lamp")
+    turned(bag, centre, out, [(r * 0.98, 0), (r * 1.02, 0.2), (r * 1.06, 0.2), (r * 1.1, -0.5)], "chrome")
+    b = np.linspace(np.pi / 2, 0.05, 8)
+    k = 0.66 if lens else 0.26
+    turned(bag, np.asarray(centre) - np.asarray(out) * r * 0.45, out, [(r * k * np.sin(t), r * k * 0.8 * np.cos(t)) for t in b], "glassy" if lens else "light")
 
 
 def rounded_box(lo, hi, r):
@@ -142,7 +175,7 @@ class Skin:
         L = self.c["length"]
         s = -1 if back else 1
         z = np.full(x.shape, L + 6 if back else -6, F)
-        for _ in range(90):
+        for _ in range(170):
             z += s * np.clip(self.body.shell(x, y, z), -2, 2) * 0.6
         p = np.stack([x, y, z], 1)
         return p, normals(self.body.shell, p, 0.6)
@@ -239,7 +272,7 @@ def body(c, cell):
         s.region(s.front(i), "trim", sink=3.5, to=deck)
     lamp, tail_face = s.front(c["headlamp"]), s.back(c["tailLamp"])
     tail = lambda x, y, z: smax(tail_face(x, y, z), (L - c["tailWrap"] - z) * 0.9, 5)
-    s.region(lamp, "trim", sink=3.2, wall=0.6, wallPart="trim", to=(-0.25, 0, 1))
+    s.region(lamp, "bowl", sink=5, wall=0.6, wallPart="gloss", to=(-0.25, 0, 1))
     # the back
     s.region(tail, "red")
     s.region(s.back(c["bumperTrim"]), "trim", sink=0.8, to=(0, 0, -1))
@@ -270,22 +303,27 @@ def body(c, cell):
     cover = np.array([lamp(*q.T) for q in [m]])[0] < 0
     half.add(s.p + n * 0.05, n, t[cover], "lens")
     q, nn = s.ahead(*between(c["daylight"], 26))
-    half.sweep(q + np.array([0, 0, 1.0]), nn, 1.3, 0.5, "light", taper=True)
-    for x, y, r in c["projectors"]:
+    half.sweep(q + np.array([-0.3, 0, 1.4]), nn, 1.0, 0.5, "light", taper=True)
+    for i, (x, y, r) in enumerate(c["projectors"]):
         q, nn = s.ahead([x], [y])
-        f = (nn[0] + np.array([0, 0, -1.4])) / np.linalg.norm(nn[0] + np.array([0, 0, -1.4]))
-        half.disc(q[0] + np.array([0, 0, 3.4]) + f * 0, f, r, 1.4, "chrome")
-        half.disc(q[0] + np.array([0, 0, 3.4]) + f * 1.0, f, r * 0.78, 0.8, "glassy")
+        f = nn[0] * 0.35 + np.array([0, 0, -1.0])
+        f /= np.linalg.norm(f)
+        lamp_unit(half, q[0] + np.array([-0.4, 0, 3.0]), f, r, lens=i == len(c["projectors"]) - 1)
+    for x, y, r in c["fogs"]:
+        q, nn = s.ahead([x], [y])
+        f = nn[0] * 0.3 + np.array([0, 0, -1.0])
+        lamp_unit(half, q[0] + np.array([0, 0, 1.6]), f / np.linalg.norm(f), r, lens=False)
 
-    # tail lamps: a lighter band and a bright line inside the red
+    # tail lamps: glowing lines inside the red, and a clear piece for reversing
     o = np.array([p[:2] for p in c["tailLamp"]], float)
     mid_y = (o[:, 1].max() + o[:, 1].min()) / 2
     x0, x1 = o[:, 0].min() + 4, o[:, 0].max() - 4
-    ends = lambda q, nn: (q[q[:, 2] > L - c["tailWrap"] + 5], nn[q[:, 2] > L - c["tailWrap"] + 5])
-    q, nn = ends(*s.ahead(*between([(x0, mid_y + 1), ((x0 + x1) / 2, mid_y + 1.6), (x1, mid_y + 2)], 40), back=True))
-    half.sweep(q - nn * 0.1, nn, 2.0, 0.25, "lamp", taper=True)
-    q, nn = ends(*s.ahead(*between([(x0 + 4, mid_y - 4), ((x0 + x1) / 2, mid_y - 4.4), (x1 - 2, mid_y - 3)], 40), back=True))
-    half.sweep(q - nn * 0.1, nn, 1.6, 0.25, "amber", taper=True)
+    ends = lambda q, nn: (q[q[:, 2] > L - c["tailWrap"] + 4], nn[q[:, 2] > L - c["tailWrap"] + 4])
+    for up, a, b in c["tailLines"]:
+        q, nn = ends(*s.ahead(*between([(x0 + a, mid_y + up), ((x0 + x1) / 2, mid_y + up + 0.6), (x1 - b + 4, mid_y + up + 1)], 40), back=True))
+        half.sweep(q - nn * 0.12, nn, 1.0, 0.25, "ember", taper=True)
+    q, nn = ends(*s.ahead(*between([(x0 + 5, mid_y - 2.7), (x0 + 15, mid_y - 2.5)], 14), back=True))
+    half.sweep(q - nn * 0.12, nn, 1.9, 0.25, "rearClear", taper=True)
 
     # grille bars, following the shape of the nose
     for y, w in c["louvres"]:
@@ -335,6 +373,31 @@ def body(c, cell):
         f = rounded_box((x - rx, y - ry, tip[2] - 7), (x + rx, y + ry, tip[2]), min(rx, ry) * 0.95)
         g = rounded_box((x - rx + 0.7, y - ry + 0.7, tip[2] - 5), (x + rx - 0.7, y + ry - 0.7, tip[2] + 6), min(rx, ry) * 0.9)
         half.solid(lambda X, Y, Z: np.maximum(f(X, Y, Z), -g(X, Y, Z)), (x - rx - 1, y - ry - 1, tip[2] - 8), (x + rx + 1, y + ry + 1, tip[2] + 1), 0.45, "chrome")
+
+    # wipers, lying on the bottom of the windscreen
+    for a, b, y in c["wipers"]:
+        x = np.linspace(a, b, 18)
+        q, nn = s.ahead(np.abs(x), y + 2.6 * np.sin(np.linspace(0, np.pi, 18)))
+        q[:, 0], nn[:, 0] = x, nn[:, 0] * np.sign(x)
+        whole.sweep(q + nn * 0.5, nn, 1.3, 0.9, "trim", taper=True)
+    if c["name"] == "golf":
+        x = np.linspace(-1, 34, 14)
+        q, nn = s.ahead(np.abs(x), np.full(14, 107.0), True)
+        q[:, 0] = x
+        whole.sweep(q + nn * 0.4, nn, 1.4, 1.0, "trim", taper=True)
+        whole.disc(q[0], nn[0], 2.6, 1.8, "trim", 18)
+    # the aerial, like a fin on the roof
+    z = c["fin"]
+    y = np.full(1, 160.0, F)
+    for _ in range(60):
+        y -= np.clip(s.body.shell(np.zeros(1, F), y, np.full(1, z, F)), -2, 2) * 0.7
+    top = float(y[0])
+
+    def fin(X, Y, Z):
+        k = np.clip((Y - top + 1) / 6.6, 0, 1)
+        return (np.sqrt(np.square(X / (2.3 - 1.7 * k)) + np.square((Z - z - 3.2 * k) / (8.5 - 5.0 * k))) - 1) * 1.6
+
+    whole.solid(lambda X, Y, Z: smax(fin(X, Y, Z), Y - top - 5.4, 1), (-4, top - 2, z - 11), (4, top + 7, z + 11), 0.5, "paint")
 
     # door handles and mirrors
     for z, y in c["handles"]:
@@ -413,9 +476,9 @@ def wheel(c):
     bag = Bag()
     R, r, w = c["tyre"], c["rim"], c["tyreWidth"]
 
-    def lathe(profile, part, sides=56):
+    def lathe(profile, part, sides=64, keep=26):
         q = outline([(*p, 0.35) for p in profile], closed=False, spacing=0.1)
-        q = q[np.unique(np.linspace(0, len(q) - 1, 26).astype(int))]
+        q = q[np.unique(np.linspace(0, len(q) - 1, keep).astype(int))]
         g = np.gradient(q, axis=0)
         nn = np.c_[-g[:, 1], g[:, 0]]
         nn /= np.linalg.norm(nn, axis=1, keepdims=True)
@@ -426,8 +489,11 @@ def wheel(c):
         j = (np.arange(len(q) - 1)[:, None] * sides + (np.arange(sides) + 1) % sides).ravel()
         bag.add(p, n, outwards(p, n, np.concatenate([np.c_[i, j, i + sides], np.c_[j, j + sides, i + sides]])), part)
 
-    lathe([(-w, r), (-w - 0.4, (R + r) / 2), (-w + 1.5, R - 0.8), (-w + 4, R), (-4, R), (-1.5, R - 0.8), (0.4, (R + r) / 2), (-0.6, r + 0.2), (-1.4, r - 0.3)], "rubber")
-    lathe([(-1.0, r + 0.1), (-0.7, r - 0.5), (-1.4, r - 1.6), (-4, r - 2.4), (-w + 1, r - 3)][::-1], "alloy")
+    groove = lambda at: [(at - 0.5, R), (at - 0.45, R - 0.7), (at + 0.45, R - 0.7), (at + 0.5, R)]
+    tread = [q for at in (-w * 0.72, -w * 0.5, -w * 0.28) for q in groove(at)]
+    lathe([(-w, r), (-w - 0.4, (R + r) / 2), (-w + 1.5, R - 0.8), (-w + 4, R), *tread, (-3.4, R - 0.1), (-1.3, R - 1.3), (-0.2, R - 3.2), (0.5, (R + r) / 2 + 0.6), (0.2, r + 2.2), (-0.5, r + 0.5), (-1.6, r - 0.2)], "rubber", keep=64)
+    # the rim: a rounded lip, then the barrel going back into the dark
+    lathe([(-2.2, r + 0.3), (-0.9, r + 0.35), (-0.45, r - 0.1), (-0.8, r - 0.8), (-2.2, r - 1.5), (-4.5, r - 2.2), (-w + 1, r - 3)], "alloy", keep=30)
     n = 5
     twin = c["spokes"] == "twin"
 
@@ -437,25 +503,40 @@ def wheel(c):
         a = (a + np.pi / n) % (2 * np.pi / n) - np.pi / n
         across = np.abs(rad * np.sin(a))
         k = np.clip(rad / r, 0, 1)
-        front = -4.2 + 3.0 * k ** 2
+        # dished: the middle sits back from the lip
+        front = -5.4 + 3.6 * k ** 2.2
         if twin:
-            centre = 1.9 + 3.6 * k
-            spoke = np.abs(across - centre) - (1.75 - 0.35 * k)
+            centre = 1.5 + 4.6 * k
+            half = 1.5 - 0.25 * k
         else:
-            spoke = across - (3.0 + 3.0 * k)
-            spoke = np.maximum(spoke, -(np.maximum(across - 0.9 - 1.6 * k, (0.42 - k) * 20)))
-        spoke = smin(spoke, 0.9 * (rad - 5.4), 2.5)
-        spoke = np.maximum(spoke, rad - r + 1)
-        dome = X - front + 0.05 * np.square(np.minimum(spoke, 0))*0 
-        return (smax(smax(spoke, dome, 1.0), front - 4 - X, 0.6)).astype(F)
+            centre = 0.6 + 5.4 * k ** 1.3
+            half = 1.75 - 0.35 * k
+        spoke = np.abs(across - centre) - half
+        spoke = smin(spoke, 0.9 * (rad - 6.2), 3)
+        spoke = np.maximum(spoke, rad - r + 1.2)
+        # each spoke has a flat face with sloping flanks
+        crown = X - front + 0.22 * np.maximum(spoke + 0.8, 0)
+        # holes for the bolts
+        b = np.hypot(rad * np.cos((np.arctan2(Z, Y)) % (2 * np.pi / n) - np.pi / n) - 5.6, rad * np.sin((np.arctan2(Z, Y)) % (2 * np.pi / n) - np.pi / n))
+        solid = smax(smax(spoke, crown, 0.7), front - 5 - X, 0.6)
+        return smax(solid, np.minimum(1.25 - b, X - front + 2.2), 0.3).astype(F)
 
-    bag.solid(face, (-10, -r, -r), (1, r, r), 0.55, "alloy")
-    bag.disc((-4.3, 0, 0), (1, 1e-6, 0), 3.2, 0.5, "chrome", 20)
+    bag.solid(face, (-13, -r, -r), (1, r, r), 0.45, "alloy")
+    turned(bag, (-5.5, 0, 0), (1, 1e-6, 0), [(3.4, -0.6), (3.3, 0.2), (3.0, 0.45), (2.6, 0.5)], "alloy", 24)
+    turned(bag, (-5.5, 0, 0), (1, 1e-6, 0), [(2.6, 0.42), (1.4, 0.5), (0.05, 0.52)], "gloss", 24)
+    (star if c["badge"]["kind"] == "star" else roundel)(bag, np.array([-5.05, 0, 0]), (1, 1e-6, 0), 2.3)
     for k in range(n):
         a = 2 * np.pi * (k + 0.5) / n
-        bag.disc((-4.6, 5.0 * np.cos(a) * 0.98, 5.0 * np.sin(a) * 0.98), (1, 1e-6, 0), 0.75, 0.5, "trim", 8)
-    bag.disc((-12, 0, 0), (1, 1e-6, 0), 15.5, 1.5, "steel", 40)
-    bag.disc((-14, 0, 0), (1, 1e-6, 0), r - 2, 0.5, "inside", 32)
+        bag.disc((-8.6, 5.6 * np.cos(a), 5.6 * np.sin(a)), (1, 1e-6, 0), 0.85, 1.4, "steel", 6)
+    # the brake: a disc with its bell, and the caliper behind the spokes
+    turned(bag, (-13, 0, 0), (1, 1e-6, 0), [(15.4, -1.2), (15.3, 0), (15, 0.05), (9, 0.05), (8.6, 0.3), (8.3, 2.6), (7.6, 3), (0.1, 3)], "steel", 40)
+
+    def caliper(X, Y, Z):
+        rad, a = np.hypot(Y, Z), np.arctan2(Y, Z)
+        return smax(smax(np.abs(rad - 13.4) - 3.6, (np.abs(a) - 0.52) * 13, 1.5), np.abs(X + 13) - 3.4, 1.2).astype(F)
+
+    bag.solid(caliper, (-18, -9, 7), (-8, 9, 19), 0.6, "caliper")
+    bag.disc((-17, 0, 0), (1, 1e-6, 0), r - 2, 0.5, "inside", 32)
     return bag
 
 

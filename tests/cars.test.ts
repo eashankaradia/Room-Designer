@@ -13,7 +13,7 @@ const read = (file: string) => {
 };
 
 describe.each(CARS)("$name", (car) => {
-  const { file, shape } = unpackCar(read(car.file));
+  const { file, shape, ground } = unpackCar(read(car.file));
   const parts = Object.values(shape);
 
   it("is its real size, standing on the ground in the middle of its piece", () => {
@@ -34,9 +34,23 @@ describe.each(CARS)("$name", (car) => {
 
   it("is light enough for a phone", () => {
     const triangles = parts.reduce((n, g) => n + g.index!.count / 3, 0);
-    expect(triangles).toBeLessThan(55000);
+    expect(triangles).toBeLessThan(80000);
     expect(parts.length).toBeLessThanOrEqual(6);
-    expect(read(car.file).byteLength).toBeLessThan(300 * 1024);
+    expect(read(car.file).byteLength).toBeLessThan(500 * 1024);
+  });
+
+  it("is darker where little light gets in, and its shade on the ground fades out to nothing", () => {
+    const light = (g: THREE.BufferGeometry) => Array.from({ length: g.getAttribute("color").count }, (_, i) => g.getAttribute("color").getX(i));
+    const paint = light(shape.paint!);
+    // panels keep their colour; the back of a wheel is nearly black
+    expect(paint.reduce((a, b) => a + b) / paint.length).toBeGreaterThan(0.8);
+    expect(Math.min(...light(shape.alloy!))).toBeLessThan(0.45);
+    const dark = Array.from(ground.getAttribute("dark").array);
+    const p = ground.getAttribute("position");
+    expect(Math.max(...dark)).toBeGreaterThan(0.6);
+    ground.computeBoundingBox();
+    const { max } = ground.boundingBox!;
+    expect(dark.filter((_, i) => Math.abs(p.getX(i)) === max.x || Math.abs(p.getZ(i)) === max.z).every((d) => d === 0)).toBe(true);
   });
 
   it("has every panel facing the way its light does", () => {
