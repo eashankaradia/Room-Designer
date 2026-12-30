@@ -2,6 +2,7 @@
 
 import { isFenceSide, isGarden, placeName, placeNoun } from "@/lib/garden/boundaries";
 import { GardenInspector, GardenSideInspector } from "../garden/GardenPanel";
+import { OutsidePanel } from "../exterior/OutsidePanel";
 import { openWallFlat } from "../viewport/openWallFlat";
 import * as React from "react";
 import { AlertTriangle, ChevronRight, Copy, Eye, EyeOff, Lock, PenLine, Plus, ScanEye, Trash2, Unlock, X } from "lucide-react";
@@ -62,11 +63,13 @@ export function RightPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const warnings = React.useMemo(() => (room ? activeWarnings(room) : []), [room]);
 
   const garden = isGarden(room);
+  const onHouse = useUIStore((s) => !!s.outsidePick);
   let content: React.ReactNode = null;
   if (room) {
     const feature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
     const item = selection?.kind === "furniture" ? room.furniture.find((p) => p.id === selection.id) : undefined;
-    if (item) content = <FurnitureInspector room={room} item={item} />;
+    if (garden && onHouse) content = <OutsidePanel place={room} />;
+    else if (item) content = <FurnitureInspector room={room} item={item} />;
     else if (feature) content = <FeatureInspector room={room} feature={feature} warnings={warnings.filter((w) => w.featureId === feature.id)} />;
     else if (garden && selection?.kind === "wall") content = <GardenSideInspector room={room} wall={selection.wall} warn={severities(warnings)} />;
     else if (garden) content = <GardenInspector room={room} warn={severities(warnings)} />;
