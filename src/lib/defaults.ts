@@ -258,6 +258,11 @@ export function defaultDressing(kind: import("./types").WindowDressingKind, prev
     ...(curtains && prev?.hanging ? { hanging: prev.hanging } : {}),
     ...(curtains && prev?.openWidthCm ? { openWidthCm: prev.openWidthCm } : {}),
     ...(curtains && prev?.blind ? { blind: prev.blind } : {}),
+    ...(curtains && prev?.heading ? { heading: prev.heading } : {}),
+    ...(curtains && prev?.fullness ? { fullness: prev.fullness } : {}),
+    ...(curtains && prev?.aboveCm !== undefined ? { aboveCm: prev.aboveCm } : {}),
+    // a fabric goes from curtains to a roman blind and back; wood is only for slats
+    ...((curtains || kind === "roman") && prev?.finish && !prev.wooden ? { finish: prev.finish } : {}),
     ...(blackout ? { blackout, ...(prev?.sealed ? { sealed: true } : {}) } : {}),
   };
 }

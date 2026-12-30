@@ -67,6 +67,11 @@ export function cmBoxGeometry(w: number, h: number, d: number, cx: number, cy: n
   return g;
 }
 
+/** Everything of one material in something, gathered into one mesh. */
+export function Part({ g, m, cast = true }: { g: THREE.BufferGeometry | null; m: THREE.Material; cast?: boolean }) {
+  return g && <mesh geometry={g} material={m} castShadow={cast} receiveShadow />;
+}
+
 /** Ignore clicks that were really the end of a camera drag. */
 export function clickHandler(fn: () => void) {
   return (e: ThreeEvent<MouseEvent>) => {

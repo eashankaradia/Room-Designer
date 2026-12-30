@@ -277,7 +277,9 @@ const lockGuard = (set: Setter, get: () => ProjectState): Setter => (partial) =>
 const viewerMayIf = (allowed: boolean, set: Setter, fn: (s: ProjectState) => Partial<ProjectState>) => (allowed ? viewerMay(() => set(fn)) : set(fn));
 const onlyTvSwitch = (rooms: Room[], roomId: string, id: string, patch: Partial<FurniturePlacement>) => {
   const f = rooms.find((r) => r.id === roomId)?.furniture.find((x) => x.id === id);
-  if (!f || Object.keys(patch).some((k) => k !== "params") || !patch.params) return false;
+  if (!f || Object.keys(patch).some((k) => k !== "params" && k !== "light")) return false;
+  // a light's brightness and colour are part of lighting the room
+  if (!patch.params) return !!patch.light;
   // switching a TV (or anything else) on or off, pulling it out on its bracket, drawing a pair of curtains, or opening a wardrobe's doors
   const rest = ({ tvOn: _a, on: _b, doorsOpen: _c, tvPulled: _d, drawn: _e, ...params }: ProceduralParams) => JSON.stringify(params);
   return rest(patch.params) === rest(f.params);

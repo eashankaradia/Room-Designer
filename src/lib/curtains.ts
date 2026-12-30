@@ -1,7 +1,23 @@
-import type { WindowDressing } from "./types";
+import type { CurtainHeading, WindowDressing } from "./types";
 
 /** What curtains hang from: a round pole with rings, or a slim track. */
 export type CurtainHanging = "pole" | "track";
+
+export const headingOf = (d: Pick<WindowDressing, "heading">): CurtainHeading => d.heading ?? "pinch";
+/** What these hang from. Eyelets only go on a pole, whatever was picked before. */
+export const railOf = (d: Pick<WindowDressing, "heading" | "hanging">): CurtainHanging => (d.heading === "eyelet" ? "pole" : hangingOf(d));
+
+export const FULLNESS = 2;
+/** Height of the pole or track over the window when it isn't chosen (cm). */
+export const ABOVE_CM: Record<CurtainHanging, number> = { pole: 12, track: 8 };
+/** Room it needs under the ceiling (cm). */
+const UNDER_CEILING: Record<CurtainHanging, number> = { pole: 4, track: 1.5 };
+
+/** The highest it can go over a window whose top is here. */
+export const maxAbove = (d: Pick<WindowDressing, "heading" | "hanging">, topCm: number, ceilingCm: number) => Math.max(0, ceilingCm - UNDER_CEILING[railOf(d)] - (d.heading === "eyelet" ? 2 : 0) - topCm);
+
+/** Height of the middle of the pole or track. */
+export const railHeight = (d: Pick<WindowDressing, "heading" | "hanging" | "aboveCm">, topCm: number, ceilingCm: number) => topCm + Math.min(maxAbove(d, topCm, ceilingCm), d.aboveCm ?? ABOVE_CM[railOf(d)]);
 
 /** Colours a new pole or track starts in. */
 export const POLE_COLOR = "#2d2a27";
@@ -22,17 +38,17 @@ export interface WindowSpot {
 }
 
 /** The widest these curtains can be: wall to wall, less the ends of the pole or track. Never narrower than the window. */
-export function maxCurtainWidth(d: Pick<WindowDressing, "hanging">, w: WindowSpot): number {
-  return Math.max(w.widthCm, w.wallCm - 2 * END_CM[hangingOf(d)]);
+export function maxCurtainWidth(d: Pick<WindowDressing, "hanging" | "heading">, w: WindowSpot): number {
+  return Math.max(w.widthCm, w.wallCm - 2 * END_CM[railOf(d)]);
 }
 
 /**
  * Where the curtains start and end along the wall. They are centred on the
  * window, and move over instead of running through the wall in a corner.
  */
-export function curtainSpan(d: Pick<WindowDressing, "hanging" | "extendCm">, w: WindowSpot): { x0: number; x1: number; widthCm: number } {
+export function curtainSpan(d: Pick<WindowDressing, "hanging" | "heading" | "extendCm">, w: WindowSpot): { x0: number; x1: number; widthCm: number } {
   const widthCm = Math.min(maxCurtainWidth(d, w), w.widthCm + 2 * Math.max(0, d.extendCm));
-  const end = END_CM[hangingOf(d)];
+  const end = END_CM[railOf(d)];
   const centred = w.offsetCm + w.widthCm / 2 - widthCm / 2;
   // a window hard up in a corner is still covered, whatever the pole's end needs
   const lo = Math.min(end, w.offsetCm);

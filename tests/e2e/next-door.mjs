@@ -108,6 +108,9 @@ const bright = async () => {
     return s / (d.length / 4) / 3;
   }, png);
 };
+// only the room: the walking arrows would count as part of it
+if (await page.getByTestId("walk-pads-toggle").count()) await page.getByTestId("walk-pads-toggle").click();
+await page.waitForTimeout(500);
 const openLevel = await bright();
 
 // close it from the lights panel

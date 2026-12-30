@@ -5,12 +5,10 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { OUTDOOR_GROUND } from "./lightingContext";
 import { touchShadows } from "./redraw";
-import { easingLights, pictureHeld } from "./motion";
+import { easingLights, easingSeconds, pictureHeld, stepFades } from "./motion";
 import { useUIStore } from "@/lib/store/uiStore";
 
 const SECONDS = 2.2;
-/** With a curtain or a door. */
-const QUICK_SECONDS = 1.4;
 
 /** Something that is a few numbers: a light's strength, colour and place, or how bright the picture is. */
 interface Eased {
@@ -45,8 +43,8 @@ export function EaseLights({ inside = false }: { inside?: boolean }) {
     const seen = new Set<object>();
     const live = useUIStore.getState().live;
     const gradual = live || easingLights();
-    const step = pictureHeld() ? 0 : Math.min(seconds, 0.1) / (live ? SECONDS : QUICK_SECONDS);
-    let moving = false;
+    const step = pictureHeld() ? 0 : Math.min(seconds, 0.1) / (live ? SECONDS : easingSeconds());
+    let moving = !inside && !pictureHeld() && stepFades(Math.min(seconds, 0.1));
     let sun = false;
     const ease = (key: object, now: number[], put: (v: number[]) => void, shadows = false) => {
       seen.add(key);

@@ -2,15 +2,26 @@
 
 import * as React from "react";
 import { ColorField, FieldLabel, NumberField, Select, Slider, Segmented } from "@/components/ui";
-import type { WindowDressing, WindowDressingKind } from "@/lib/types";
+import type { CurtainHeading, SurfaceFinishId, WindowDressing, WindowDressingKind } from "@/lib/types";
 import { defaultDressing } from "@/lib/defaults";
 import { blackoutStops, canBlackOut, canSeal, choiceOf, isBlackout, isSealed, readChoice, type DressingChoice } from "@/lib/blackout";
-import { MIN_CURTAIN_CM, curtainSpan, extendForWidth, hangingColor, hangingOf, maxCurtainWidth, openCurtainWidth, type CurtainHanging, type WindowSpot } from "@/lib/curtains";
+import { CURTAIN_FABRICS, TIMBERS } from "@/lib/joineryChoices";
+import { surfaceFinish } from "@/lib/materials/surfaces";
+import { ABOVE_CM, FULLNESS, MIN_CURTAIN_CM, maxAbove, headingOf, railOf, curtainSpan, extendForWidth, hangingColor, hangingOf, maxCurtainWidth, openCurtainWidth, type CurtainHanging, type WindowSpot } from "@/lib/curtains";
 
 export const HANGING_OPTIONS: Array<{ value: CurtainHanging; label: string }> = [
   { value: "pole", label: "Pole" },
   { value: "track", label: "Track" },
 ];
+
+export const HEADING_OPTIONS: Array<{ value: CurtainHeading; label: string }> = [
+  { value: "pinch", label: "Pinch pleat" },
+  { value: "pencil", label: "Pencil pleat" },
+  { value: "eyelet", label: "Eyelet" },
+  { value: "wave", label: "Wave" },
+];
+
+const WOODS = TIMBERS.filter((t): t is { value: SurfaceFinishId; label: string } => t.value !== "painted");
 
 export const DRESSING_OPTIONS: Array<{ value: WindowDressingKind; label: string }> = [
   { value: "none", label: "None" },
@@ -30,7 +41,7 @@ type Choice = { value: DressingChoice; label: string; group?: string };
 const withBlackout = (kinds: typeof DRESSING_OPTIONS): Choice[] => [
   ...kinds.filter((o) => o.value === "none"),
   ...kinds.filter((o) => canBlackOut(o.value)).map((o): Choice => ({ value: `blackout:${o.value}`, label: `Blackout ${o.label.toLowerCase()}`, group: "Blackout" })),
-  ...kinds.filter((o) => o.value !== "none").map((o): Choice => ({ ...o, group: "Lets some light in" })),
+  ...kinds.filter((o) => o.value !== "none").flatMap((o): Choice[] => [{ ...o, group: "Lets some light in" }, ...(o.value === "venetian" ? [{ value: "wooden:venetian" as const, label: "Wooden blind", group: "Lets some light in" }] : [])]),
 ];
 
 const ALL_CHOICES = withBlackout(DRESSING_OPTIONS);
@@ -38,16 +49,26 @@ const BLIND_CHOICES = withBlackout(
   DRESSING_OPTIONS.filter((o) => o.value !== "curtains" && o.value !== "sheers" && o.value !== "shutters").map((o) => (o.value === "none" ? { ...o, label: "No blind" } : o)),
 );
 
+/** High enough to stay at the ceiling if the window or the room changes. */
+const AT_CEILING = 1000;
+
 /** The dressing after picking from the list. */
 function chosen(c: DressingChoice, prev: WindowDressing | undefined): WindowDressing | undefined {
-  const { kind, blackout } = readChoice(c);
+  const { kind, blackout, wooden } = readChoice(c);
+  if (wooden) return { ...defaultDressing(kind, prev), color: surfaceFinish("oak").swatch!, finish: "oak", hardwareColor: "#e6dccb", wooden };
   return kind === "none" ? undefined : defaultDressing(kind, prev, blackout);
+}
+
+/** Where the window is on its wall, and how high. */
+export interface DressedSpot extends WindowSpot {
+  topCm: number;
+  ceilingCm: number;
 }
 
 const isCurtainKind = (k: WindowDressingKind) => k === "curtains" || k === "sheers";
 
 /** Curtains and blinds for one window or bay. They hang on the wall face across the opening. */
-export function WindowDressingEditor({ dressing, spot, onChange }: { dressing: WindowDressing | undefined; spot: WindowSpot; onChange: (d: WindowDressing | undefined) => void }) {
+export function WindowDressingEditor({ dressing, spot, onChange }: { dressing: WindowDressing | undefined; spot: DressedSpot; onChange: (d: WindowDressing | undefined) => void }) {
   const kind = dressing?.kind ?? "none";
   const isCurtain = isCurtainKind(kind);
   return (
@@ -78,9 +99,10 @@ export function WindowDressingEditor({ dressing, spot, onChange }: { dressing: W
   );
 }
 
-function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: WindowSpot; onChange: (d: WindowDressing) => void }) {
+function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: DressedSpot; onChange: (d: WindowDressing) => void }) {
   const kind = d.kind;
   const isCurtain = isCurtainKind(kind);
+  const highest = Math.max(1, Math.floor(maxAbove(d, spot.topCm, spot.ceilingCm)));
   const slatted = kind === "venetian" || kind === "vertical";
   const material = isCurtain ? "Fabric" : slatted ? "Slats" : kind === "shutters" ? "Shutters" : "Blind";
   const amount = isCurtain ? "Drawn" : kind === "shutters" ? "Louvres closed" : kind === "vertical" ? "Drawn across" : "Lowered";
@@ -89,7 +111,8 @@ function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: Window
   return (
     <>
       {isBlackout(d) && <BlackoutFields d={d} isCurtain={isCurtain} onChange={onChange} />}
-      {isCurtain && (
+      {isCurtain && <Select<CurtainHeading> label="Heading" value={headingOf(d)} options={HEADING_OPTIONS} onChange={(heading) => onChange({ ...d, heading })} />}
+      {isCurtain && d.heading !== "eyelet" && (
         <div>
           <FieldLabel>Hang from</FieldLabel>
           <Segmented<CurtainHanging>
@@ -101,6 +124,26 @@ function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: Window
         </div>
       )}
       {isCurtain && <CurtainWidthFields d={d} spot={spot} onChange={onChange} />}
+      {isCurtain && (
+        <Slider label="Height above the window" value={Math.min(highest, Math.round(d.aboveCm ?? ABOVE_CM[railOf(d)]))} min={0} max={highest} format={(v) => (v === highest ? "At the ceiling" : `${v} cm`)} onChange={(aboveCm) => onChange({ ...d, aboveCm: aboveCm === highest ? AT_CEILING : aboveCm })} />
+      )}
+      {isCurtain && (
+        <div>
+          <FieldLabel>Fullness</FieldLabel>
+          <Segmented<string>
+            ariaLabel="Curtain fullness"
+            value={String(d.fullness ?? FULLNESS)}
+            onChange={(v) => onChange({ ...d, fullness: Number(v) })}
+            options={[
+              { value: "1.5", label: "Light", title: "One and a half times the width" },
+              { value: "2", label: "Standard", title: "Twice the width" },
+              { value: "2.5", label: "Full", title: "Two and a half times the width" },
+            ]}
+          />
+        </div>
+      )}
+      {(kind === "curtains" || kind === "roman") && <Select<SurfaceFinishId> label="Fabric type" value={d.finish ?? "linen"} options={CURTAIN_FABRICS} onChange={(finish) => onChange({ ...d, finish })} />}
+      {d.wooden && <Select<SurfaceFinishId> label="Wood" value={d.finish ?? "oak"} options={WOODS} onChange={(finish) => onChange({ ...d, finish, color: surfaceFinish(finish).swatch! })} />}
       <ColorField label={material} value={d.color} onChange={(color) => onChange({ ...d, color })} />
       {isCurtain && (
         <div>
@@ -119,7 +162,7 @@ function DressingFields({ d, spot, onChange }: { d: WindowDressing; spot: Window
       )}
       <Slider label={amount} value={d.closedPct} min={0} max={100} step={5} format={fmt} onChange={(closedPct) => onChange({ ...d, closedPct })} />
       {kind !== "shutters" && (
-        <ColorField label={isCurtain ? (hangingOf(d) === "track" ? "Track" : "Pole") : kind === "venetian" ? "Ladder tape and rail" : "Rail"} value={d.hardwareColor} onChange={(hardwareColor) => onChange({ ...d, hardwareColor })} />
+        <ColorField label={isCurtain ? (railOf(d) === "track" ? "Track" : "Pole") : kind === "venetian" ? "Ladder tape and rail" : "Rail"} value={d.hardwareColor} onChange={(hardwareColor) => onChange({ ...d, hardwareColor })} />
       )}
     </>
   );
