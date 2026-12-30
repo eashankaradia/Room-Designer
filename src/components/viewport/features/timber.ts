@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as THREE from "three";
-import type { FittingFinish, GlassKind, SurfaceFinishId } from "@/lib/types";
+import type { FittingFinish, GlassKind, GlassLines, SurfaceFinishId } from "@/lib/types";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { glassOf } from "../materials";
 import { surfaceMaterial } from "../surfaceMaterials";
@@ -49,4 +49,12 @@ export function useFittings(finish: FittingFinish | undefined, nickel: THREE.Mes
   const other = React.useMemo(() => (finish && finish !== "nickel" ? surfaceMaterial(surfaceFinish(finish).swatch!, finish, { roughness: 0.3 }) : null), [finish]);
   React.useEffect(() => () => other?.dispose(), [other]);
   return other ?? nickel;
+}
+
+/** Strips on the glass: lead looks dark against the light, unless they have a colour of their own. */
+export function useStrips(f: { lines?: GlassLines }, lead: THREE.Material) {
+  const color = f.lines?.color;
+  const own = React.useMemo(() => (color ? new THREE.MeshStandardMaterial({ color, roughness: 0.5 }) : null), [color]);
+  React.useEffect(() => () => own?.dispose(), [own]);
+  return own ?? lead;
 }

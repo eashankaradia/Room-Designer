@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { Kit, doorLeaf, hingeHeights, kits, leads, panesPerSash, windowParts } from "@/components/viewport/features/joinery";
+import { Kit, doorLeaf, hingeHeights, kits, windowParts } from "@/components/viewport/features/joinery";
+import { drawLines } from "@/components/viewport/features/glassLines";
+import { linesOf, linesOn, LINE_PATTERNS, panesPerSash, shownLines, withLines } from "@/lib/glassLines";
 import { SHADOW_SIDE, clothMaterial } from "@/components/viewport/features/cloth";
 import { pleatGeometry } from "@/components/viewport/features/WindowDressing";
 import { DOOR_DESIGNS, DOOR_PANELS, WINDOW_STYLES, windowStyleOf } from "@/lib/joineryChoices";
 import { maxAbove, railHeight, railOf } from "@/lib/curtains";
 import { choiceOf, readChoice } from "@/lib/blackout";
 import { defaultDressing } from "@/lib/defaults";
-import type { CurtainHeading, WindowOpening } from "@/lib/types";
+import type { CurtainHeading, WindowFeature, WindowOpening } from "@/lib/types";
 
+const createWindow = (): WindowFeature => ({ id: "w", type: "window", label: "w", wall: "north", offsetCm: 0, widthCm: 100, elevationCm: 90, heightCm: 120, paneColumns: 1, paneRows: 1, sillDepthCm: 4, frameColor: "#ffffff" });
 const boxOf = (...ks: Kit[]) => {
   const b = new THREE.Box3();
   for (const k of ks) if (!k.empty) b.union(new THREE.Box3().setFromBufferAttribute(k.build().getAttribute("position") as THREE.BufferAttribute));
@@ -54,18 +57,49 @@ describe("windows", () => {
   });
   it.each([0.62, 1.4])("still fill it with frames %f as wide, and lead stays on the glass", (heft) => {
     for (const opens of ["casement", "sash", "fixed"] as WindowOpening[]) {
-      const o = { x0: 40, x1: 150, y0: 90, y1: 210, z: 0, depth: 7, columns: 2, rows: 2, opens, heft, leaded: true };
+      const o = { x0: 40, x1: 150, y0: 90, y1: 210, z: 0, depth: 7, columns: 2, rows: 2, opens, heft, lines: { pattern: "diamond" as const } };
       const k = windowParts(o);
       const b = boxOf(k.up, k.across, k.seal, k.lead);
       expect([b.min.x, b.max.x, b.min.y, b.max.y].map((v) => Math.round(v * 100) / 100)).toEqual([40, 150, 90, 210]);
       expect(facesOut(k.up) && facesOut(k.lead)).toBe(true);
     }
     const lead = new Kit();
-    leads(lead, 0, 40, 0, 100, 0);
+    drawLines({ up: lead, across: lead, lead }, { x0: 0, x1: 40, y0: 0, y1: 100 }, 0, { pattern: "diamond" }, 1, 1);
     const b = boxOf(lead);
     expect(b.min.y).toBeGreaterThan(-1.5);
     expect(b.max.y).toBeLessThan(101.5);
     expect(facesOut(lead)).toBe(true);
+  });
+  it.each(LINE_PATTERNS.map((p) => p.value))("%s lines stay on the glass, at any size and either way they are made", (pattern) => {
+    for (const [w, h] of [[20, 25], [48, 110], [200, 60]]) {
+      const lines = linesOn({ pattern }, w, h);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const [x0, y0, x1, y1] of lines) for (const [v, most] of [[x0, w], [x1, w], [y0, h], [y1, h]]) expect(v > -0.01 && v < most + 0.01).toBe(true);
+      for (const made of ["bars", "strips"] as const) {
+        const k = kits("up", "across", "lead");
+        drawLines(k, { x0: 0, x1: w, y0: 0, y1: h }, 0, { pattern, made }, 1, 2);
+        const b = boxOf(k.up, k.across, k.lead);
+        expect(b.min.x > -2.5 && b.max.x < w + 2.5 && b.min.y > -2.5 && b.max.y < h + 2.5).toBe(true);
+        for (const kit of [k.up, k.across, k.lead]) if (!kit.empty) expect(facesOut(kit)).toBe(true);
+        expect(k.lead.empty).toBe(made === "bars");
+      }
+    }
+  });
+  it("lines take the place of the panes' own bars, and the frames stay", () => {
+    const f = { ...createWindow(), widthCm: 110, paneColumns: 4, paneRows: 3 };
+    // two frames of two by three
+    expect(shownLines(f)).toEqual({ pattern: "grid", across: 2, down: 3 });
+    const next = { ...f, ...withLines(f, { pattern: "border" }) };
+    expect(next).toMatchObject({ paneColumns: 2, paneRows: 1, lines: { pattern: "border" } });
+    const none = { ...f, ...withLines(f, undefined) };
+    expect([none.paneColumns, none.paneRows, shownLines(none)]).toEqual([2, 1, undefined]);
+    const sash = { ...f, opens: "sash" as const, paneColumns: 3, paneRows: 4 };
+    expect(shownLines(sash)).toEqual({ pattern: "grid", across: 3, down: 2 });
+    expect(withLines(sash, undefined)).toMatchObject({ paneColumns: 1, paneRows: 2 });
+    // leaded glass from before is diamonds, and can be taken off
+    const leaded = { ...none, glass: "leaded" as const };
+    expect(linesOf(leaded)?.pattern).toBe("diamond");
+    expect(shownLines({ ...leaded, ...withLines(leaded, undefined) })).toBeUndefined();
   });
   it("puts narrow panes together in one sash", () => {
     expect(panesPerSash(110, 2)).toBe(1);

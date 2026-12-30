@@ -199,6 +199,11 @@ describe("trimmings", () => {
     expect(trimOf(d, front, 0)).toMatchObject({ surround: "pilasters", head: "none" });
     expect(trimOf(d, doors, 0)).toMatchObject({ canopy: "flat", head: "soldier" });
     expect(withTrim(withTrim(red, "w1", { head: "stone" }), "w1", null).trims).toBeUndefined();
+    // shutters and boxes are for windows, and nobody steps over a box
+    const dressed = { shutters: "louvred" as const, box: true, surround: "blocks" as const, surroundCm: 90 };
+    expect(trimOf(withTrim(red, "w1", dressed), w1, 0)).toMatchObject({ shutters: "louvred", box: true, surround: "blocks", surroundCm: 25 });
+    expect(trimOf(withTrim(red, "front", dressed), front, 0)).toMatchObject({ shutters: "none", box: false, surround: "blocks" });
+    expect(trimOf(withTrim(red, "patio", dressed), doors, 0).box).toBe(false);
   });
 
   it("detail bricks match a brick wall, and are red on any other", () => {

@@ -349,9 +349,11 @@ export interface ExteriorRoof {
 /** What the ledge under a window is made of, outside. */
 export type SillMaterial = "stone" | "brick" | "slate" | "painted" | "timber" | "none";
 /** What spans the top of an opening: bricks on end, a stone, or a beam. */
-export type OpeningHead = "none" | "soldier" | "stone" | "keystone" | "timber";
+export type OpeningHead = "none" | "soldier" | "stone" | "keystone" | "timber" | "fanned" | "hood" | "pediment";
 /** What goes round an opening. Pilasters are for doors. */
-export type OpeningSurround = "none" | "band" | "pilasters";
+export type OpeningSurround = "none" | "band" | "moulded" | "blocks" | "brick" | "pilasters";
+/** Shutters on the wall either side of a window. */
+export type OutsideShutters = "none" | "louvred" | "panelled" | "boarded";
 /** What keeps the rain off a door. A porch stands on posts. */
 export type DoorCanopy = "none" | "flat" | "pitched" | "porch";
 
@@ -363,6 +365,14 @@ export interface OpeningTrim {
   headColor?: string;
   surround?: OpeningSurround;
   surroundColor?: string;
+  /** How wide the surround is. */
+  surroundCm?: number;
+  shutters?: OutsideShutters;
+  shutterColor?: string;
+  /** A planted box under the window. */
+  box?: boolean;
+  boxColor?: string;
+  flowerColor?: string;
   canopy?: DoorCanopy;
   canopyColor?: string;
 }
@@ -531,6 +541,7 @@ export interface DoorFeature extends FeatureBase {
   glazing?: DoorGlazing;
   /** What that glass is like. Missing means clear. */
   glass?: GlassKind;
+  lines?: GlassLines;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
@@ -569,6 +580,19 @@ export type SillFinish = "painted" | "oak" | "stone";
 export type FrameWeight = "slim" | "wide";
 /** What the glass is like: darkened, blurred for privacy, or in small diamonds held by lead. */
 export type GlassKind = "tinted" | "frosted" | "leaded";
+/** Lines on glass (see lib/glassLines.ts): panes in rows, small panes across the top, a border, level or upright ones, diamonds, or rays. */
+export type GlassLinePattern = "grid" | "top" | "border" | "level" | "upright" | "diamond" | "sunburst";
+export interface GlassLines {
+  pattern: GlassLinePattern;
+  /** How many on each framed piece of glass. Missing means what suits its size. */
+  across?: number;
+  down?: number;
+  /** Bars shaped like the frame and in its colour, or thin flat strips. Missing means strips for diamonds and rays. */
+  made?: "bars" | "strips";
+  weight?: "thin" | "thick";
+  /** The strips' colour. Missing means lead. */
+  color?: string;
+}
 /** Choices a window has whatever its kind. */
 interface Glazed {
   /** The wood the frame is made of. Missing means painted. */
@@ -579,6 +603,8 @@ interface Glazed {
   frame?: FrameWeight;
   /** Missing means clear. */
   glass?: GlassKind;
+  /** Lines on the glass. Missing means only the bars its panes make. */
+  lines?: GlassLines;
   handleFinish?: FittingFinish;
 }
 

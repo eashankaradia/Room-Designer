@@ -21,6 +21,7 @@ const SCENES = {
   doorKinds: [door("four oak", 20, { design: "four", finish: "oak", color: "#c19a6b", handle: "knob", handleFinish: "brass" }), door("six", 130, { design: "six" }), door("shaker walnut", 240, { design: "shaker", finish: "walnut", color: "#5d3d29", handleFinish: "blackMetal" }), door("ladder", 350, { design: "ladder", color: "#5f6f66" }), door("boards", 460, { design: "boarded", color: "#2f4a5c", handleFinish: "blackMetal" })],
   windowKinds: [win("sash", 30, { opens: "sash", paneColumns: 1, paneRows: 2, widthCm: 90, heightCm: 150, elevationCm: 70, handleFinish: "brass" }), win("georgian sash", 160, { opens: "sash", paneColumns: 3, paneRows: 4, widthCm: 90, heightCm: 150, elevationCm: 70 }), win("oak", 290, { finish: "oak", frameColor: "#c19a6b", handleFinish: "blackMetal" }), win("fixed", 440, { opens: "fixed", paneColumns: 1, widthCm: 130, frameColor: "#3a3d3f" })],
   glass: [win("slim aluminium", 30, { frame: "slim", metal: true, frameColor: "#383e42" }), win("wide oak frosted", 170, { frame: "wide", finish: "oak", frameColor: "#c19a6b", glass: "frosted" }), win("leaded", 310, { glass: "leaded" }), win("tinted sash", 450, { opens: "sash", paneRows: 2, paneColumns: 1, glass: "tinted" })],
+  lines: [win("top", 10, { widthCm: 90, lines: { pattern: "top" } }), win("border", 112, { widthCm: 90, paneColumns: 1, lines: { pattern: "border" } }), win("diamond", 214, { widthCm: 90, lines: { pattern: "diamond" } }), win("sunburst", 316, { widthCm: 90, paneColumns: 1, lines: { pattern: "sunburst", weight: "thick", color: "#b08d57" } }), win("level", 418, { widthCm: 90, opens: "sash", paneColumns: 1, paneRows: 2, lines: { pattern: "level", down: 3 } }), win("grid", 520, { widthCm: 85, paneColumns: 1, frameColor: "#383e42", lines: { pattern: "grid", across: 3, down: 5, weight: "thin" } })],
   headings: [win("eyelet", 40, { widthCm: 90, dressing: dress("curtains", { heading: "eyelet", hardwareColor: "#c9c6c0", closedPct: 70 }) }), win("pencil", 185, { widthCm: 90, dressing: dress("curtains", { heading: "pencil", finish: "velvet", color: "#3f5a73", closedPct: 70, extendCm: 15 }) }), win("wave", 330, { widthCm: 90, dressing: dress("curtains", { heading: "wave", hanging: "track", hardwareColor: "#f2f0eb", aboveCm: 1000, color: "#e2d8c8", closedPct: 70, fullness: 2.5 }) }), win("wooden", 475, { dressing: dress("venetian", { wooden: true, finish: "oak", color: "#c19a6b", hardwareColor: "#e6dccb", closedPct: 70 }) })],
 };
 const names = process.env.ONLY?.split(",") ?? Object.keys(SCENES);
@@ -106,6 +107,11 @@ const choose = async () => {
   await open("My window");
   await pick("Style", "Georgian sash");
   await pick("Material", "Walnut");
+  const lines = panel.getByRole("group", { name: "Lines on the glass" });
+  if ((await lines.getByRole("button", { name: "Georgian" }).getAttribute("aria-pressed")) !== "true") errors.push("the bars of a Georgian sash are not shown as chosen");
+  await lines.getByRole("button", { name: "Border" }).click();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/${phone ? "phone-" : ""}panel-lines.png` });
   await pick("Curtains or blind", "Curtains");
   await pick("Heading", "Wave");
   await pick("Fabric type", "Velvet");
@@ -122,7 +128,8 @@ const choose = async () => {
   const [d, w, o] = await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.rooms[0].features);
   const same = (got, want) => Object.entries(want).forEach(([k, v]) => got[k] !== v && errors.push(`${k} is ${got[k]}, not ${v}`));
   same(d, { design: "six", finish: "oak", handle: "knob", handleFinish: "brass", widthCm: 80, heightCm: 205, offsetCm: 30 });
-  same(w, { opens: "sash", paneColumns: 3, paneRows: 4, finish: "walnut", widthCm: 110, heightCm: 120, offsetCm: 200 });
+  same(w, { opens: "sash", paneColumns: 1, paneRows: 2, finish: "walnut", widthCm: 110, heightCm: 120, offsetCm: 200 });
+  same(w.lines, { pattern: "border" });
   same(w.dressing, { kind: "curtains", heading: "wave", finish: "velvet", fullness: 2.5 });
   same(o.dressing, { kind: "venetian", wooden: true, finish: "walnut" });
   await browser.close();
