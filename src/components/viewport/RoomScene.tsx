@@ -11,6 +11,7 @@ import { NextDoor } from "./NextDoor";
 
 import * as React from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useFrame } from "@react-three/fiber";
 
 import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
@@ -25,20 +26,23 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
-import { END_STRIP, useRoomMaterials, type RoomMaterials } from "./materials";
+import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { storeyAbove } from "@/lib/garden/outside";
+import { useHouseWallFinish, useOutsideFinishes } from "./garden/useExterior";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
 import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
 import { hideButKeepShadow } from "./cutaway";
+import { isOutsideAt } from "@/lib/outsideWalls";
+import { backGeometry, backParts, hiddenAt, UNSEEN, useWallBacks } from "./wallBacks";
 import { cutsIn, trianglesOf } from "@/lib/stairwells";
 import { subtract } from "@/lib/geometry/cut";
-import { flatPieces, merged, standing } from "./flatPieces";
+import { flatPieces, merged } from "./flatPieces";
 import { StairJoins } from "./StairJoins";
 import { wallBackAt } from "@/lib/windowAlcove";
 
@@ -56,7 +60,7 @@ export function RoomScene({ room }: { room: Room }) {
 function GardenScene({ room }: { room: Room }) {
   const rooms = useShownRooms();
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
-  const mats = useRoomMaterials(room);
+  const mats = useHouseWallFinish(room, rooms, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const filling = useFillingStorage(room);
@@ -109,7 +113,7 @@ function GardenScene({ room }: { room: Room }) {
 function IndoorScene({ room }: { room: Room }) {
   const showLightMap = useUIStore((s) => s.lightMap.show);
   const realistic = useUIStore((s) => s.settings.realisticLighting);
-  const mats = useRoomMaterials(room);
+  const mats = useOutsideFinishes(room, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const filling = useFillingStorage(room);
@@ -233,6 +237,7 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
 /** The concrete slab under the floor and walls. */
 function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const thick = useWallThickness(room);
+  const backs = useWallBacks(room);
   const { cuts, key: cutKey } = useStairCuts(room, "up");
   const key = JSON.stringify([cutKey, thick.key]);
   const geometry = React.useMemo(() => {
@@ -240,15 +245,49 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
     if (cuts.length) {
       // with the stairs' opening right through it; its sides are lined with the stairs (StairJoins)
       const left = subtract(trianglesOf(pts), cuts);
-      return merged([flatPieces(left, -0.2, true), flatPieces(left, -20, false), standing(pts, -20, -0.2)]);
+      const g = merged([flatPieces(left, -0.2, true), flatPieces(left, -20, false)]);
+      g.addGroup(0, g.getAttribute("position").count, 0);
+      return g;
     }
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: 19.8, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     g.translate(0, -20, 0);
+    // top and bottom only: its edge goes with the walls standing on it
+    const lids = g.groups.filter((x) => x.materialIndex === 0);
+    g.clearGroups();
+    for (const l of lids) g.addGroup(l.start, l.count, 0);
     return g;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={mats.exterior} receiveShadow />;
+  const edge = React.useMemo(() => {
+    const out: { g: THREE.BufferGeometry; wall: WallId | null }[] = [];
+    const corners = outerCorners(room, thick.of);
+    for (const outside of [true, false]) {
+      const sides = wallsOf(room).flatMap((w, i) => {
+        const along = (p: Pt) => (p.x - w.a.x) * w.dir.x + (p.z - w.a.z) * w.dir.z;
+        const [from, to] = [along(corners[i]), along(corners[(i + 1) % corners.length])];
+        const runs = backs?.[w.id]?.runs ?? [{ x0: from, x1: to, outside: true }];
+        const rects = runs.filter((r) => r.outside === outside).map((r) => ({ x0: Math.max(from, r.x0), x1: Math.min(to, r.x1), y0: -20, y1: -0.2 })).filter((r) => r.x1 > r.x0);
+        if (!rects.length) return [];
+        const f = wallFrame(room, w.id);
+        return [{ wall: w.id, g: backGeometry(rects, thick.of(w.id)).rotateY(f.rotationY).translate(f.originX, 0, f.originZ) }];
+      });
+      // each outside wall can have a finish of its own; the inside ones are all alike
+      if (outside) out.push(...sides);
+      else if (sides.length) {
+        out.push({ g: mergeGeometries(sides.map((s) => s.g))!, wall: null });
+        sides.forEach((s) => s.g.dispose());
+      }
+    }
+    return out;
+  }, [key, backs]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => edge.forEach((e) => e.g.dispose()), [edge]);
+  return (
+    <>
+      <mesh geometry={geometry} material={[mats.section]} receiveShadow />
+      {edge.map((e) => <mesh key={e.wall ?? "inside"} geometry={e.g} material={e.wall ? exteriorOf(mats, e.wall) : mats.inside} receiveShadow />)}
+    </>
+  );
 }
 
 /** Is a wall hidden right now (by hand, or cut away because the camera is outside it)? */
@@ -269,8 +308,17 @@ export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Gro
   return (c.x - w.a.x) * w.normal.x + (c.z - w.a.z) * w.normal.z < 0;
 }
 
-/** The two faces of a post that touch the walls' ends (they meet at the room's corner) take the wall's paint, material 2, so no brick shows through the joint. */
-function paintInnerFaces(g: THREE.BufferGeometry, corner: { x: number; z: number }) {
+/** What a post's outer face is made of, by its place in the post's materials. */
+const POST_OUTSIDE = 1;
+const POST_INSIDE = 3;
+const POST_UNSEEN = 4;
+const POST_OUTSIDE_NEXT = 5;
+
+/**
+ * The two faces of a post that touch the walls' ends (they meet at the room's corner) take the wall's paint, material 2, so no
+ * brick shows through the joint. The other two carry on the back of a wall each: `outer` says what is there, from the face's middle.
+ */
+function paintPost(g: THREE.BufferGeometry, corner: Pt, outer: (middle: Pt) => number) {
   const at = g.getAttribute("position");
   const sides = g.groups.find((x) => x.materialIndex === 1);
   if (!sides) return;
@@ -280,8 +328,14 @@ function paintInnerFaces(g: THREE.BufferGeometry, corner: { x: number; z: number
   // each side is one flat face of two triangles
   for (let i = sides.start; i < sides.start + sides.count; i += 6) {
     let inner = false;
-    for (let k = i; k < i + 6; k++) if (Math.hypot(at.getX(k) - corner.x, at.getZ(k) - corner.z) < 0.01) inner = true;
-    g.addGroup(i, 6, inner ? 2 : 1);
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let k = i; k < i + 6; k++) {
+      xs.push(at.getX(k));
+      zs.push(at.getZ(k));
+      if (Math.hypot(at.getX(k) - corner.x, at.getZ(k) - corner.z) < 0.01) inner = true;
+    }
+    g.addGroup(i, 6, inner ? 2 : outer({ x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 }));
   }
 }
 
@@ -292,23 +346,36 @@ function paintInnerFaces(g: THREE.BufferGeometry, corner: { x: number; z: number
 function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const thick = useWallThickness(room);
   const houseRoom = useHouseRoom();
+  const backs = useWallBacks(room);
   const H = room.ceilingHeightCm + (houseRoom?.riseCm ?? 0);
   // a part-height finish stops at the same line in the corner as on its wall
   const splitOf = (id: WallId) => mats.walls[id].split;
   const key = JSON.stringify([outline(room), thick.key, H, wallsOf(room).map((w) => splitOf(w.id))]);
   const posts = React.useMemo(() => {
+    const sides = new Map(wallsOf(room).map((w) => [w.id, w]));
     return cornerPostQuads(room, thick.of).flatMap(({ quad, walls }) => {
+      // the face carrying on a wall's back is the one lying along it, a wall's thickness out
+      const outer = (m: Pt) => {
+        for (const [n, id] of walls.entries()) {
+          const w = sides.get(id)!;
+          if (Math.abs((m.x - w.a.x) * w.normal.x + (m.z - w.a.z) * w.normal.z + thick.of(id)) > 0.1) continue;
+          const x = (m.x - w.a.x) * w.dir.x + (m.z - w.a.z) * w.dir.z;
+          if (isOutsideAt(backs?.[id], x)) return n ? POST_OUTSIDE_NEXT : POST_OUTSIDE;
+          return hiddenAt(backs?.[id], x, room.ceilingHeightCm) ? POST_UNSEEN : POST_INSIDE;
+        }
+        return POST_OUTSIDE;
+      };
       const split = splitOf(walls[1]);
       const lengths = split === null ? [{ y0: 0, y1: H, above: false }] : [{ y0: 0, y1: split, above: false }, { y0: split, y1: H, above: true }];
       return lengths.map(({ y0, y1, above }) => {
         const g = new THREE.ExtrudeGeometry(new THREE.Shape(quad.map((q) => new THREE.Vector2(q.x, -q.z))), { depth: y1 - y0, bevelEnabled: false });
         g.rotateX(-Math.PI / 2);
         g.translate(0, y0, 0);
-        paintInnerFaces(g, quad[0]);
+        paintPost(g, quad[0], outer);
         return { g, walls, above };
       });
     });
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, backs]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => posts.forEach((p) => p.g.dispose()), [posts]);
   const refs = React.useRef<Array<THREE.Mesh | null>>([]);
   const root = React.useContext(RoomRootContext);
@@ -324,7 +391,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <group>
       {posts.map((p, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, ((p.above || (mats.walls[p.walls[1]].span?.[0] ?? 0) > 0) && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower]} castShadow receiveShadow />
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, exteriorOf(mats, p.walls[0]), ((p.above || (mats.walls[p.walls[1]].span?.[0] ?? 0) > 0) && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower, mats.inside, UNSEEN, exteriorOf(mats, p.walls[1])]} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -377,6 +444,21 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
     };
   }, []);
 
+  const outsideMats = React.useMemo(() => (mats.exteriors ? { ...mats, exterior: exteriorOf(mats, side) } : mats), [mats, side]);
+  // the back of the wall: brick only where it is on the outside of the house, and nothing where the next room's own wall is in front
+  const backs = useWallBacks(own)?.[side];
+  const rise = house?.riseCm ?? 0;
+  const plain = !backs || (!backs.covered.length && backs.runs.length === 1);
+  const backMat = !plain ? UNSEEN : isOutsideAt(backs, 0) ? outsideMats.exterior : mats.inside;
+  const backMeshes = React.useMemo(() => {
+    if (plain) return [];
+    const { outside, inside } = backParts(backs!, frame.length, H, rise, openings);
+    return [{ outside: true, rects: outside }, { outside: false, rects: inside }].filter((b) => b.rects.length).map((b) => ({ outside: b.outside, g: backGeometry(b.rects, t) }));
+  }, [plain, backs, frame.length, H, rise, openingKey, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => backMeshes.forEach((b) => b.g.dispose()), [backMeshes]);
+  // an alcove or a boxed-out window shows its outside only if the wall does there
+  const insideMats = React.useMemo(() => ({ ...mats, exterior: mats.inside }), [mats]);
+
   const wm = mats.walls[side];
   // where the finish starts and stops along the wall, and how high it goes
   const [from, to] = wm.span ?? [0, frame.length];
@@ -402,7 +484,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
     r.y1 >= H - 0.01 ? mats.section : face,
     face,
     face,
-    mats.exterior,
+    backMat,
   ];
   // a click on a wall selects it and offers the flat view (WallViewPrompt); it never moves the camera by itself
   const onClick = clickHandler(() => {
@@ -418,8 +500,9 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
           <Box key={i} uvCm name={`wall-${side}`} x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={solidMaterial(r, m)} onClick={onClick} />
         ))}
         {!!house?.riseCm && (
-          <Box uvCm name={`wall-${side}`} x0={0} x1={frame.length} y0={H} y1={H + house.riseCm} z0={-t} z1={0} material={[mats.exterior, mats.exterior, mats.section, mats.section, mats.section, mats.exterior]} onClick={onClick} />
+          <Box uvCm name={`wall-${side}`} x0={0} x1={frame.length} y0={H} y1={H + house.riseCm} z0={-t} z1={0} material={[mats.section, mats.section, mats.section, mats.section, mats.section, backMat]} onClick={onClick} />
         )}
+        {backMeshes.map((b) => <mesh key={String(b.outside)} name={`back-${side}`} geometry={b.g} material={b.outside ? outsideMats.exterior : mats.inside} castShadow receiveShadow raycast={() => null} />)}
         {wm.rail &&
           railRuns.map(([a, b], i) => (
             <group key={`rail${i}`}>
@@ -437,14 +520,14 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {features.map((f) => (
           <group key={f.id} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
             {f.id.startsWith(SEEN_WINDOW) && <DarkInside f={f} t={t} />}
-            <FeatureMesh feature={f} room={room} mats={mats} />
+            <FeatureMesh feature={f} room={room} mats={isOutsideAt(backs, f.offsetCm + f.widthCm / 2) ? outsideMats : insideMats} />
           </group>
         ))}
       </group>
       {/* What's left of a cut-away wall: not clickable, so clicks reach the room behind it. */}
       <group ref={stubRef} visible={false}>
         {stubParts.map(({ r, m }, i) => (
-          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[m, m, mats.section, m, m, mats.exterior]} />
+          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[m, m, mats.section, m, m, isOutsideAt(backs, (r.x0 + r.x1) / 2) ? outsideMats.exterior : mats.inside]} />
         ))}
       </group>
     </group>
