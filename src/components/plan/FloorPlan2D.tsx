@@ -17,7 +17,7 @@ import { featureDepth, openingRect, wallFrame, wallToPlan, type Rect, type WallF
 import { floorRuns } from "@/lib/geometry/walls";
 import { floorMaterial } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
-import { boundaryDef, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { boundaryThickness, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
 import { useUIStore } from "@/lib/store/uiStore";
 import { wallColor } from "../viewport/materials";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -30,8 +30,12 @@ import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureL
 import { PlanGuides, PlanMeasurements, PlanPiece, PlanProjections, PlanTurnRing } from "./PlanFurniture";
 import { PlanGaps, PlanWells } from "./PlanWells";
 import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
+import { together } from "@/lib/furniture/groups";
 import { commitTurn, previewTurn } from "@/lib/furniture/turning";
 import { activeLockedForMe } from "@/lib/designs";
+import type { AreaOutline } from "@/lib/types";
+import { bowSide, movePoint, pushSide, setSideLength, sideCount, sideLength, sideMiddle, splitSide, validArea } from "@/lib/geometry/areaShape";
+import { AreaHandles, HouseFootprint, PathPreview, areaSpot, finishArea, keepOutline, outlineRoom, snapAreaCorner, snapAreaDraw, useEdgesAround, useEditedArea } from "./areaEditing";
 
 /** A wall length being typed on the plan. */
 interface LengthEdit {
@@ -57,7 +61,18 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   /** The outline while a corner or wall is being dragged (not yet in the document). */
   const [shapePreview, setShapePreview] = React.useState<RoomShape | null>(null);
   const [hover, setHover] = React.useState<{ xCm: number; zCm: number } | null>(null);
-  const room = React.useMemo(() => (shapePreview ? { ...liveRoom, shape: shapePreview } : liveRoom), [liveRoom, shapePreview]);
+  /** Shaping an area in the garden rather than the garden itself: its outline as saved, and while it's being dragged or typed. */
+  const { edit: areaEdit, piece: areaPiece, base: areaBase } = useEditedArea(docRoom);
+  const [areaPreview, setAreaPreview] = React.useState<AreaOutline | null>(null);
+  const around = useEdgesAround(docRoom, areaPiece?.id);
+  // undone, or taken away on another device: nothing left to shape
+  React.useEffect(() => {
+    if (areaEdit?.id && !areaPiece) useUIStore.getState().setPlanTool("select");
+  }, [areaEdit, areaPiece]);
+  const room = React.useMemo(
+    () => (areaPiece && areaPreview ? outlineRoom(liveRoom, areaPiece, areaPreview) : shapePreview ? { ...liveRoom, shape: shapePreview } : liveRoom),
+    [liveRoom, shapePreview, areaPiece, areaPreview],
+  );
   const showFurniture = useUIStore((s) => s.showFurniture);
   const issues = React.useMemo(() => activeIssues(room), [room]);
   const severity = React.useMemo(() => issueSeverityById(issues), [issues]);
@@ -144,7 +159,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
 
   const drag = React.useRef<{ x: number; y: number; moved: boolean } | null>(null);
   /** Reshaping: a corner (by index) or a whole wall being dragged. */
-  const shapeDrag = React.useRef<{ corner?: number; wall?: string; start: { x: number; z: number }; moved: boolean } | null>(null);
+  const shapeDrag = React.useRef<{ corner?: number; wall?: string; /** An area's side pushed, or its middle pulled into a curve. */ side?: number; bend?: number; start: { x: number; z: number }; moved: boolean } | null>(null);
   /** Dragging a piece of furniture: offset from the pointer to the piece's centre. */
   /** Turning a swivel seat by its ring: how far its front was from where it was taken hold of. */
   const turnDrag = React.useRef<{ id: string; offset: number } | null>(null);
@@ -175,11 +190,18 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     const points = useUIStore.getState().drawPoints;
     const w = planTool === "shape" ? wallsOf(docRoom).find((x) => x.id === wall) : undefined;
     const i = Number(wall);
-    const len = w ? w.length : Math.hypot(points[i + 1].xCm - points[i].xCm, points[i + 1].zCm - points[i].zCm);
+    const len = areaBase && planTool === "shape" ? sideLength(areaBase, i) : w ? w.length : Math.hypot(points[i + 1].xCm - points[i].xCm, points[i + 1].zCm - points[i].zCm);
     setHover(null);
     // straight away, inside the tap, or an iPhone doesn't bring up its keyboard
     flushSync(() => setTyping({ tool: planTool === "shape" ? "shape" : "draw", wall, points, text: String(round(len)) }));
   };
+  /** Where a drawn corner goes: an area's meets the edges round it. */
+  const drawSnap = (to: { xCm: number; zCm: number }, free: boolean) => {
+    const points = useUIStore.getState().drawPoints;
+    return areaEdit ? snapAreaDraw(points, to, around, px(12), free, !!areaEdit.pathCm) : snapDrawPoint(points, to, px(12), free);
+  };
+  /** The drawing is back at its first corner: make it. */
+  const closeDrawing = (points: LengthEdit["points"]) => (areaEdit ? !finishArea(docRoom, points) : finishDrawing(docRoom.id, points, commitShape));
   const nextCorner = (e: LengthEdit, cm: number) => {
     const last = e.points[e.points.length - 1];
     return { xCm: round(last.xCm + e.dir!.x * cm), zCm: round(last.zCm + e.dir!.z * cm) };
@@ -188,7 +210,11 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const liveLength = (e: LengthEdit, cm: number): boolean => {
     if (e.wall === "next") setHover(nextCorner(e, cm));
     else if (e.tool === "draw") useUIStore.getState().setDrawPoints(setDrawnLength(e.points, Number(e.wall), cm));
-    else {
+    else if (areaBase) {
+      const next = setSideLength(areaBase, Number(e.wall), cm);
+      if (!validArea(next)) return false;
+      setAreaPreview(next);
+    } else {
       const next = setWallLength(shapeOf(docRoom), e.wall, cm);
       if (!isValidOutline(next.points)) return false;
       setShapePreview(next);
@@ -201,8 +227,11 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const p = nextCorner(e, cm);
       const first = e.points[0];
       setHover(null);
-      if (e.points.length >= 3 && Math.hypot(p.xCm - first.xCm, p.zCm - first.zCm) < 1 && finishDrawing(docRoom.id, e.points, commitShape)) return;
+      if (!areaEdit?.pathCm && e.points.length >= 3 && Math.hypot(p.xCm - first.xCm, p.zCm - first.zCm) < 1 && closeDrawing(e.points)) return;
       useUIStore.getState().setDrawPoints([...e.points, p]);
+    } else if (e.tool === "shape" && areaBase && areaPiece) {
+      keepOutline(docRoom, areaPiece, setSideLength(areaBase, Number(e.wall), cm));
+      setAreaPreview(null);
     } else if (e.tool === "shape") {
       // one document update, so a single undo puts the wall back
       useProjectStore.getState().setWallLength(docRoom.id, e.wall, cm);
@@ -213,8 +242,10 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const cancelLength = (e: LengthEdit) => {
     setTyping(null);
     setHover(null);
-    if (e.tool === "shape") setShapePreview(null);
-    else useUIStore.getState().setDrawPoints(e.points);
+    if (e.tool === "shape") {
+      setShapePreview(null);
+      setAreaPreview(null);
+    } else useUIStore.getState().setDrawPoints(e.points);
   };
   // Drawing with a mouse: point the way the wall goes and type its length.
   React.useEffect(() => {
@@ -241,7 +272,10 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const editSpot = (() => {
     if (!edit) return null;
     let at: { x: number; z: number } | null = null;
-    if (edit.tool === "shape") {
+    if (edit.tool === "shape" && areaEdit) {
+      const o = areaPreview ?? areaBase;
+      if (o && Number(edit.wall) < sideCount(o)) at = areaSpot(o, Number(edit.wall), px);
+    } else if (edit.tool === "shape") {
       const w = wallsOf(room).find((x) => x.id === edit.wall);
       if (w) at = shapeSpot(w);
     } else {
@@ -257,18 +291,25 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
   const closedTyping = React.useRef(false);
 
   /** What the pointer went down on: with pointer capture, the click's own target is the whole plan. */
+  const dropPick = React.useRef<string | null>(null);
   const downTarget = React.useRef<Element | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     downTarget.current = e.target as Element;
+    dropPick.current = null;
     closedTyping.current = !!edit;
     if (edit) return (document.activeElement as HTMLElement | null)?.blur();
     if (planTool === "shape") {
       const el = e.target as Element;
       const corner = el.closest("[data-corner]")?.getAttribute("data-corner");
-      const wall = el.closest("[data-select^='wall:']")?.getAttribute("data-select")?.slice(5);
-      if (corner != null || wall) {
-        shapeDrag.current = { corner: corner != null ? Number(corner) : undefined, wall: corner == null ? wall : undefined, start: toCm(e.clientX, e.clientY), moved: false };
+      const wall = areaEdit ? undefined : el.closest("[data-select^='wall:']")?.getAttribute("data-select")?.slice(5);
+      const at = (name: string) => {
+        const v = areaBase && !areaPiece?.locked ? el.closest(`[${name}]`)?.getAttribute(name) : null;
+        return v == null ? undefined : Number(v);
+      };
+      const [side, bend] = [at("data-area-side"), at("data-area-mid")];
+      if ((corner != null && !areaPiece?.locked) || wall || side !== undefined || bend !== undefined) {
+        shapeDrag.current = { side, bend, corner: corner != null ? Number(corner) : undefined, wall: corner == null ? wall : undefined, start: toCm(e.clientX, e.clientY), moved: false };
         drag.current = { x: e.clientX, y: e.clientY, moved: false };
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
         return;
@@ -288,7 +329,12 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const id = target.slice("furniture:".length);
       const item = docRoom.furniture.find((f) => f.id === id);
       if (item) {
-        select({ kind: "furniture", id });
+        const ui = useUIStore.getState();
+        // choosing several: a tap on one already chosen leaves it out again, but not a drag
+        const again = (ui.picking || e.shiftKey) && (ui.picked.includes(id) || (ui.selection?.kind === "furniture" && ui.selection.id === id));
+        if (again) dropPick.current = id;
+        else if (e.shiftKey) ui.pick(id);
+        else select({ kind: "furniture", id });
         if (!item.locked && !activeLockedForMe(docRoom)) {
           const c = toCm(e.clientX, e.clientY);
           pieceDrag.current = { id, dx: item.xCm - c.x, dz: item.zCm - c.z, moved: false };
@@ -310,6 +356,27 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const c = toCm(e.clientX, e.clientY);
       const base = shapeOf(docRoom);
       const free = !useUIStore.getState().settings.snapping || e.altKey;
+      if (areaEdit) {
+        if (!areaBase) return;
+        const step = (n: number) => (free ? Math.round(n * 10) / 10 : Math.round(n / 5) * 5);
+        let o = areaBase;
+        if (sd.corner != null) o = movePoint(o, sd.corner, snapAreaCorner(o, sd.corner, { xCm: c.x, zCm: c.z }, around, px(10), free));
+        else if (sd.side != null) {
+          const m = sideMiddle(o, sd.side);
+          o = pushSide(o, sd.side, -step((c.x - sd.start.x) * m.nx + (c.z - sd.start.z) * m.nz));
+        } else if (sd.bend != null) {
+          const m = sideMiddle(o, sd.bend);
+          const out = (c.x - sd.start.x) * m.nx + (c.z - sd.start.z) * m.nz;
+          // a flowing outline curves by its points: pull a new one out of it
+          if (o.smooth) o = movePoint(splitSide(o, sd.bend), sd.bend + 1, { xCm: c.x, zCm: c.z });
+          else {
+            const bow = (o.points[sd.bend].bowCm ?? 0) + out;
+            o = bowSide(o, sd.bend, !free && Math.abs(bow) < px(7) ? 0 : step(bow));
+          }
+        }
+        if (validArea(o)) setAreaPreview(o);
+        return;
+      }
       let next: RoomShape | null = null;
       if (sd.corner != null) {
         const p = snapCorner(base, sd.corner, { xCm: c.x, zCm: c.z }, px(10), free);
@@ -329,7 +396,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     if (planTool === "draw" && !drag.current && !edit) {
       if ((e.target as Element).closest("[data-measure]")) return setHover(null);
       const c = toCm(e.clientX, e.clientY);
-      setHover(snapDrawPoint(useUIStore.getState().drawPoints, { xCm: c.x, zCm: c.z }, px(12), !useUIStore.getState().settings.snapping || e.altKey));
+      setHover(drawSnap({ xCm: c.x, zCm: c.z }, !useUIStore.getState().settings.snapping || e.altKey));
     }
     const td = turnDrag.current;
     if (td && drag.current) {
@@ -368,7 +435,11 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     const sd = shapeDrag.current;
     if (sd) {
       shapeDrag.current = null;
-      if (sd.moved && shapePreview) {
+      if (areaEdit) {
+        // one document update per drag, so a single undo puts it back
+        if (sd.moved && areaPreview && areaPiece) keepOutline(docRoom, areaPiece, areaPreview);
+        setAreaPreview(null);
+      } else if (sd.moved && shapePreview) {
         const store = useProjectStore.getState();
         if (sd.corner != null) store.moveCorner(docRoom.id, sd.corner, shapePreview.points[sd.corner]);
         else if (sd.wall) {
@@ -405,14 +476,16 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     if (planTool === "draw") {
       const ui = useUIStore.getState();
       const c = toCm(e.clientX, e.clientY);
-      const p = snapDrawPoint(ui.drawPoints, { xCm: c.x, zCm: c.z }, px(12), !ui.settings.snapping || e.altKey);
+      const p = drawSnap({ xCm: c.x, zCm: c.z }, !ui.settings.snapping || e.altKey);
       const first = ui.drawPoints[0];
-      if (first && ui.drawPoints.length >= 3 && Math.hypot(p.xCm - first.xCm, p.zCm - first.zCm) < px(14)) {
-        finishDrawing(docRoom.id, ui.drawPoints, commitShape);
+      if (!areaEdit?.pathCm && first && ui.drawPoints.length >= 3 && Math.hypot(p.xCm - first.xCm, p.zCm - first.zCm) < px(14)) {
+        closeDrawing(ui.drawPoints);
         return;
       }
       if (measure) return openEdit(measure);
       const last = ui.drawPoints[ui.drawPoints.length - 1];
+      // a path ends with a second tap on its last point
+      if (areaEdit?.pathCm && last && ui.drawPoints.length >= 2 && Math.hypot(p.xCm - last.xCm, p.zCm - last.zCm) < px(14)) return void closeDrawing(ui.drawPoints);
       if (last && Math.hypot(p.xCm - last.xCm, p.zCm - last.zCm) < 2) return;
       ui.setDrawPoints([...ui.drawPoints, p]);
       return;
@@ -423,6 +496,16 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       const split = el.closest("[data-split]")?.getAttribute("data-split");
       const corner = el.closest("[data-corner]")?.getAttribute("data-corner");
       const ui = useUIStore.getState();
+      if (areaEdit) {
+        const mid = el.closest("[data-area-mid]")?.getAttribute("data-area-mid");
+        const side = el.closest("[data-area-side]")?.getAttribute("data-area-side");
+        if (mid != null && areaBase && areaPiece) {
+          if (keepOutline(docRoom, areaPiece, splitSide(areaBase, Number(mid)))) ui.setShapeCorner(Number(mid) + 1);
+        } else if (corner != null) ui.setShapeCorner(Number(corner));
+        else ui.setShapeSide(side != null ? Number(side) : null);
+        return;
+      }
+      const wall = garden ? el.closest("[data-select^='wall:']")?.getAttribute("data-select")?.slice(5) : undefined;
       if (split) {
         const w = wallsOf(docRoom).find((x) => x.id === split);
         if (w) {
@@ -430,7 +513,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
           ui.setShapeCorner(w.index + 1);
         }
       } else if (corner != null) ui.setShapeCorner(Number(corner));
-      else ui.setShapeCorner(null);
+      else ui.setShapeSide(wall ? (wallsOf(docRoom).find((w) => w.id === wall)?.index ?? null) : null);
       return;
     }
     const target = (downTarget.current ?? (e.target as Element)).closest("[data-select]")?.getAttribute("data-select");
@@ -439,9 +522,16 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
     if (kind === "room") select({ kind: "room" });
     else if (kind === "wall") select({ kind: "wall", wall: value });
     else if (kind === "feature") select({ kind: "feature", id: value });
-    else if (kind === "furniture") select({ kind: "furniture", id: value });
+    else if (kind === "furniture") {
+      const drop = dropPick.current === value;
+      dropPick.current = null;
+      if (drop) useUIStore.getState().pick(value);
+      else select({ kind: "furniture", id: value });
+    }
   };
   const selectedPiece = selection?.kind === "furniture" ? room.furniture.find((f) => f.id === selection.id) : undefined;
+  const picked = useUIStore((s) => s.picked);
+  const mates = React.useMemo(() => new Set(selectedPiece ? together(docRoom.furniture, selectedPiece.id, picked).map((f) => f.id) : []), [docRoom.furniture, selectedPiece, picked]);
   const labelFits = (f: Room["furniture"][number]) => f.category !== "worktop" && f.params.appliance !== "hob" && f.params.appliance !== "sink" && f.category !== "kitchenWall" && Math.min(f.widthCm, f.depthCm) * pxPerCm > 34 && f.widthCm * pxPerCm > f.name.length * 5.6;
   const showPeople = useUIStore((s) => s.showPeople);
   const visible = showFurniture ? room.furniture.filter((f) => (showPeople || f.category !== "person") && (!sitsOnAPiece(f) || f.id === selectedPiece?.id)) : [];
@@ -500,13 +590,14 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         className="cursor-pointer"
       />
 
+      {garden && planTool !== "select" && <HouseFootprint room={docRoom} px={px} />}
       <PlanWells room={room} line={px(1)} />
       {showLightMap && <LightMapPlan room={room} px={px} />}
       <CompassRose x={room.lengthCm + t + px(40)} y={-t - px(40)} r={px(20)} upBearing={planUpBearing(room.compass, room)} set={!!room.compass} px={px} />
 
       {/* rugs lie under everything else */}
       {rugs.map((f) => (
-        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f) && f.id === selectedPiece?.id} />
+        <PlanPiece key={f.id} p={f} selected={mates.has(f.id)} severity={severity.get(f.id)} px={px} showLabel={labelFits(f) && f.id === selectedPiece?.id} />
       ))}
 
       {/* features that sit in the room (drawn under walls) */}
@@ -524,7 +615,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         const frame = wallFrame(room, side);
         const fence = isFenceSide(room, side) ? boundaryOf(room, side) : null;
         const open = fence?.style === "open";
-        const thick = fence ? Math.max(8, boundaryDef(fence.style).thicknessCm) : t;
+        const thick = fence ? Math.max(8, boundaryThickness(fence)) : t;
         const ext = 0;
         const openings = room.features.filter((f) => f.wall === side).map(openingRect).filter((r): r is Rect => !!r);
         const runs = floorRuns(-ext, frame.length + ext, openings, Infinity);
@@ -554,7 +645,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       <PlanProjections room={room} pieces={pieces} px={px} />
       {pieces.map((f) => (
         // a plant's leaves fold back from the walls, so they stop at them here too
-        <PlanPiece key={f.id} p={f} selected={f.id === selectedPiece?.id} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} within={foldPlanes(room, f).length ? `url(#${planId}-room)` : undefined} />
+        <PlanPiece key={f.id} p={f} selected={mates.has(f.id)} severity={severity.get(f.id)} px={px} showLabel={labelFits(f)} within={foldPlanes(room, f).length ? `url(#${planId}-room)` : undefined} />
       ))}
       {selectedPiece && showFurniture && <PlanMeasurements room={room} item={selectedPiece} px={px} />}
       {selectedPiece && showFurniture && planTool === "select" && !selectedPiece.locked && swivels(selectedPiece) && !activeLockedForMe(docRoom) && <PlanTurnRing p={selectedPiece} px={px} />}
@@ -590,7 +681,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       })}
 
       {/* overall interior dimensions, unless measurements are switched off; every wall's while reshaping, to tap and type */}
-      {planTool === "draw" ? null : planTool === "shape" ? (
+      {planTool === "draw" || areaEdit ? null : planTool === "shape" ? (
         wallsOf(room).map((w) => (
           edit?.wall === w.id ? null : <MeasurePill key={`dim${w.id}`} at={shapeSpot(w)} px={px} label={`${round(w.length)} cm`} measure={w.id} name={garden ? "side" : "wall"} />
         ))
@@ -608,8 +699,9 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       {/* chain dimensions along the selected wall */}
       {selectedWall && planTool === "select" && <WallChain room={room} side={selectedWall} px={px} highlight={selectedFeature?.id} />}
 
-      {planTool === "shape" && <ShapeHandles room={room} px={px} />}
-      {planTool === "draw" && <DrawLayer hover={hover} px={px} editing={edit?.wall} name={garden ? "side" : "wall"} />}
+      {planTool === "shape" && (areaEdit ? (areaPreview ?? areaBase) && <AreaHandles o={(areaPreview ?? areaBase)!} px={px} typing={edit?.wall} /> : <ShapeHandles room={room} px={px} />)}
+      {planTool === "draw" && areaEdit?.pathCm && <PathPreview points={drawPoints} hover={hover} pathCm={areaEdit.pathCm} />}
+      {planTool === "draw" && <DrawLayer hover={hover} px={px} open={!!areaEdit?.pathCm} editing={edit?.wall} name={garden ? "side" : "wall"} />}
     </svg>
     {edit && editSpot && (
       <WallLengthInput

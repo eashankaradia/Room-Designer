@@ -72,9 +72,12 @@ export function snapDrawPoint(points: P[], to: P, tol: number, free: boolean): P
 /** Corner handles to drag, and a + on each wall to add a corner half way. */
 export function ShapeHandles({ room, px }: { room: Room; px: (n: number) => number }) {
   const picked = useUIStore((s) => s.shapeCorner);
+  const side = useUIStore((s) => s.shapeSide);
   const pts = outline(room);
+  const on = side == null ? undefined : wallsOf(room)[side];
   return (
     <g data-testid="shape-handles">
+      {on && <line x1={on.a.x} y1={on.a.z} x2={on.b.x} y2={on.b.z} stroke="#b07a3e" strokeWidth={px(5)} strokeLinecap="round" pointerEvents="none" />}
       {wallsOf(room).map((w) => {
         if (w.length < px(60)) return null;
         const m = { x: (w.a.x + w.b.x) / 2 + w.normal.x * px(18), z: (w.a.z + w.b.z) / 2 + w.normal.z * px(18) };
@@ -103,15 +106,15 @@ export function drawnSpot(points: P[], a: P, b: P, px: (n: number) => number) {
 }
 
 /** The outline being drawn: placed corners, the wall to the pointer, and every wall's length (tap one to type it). */
-export function DrawLayer({ hover, px, editing, name }: { hover: P | null; px: (n: number) => number; /** The length being typed: a wall's index, or "next". */ editing?: string; name: string }) {
+export function DrawLayer({ hover, px, editing, name, open }: { /** A path: the line doesn't close. */ open?: boolean; hover: P | null; px: (n: number) => number; /** The length being typed: a wall's index, or "next". */ editing?: string; name: string }) {
   const points = useUIStore((s) => s.drawPoints);
   const last = points[points.length - 1];
   const all = hover && last ? [...points, hover] : points;
   const len = hover && last ? Math.hypot(hover.xCm - last.xCm, hover.zCm - last.zCm) : 0;
-  const closing = hover && points.length >= 3 && hover.xCm === points[0].xCm && hover.zCm === points[0].zCm;
+  const closing = !open && hover && points.length >= 3 && hover.xCm === points[0].xCm && hover.zCm === points[0].zCm;
   return (
     <g pointerEvents="none" data-testid="draw-layer">
-      {all.length >= 3 && <polygon points={all.map((p) => `${p.xCm},${p.zCm}`).join(" ")} fill="#b07a3e" fillOpacity={0.08} />}
+      {!open && all.length >= 3 && <polygon points={all.map((p) => `${p.xCm},${p.zCm}`).join(" ")} fill="#b07a3e" fillOpacity={0.08} />}
       <polyline points={all.map((p) => `${p.xCm},${p.zCm}`).join(" ")} fill="none" stroke="#b07a3e" strokeWidth={px(3)} strokeLinejoin="round" />
       {points.map((p, i) => (
         <circle key={i} cx={p.xCm} cy={p.zCm} r={px(i === 0 ? (closing ? 10 : 7) : 5)} fill={i === 0 ? "#b07a3e" : "#fff"} stroke="#b07a3e" strokeWidth={px(2)} />

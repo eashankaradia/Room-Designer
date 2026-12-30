@@ -68,13 +68,13 @@ const sunAt = async (time, shot) => {
   return (await garden()).lighting;
 };
 const noon = await sunAt("Midday", "garden-3-midday");
-const evening = await sunAt("Evening", "garden-4-evening");
+const evening = await sunAt("Golden hour", "garden-4-evening");
 check(evening.sunElevationDeg < noon.sunElevationDeg && evening.sunAzimuthDeg !== noon.sunAzimuthDeg, "the sun moves round and drops as the day goes on");
 await pop.getByRole("radio", { name: "Cloudy" }).click();
 await page.waitForTimeout(1200);
 await page.screenshot({ path: `${shots}/garden-5-cloudy.png` });
 await pop.getByRole("radio", { name: "Sunny" }).click();
-await pop.getByRole("radio", { name: "Afternoon" }).click();
+await pop.getByRole("radio", { name: "Midday" }).click();
 await page.keyboard.press("Escape");
 
 await openPanel(page, "settings");

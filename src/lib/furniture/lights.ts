@@ -1,6 +1,7 @@
 import type { FurniturePlacement, LightStyle, PictureLightFinish, ProceduralParams } from "../types";
 import type { FurniturePreset } from "./catalog";
 import type { LampKind } from "../lighting";
+import { OUTDOOR_LAMPS, gardenLampSources } from "../garden/lamps";
 import { dressingMirror, hasMirrorLights } from "./dressingTable";
 import { lightBarLayout } from "./screens";
 
@@ -191,6 +192,8 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
     // One soft light in front of the glass for all the bulbs: a light for each would slow every pixel of the room.
     return m ? [{ kind: "bar", at: [0, m.y + m.h / 2, m.z + m.d / 2 + 3], dir: unit(0, -0.2, 1), share: 1, widthCm: m.w }] : [];
   }
+  const outdoors = gardenLampSources(p);
+  if (outdoors) return outdoors;
   if (p.params.lamp === "picture") return [{ kind: "bar", at: [0, h - 3.2, d / 2 - 1.5], dir: unit(0, -40, 1.5 - d), share: 1, widthCm: w }];
   const head = () => {
     const s = headLayout(p);
@@ -239,10 +242,10 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
 const GROUPS: Array<{ label: string; has: (p: FurniturePreset) => boolean }> = [
   { label: "Pictures", has: (p) => !!p.params.pictureLight || p.params.lamp === "picture" },
   { label: "Ceiling", has: (p) => hangsFromCeiling(p.params.lamp) },
-  { label: "Walls and shelves", has: (p) => p.params.lamp === "wall" || p.params.lamp === "strip" },
+  { label: "Walls and shelves", has: (p) => (p.params.lamp === "wall" || p.params.lamp === "strip") && !p.id.startsWith("garden-light") },
   { label: "Floor", has: (p) => p.params.lamp === "floor" },
   { label: "Tables and desks", has: (p) => p.params.lamp === "table" },
-  { label: "Garden", has: (p) => ["bollard", "lantern", "festoon", "firePit"].includes(p.params.lamp ?? "") },
+  { label: "Garden", has: (p) => OUTDOOR_LAMPS.has(p.params.lamp ?? "") || p.id.startsWith("garden-light") },
 ];
 
 /** Every light fitting and lit picture, in groups, for the Add menu and the lighting panel. */

@@ -85,7 +85,7 @@ export function MaterialsPanel() {
             <p className="mb-1.5 text-[11.5px] text-muted">{g}</p>
             <div className="grid grid-cols-3 gap-2">
               {floors.filter((m) => m.group === g).map((m) => (
-                <MaterialTile key={m.id} def={m} active={room.floorMaterial === m.id} onClick={() => updateRoom(room.id, { floorMaterial: m.id })} />
+                <MaterialTile key={m.id} def={m} active={room.floorMaterial === m.id} onClick={() => updateRoom(room.id, { floorMaterial: m.id, floorLaying: undefined })} />
               ))}
             </div>
           </div>

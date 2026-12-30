@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { wallPatternTexture } from "../materials";
+import { leafTint, weathered } from "./variation";
 import { exteriorWallMaterial, roofMaterial } from "./exteriorMaterial";
 
 /**
@@ -194,7 +195,7 @@ function make(name: MatName, color?: string): THREE.Material {
   switch (name) {
     case "wood": {
       const map = woodTexture();
-      return std({ map, bumpMap: map, bumpScale: 0.8, roughness: 0.84 });
+      return weathered(std({ map, bumpMap: map, bumpScale: 0.8, roughness: 0.84 }), 0.2);
     }
     case "metal":
       return std({ roughness: 0.42, metalness: 0.55 });
@@ -206,15 +207,15 @@ function make(name: MatName, color?: string): THREE.Material {
       return std({ roughness: 0.95 });
     case "stone": {
       const map = stoneTexture();
-      return std({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.93 });
+      return weathered(std({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.93 }), 0.16);
     }
     case "render": {
       const map = renderTexture();
-      return std({ map, bumpMap: map, bumpScale: 0.6, roughness: 0.93 });
+      return weathered(std({ map, bumpMap: map, bumpScale: 0.6, roughness: 0.93 }), 0.1);
     }
     case "brick": {
       const map = wallPatternTexture({ kind: "decorative", decorative: "brick", color: color ?? "#a4553c" }, 240);
-      return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.5, roughness: 0.92 });
+      return weathered(new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.5, roughness: 0.92 }), 0.14);
     }
     case "fabric":
       return std({ map: fabricTexture(), roughness: 0.95, side: THREE.DoubleSide });
@@ -440,6 +441,7 @@ export function leafMaterial(look: LeafLook): THREE.MeshStandardMaterial {
   if (hit) return hit as THREE.MeshStandardMaterial;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafTexture(look), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
   m.onBeforeCompile = (s) => {
+    leafTint(s);
     // small and far away, a blade's edge picks up the empty (black) parts of its picture: take only its outline from it
     if (look === "blade") s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "diffuseColor.a *= texture2D(map, vMapUv).a; diffuseColor.rgb *= 0.62 + 0.5 * vMapUv.y;");
     s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", MATT);

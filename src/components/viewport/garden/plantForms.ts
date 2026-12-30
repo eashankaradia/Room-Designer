@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { mulberry32 } from "@/lib/materials/patterns";
+import type { LookValue } from "@/lib/garden/options";
 import { blobCards, type Blob, type Card, type Strip } from "./foliage";
 import type { BuiltPart, Kit, V3 } from "./kit";
 import type { LeafLook } from "./gardenMaterials";
@@ -15,7 +16,12 @@ export interface Dim {
   c: string;
   a: string;
   seed: number;
+  /** What has been chosen about it, everything filled in (lib/garden/options.ts). */
+  look?: Record<string, LookValue>;
 }
+
+/** One of its choices. */
+export const opt = <T extends LookValue>(s: Dim, id: string) => s.look?.[id] as T;
 
 export type Recipe = (k: Kit, s: Dim) => void;
 
@@ -52,6 +58,14 @@ export function trunk(k: Kit, color: string, r: number, top: number, blobs: Blob
   for (const b of blobs.slice(1)) {
     const from: V3 = [mid[0] + (end[0] - mid[0]) * 0.7, top * k.between(0.72, 1), mid[2] + (end[2] - mid[2]) * 0.7];
     k.rod("wood", color, from, b.at, r * 0.36, r * 0.1, 7);
+    // bare in winter: the twigs show
+    if (k.growing && !k.growing.leaf(color))
+      for (let i = 0; i < 9; i++) {
+        const t = k.between(0.45, 1);
+        const root: V3 = [from[0] + (b.at[0] - from[0]) * t, from[1] + (b.at[1] - from[1]) * t, from[2] + (b.at[2] - from[2]) * t];
+        const tip: V3 = [b.at[0] + k.between(-0.95, 0.95) * b.r[0], b.at[1] + k.between(-0.2, 0.95) * b.r[1], b.at[2] + k.between(-0.95, 0.95) * b.r[2]];
+        k.rod("wood", color, root, tip, r * 0.12, r * 0.03, 5);
+      }
   }
 }
 
@@ -98,19 +112,20 @@ export function scatter(rand: () => number, n: number, w: number, d: number, rou
   return out;
 }
 
-/** Rows or drifts of mixed flowers and greenery, from height y. */
-export function planting(k: Kit, w: number, d: number, y: number, h: number, green: string, bloom: string, seed: number, density = 1, round = false) {
+/** Rows or drifts of mixed flowers and greenery, from height y. `inside` keeps them to a bed of its own shape: is this spot in it, that far from its edge? */
+export function planting(k: Kit, w: number, d: number, y: number, h: number, green: string, bloom: string, seed: number, density = 1, round = false, inside?: (x: number, z: number, margin: number) => boolean) {
   const rand = mulberry32(seed);
+  const kept = (pts: [number, number][], margin: number) => (inside ? pts.filter(([x, z]) => inside(x, z, margin)) : pts);
   const n = Math.max(6, Math.round(((w * d) / 220) * density));
   const size = Math.min(h, 34);
-  k.leaves("blade", green, scatter(rand, n, w - size * 0.6, d - size * 0.6, round).map(([x, z]) => upright(x, z, y - 1, size * (0.7 + rand() * 0.4), 0.55 + rand() * 0.4)), { upright: true, hueVary: 0.05 });
-  const mounds: Blob[] = scatter(rand, Math.max(2, Math.round((w * d) / 1600)), w - h * 0.5, d - h * 0.5, round).map(([x, z]) => {
+  k.leaves("blade", green, kept(scatter(rand, n, w - size * 0.6, d - size * 0.6, round), size * 0.3).map(([x, z]) => upright(x, z, y - 1, size * (0.7 + rand() * 0.4), 0.55 + rand() * 0.4)), { upright: true, hueVary: 0.05 });
+  const mounds: Blob[] = kept(scatter(rand, Math.max(2, Math.round((w * d) / 1600)), w - h * 0.5, d - h * 0.5, round), h * 0.25).map(([x, z]) => {
     const r = h * (0.24 + rand() * 0.16);
     return { at: [x, y + r * 0.7, z], r: [r, r, r] };
   });
   k.leaves("small", tint(green, 0.05), blobCards(mounds, 26, h * 0.24, seed + 3));
   const hues = [bloom, tint(bloom, 0.45), "#f3efe4", "#8f76c4", "#f0c04a"];
-  const heads = scatter(rand, Math.round(n * 0.9), w - 10, d - 10, round);
+  const heads = kept(scatter(rand, Math.round(n * 0.9), w - 10, d - 10, round), 5);
   hues.forEach((hue, i) => {
     const mine = heads.filter((_, j) => (i < 2 ? j % 5 < 3 && j % 2 === i : j % 5 === (i < 4 ? 3 : 4) && Math.floor(j / 5) % 2 === i % 2));
     k.leaves("bloom", hue, mine.map(([x, z]) => ({ at: v(x, y + h * (0.55 + rand() * 0.42), z), out: v((rand() - 0.5) * 0.7, 1, (rand() - 0.5) * 0.7).normalize(), size: 5 + rand() * 4, light: 0.95 })));
@@ -280,8 +295,23 @@ export function climber(k: Kit, s: Dim, o: { look: LeafLook; leaf: number; per: 
 
 /** A terracotta-style pot with soil in it. Returns the height of the soil. */
 export function pot(k: Kit, color: string, r: number, h: number, at: V3 = [0, 0, 0]): number {
-  k.turned("render", color, at, [[0.1, 0], [r * 0.7, 0], [r * 0.93, h * 0.8], [r, h * 0.8], [r, h], [r * 0.88, h], [r * 0.86, h * 0.86]], 26);
-  k.drum("soil", SOIL, [at[0], at[1] + h * 0.84, at[2]], r * 0.88, h * 0.04, 22);
+  const mat = k.potLook?.mat ?? "render";
+  const style = k.potLook?.style ?? "classic";
+  const soil = (q: number) => k.drum("soil", SOIL, [at[0], at[1] + h * 0.84, at[2]], q, h * 0.04, 22);
+  if (style === "square") {
+    const t = Math.max(1.2, r * 0.1);
+    const q = r * 0.92;
+    for (const e of [-1, 1]) {
+      k.box(mat, color, at[0] - q, at[0] + q, at[1], at[1] + h, at[2] + e * q - (e > 0 ? t : 0), at[2] + e * q + (e > 0 ? 0 : t));
+      k.box(mat, color, at[0] + e * q - (e > 0 ? t : 0), at[0] + e * q + (e > 0 ? 0 : t), at[1], at[1] + h, at[2] - q + t, at[2] + q - t);
+    }
+    k.box("soil", SOIL, at[0] - q + t, at[0] + q - t, at[1] + h * 0.1, at[1] + h * 0.88, at[2] - q + t, at[2] + q - t);
+    return at[1] + h * 0.88;
+  }
+  if (style === "cylinder") k.turned(mat, color, at, [[0.1, 0], [r * 0.94, 0], [r * 0.95, h], [r * 0.86, h], [r * 0.85, h * 0.86]], 32);
+  else if (style === "bowl") k.turned(mat, color, at, [[0.1, 0], [r * 0.42, 0], [r * 0.74, h * 0.2], [r * 0.95, h * 0.55], [r, h * 0.92], [r * 0.97, h], [r * 0.9, h], [r * 0.86, h * 0.86]], 32);
+  else k.turned(mat, color, at, [[0.1, 0], [r * 0.7, 0], [r * 0.93, h * 0.8], [r, h * 0.8], [r, h], [r * 0.88, h], [r * 0.86, h * 0.86]], 26);
+  soil(r * 0.88);
   return at[1] + h * 0.88;
 }
 

@@ -21,7 +21,7 @@ import { SmoothPortal } from "../redraw";
 import { wallHidden } from "../RoomScene";
 import { outdoorColours, realisticExposure } from "../Viewport3D";
 import { GardenBeside, HouseOutside } from "./HouseOutside";
-import { OutdoorLighting, outdoorState, roadsBeside, seenFromInside } from "./OutdoorLight";
+import { OutdoorLighting, outdoorState, pitsBeside, roadsBeside, seenFromInside } from "./OutdoorLight";
 
 /** The garden seen through a room's windows and open or glazed doors, or nothing if none of them looks onto one. */
 export function OutsideView({ room, realistic, here }: { room: Room; realistic: boolean; here: RoomGlow }) {
@@ -165,6 +165,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
   const down = (floors.get(room.house.level) ?? 0) - (floors.get(main.house.level) ?? 0);
   const lit = React.useMemo(() => ({ ...main, lighting: sameMoment(main.lighting, room.lighting) }), [main, room.lighting]);
   const roads = React.useMemo(() => roadsBeside(main, gardens, rooms), [main, gardens, rooms]);
+  const pits = React.useMemo(() => pitsBeside(main, gardens), [main, gardens]);
   const outdoor = outdoorColours(Math.min(1, lit.lighting.daylight));
   return (
     <mesh ref={ref} name="garden-view" geometry={geometry} raycast={() => null}>
@@ -173,7 +174,7 @@ function Outside({ room, rooms, seen, realistic, here }: { room: Room; rooms: Ro
         <SmoothPortal pane={ref} widen={widen}>
           <EaseLights inside />
           <group position={[place.x / CM_PER_UNIT, -down / CM_PER_UNIT, place.z / CM_PER_UNIT]} rotation={[0, (place.turnDeg * Math.PI) / 180, 0]}>
-            <OutdoorLighting room={lit} sky={sky} roads={roads} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
+            <OutdoorLighting room={lit} sky={sky} roads={roads} pits={pits} expose={false} scale={seenFromInside(outdoorState(lit, sky).exposure, realistic ? realisticExposure(here.luminance * Math.PI * 1.3) : room.lighting.exposure)} />
             <HouseOutside from={lit} gardens={gardens} indoorsAt={floors.get(room.house.level) ?? 0} panes={seenThrough} />
             {gardens.map((g) => (
               <GardenBeside key={g.id} from={lit} garden={g} />

@@ -23,7 +23,7 @@ import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { WEAVE_CM, addWeave } from "./furniture/rugSurface";
 import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
-import { useUIStore } from "@/lib/store/uiStore";
+import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
 import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
@@ -62,10 +62,10 @@ function GardenScene({ room }: { room: Room }) {
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
   const mats = useHouseWallFinish(room, rooms, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
-  const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions && !onlyLooking(s));
   const filling = useFillingStorage(room);
   const viewMode = useUIStore((s) => s.viewMode);
-  const live = useUIStore((s) => s.live);
+  const looking = useUIStore(onlyLooking);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
@@ -101,7 +101,7 @@ function GardenScene({ room }: { room: Room }) {
       {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
-      {!house && !live && <CommentPins room={room} />}
+      {!house && !looking && <CommentPins room={room} />}
       {!house && <RoomDimensions room={room} hidden={!showDimensions || filling || viewMode === "walk" || viewMode === "plan"} />}
     </group>
     </SelectContext.Provider>
@@ -115,10 +115,10 @@ function IndoorScene({ room }: { room: Room }) {
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const mats = useOutsideFinishes(room, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
-  const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
+  const showDimensions = useUIStore((s) => s.settings.showDimensions && !onlyLooking(s));
   const filling = useFillingStorage(room);
   const viewMode = useUIStore((s) => s.viewMode);
-  const live = useUIStore((s) => s.live);
+  const looking = useUIStore(onlyLooking);
   const house = useHouseRoom();
   const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
@@ -143,7 +143,7 @@ function IndoorScene({ room }: { room: Room }) {
       {!house && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
-      {!house && !live && <CommentPins room={room} />}
+      {!house && !looking && <CommentPins room={room} />}
       {/* kept mounted and hidden via CSS: mounting/unmounting drei <Html> while views switch races its DOM cleanup */}
       {!house && <RoomDimensions room={room} hidden={!showDimensions || filling || viewMode === "walk" || viewMode === "plan"} />}
     </group>

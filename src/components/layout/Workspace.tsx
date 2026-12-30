@@ -67,6 +67,8 @@ import { freeMediaWall } from "@/lib/furniture/mediaWallTv";
 import { tvOnArm } from "@/lib/furniture/tvArm";
 import { mountTvOnWall, nearestUnit, standTv } from "@/lib/furniture/tvMount";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
+import { together } from "@/lib/furniture/groups";
+import { deleteTogether, duplicateTogether } from "../furniture/together";
 import { useUIStore, type ViewMode } from "@/lib/store/uiStore";
 import { createFeature, createGarageDoor, createGlazing, FEATURE_META, GLAZING_META } from "@/lib/defaults";
 import { turnRound } from "@/lib/furniture/flip";
@@ -109,6 +111,8 @@ import { isOn, powerOf, switched } from "@/lib/furniture/switches";
 import { projectionOf, stepInches } from "@/lib/furniture/projection";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { PhotoButton, PhotoLayer } from "../photo/PhotoButton";
+import { PresentBar, PresentButton } from "../garden/PresentBar";
+import { presentAs } from "@/lib/garden/present";
 import { LiveBar, PlayButton } from "../live/LiveBar";
 import { useLive } from "@/lib/live/liveStore";
 import { LoadingSign } from "../viewport/LoadingSign";
@@ -181,8 +185,15 @@ export function Workspace() {
   const openingsStep = useUIStore((s) => s.setup?.step === "openings" && s.setup.roomId === room?.id && s.viewMode === "plan");
 
   const live = useUIStore((s) => s.live);
-  // the room as it is at this hour, while the day plays
-  const shown = useLive((s) => (s.on ? s.rooms.find((r) => r.id === room?.id) : undefined)) ?? room;
+  const presenting = useUIStore((s) => s.presenting);
+  const looking = live || !!presenting;
+  // only gardens are shown off: anything else on screen (undone, or opened another way) ends it
+  const wrong = !!presenting && (!room || !isGarden(room));
+  React.useEffect(() => {
+    if (wrong) useUIStore.getState().present(null);
+  }, [wrong]);
+  // the room as it is at this hour, while the day plays or a garden is being shown off
+  const shown = useLive((s) => (s.on ? s.rooms.find((r) => r.id === room?.id) : undefined)) ?? (room && presenting && isGarden(room) ? presentAs(room, presenting) : room);
 
   const designLocked = useDesignLock(room).locked;
   if (!room || !shown) return <EmptyState />;
@@ -211,21 +222,23 @@ export function Workspace() {
           <FloorPlan2D room={room} />
         </SafeBoundary>
       )}
-      <BrowseFurniture room={room} allowed={!designLocked && !live && !onHome} />
+      <BrowseFurniture room={room} allowed={!designLocked && !looking && !onHome} />
       {kitchenOpen && <KitchenDialog room={room} open={kitchenOpen} onOpenChange={setKitchenOpen} />}
       {/* the show/hide toggle stays in the bottom-right corner either way */}
-      {live && viewMode !== "house" && (
+      {looking && viewMode !== "house" && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
           <div className="@container flex">
-            <ViewSwitcher />
+            <ViewSwitcher only3D={!!presenting} />
           </div>
         </div>
       )}
       {!away && !isGarden(room) && <PhotoLayer room={room} />}
       {live && !onHome && <LiveBar />}
-      {viewMode === "walk" && !onHome && (live || !controlsHidden) && <WalkBar room={shown} />}
-      {!live && viewMode !== "house" && !shaping && !openingsStep && (
+      {presenting && !away && <PresentBar moment={presenting} />}
+      {viewMode === "walk" && !onHome && (looking || !controlsHidden) && <WalkBar room={shown} />}
+      {!looking && viewMode !== "house" && !shaping && !openingsStep && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2">
+          {!controlsHidden && !away && isGarden(room) && <PresentButton compact />}
           {!controlsHidden && <PlayButton compact />}
           {!away && !isGarden(room) && (
             <Floating>
@@ -239,7 +252,7 @@ export function Workspace() {
           </Floating>
         </div>
       )}
-      {!live && controlsHidden && !away && !shaping && !openingsStep && <HiddenModeControls room={room} />}
+      {!looking && controlsHidden && !away && !shaping && !openingsStep && <HiddenModeControls room={room} />}
       {shaping && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
           <ShapeToolbar room={room} />
@@ -250,7 +263,7 @@ export function Workspace() {
           <OpeningsBar />
         </div>
       )}
-      {!live && viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
+      {!looking && viewMode !== "house" && !controlsHidden && !shaping && !openingsStep && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-3">
             {/* the views, the add buttons and the switches all on one line; names show where this row (not the window) has room */}
@@ -434,12 +447,12 @@ function overheadOf(viewMode: ViewMode, v: (typeof VIEWS)[number]) {
     : v;
 }
 
-function ViewSwitcher() {
+function ViewSwitcher({ only3D }: { only3D?: boolean }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const setViewMode = useUIStore((s) => s.setViewMode);
   return (
     <Floating className="flex shrink-0 items-center gap-0.5" data-testid="view-switcher">
-      {VIEWS.map((base) => {
+      {VIEWS.filter((v) => !only3D || (v.id !== "plan" && v.id !== "house")).map((base) => {
         const v = overheadOf(viewMode, base);
         const Icon = v.icon;
         const active = viewMode === v.id;
@@ -1075,16 +1088,17 @@ function FurnitureTools() {
       ? room.furniture.find((f) => f.id === selection.id)
       : undefined;
   const select = useUIStore((s) => s.select);
-  const { updateFurniture, duplicateFurniture, deleteFurniture } =
-    useProjectStore.getState();
+  const { updateFurniture } = useProjectStore.getState();
+  const picked = useUIStore((s) => s.picked);
   if (!item) return null;
+  const many = together(room.furniture, item.id, picked).length;
   return (
     <Floating className="no-scrollbar flex max-w-[calc(100vw-1.5rem)] flex-nowrap items-center gap-0.5 overflow-x-auto [&>*]:shrink-0" data-testid="piece-toolbar">
       <span
         className="max-w-[9rem] shrink-0 truncate px-2 text-[12px] font-semibold text-ink"
         title={item.name}
       >
-        {CATEGORY_META[item.category].label}
+        {many > 1 ? `${many} together` : CATEGORY_META[item.category].label}
       </span>
       <LockPiece locked={!!item.locked} onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })} />
       <QuickToggles item={item} />
@@ -1097,17 +1111,14 @@ function FurnitureTools() {
         locked={!!item.locked}
         snapping={snapping}
         onTurn={() => updateFurniture(room.id, item.id, turnRound(item))}
-        onDuplicate={() => {
-          const id = duplicateFurniture(room.id, item.id);
-          if (id) select({ kind: "furniture", id });
-        }}
+        onDuplicate={() => duplicateTogether(room.id, item.id)}
         onSnap={() => updateSettings({ snapping: !snapping })}
       />
       <IconButton
         label={item.locked ? "Unlock to delete" : "Delete (Del)"}
         disabled={item.locked}
         onClick={() => {
-          deleteFurniture(room.id, item.id);
+          deleteTogether(room.id, item.id);
           select(null);
         }}
         className="text-danger"

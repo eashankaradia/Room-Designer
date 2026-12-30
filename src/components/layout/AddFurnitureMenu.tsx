@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, LayoutGrid, Link2, Package, Plus, Search, X } from "lucide-react";
+import { ChevronDown, LayoutGrid, Link2, Package, PenLine, Plus, Search, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { addMenuSections, isGarageRoom, foldsGroups, searchAddMenu, searchWords, sectionItems, type AddSection } from "@/lib/furniture/addMenu";
 import type { FurniturePreset } from "@/lib/furniture/catalog";
@@ -17,6 +17,7 @@ import { PiecePicture } from "../furniture/PiecePicture";
 import { useAddFurniture } from "../furniture/useAddFurniture";
 import { useHousehold } from "../household/Whose";
 import { ProductThumb } from "../products/ProductImage";
+import { drawNew } from "../plan/ShapeDetails";
 import { placeProduct } from "../products/ProductLibraryPanel";
 
 const ROW_BASE = "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none data-[highlighted]:bg-panel";
@@ -206,6 +207,14 @@ function SectionFold({ section, open, onToggle, onAdd }: { section: AddSection; 
   const folds = foldsGroups(section);
   return (
     <Fold id={section.id} title={section.title} hint={hint} count={items.length} icon={<PiecePicture piece={items[0]} className="h-full w-full" />} open={open} onToggle={onToggle}>
+      {section.id === "garden-areas" && (
+        <DropdownMenu.Item onSelect={() => drawNew("garden-area-patio")} className={ROW} data-testid="draw-own-area">
+          <span className={TILE}>
+            <PenLine className="h-4 w-4" />
+          </span>
+          <span className="text-[13px] font-medium text-ink">Draw your own shape…</span>
+        </DropdownMenu.Item>
+      )}
       {section.note && <p className="px-2 pb-1 pt-1 text-[11.5px] text-muted">{section.note}</p>}
       {section.groups.map((g) =>
         folds ? (
