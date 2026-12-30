@@ -26,13 +26,14 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
 import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
-import { END_STRIP, useRoomMaterials, type RoomMaterials } from "./materials";
+import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { storeyAbove } from "@/lib/garden/outside";
+import { useHouseWallFinish, useOutsideFinishes } from "./garden/useExterior";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
 import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
@@ -59,7 +60,7 @@ export function RoomScene({ room }: { room: Room }) {
 function GardenScene({ room }: { room: Room }) {
   const rooms = useShownRooms();
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
-  const mats = useRoomMaterials(room);
+  const mats = useHouseWallFinish(room, rooms, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const filling = useFillingStorage(room);
@@ -112,7 +113,7 @@ function GardenScene({ room }: { room: Room }) {
 function IndoorScene({ room }: { room: Room }) {
   const showLightMap = useUIStore((s) => s.lightMap.show);
   const realistic = useUIStore((s) => s.settings.realisticLighting);
-  const mats = useRoomMaterials(room);
+  const mats = useOutsideFinishes(room, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const filling = useFillingStorage(room);
@@ -259,7 +260,7 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   const edge = React.useMemo(() => {
-    const out: { g: THREE.BufferGeometry; outside: boolean }[] = [];
+    const out: { g: THREE.BufferGeometry; wall: WallId | null }[] = [];
     const corners = outerCorners(room, thick.of);
     for (const outside of [true, false]) {
       const sides = wallsOf(room).flatMap((w, i) => {
@@ -269,10 +270,14 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
         const rects = runs.filter((r) => r.outside === outside).map((r) => ({ x0: Math.max(from, r.x0), x1: Math.min(to, r.x1), y0: -20, y1: -0.2 })).filter((r) => r.x1 > r.x0);
         if (!rects.length) return [];
         const f = wallFrame(room, w.id);
-        return [backGeometry(rects, thick.of(w.id)).rotateY(f.rotationY).translate(f.originX, 0, f.originZ)];
+        return [{ wall: w.id, g: backGeometry(rects, thick.of(w.id)).rotateY(f.rotationY).translate(f.originX, 0, f.originZ) }];
       });
-      if (sides.length) out.push({ g: mergeGeometries(sides)!, outside });
-      sides.forEach((g) => g.dispose());
+      // each outside wall can have a finish of its own; the inside ones are all alike
+      if (outside) out.push(...sides);
+      else if (sides.length) {
+        out.push({ g: mergeGeometries(sides.map((s) => s.g))!, wall: null });
+        sides.forEach((s) => s.g.dispose());
+      }
     }
     return out;
   }, [key, backs]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -280,7 +285,7 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <>
       <mesh geometry={geometry} material={[mats.section]} receiveShadow />
-      {edge.map((e) => <mesh key={String(e.outside)} geometry={e.g} material={e.outside ? mats.exterior : mats.inside} receiveShadow />)}
+      {edge.map((e) => <mesh key={e.wall ?? "inside"} geometry={e.g} material={e.wall ? exteriorOf(mats, e.wall) : mats.inside} receiveShadow />)}
     </>
   );
 }
@@ -307,6 +312,7 @@ export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Gro
 const POST_OUTSIDE = 1;
 const POST_INSIDE = 3;
 const POST_UNSEEN = 4;
+const POST_OUTSIDE_NEXT = 5;
 
 /**
  * The two faces of a post that touch the walls' ends (they meet at the room's corner) take the wall's paint, material 2, so no
@@ -350,11 +356,11 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
     return cornerPostQuads(room, thick.of).flatMap(({ quad, walls }) => {
       // the face carrying on a wall's back is the one lying along it, a wall's thickness out
       const outer = (m: Pt) => {
-        for (const id of walls) {
+        for (const [n, id] of walls.entries()) {
           const w = sides.get(id)!;
           if (Math.abs((m.x - w.a.x) * w.normal.x + (m.z - w.a.z) * w.normal.z + thick.of(id)) > 0.1) continue;
           const x = (m.x - w.a.x) * w.dir.x + (m.z - w.a.z) * w.dir.z;
-          if (isOutsideAt(backs?.[id], x)) return POST_OUTSIDE;
+          if (isOutsideAt(backs?.[id], x)) return n ? POST_OUTSIDE_NEXT : POST_OUTSIDE;
           return hiddenAt(backs?.[id], x, room.ceilingHeightCm) ? POST_UNSEEN : POST_INSIDE;
         }
         return POST_OUTSIDE;
@@ -385,7 +391,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   return (
     <group>
       {posts.map((p, i) => (
-        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, mats.exterior, ((p.above || (mats.walls[p.walls[1]].span?.[0] ?? 0) > 0) && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower, mats.inside, UNSEEN]} castShadow receiveShadow />
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={p.g} material={[mats.section, exteriorOf(mats, p.walls[0]), ((p.above || (mats.walls[p.walls[1]].span?.[0] ?? 0) > 0) && mats.walls[p.walls[1]].upper) || mats.walls[p.walls[1]].lower, mats.inside, UNSEEN, exteriorOf(mats, p.walls[1])]} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -438,11 +444,12 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
     };
   }, []);
 
+  const outsideMats = React.useMemo(() => (mats.exteriors ? { ...mats, exterior: exteriorOf(mats, side) } : mats), [mats, side]);
   // the back of the wall: brick only where it is on the outside of the house, and nothing where the next room's own wall is in front
   const backs = useWallBacks(own)?.[side];
   const rise = house?.riseCm ?? 0;
   const plain = !backs || (!backs.covered.length && backs.runs.length === 1);
-  const backMat = !plain ? UNSEEN : isOutsideAt(backs, 0) ? mats.exterior : mats.inside;
+  const backMat = !plain ? UNSEEN : isOutsideAt(backs, 0) ? outsideMats.exterior : mats.inside;
   const backMeshes = React.useMemo(() => {
     if (plain) return [];
     const { outside, inside } = backParts(backs!, frame.length, H, rise, openings);
@@ -495,7 +502,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {!!house?.riseCm && (
           <Box uvCm name={`wall-${side}`} x0={0} x1={frame.length} y0={H} y1={H + house.riseCm} z0={-t} z1={0} material={[mats.section, mats.section, mats.section, mats.section, mats.section, backMat]} onClick={onClick} />
         )}
-        {backMeshes.map((b) => <mesh key={String(b.outside)} name={`back-${side}`} geometry={b.g} material={b.outside ? mats.exterior : mats.inside} castShadow receiveShadow raycast={() => null} />)}
+        {backMeshes.map((b) => <mesh key={String(b.outside)} name={`back-${side}`} geometry={b.g} material={b.outside ? outsideMats.exterior : mats.inside} castShadow receiveShadow raycast={() => null} />)}
         {wm.rail &&
           railRuns.map(([a, b], i) => (
             <group key={`rail${i}`}>
@@ -513,14 +520,14 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {features.map((f) => (
           <group key={f.id} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
             {f.id.startsWith(SEEN_WINDOW) && <DarkInside f={f} t={t} />}
-            <FeatureMesh feature={f} room={room} mats={isOutsideAt(backs, f.offsetCm + f.widthCm / 2) ? mats : insideMats} />
+            <FeatureMesh feature={f} room={room} mats={isOutsideAt(backs, f.offsetCm + f.widthCm / 2) ? outsideMats : insideMats} />
           </group>
         ))}
       </group>
       {/* What's left of a cut-away wall: not clickable, so clicks reach the room behind it. */}
       <group ref={stubRef} visible={false}>
         {stubParts.map(({ r, m }, i) => (
-          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[m, m, mats.section, m, m, isOutsideAt(backs, (r.x0 + r.x1) / 2) ? mats.exterior : mats.inside]} />
+          <Box key={i} uvCm x0={r.x0} x1={r.x1} y0={r.y0} y1={r.y1} z0={-t} z1={0} material={[m, m, mats.section, m, m, isOutsideAt(backs, (r.x0 + r.x1) / 2) ? outsideMats.exterior : mats.inside]} />
         ))}
       </group>
     </group>
