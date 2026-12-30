@@ -192,6 +192,20 @@ def linen(t):
     return cloth(h, s, 0.46, 0.065, 0.008), h
 
 
+def cotton(t):
+    """Plain, tightly woven cotton: fine even threads."""
+    h, s, _ = threads(t, 240, 236, uneven=0.07, slub=0.12, fuzz=0.5)
+    return cloth(h, s, 0.34, 0.035, 0.004), h
+
+
+def jute(t):
+    """Thick, hairy natural yarn in a chunky plain weave."""
+    h, s, _ = threads(t, 54, 50, uneven=0.2, slub=0.5, fuzz=1.6)
+    hair = t.noise(0.4, 0.03) * 0.5 + t.noise(0.03, 0.4) * 0.5
+    h = np.clip(h + 0.05 * hair, 0, 1)
+    return cloth(h, s + 0.7 * hair, 0.58, 0.075, 0.05), h
+
+
 def wool(t):
     h, s, _ = threads(t, 190, 186, uneven=0.12, slub=0.2, fuzz=1.6, twill=lambda i, j: np.where((i + j) % 4 < 2, 1.0, -1.0))
     fluff = t.noise(0.06) * 0.5 + t.noise(0.22, 0.03) * 0.4 + t.noise(0.03, 0.22) * 0.4
@@ -425,6 +439,16 @@ def brushed(t):
     return np.repeat(v[..., None], 3, -1).astype(F), np.clip(0.5 + 0.16 * line, 0, 1)
 
 
+def aged(t):
+    """Old brass: darkened in clouds, rubbed bright here and there, finely scratched."""
+    clouds = t.noise(5, 5, 2.4) * 0.6 + t.noise(1.1, 1.1, 2.2) * 0.4
+    spots = smooth(t.noise(0.35), 1.9, 2.7)
+    scratch = smooth(np.abs(t.noise(6, 0.02)), 2.2, 3.0) + smooth(np.abs(t.noise(0.02, 5)), 2.4, 3.2)
+    v = 0.86 + 0.09 * clouds - 0.22 * spots + 0.06 * scratch
+    col = np.stack([v, v * (0.97 + 0.015 * clouds), v * (0.9 + 0.03 * clouds)], -1)
+    return np.clip(col, 0.05, 1.4).astype(F), np.clip(0.55 + 0.12 * clouds - 0.25 * spots - 0.12 * scratch, 0, 1)
+
+
 def paint(t):
     """Emulsion rolled on to plaster: the fine stipple a roller leaves, on a wall that is not quite flat."""
     stipple = t.noise(0.20) * 0.6 + t.noise(0.11, 0.16) * 0.5
@@ -462,6 +486,8 @@ FINISHES = {
     "cherry": (90, 34, lambda t: W(t, "#b0704c", "#964f31", "#6d331f", 58, 6, False, 0.75, pores=0.35, streaks=0.4), 0.008, (0.5, 0.38)),
     "whitewashed": (90, 35, lambda t: W(t, "#f0ebe1", "#e3dccf", "#b5a68f", 74, 6.5, True, 0.9, pores=1.2, streaks=0), 0.02, (0.85, 0.7)),
     "linen": (22, 1, linen, 0.035, (1, 0.9)),
+    "cotton": (12, 61, cotton, 0.018, (1, 0.88)),
+    "jute": (24, 62, jute, 0.22, (1, 0.95)),
     "wool": (22, 2, wool, 0.05, (1, 0.95)),
     "boucle": (12, 4, boucle, 0.16, (1, 0.95)),
     "chenille": (16, 5, chenille, 0.10, (1, 0.9)),
@@ -485,11 +511,13 @@ FINISHES = {
     "terrazzo": (70, 45, terrazzo, 0.0, (0.3, 0.2)),
     "brass": (24, 11, brushed, 0.0012, (0.42, 0.24)),
     "steel": (24, 40, brushed, 0.0014, (0.46, 0.26)),
+    "nickel": (24, 63, brushed, 0.0012, (0.4, 0.24)),
+    "agedBrass": (30, 64, aged, 0.004, (0.62, 0.34)),
     "paint": (60, 18, paint, 0.012, (1, 0.9)),
     "plaster": (110, 19, plaster, 0.06, (0.95, 0.75)),
     "brushmarks": (50, 20, brushmarks, 0.006, (0.55, 0.42)),
 }
-FLAT_COLOUR = {"paint", "brushmarks", "velvet", "brass", "steel"}
+FLAT_COLOUR = {"paint", "brushmarks", "velvet", "brass", "steel", "nickel"}
 BIG = {"marble", "blackMarble", "greenMarble", "travertine", "oak", "ash", "walnut", "darkOak", "pine", "teak", "cherry", "whitewashed", "linen", "herringbone", "stripe", "check"}
 MEAN = 0.46
 
@@ -531,6 +559,8 @@ def main(names):
             entry["colour"] = True
         if relief or rough[0] != rough[1]:
             save(h, OUT / f"{name}-height.webp", 55 if n > 1024 else 72, n)
+            # for a phone's editing view
+            save(h, OUT / f"{name}-height-small.webp", 70, 512)
             entry["height"] = True
         table[name] = entry
         print(name, n, *(f"{p.name}:{p.stat().st_size // 1024}K" for p in sorted(OUT.glob(f"{name}*.webp")) if p.stem.split('-')[0] == name), flush=True)

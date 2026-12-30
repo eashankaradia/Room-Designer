@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import * as THREE from "three";
+import { setGrain } from "./board";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurniturePlacement } from "@/lib/types";
 import { CURVED_TOP, archRise, cabinetLayout, type CabinetDoor, type CabinetLayout } from "@/lib/furniture/cabinets";
 import { DOOR_T, seesThrough } from "@/lib/furniture/wardrobe";
 import { Legs } from "./primitives";
 import { BoardedBack, ShelfLights, TopSlab, WARM_LED, type StorageMats } from "./StorageParts";
-import { Box, Handle, Leaf, WardrobeLegs, useExtras, type Extras } from "./WardrobeModel";
+import { Box, Gap, Handle, Leaf, WardrobeLegs, useExtras, type Extras, Hinges } from "./WardrobeModel";
 import { ShelfFill, type FillKind } from "./ShelfFill";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
@@ -89,7 +90,13 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
             <Handle kind={lay.handle} horizontal at={[(dr.x0 + dr.x1) / 2, lay.handle === "edge" ? dr.y1 - 8.3 : flap ? dr.y1 - 5 : dr.y0 + dh / 2, zF + DOOR_T]} len={Math.min(lay.handle === "long" ? 50 : 16, (dr.x1 - dr.x0) * 0.5)} m={m} x={x} />
           </>
         );
-        if (!out) return <group key={i}>{front}</group>;
+        if (!out)
+          return (
+            <group key={i}>
+              {front}
+              <Gap x0={dr.x0 + 0.1} x1={dr.x1 - 0.1} y0={dr.y0} y1={dr.y1} z={zF} />
+            </group>
+          );
         // a flap tips out about its bottom edge, with the shoes standing in it
         if (flap)
           return (
@@ -146,6 +153,7 @@ function Carcass({ p, lay, m, x }: { p: FurniturePlacement; lay: CabinetLayout; 
           ))}
           {lay.showInside && (lay.bays.length ? [[-w / 2 + t, lay.bays[0].x0], [lay.bays[0].x1, w / 2 - t]] : [[-w / 2 + curve + 2, w / 2 - curve - 2]]).map(([a, b], i) => <Inside key={a} at={i ? "r" : "s"} p={p} lay={lay} x0={a} x1={b} top={arched ? straight : curve ? top : doorTop - t} zB={zB + t} m={m} />)}
           <Contents p={p} only={(s) => !s.key.startsWith("d")} />
+          {!lay.showInside && !arched && lay.doors.map((dr, i) => <Gap key={`gap${i}`} x0={dr.x0} x1={dr.x1} y0={dr.y0 + 0.3} y1={dr.y1 - 0.3} z={zF} />)}
           {lay.doors.map((dr, i) => (
             <Door key={i} dr={dr} lay={lay} p={p} m={{ ...m, main: fronts }} x={x} />
           ))}
@@ -193,8 +201,8 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
   const fluted = lay.doorStyle === "fluted";
   const geos = React.useMemo(() => {
     const up = (s: THREE.Shape, y0: number, y1: number) => new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2).translate(0, y0, 0);
-    const out: THREE.BufferGeometry[] = [up(curvedOutline(w, d, r), h - CURVED_TOP, h)];
-    if (plinth) out.push(up(curvedOutline(w - 5, d - 5, Math.max(1, r - 2.5)), 0, baseH));
+    const out: THREE.BufferGeometry[] = [setGrain(up(curvedOutline(w, d, r), h - CURVED_TOP, h), "x")];
+    if (plinth) out.push(setGrain(up(curvedOutline(w - 5, d - 5, Math.max(1, r - 2.5)), 0, baseH), "x"));
     const flute = fluted ? 0.7 : 0;
     const top = h - CURVED_TOP;
     for (const s of [-1, 1]) {
@@ -205,7 +213,7 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
       e.absarc(s * cx, -d / 2 + r, r - flute, -Math.PI / 2, s > 0 ? 0 : -Math.PI, s < 0);
       e.lineTo(s * (w / 2 - flute), d / 2);
       e.lineTo(s * cx, d / 2);
-      out.push(up(e, baseH, top));
+      out.push(setGrain(up(e, baseH, top), "y"));
       if (!fluted) continue;
       // the doors' flutes carry on round the curve and along the side
       const arc = (Math.PI / 2) * r;
@@ -218,7 +226,7 @@ function CurvedEnds({ p, lay, m, plinth }: { p: FurniturePlacement; lay: Cabinet
         const g = new THREE.CylinderGeometry(run / n / 2, run / n / 2, top - baseH - 0.4, 10);
         g.scale(1, 1, 0.5).rotateY(s * a);
         g.translate(s * (cx + Math.sin(a) * (r - flute)), (baseH + top) / 2, d / 2 - r + Math.cos(a) * (r - flute) - back);
-        out.push(g);
+        out.push(setGrain(g, "y", i * 3.1, i * 1.7));
       }
     }
     const merged = mergeGeometries(out.map((g) => (g.index ? g.toNonIndexed() : g)))!;
@@ -300,6 +308,7 @@ function Door({ dr, lay, p, m, x }: { dr: CabinetDoor; lay: CabinetLayout; p: Fu
   const handleY = p.params.mount === "wall" || dr.upper ? Math.min(14, h * 0.4) : Math.max(h * 0.3, Math.min(h - 14, 105 - dr.y0));
   return (
     <group position={[left ? dr.x0 : dr.x1, dr.y0, lay.zF]} rotation={[0, lay.open ? (left ? -OPEN : OPEN) : 0, 0]}>
+      {lay.open && lay.kind !== "arched" && <Hinges h={h} left={left} />}
       <group position={[left ? w / 2 : -w / 2, 0.2, 0]}>
         {lay.kind === "arched" ? (
           <ArchLeaf w={w - 0.4} h={h - 0.4} rise={archRise(p)} tallSide={left ? "right" : "left"} lay={lay} handleY={handleY} m={m} x={x} />
@@ -335,7 +344,7 @@ function ArchLeaf({ w, h, rise, tallSide, lay, handleY, m, x }: { w: number; h: 
     const opts = { bevelEnabled: false, curveSegments: 24 };
     const g = [new THREE.ExtrudeGeometry(outer, { ...opts, depth: DOOR_T }), new THREE.ExtrudeGeometry(inner, { ...opts, depth: glass ? 0.4 : DOOR_T - 0.7 })];
     if (glass) g[1].translate(0, 0, DOOR_T / 2 - 0.2);
-    for (const q of g) q.translate(-w / 2, 0, 0);
+    for (const q of g) setGrain(q.translate(-w / 2, 0, 0), "y");
     return g;
   }, [w, h, rise, glass]);
   React.useEffect(() => () => [frame, pane].forEach((g) => g.dispose()), [frame, pane]);
@@ -370,7 +379,7 @@ function Arch({ w, h, rise, t, z0, z1, m }: { w: number; h: number; rise: number
     const b = new THREE.ExtrudeGeometry(inner, { depth: t, bevelEnabled: false, curveSegments: 32 });
     a.translate(0, 0, z0);
     b.translate(0, 0, z0);
-    return [a, b];
+    return [setGrain(a, "y"), setGrain(b, "y")];
   }, [w, h, rise, t, z0, z1]);
   React.useEffect(() => () => [hoop, back].forEach((g) => g.dispose()), [hoop, back]);
   return (

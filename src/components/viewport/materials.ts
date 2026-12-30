@@ -4,6 +4,7 @@ import * as React from "react";
 import * as THREE from "three";
 import type { Room, WallFinish, WallId } from "@/lib/types";
 import { wallsOf } from "@/lib/geometry/shape";
+import { surfaceMaterial } from "./surfaceMaterials";
 import { plasterTexture } from "@/lib/materials/floors";
 import { DEFAULT_UPPER_COLOR, SHEENS, panelSpan, panelSplit, patternKey, patternOf, resolveWallFinish, tileSize } from "@/lib/materials/walls";
 
@@ -180,8 +181,8 @@ export function useRoomMaterials(room: Room): RoomMaterials {
       metal: new THREE.MeshStandardMaterial({ color: "#b9b4ac", roughness: 0.3, metalness: 0.85 }),
       darkMetal: new THREE.MeshStandardMaterial({ color: "#2d2a27", roughness: 0.45, metalness: 0.6 }),
       firebox: new THREE.MeshStandardMaterial({ color: "#2f2a26", roughness: 0.95 }),
-      stone: new THREE.MeshStandardMaterial({ color: "#cfc6b8", roughness: 0.7, userData: { finish: "limestone" } }),
-      oak: new THREE.MeshStandardMaterial({ color: "#b68e62", roughness: 0.55, userData: { finish: "oak" } }),
+      stone: surfaceMaterial("#cfc6b8", "limestone", { roughness: 0.7 }),
+      oak: surfaceMaterial("#b68e62", "oak", { roughness: 0.55 }),
       roof: new THREE.MeshStandardMaterial({ color: "#5f6266", roughness: 0.9 }),
       plastic: new THREE.MeshStandardMaterial({ color: "#f7f6f2", roughness: 0.35 }),
       slot: new THREE.MeshStandardMaterial({ color: "#2a2724", roughness: 0.8 }),

@@ -4,33 +4,25 @@ import * as React from "react";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mulberry32 } from "@/lib/materials/patterns";
+import { creases, smooth } from "./bedding/cloth";
 
 /**
- * Stuffed things: seat and back cushions, scatter cushions, pillows, mattresses
- * and duvets. Fuller in the middle than at the edges, with a sewn seam, and never
+ * Stuffed things with panels sewn round an edge strip, piped along both seams:
+ * seat and back cushions, and mattresses. Fuller in the middle than at the edges, with a sewn seam, and never
  * outside the box they are given, so a piece keeps its exact size.
  */
-export type CushionKind =
-  /** Panels sewn round an edge strip, with piping along both seams: sofa cushions, mattresses. */
-  | "boxed"
-  /** Two panels sewn to each other, thin at the edges with pointed corners: scatter cushions, pillows. */
-  | "knife"
-  /** Soft and loose: a duvet or a throw. */
-  | "loose";
-
 export interface CushionShape {
   w: number;
   h: number;
   d: number;
-  kind: CushionKind;
   /** How much thinner it is at the seam than in the middle, 0 to 1. */
   crown?: number;
-  piping?: boolean;
+  /** Creases in its cover from being sat on: 0 for none. */
+  crease?: number;
   seed?: number;
+  /** Only its cover, or only the cord along its seams, for a cord in another colour. */
+  only?: "cover" | "cord";
 }
-
-/** How far the sides of a two-panel cushion are pulled in between its corners. */
-const DRAWN_IN = 0.055;
 
 const cache = new Map<string, THREE.BufferGeometry>();
 
@@ -46,8 +38,8 @@ function dents(seed: number) {
 }
 
 /** The cushion's shape in cm, centred, with its two big faces across its thinnest side. */
-export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: CushionShape): THREE.BufferGeometry {
-  const key = [w, h, d].map((v) => v.toFixed(1)).join("x") + kind + (crown ?? "") + (piping ?? "") + seed;
+export function cushionGeometry({ w, h, d, crown = 0.3, crease = 0, seed = 1, only }: CushionShape): THREE.BufferGeometry {
+  const key = [w, h, d].map((v) => v.toFixed(1)).join("x") + [crown, crease, seed, only].join("|");
   const hit = cache.get(key);
   if (hit) return hit;
   // u and v run over the big faces, t through the cushion
@@ -55,9 +47,9 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
   const t = h <= w && h <= d ? 1 : d <= w ? 2 : 0;
   const [u, v] = [0, 1, 2].filter((i) => i !== t);
   const [U, V, T] = [size[u] / 2, size[v] / 2, size[t] / 2];
-  const seg = (len: number) => Math.max(6, Math.min(kind === "knife" ? 32 : 26, Math.round(len / (kind === "knife" ? 1.5 : 3.2))));
+  const seg = (len: number) => Math.max(6, Math.min(crease ? 38 : 26, Math.round(len / (crease ? 2.1 : 3.2))));
   const segs = [seg(w), seg(h), seg(d)];
-  segs[t] = kind === "knife" ? 2 : Math.max(5, Math.min(8, Math.round(size[t] / 2)));
+  segs[t] = Math.max(5, Math.min(8, Math.round(size[t] / 2)));
   const box = new THREE.BoxGeometry(w, h, d, segs[0], segs[1], segs[2]);
   box.deleteAttribute("uv");
   box.deleteAttribute("normal");
@@ -66,29 +58,14 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
   const pos = g.getAttribute("position") as THREE.BufferAttribute;
   const p = new THREE.Vector3();
   const dent = dents(seed);
-  const full = crown ?? (kind === "knife" ? 1 : kind === "loose" ? 0.35 : 0.3);
-  const soft = Math.min(kind === "knife" ? 1.2 : 2.6, T * 0.6, U * 0.4, V * 0.4);
-  const uneven = kind === "loose" ? 0.9 : kind === "knife" ? 0.45 : 0.28;
+  const folds = creases(seed + 700);
+  const soft = Math.min(crease ? 3.4 : 2.6, T * 0.6, U * 0.4, V * 0.4);
+  const uneven = 0.28 + 0.3 * crease;
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
-    let a = p.getComponent(u) / U;
-    let b = p.getComponent(v) / V;
+    const a = p.getComponent(u) / U;
+    const b = p.getComponent(v) / V;
     const c = p.getComponent(t) / T;
-    if (kind === "knife") {
-      // fine at the seam and filling out all the way to the middle: any quicker and it reads as a box;
-      // sides drawn in between the corners by the stuffing
-      const fill = Math.pow(Math.max(0, 1 - a * a), 0.88) * Math.pow(Math.max(0, 1 - b * b), 0.88);
-      // creases running in from the corners, where the cloth is pulled
-      const pull = (Math.abs(a * b) ** 1.5) * Math.sin((Math.abs(a) - Math.abs(b)) * 17 + a * 2 + b) * Math.min(1, fill * 9) * 0.05;
-      const a0 = a;
-      a *= 1 - DRAWN_IN * (1 - b * b);
-      b *= 1 - DRAWN_IN * (1 - a0 * a0);
-      const thick = 0.45 / T + (1 - 0.45 / T) * fill;
-      const wave = (dent(a * U, b * V) * uneven * fill) / T;
-      p.setComponent(u, a * U);
-      p.setComponent(v, b * V);
-      p.setComponent(t, THREE.MathUtils.clamp(c * thick * 0.94 + wave * 0.06 * T + c * (wave * 0.4 + pull), -1, 1) * T);
-    } else {
       // rounded edges first, then the fullness of the faces
       const inner = [U - soft, V - soft, T - soft];
       const q = [a * U, b * V, c * T];
@@ -99,20 +76,21 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
       const r = core.map((x, k) => x + (out[k] / len) * Math.min(soft, reach));
       const A = r[0] / U, B = r[1] / V;
       const rise = (1 - Math.pow(Math.abs(A), 2.4)) * (1 - Math.pow(Math.abs(B), 2.4));
-      const dip = dent(r[0], r[1]) * uneven * (0.35 + 0.65 * rise);
-      const thick = 1 - full * (1 - Math.max(0, rise)) - uneven / T;
+      // creases, most of all where the cover is pulled towards its corners
+      const pulled = crease ? crease * 0.42 * (folds(r[0] * 1.5 + 60 * Math.sign(r[2]), r[1] * 1.5) - 0.3) * (0.35 + 0.65 * Math.abs(A * B)) * smooth(0, 0.3, rise) : 0;
+      const dip = dent(r[0], r[1]) * uneven * (0.35 + 0.65 * rise) + pulled;
+      const thick = 1 - crown * (1 - Math.max(0, rise)) - uneven / T;
       // the edge strip bellies out a little between its two seams
       const belly = 1 - 0.012 * Math.min(1, (r[2] / T) ** 2) - (uneven * 0.3 * (1 + dent(r[2] + r[1], r[0]))) / Math.max(U, V);
       p.setComponent(u, r[0] * belly);
       p.setComponent(v, r[1] * belly);
       p.setComponent(t, THREE.MathUtils.clamp(r[2] * thick + dip * Math.abs(r[2] / T), -T, T));
-    }
     pos.setXYZ(i, p.x, p.y, p.z);
   }
   g.computeVertexNormals();
-  const parts: THREE.BufferGeometry[] = [g];
-  if (piping ?? kind === "boxed") {
-    const edgeT = T * (1 - full) - uneven * 0.5;
+  const parts: THREE.BufferGeometry[] = only === "cord" ? [] : [g];
+  if (only !== "cover") {
+    const edgeT = T * (1 - crown) - uneven * 0.5;
     const inset = soft * 0.3 + 0.1;
     for (const side of [-1, 1]) {
       const pts: THREE.Vector3[] = [];
@@ -127,12 +105,12 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
           q.setComponent(t, side * (edgeT - inset * 0.35) + wob);
           pts.push(q);
         }
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, "centripetal"), 72, 0.34, 6, true);
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, "centripetal"), 90, only ? 0.55 : crease ? 0.42 : 0.34, 6, true);
       tube.deleteAttribute("uv");
       parts.push(tube);
     }
   }
-  const out = parts.length > 1 ? mergeGeometries(parts)! : g;
+  const out = mergeGeometries(parts)!;
   // a product photo laid on it lies flat over the big faces
   const at = out.getAttribute("position");
   const uv = new Float32Array(at.count * 2);
@@ -148,32 +126,23 @@ export function cushionGeometry({ w, h, d, kind, crown, piping, seed = 1 }: Cush
 }
 
 /** A cushion by its extents, like the plain boxes the rest of a piece is made of. */
-export function Stuffed({ x0, x1, y0, y1, z0, z1, m, kind = "boxed", crown, piping, seed }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; kind?: CushionKind; crown?: number; piping?: boolean; seed?: number }) {
+export function Stuffed({ x0, x1, y0, y1, z0, z1, m, crown, crease, seed, cord }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; m: THREE.Material; crown?: number; crease?: number; seed?: number; cord?: THREE.Material }) {
   const w = x1 - x0;
   const h = y1 - y0;
   const d = z1 - z0;
   const fits = w > 4 && h > 1 && d > 1;
-  const geometry = React.useMemo(() => (fits ? cushionGeometry({ w, h, d, kind, crown, piping, seed }) : null), [fits, w, h, d, kind, crown, piping, seed]);
+  const piped = !!cord;
+  const [geometry, seam] = React.useMemo(() => {
+    if (!fits) return [null, null];
+    const shape = { w, h, d, crown, crease, seed };
+    return piped ? [cushionGeometry({ ...shape, only: "cover" }), cushionGeometry({ ...shape, only: "cord" })] : [cushionGeometry(shape), null];
+  }, [fits, w, h, d, crown, crease, seed, piped]);
   if (!geometry) return null;
   // shared between every cushion of this shape, so it isn't thrown away with one of them
-  return <mesh geometry={geometry} position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} dispose={null} castShadow receiveShadow />;
-}
-
-/** Cord sewn round the edge of an upright scatter cushion (kind "knife"), standing on y = 0. */
-export function EdgePiping({ w, h, m }: { w: number; h: number; m: THREE.Material }) {
-  const geometry = React.useMemo(() => {
-    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    const pts = corners.flatMap(([a, b], i) => {
-      const [c, d] = corners[(i + 1) % 4];
-      return Array.from({ length: 8 }, (_, k) => {
-        const f = 0.04 + (k / 8) * 0.96;
-        const x = a + (c - a) * f, y = b + (d - b) * f;
-        // the sides are drawn in as the cushion's are
-        return new THREE.Vector3((x * (1 - DRAWN_IN * (1 - y * y)) * w) / 2, (y * (1 - DRAWN_IN * (1 - x * x)) * h) / 2 + h / 2, 0);
-      });
-    });
-    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, "centripetal"), 96, 0.45, 6, true);
-  }, [w, h]);
-  React.useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={m} castShadow receiveShadow />;
+  return (
+    <group position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]}>
+      <mesh geometry={geometry} material={m} dispose={null} castShadow receiveShadow />
+      {seam && <mesh geometry={seam} material={cord} dispose={null} receiveShadow />}
+    </group>
+  );
 }

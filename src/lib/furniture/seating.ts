@@ -142,7 +142,7 @@ export function coverPatch(p: Pick<FurniturePlacement, "category" | "params" | "
   const was = seatingLook(p);
   const now = seatingLook({ ...p, params });
   const plainWood = (l: SeatingLook) => l.seat === "wood" && l.back !== "fabric";
-  if (plainWood(now) && !plainWood(was)) return { params, color: p.accentColor, finish: { ...p.finish, main: p.finish?.accent } };
+  if (plainWood(now) && !plainWood(was)) return { params, color: p.accentColor, finish: { ...p.finish, main: p.finish?.accent, mainPolish: p.finish?.accentPolish } };
   if (!plainWood(now) && plainWood(was)) return { params, color: now.seat === "woven" && !now.padded ? CORD : FABRIC.color, finish: { ...p.finish, main: now.padded ? FABRIC.finish : undefined } };
   return { params };
 }
