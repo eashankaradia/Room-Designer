@@ -330,6 +330,27 @@ export interface ExteriorRoof {
   weathering?: number;
 }
 
+/** What the ledge under a window is made of, outside. */
+export type SillMaterial = "stone" | "brick" | "slate" | "painted" | "timber" | "none";
+/** What spans the top of an opening: bricks on end, a stone, or a beam. */
+export type OpeningHead = "none" | "soldier" | "stone" | "keystone" | "timber";
+/** What goes round an opening. Pilasters are for doors. */
+export type OpeningSurround = "none" | "band" | "pilasters";
+/** What keeps the rain off a door. A porch stands on posts. */
+export type DoorCanopy = "none" | "flat" | "pitched" | "porch";
+
+/** The outside trimmings of a window or door (see lib/exterior/trim.ts). All of it is only seen from outdoors. */
+export interface OpeningTrim {
+  sill?: SillMaterial;
+  sillColor?: string;
+  head?: OpeningHead;
+  headColor?: string;
+  surround?: OpeningSurround;
+  surroundColor?: string;
+  canopy?: DoorCanopy;
+  canopyColor?: string;
+}
+
 export interface ExteriorDesign {
   /** Every outside wall without a finish of its own. */
   wall: ExteriorWall;
@@ -337,6 +358,12 @@ export interface ExteriorDesign {
   walls?: Record<string, ExteriorWall>;
   /** Left out, flat roofs. */
   roof?: ExteriorRoof;
+  /** Every window without trimmings of its own. */
+  windowTrim?: OpeningTrim;
+  /** Windows and doors with their own trimmings, by feature id. */
+  trims?: Record<string, OpeningTrim>;
+  /** A course along the wall between one floor and the next. Left out, none. */
+  band?: { style: "brick" | "stone"; color?: string };
   /** Which way the front faces. Left out, it is worked out from the front door and the road. */
   front?: HouseFacing;
 }

@@ -14,6 +14,7 @@ import { houseBounds, houseRect } from "@/lib/house";
 import { isGarden } from "@/lib/garden/boundaries";
 import { houseFromOutside, type OutsideRoom, type OutsideWall } from "@/lib/garden/outside";
 import { openingRect } from "@/lib/geometry/room";
+import { trimOf } from "@/lib/exterior/trim";
 import { houseTop } from "@/lib/exterior/roof";
 import { FACING_DIR, facingOf, frontOf, wallKey, type HouseSide } from "@/lib/exterior/design";
 import { RoomScene } from "../viewport/RoomScene";
@@ -161,8 +162,11 @@ function House({ outside, projectId, onPick }: { outside: OutsideRoom[]; project
     const { a, dir } = wall.wall;
     const u = (p.x - a.x) * dir.x + (p.z - a.z) * dir.z;
     const y = p.y - room.floor;
+    // a canopy or porch stands well clear of the wall, over and beside its door
+    const clear = -((p.x - a.x) * wall.wall.normal.x + (p.z - a.z) * wall.wall.normal.z) - wall.thick > 6;
     const f = wall.features.find((x) => {
       const r = openingRect(x)!;
+      if (clear && trimOf(design, x, room.room.house.level).canopy !== "none" && u > r.x0 - 36 && u < r.x1 + 36 && y < r.y1 + 110) return true;
       return u > x.offsetCm - 3 && u < x.offsetCm + x.widthCm + 3 && y > r.y0 - 6 && y < r.y1 + 1;
     });
     onPick(f ? { kind: "opening", roomId: room.room.id, featureId: f.id } : { kind: "wall", roomId: room.room.id, wall: wall.wall.id });

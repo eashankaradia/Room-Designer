@@ -15,6 +15,9 @@ export function activeExterior(project: Pick<Project, "exteriors" | "activeExter
   return project?.exteriors?.find((s) => s.id === project.activeExteriorId) ?? project?.exteriors?.[0] ?? null;
 }
 
+/** What belongs to the house itself, whatever it is dressed in: kept when a ready-made scheme is chosen. */
+export const houseParts = ({ front, roof, windowTrim, trims, band }: ExteriorDesign): Partial<ExteriorDesign> => ({ front, roof, windowTrim, trims, band });
+
 /* ---------------------------------- Sides --------------------------------- */
 
 export type HouseSide = "front" | "back" | "left" | "right";
