@@ -4,7 +4,9 @@ import { pointInPolygon, outline, wallsOf, type ShapeRoom, type Wall } from "./s
 import { facingRotation, nearestWallTo, offWall } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { isGarden, placeNoun } from "../garden/boundaries";
+import { GROUND_LAMPS } from "../garden/lamps";
 import { gardenTop, isOverhead, isPlanting } from "../garden/items";
+import { areaPolygon, cutShape, outlineOf, toPlan } from "./areaShape";
 import { wallFrame, wallToPlan } from "./room";
 import { wardrobeLayout } from "../furniture/wardrobe";
 import { isShelving, shelvingLayout } from "../furniture/shelving";
@@ -81,6 +83,8 @@ export function footprintParts(p: ShapeInput): Polygon[] {
     const lay = wardrobeLayout(p);
     if (lay.parts.length > 1) return lay.parts.map((r) => localRectToPlan(p, r));
   }
+  // a garden area drawn to its own shape
+  if (p.category === "gardenArea" && p.params && outlineOf(p)) return cutShape(areaPolygon(p)).map((part) => part.map((q) => toPlan(p, q)));
   const pose = p.params && tvPose(p);
   if (pose) {
     // the bracket on the wall, and the screen where it has been pulled to
@@ -464,6 +468,8 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       // paths cross lawns, and you sit under a parasol or a tree
       if (a.category === "gardenArea" || b.category === "gardenArea" || isOverhead(a) || isOverhead(b)) continue;
       if (isPlanting(a) && isPlanting(b)) continue;
+      // lights are put in among the plants
+      if ((isPlanting(a) && GROUND_LAMPS.has(b.params.lamp ?? "")) || (isPlanting(b) && GROUND_LAMPS.has(a.params.lamp ?? ""))) continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;

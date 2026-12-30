@@ -9,6 +9,8 @@ import { isValidOutline, outline, shapeOf, templateShape } from "@/lib/geometry/
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { finishDrawing } from "./ShapeEditor";
+import { AreaBar, AreaKind, GardenDetails, PathWidth } from "./ShapeDetails";
+import { finishArea } from "./areaEditing";
 
 type Template = "rect" | "L" | "T" | "bay";
 const TEMPLATES: Array<{ id: Template; label: string }> = [
@@ -21,11 +23,12 @@ const TEMPLATES: Array<{ id: Template; label: string }> = [
 /** The bar over the plan while reshaping the room or drawing its walls. */
 export function ShapeToolbar({ room }: { room: Room }) {
   const tool = useUIStore((s) => s.planTool);
+  const area = useUIStore((s) => !!s.areaEdit);
   const inSetup = useUIStore((s) => s.setup?.roomId === room.id);
   return (
     <div className="pointer-events-auto mx-auto w-full max-w-xl rounded-xl border border-line bg-surface/95 p-2.5 shadow-soft backdrop-blur" data-testid="shape-toolbar">
       {inSetup && <SetupSteps room={room} step={1} />}
-      {tool === "draw" ? <DrawBar room={room} /> : <ReshapeBar room={room} />}
+      {tool === "draw" ? <DrawBar room={room} /> : area ? <AreaBar room={room} /> : <ReshapeBar room={room} />}
     </div>
   );
 }
@@ -55,6 +58,7 @@ export function SetupSteps({ room, step }: { room: Room; step: 1 | 2 }) {
 
 function ReshapeBar({ room }: { room: Room }) {
   const corner = useUIStore((s) => s.shapeCorner);
+  const picked = useUIStore((s) => s.shapeCorner ?? s.shapeSide) != null;
   const setTool = useUIStore((s) => s.setPlanTool);
   const setCorner = useUIStore((s) => s.setShapeCorner);
   const corners = shapeOf(room).points.length;
@@ -68,6 +72,9 @@ function ReshapeBar({ room }: { room: Room }) {
   };
   return (
     <div className="flex flex-col gap-2">
+      {garden && <GardenDetails room={room} />}
+      {!(garden && picked) && (
+        <>
       <p className="text-[12.5px] leading-snug text-ink-soft">
         <span className="font-semibold text-ink">Shape the {garden ? "garden" : "walls"}.</span> Drag a corner or a {garden ? "side" : "wall"} to move it. Tap <b>+</b> on a {garden ? "side" : "wall"} to add a corner there. Tap a measurement to type
         its exact length.
@@ -80,11 +87,13 @@ function ReshapeBar({ room }: { room: Room }) {
           </Button>
         ))}
       </div>
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <Button size="sm" onClick={() => setTool("draw")}>
           <PenLine className="h-3.5 w-3.5" /> {garden ? "Draw the fences" : "Draw the walls"}
         </Button>
-        {corner != null && corner < corners && (
+        {!garden && corner != null && corner < corners && (
           <Button size="sm" variant="danger" disabled={corners <= 3} onClick={() => (useProjectStore.getState().removeCorner(room.id, corner), setCorner(null))}>
             <Trash2 className="h-3.5 w-3.5" /> Remove this corner
           </Button>
@@ -116,7 +125,9 @@ function DrawBar({ room }: { room: Room }) {
   const setTool = useUIStore((s) => s.setPlanTool);
   const [len, setLen] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
-  const valid = isValidOutline(points);
+  const area = useUIStore((s) => s.areaEdit);
+  const path = !!area?.pathCm;
+  const valid = path ? points.length >= 2 : isValidOutline(points);
   const garden = isGarden(room);
   const side = garden ? "side" : "wall";
   const typed = Number(len.replace(",", "."));
@@ -133,15 +144,28 @@ function DrawBar({ room }: { room: Room }) {
     setError(null);
   };
   const finish = () => {
+    if (area) return setError(finishArea(room, points));
     if (!finishDrawing(room.id, points)) setError(`The ${side}s cross or a ${side} is too short. Undo a corner and try again.`);
   };
   return (
     <div className="flex flex-col gap-2">
+      {area ? (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AreaKind room={room} />
+            {path && <PathWidth />}
+          </div>
+          <p className="text-[12.5px] leading-snug text-ink-soft">
+            {path ? "Tap along the middle of the path. Tap the last point again to finish." : "Tap each corner in turn, then tap the first corner to close it."} Corners catch on the garden&rsquo;s edge, the house and other areas. You can curve the sides afterwards.
+          </p>
+        </>
+      ) : (
       <p className="text-[12.5px] leading-snug text-ink-soft">
         <span className="font-semibold text-ink">Draw the {garden ? "fences" : "walls"}.</span> Tap each corner of the {garden ? "garden" : "room"} in turn, then tap the first corner to close it. Tap a
         measurement to change it, or type each {side}&rsquo;s length here and pick which way it goes.
         <span className="hidden pointer-fine:inline"> With a mouse, point the way the next {side} goes and type its length.</span> {garden ? "Gates" : "Doors and windows"} move to the nearest new {side}.
       </p>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <label className="flex items-center gap-1.5 text-[12.5px] text-ink-soft">
           Next {side}
@@ -156,7 +180,7 @@ function DrawBar({ room }: { room: Room }) {
           cm
         </label>
         {DIRS.map((d) => (
-          <Button key={d.label} size="sm" aria-label={`Add a wall going ${d.label.toLowerCase()}`} onClick={() => add(d.dx, d.dz)}>
+          <Button key={d.label} size="sm" aria-label={`Add a ${side} going ${d.label.toLowerCase()}`} onClick={() => add(d.dx, d.dz)}>
             <d.icon className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{d.label}</span>
           </Button>
         ))}
@@ -169,11 +193,11 @@ function DrawBar({ room }: { room: Room }) {
         <Button size="sm" variant="ghost" disabled={!points.length} onClick={() => setPoints(points.slice(0, -1))}>
           <Undo2 className="h-3.5 w-3.5" /> Undo corner
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setTool(room.shape || useUIStore.getState().setup ? "shape" : "select")}>
+        <Button size="sm" variant="ghost" onClick={() => area ? (area.id ? useUIStore.getState().editArea({ id: area.id }, "shape") : setTool("select")) : setTool(room.shape || useUIStore.getState().setup ? "shape" : "select")}>
           <X className="h-3.5 w-3.5" /> Cancel
         </Button>
         <Button size="sm" variant="primary" className="ml-auto" disabled={!valid} onClick={finish}>
-          <Check className="h-3.5 w-3.5" /> Finish the room
+          <Check className="h-3.5 w-3.5" /> {area ? "Finish the shape" : garden ? "Finish the garden" : "Finish the room"}
         </Button>
       </div>
     </div>

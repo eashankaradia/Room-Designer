@@ -41,13 +41,6 @@ export function upright(edges: [Pt, Pt][], y0: number, y1: number): THREE.Buffer
   return made(pos, uv);
 }
 
-/** The outside faces of a shape stood up from `y0` to `y1`. */
-export function standing(loop: Pt[], y0: number, y1: number): THREE.BufferGeometry {
-  const turn = loop.reduce((n, p, i) => n + p.x * loop[(i + 1) % loop.length].z - loop[(i + 1) % loop.length].x * p.z, 0);
-  const pts = turn > 0 ? loop : [...loop].reverse();
-  return upright(pts.map((p, i) => [p, pts[(i + 1) % pts.length]]), y0, y1);
-}
-
 export function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const g = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());

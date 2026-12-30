@@ -37,6 +37,12 @@ export class Kit<M extends string = MatName> {
   private parts = new Map<string, { mat: M; color?: string; geos: THREE.BufferGeometry[] }>();
   private rand: () => number;
   private foliage: BuiltPart[] = [];
+  /** Build something in another material than its recipe names ("made of metal"). */
+  swap: Partial<Record<string, M>> = {};
+  /** The time of year and how leafy a plant is, worked into its leaves and flowers. */
+  growing?: { leaf: (color: string) => string | null; bloom: boolean; bloomColor?: string; blossomAs?: string | null; density: number };
+  /** The pot a plant's recipe stands it in. */
+  potLook?: { style: string; mat: M };
 
   /** `grained`: parts of this material also tell the furniture finishes which way their grain runs (see furniture/board.ts). */
   constructor(
@@ -54,13 +60,20 @@ export class Kit<M extends string = MatName> {
   }
 
   /** Add a finished geometry (with uv in cm), coloured. */
-  add(mat: M, color: string, g: THREE.BufferGeometry, vary = VARY[mat as MatName] ?? 0) {
+  add(mat: M, color: string, g: THREE.BufferGeometry, vary?: number) {
+    mat = this.swap[mat] ?? mat;
+    vary ??= VARY[mat as MatName] ?? 0;
+    // petals and fruit made of solid parts, out of their season
+    if (this.growing && !this.growing.bloom && color === this.growing.bloomColor) {
+      g.dispose();
+      return this;
+    }
     let geo = g.index ? g.toNonIndexed() : g;
     if (geo !== g) g.dispose();
     for (const name of Object.keys(geo.attributes)) if (!["position", "normal", "uv", "color"].includes(name)) geo.deleteAttribute(name);
     if (!geo.attributes.uv) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
     if (!geo.attributes.color) {
-      const c = new THREE.Color(color);
+      const c = new THREE.Color(mat === "skin" || mat === "roofing" ? "#ffffff" : color);
       const k = 1 + (this.rand() - 0.5) * 2 * vary;
       const n = geo.attributes.position.count;
       const arr = new Float32Array(n * 3);
@@ -69,9 +82,10 @@ export class Kit<M extends string = MatName> {
     }
     geo = geo as THREE.BufferGeometry;
     if (mat === this.grained) setGrain(geo, longestRun(geo), this.rand() * 60, this.rand() * 60);
-    // brick carries its colour in its picture (the mortar is another colour), so it's one mesh per colour
-    const key = mat === "brick" ? `${mat}:${color}` : mat;
-    const slot = this.parts.get(key) ?? { mat, color: mat === "brick" ? color : undefined, geos: [] };
+    // brick and the house's own finishes carry their colour in their picture (the mortar is another colour), so it's one mesh per colour
+    const own = mat === "brick" || mat === "skin" || mat === "roofing";
+    const key = own ? `${mat}:${color}` : mat;
+    const slot = this.parts.get(key) ?? { mat, color: own ? color : undefined, geos: [] };
     slot.geos.push(geo);
     this.parts.set(key, slot);
     return this;
@@ -199,14 +213,50 @@ export class Kit<M extends string = MatName> {
     return this;
   }
 
+  private nudged<T>(x: T): T {
+    const by = (r: number) => new THREE.Vector3(this.between(-r, r), this.between(-r, r) * 0.6, this.between(-r, r));
+    const c = x as unknown as Partial<Card & Strip>;
+    if (c.at) return { ...x, at: c.at.clone().add(by((c.size ?? 10) * 0.4)) };
+    const d = by((c.width ?? 2) * 2).setY(0);
+    return { ...x, path: c.path!.map((p) => p.clone().add(d)) };
+  }
+
+  /** What of these leaves or flowers is there at this time of year. */
+  private live<T>(look: LeafLook, color: string, items: T[]): { look: LeafLook; color: string; items: T[] } | null {
+    const g = this.growing;
+    if (!g) return { look, color, items };
+    const flower = look === "bloom" || look === "daisy" || color === g.bloomColor;
+    if (flower && g.blossomAs !== undefined) {
+      if (!g.blossomAs) return null;
+      [look, color] = ["small", g.blossomAs];
+    } else if (flower) {
+      if (!g.bloom) return null;
+    } else {
+      const c = g.blossomAs !== undefined ? g.blossomAs : g.leaf(color);
+      if (!c) return null;
+      color = c;
+    }
+    const step = g.density;
+    // more leaves: some again, a little way off
+    if (step > 1) return { look, color, items: [...items, ...items.filter((_, i) => Math.floor((i + 1) * (step - 1)) > Math.floor(i * (step - 1))).map((x) => this.nudged(x))] };
+    // evenly thinned, so no side is left bare
+    return { look, color, items: step === 1 ? items : items.filter((_, i) => Math.floor((i + 1) * step) > Math.floor(i * step)) };
+  }
+
   /** Leaves, grass or flowers. */
   leaves(look: LeafLook, color: string, cards: Card[], o: { upright?: boolean; hueVary?: number; loose?: number } = {}) {
+    const live = this.live(look, color, cards);
+    if (!live) return this;
+    ({ look, color, items: cards } = live);
     if (cards.length) this.foliage.push({ geometry: cardsGeometry(cards, color, Math.floor(this.rand() * 1e6), o), material: leafMaterial(look), shadow: true, leaves: true });
     return this;
   }
 
   /** Long leaves along curves: fronds, blades, straps. */
   strips(look: LeafLook, color: string, strips: Strip[], o: { hueVary?: number } = {}) {
+    const live = this.live(look, color, strips);
+    if (!live) return this;
+    ({ look, color, items: strips } = live);
     if (strips.length) this.foliage.push({ geometry: stripsGeometry(strips, color, Math.floor(this.rand() * 1e6), o.hueVary), material: leafMaterial(look), shadow: true, leaves: true });
     return this;
   }

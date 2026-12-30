@@ -7,7 +7,10 @@ import type { FurniturePlacement } from "@/lib/types";
 import { effectiveLevel, kelvinToHex, lightOf } from "@/lib/lighting";
 import { bulbHeightCm } from "@/lib/lightMap";
 import { useSceneLighting } from "../lightingContext";
+import { gardenLampSources, stringLayout } from "@/lib/garden/lamps";
+import { StyledBulbs } from "../furniture/Bulb";
 import { Kit } from "./kit";
+import { tint } from "./plantForms";
 import { KitModel } from "./KitModel";
 
 /** Garden light fittings. `light` is the fitting's real light source, placed at the bulb. */
@@ -18,6 +21,7 @@ export function OutdoorLamp({ p, light }: { p: FurniturePlacement; light: (at: [
   const glow = on ? kelvinToHex(settings.kelvin) : "#8d8a82";
   const { widthCm: w, depthCm: d, heightCm: h, color: c } = p;
   const kind = p.params.lamp;
+  const own = gardenLampSources(p);
   const y = bulbHeightCm(p) - p.elevationCm;
   const build = () => {
     const k = new Kit(5);
@@ -57,6 +61,48 @@ export function OutdoorLamp({ p, light }: { p: FurniturePlacement; light: (at: [
         k.rod("rubber", "#1d1e20", [x, by, 0], [x, by - 5, 0], 1.4, 1.4, 8);
         k.ball("glow", glow, [x, by - 8.5, 0], [2.7, 3.8, 2.7], 12);
       }
+    } else if (kind === "fenceLight") {
+      k.box("metal", c, -w / 2, w / 2, 0, h, -d / 2, -d / 2 + 1.5);
+      k.panel("metal", c, [[-w / 2, h * 0.45, d / 2], [w / 2, h * 0.45, d / 2], [w / 2, h, -d / 2 + 1.5], [-w / 2, h, -d / 2 + 1.5]]);
+      k.box("metal", c, -w / 2, w / 2, h * 0.4, h * 0.48, -d / 2 + 1, d / 2);
+      k.box("glow", glow, -w / 2 + 1, w / 2 - 1, h * 0.36, h * 0.4, -d / 2 + 2, d / 2 - 0.8);
+    } else if (kind === "pathLight") {
+      k.rod("metal", c, [0, 0, 0], [0, h - 4, 0], 1.1, 1.1, 12);
+      k.turned("metal", c, [0, h - 6, 0], [[r, 0], [r * 0.96, 0.8], [r * 0.6, 4], [1.2, 6], [0.1, 6]], 32);
+      k.drum("metal", c, [0, h - 6.2, 0], r * 0.98, 0.3, 32);
+      k.drum("glow", glow, [0, h - 6.6, 0], r * 0.55, 0.8, 24);
+    } else if (kind === "uplight") {
+      const t = ((settings.tiltDeg ?? 0) * Math.PI) / 180;
+      const mid: [number, number, number] = [0, h * 0.72, 0];
+      const to = (n: number): [number, number, number] => [0, mid[1] + n * Math.cos(t), n * Math.sin(t)];
+      k.rod("metal", c, [0, 0, 0], [0, h * 0.5, 0], 0.5, 1, 10);
+      for (const x of [-1, 1]) k.box("metal", c, x * r - 0.3, x * r + 0.3, h * 0.48, h * 0.76, -1, 1);
+      k.box("metal", c, -r, r, h * 0.47, h * 0.5, -1, 1);
+      k.rod("metal", c, to(-h * 0.22), to(h * 0.22), r * 0.72, r * 0.86, 24);
+      k.rod("glow", glow, to(h * 0.22), to(h * 0.22 + 0.3), r * 0.7, r * 0.7, 24);
+    } else if (kind === "plantLight") {
+      k.rod("metal", c, [0, 0, 0], [0, h - w * 0.9, 0], 0.8, 0.8, 10);
+      k.drum("metal", c, [0, h - w * 0.98, 0], w * 0.26, 2, 20);
+      k.ball(on ? "glow" : "plastic", glow, [0, h - w / 2, 0], w / 2, 24);
+    } else if (kind === "pergolaLight") {
+      // a woven shade on a cord
+      const s = h * 0.55;
+      k.rod("rubber", "#1d1e20", [0, s, 0], [0, h, 0], 0.4, 0.4, 6);
+      k.turned("wicker", c, [0, 0, 0], [[r * 0.78, 0], [r, s * 0.3], [r * 0.92, s * 0.62], [r * 0.4, s * 0.94], [1, s]], 30);
+      // and its inside, seen from the seats under it
+      k.turned("wicker", tint(c, 0.12), [0, 0, 0], [[r * 0.38, s * 0.92], [r * 0.9, s * 0.6], [r * 0.97, s * 0.3], [r * 0.75, 0.1]], 30);
+      k.ball("glow", glow, [0, h * 0.24, 0], [r * 0.24, r * 0.3, r * 0.24], 14);
+    } else if (kind === "canopy") {
+      k.drum("metal", c, [0, 0, 0], r, h, 32);
+      k.drum("glow", glow, [0, -0.3, 0], r * 0.78, 0.4, 28);
+    } else if (kind === "stringLights") {
+      const s = stringLayout(p);
+      const n = s.bulbs.length * 2;
+      for (let i = 0; i < n; i++) k.rod("rubber", "#1d1e20", [s.at(i / n).x, s.at(i / n).y, 0], [s.at((i + 1) / n).x, s.at((i + 1) / n).y, 0], 0.3, 0.3, 5);
+      for (const b of s.bulbs) {
+        k.rod("rubber", "#1d1e20", [b.x, b.y, 0], [b.x, b.y - 3.4, 0], 0.9, 0.9, 8);
+        k.ball("glow", glow, [b.x, b.y - 5.6, 0], [1.9, 2.6, 1.9], 10);
+      }
     } else {
       // fire pit: a steel bowl on a ring of legs, with logs
       const R = r;
@@ -75,9 +121,9 @@ export function OutdoorLamp({ p, light }: { p: FurniturePlacement; light: (at: [
   };
   return (
     <>
-      <KitModel id={JSON.stringify([kind, w, d, h, c, glow, on])} build={build} />
+      <KitModel id={JSON.stringify([kind, w, d, h, c, glow, on, kind === "uplight" ? settings.tiltDeg : 0])} build={build} />
       {kind === "firePit" && on && <Flames r={Math.min(w, d) / 2} y={h * 0.78} />}
-      {light([0, y, 0])}
+      {own ? <StyledBulbs p={p} /> : light([0, y, 0])}
     </>
   );
 }

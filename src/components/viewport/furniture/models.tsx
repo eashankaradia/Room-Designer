@@ -3,6 +3,8 @@
 import { AreaModel } from "../garden/AreaModel";
 import { buildBoundary } from "../garden/buildBoundary";
 import { buildItem } from "../garden/buildItem";
+import { gardenItemOf, hangsOnFence } from "@/lib/garden/items";
+import { growthFactor, seasonFor } from "@/lib/garden/seasons";
 import { KitModel } from "../garden/KitModel";
 import { OutdoorLamp } from "../garden/OutdoorLamp";
 import { PersonBody } from "../people/Person";
@@ -28,12 +30,14 @@ import { MirrorGlass } from "./MirrorGlass";
 import { RugModel } from "./RugModel";
 import { PlantModel } from "./PlantModel";
 import { useFoldPlanes } from "./foldWalls";
-import { foldGeometry, foldPoint } from "@/lib/furniture/plantFold";
+import { foldGeometry } from "@/lib/furniture/plantFold";
 import { FramedMirror } from "./frame/FramedMirror";
 import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { CASE_CM, TABLE_TOP_CM, dressingMirror, dressingTop, hasMirrorLights, tableDef } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
+import { BulbInHolder, CeilingRose, LampBase, LampShade, Standard, shadeGlowMap } from "./lampParts";
+import { Shape, block, drum, tube, turned } from "./shaping";
 import { DecorModel } from "./DecorModel";
 import { LaptopModel, MonitorModel } from "./ComputerModel";
 import { Powered, useGlowBoost, usePieceOn, useShutIn } from "./Powered";
@@ -50,6 +54,7 @@ import { BarStool, Bench, DiningChair, Footstool, OfficeChair } from "./SeatMode
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingTableModel";
 import { DressingModel } from "./dressing/DressingModel";
+import { OUTDOOR_LAMPS } from "@/lib/garden/lamps";
 import { CurtainRail } from "../CurtainRail";
 import { GarageModel } from "./garage/GarageModel";
 import { KitchenModel, WorktopModel } from "./kitchen/KitchenModel";
@@ -108,6 +113,10 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
   const mainPolish = p.finish?.mainPolish;
   const accentPolish = p.finish?.accentPolish;
   const own = p.params.parts;
+  // shades are linen until another finish is picked; glass globes and domes are plain
+  const shaded = p.category === "lighting" && p.params.lampStyle !== "flush";
+  const shade = p.params.shade ?? "drum";
+  const fabricShade = shaded && (!p.params.lampStyle || p.params.lampStyle === "tripod") && (shade === "drum" || shade === "cone");
   const { category } = p;
   // with no finish chosen, seats and storage look like what they are most likely made of
   const likely = showsLikely(p.category) || p.params.decor === "throw";
@@ -148,13 +157,13 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       wood: make(p.color, mainId, { roughness: 0.55 }),
       metal: make(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }, accentPolish),
       white: new THREE.MeshStandardMaterial({ color: "#f3f0ea", roughness: 0.85 }),
-      glow: shadeMaterial(p.color, mainId, { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, side: THREE.DoubleSide }),
+      glow: shadeMaterial(p.color, mainId ?? (fabricShade ? "linen" : undefined), { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, emissiveMap: shaded ? shadeGlowMap() : null, side: THREE.DoubleSide }),
       bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0, userData: { bulb: true } }),
       mirror: new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 }),
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, framed]);
+  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade, framed]);
   React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
   // handles are drawn in `metal` by every model, so theirs is swapped here
   return React.useMemo(() => ({ ...mats, metal: parts.handles ?? mats.metal, part: (id, fallback) => parts[id] ?? fallback }), [mats, parts]);
@@ -480,56 +489,6 @@ function Curtains({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /* --------------------------------- Lighting -------------------------------- */
 
-/** A lamp shade of the given style, open top and bottom, from y0 to y0 + h. */
-function Shade({ style, r, h, y0, m }: { style: NonNullable<FurniturePlacement["params"]["shade"]>; r: number; h: number; y0: number; m: THREE.Material }) {
-  if (style === "none") return null;
-  if (style === "globe") {
-    const gr = Math.min(r, h / 2);
-    return (
-      <mesh position={[0, y0 + h / 2, 0]} material={m}>
-        <sphereGeometry args={[gr, 32, 20]} />
-      </mesh>
-    );
-  }
-  if (style === "dome") {
-    return (
-      <mesh position={[0, y0, 0]} scale={[1, h / r, 1]} material={m}>
-        <sphereGeometry args={[r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-      </mesh>
-    );
-  }
-  const top = style === "cone" ? r * 0.45 : r * 0.92;
-  return (
-    <mesh position={[0, y0 + h / 2, 0]} material={m}>
-      <cylinderGeometry args={[top, r, h, 40, 1, true]} />
-    </mesh>
-  );
-}
-
-/** What a table lamp stands on, up to y = h. */
-function LampBase({ kind, r, h, m }: { kind: NonNullable<FurniturePlacement["params"]["lampBase"]>; r: number; h: number; m: THREE.Material }) {
-  const profile = React.useMemo(() => {
-    const at: Record<string, Array<[number, number]>> = {
-      column: [[0, 0], [1, 0], [1, 0.05], [0.4, 0.08], [0.4, 1], [0, 1]],
-      bottle: [[0, 0], [0.75, 0], [1, 0.14], [1, 0.45], [0.8, 0.62], [0.3, 0.78], [0.22, 1], [0, 1]],
-      cone: [[0, 0], [1, 0], [0.98, 0.04], [0.16, 1], [0, 1]],
-    };
-    return at[kind]?.map(([x, y]) => new THREE.Vector2(x * r, y * h));
-  }, [kind, r, h]);
-  if (kind === "block") return <B x0={-r * 0.8} x1={r * 0.8} y0={0} y1={h} z0={-r * 0.8} z1={r * 0.8} m={m} r={0.8} />;
-  if (profile)
-    return (
-      <mesh material={m} castShadow receiveShadow>
-        <latheGeometry args={[profile, 32]} />
-      </mesh>
-    );
-  return (
-    <mesh position={[0, h / 2, 0]} material={m} castShadow>
-      <sphereGeometry args={[r, 24, 16]} />
-    </mesh>
-  );
-}
-
 const DOWN: [number, number, number] = [0, -1, 0];
 
 function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: number }) {
@@ -543,21 +502,16 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   const tilt = ((lightOf(p).tiltDeg ?? 0) * Math.PI) / 180;
   const bulbAt = (y: number): [number, number, number] => [0, y, 0];
 
-  if (kind === "bollard" || kind === "lantern" || kind === "festoon" || kind === "firePit") return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
+  if (OUTDOOR_LAMPS.has(kind)) return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
   if (p.params.lampStyle || kind === "picture") return <StyledLamp p={p} m={m} ceilingCm={ceilingCm} />;
   if (kind === "spot") {
     const r = Math.min(w, d) / 2;
     return (
       <group>
-        <mesh position={[0, h - 0.4, 0]} material={m.accent}>
-          <cylinderGeometry args={[r, r, 0.8, 32]} />
-        </mesh>
-        <mesh position={[0, h / 2, 0]} material={m.metal}>
-          <cylinderGeometry args={[r * 0.75, r * 0.6, h - 1.5, 24, 1, true]} />
-        </mesh>
-        <mesh position={[0, 0.6, 0]} material={m.bulb}>
-          <cylinderGeometry args={[r * 0.55, r * 0.55, 0.4, 24]} />
-        </mesh>
+        {/* a trim ring against the ceiling, a dark baffle, and the lens set back inside it */}
+        <Shape id={`trim${r},${h}`} make={() => turned([[r * 0.72, h * 0.55], [r * 0.72, h * 0.55], [r * 0.76, h - 1.2], [r * 0.76, h - 1.2], [r * 0.95, h - 1], [r, h - 0.5], [r, h], [r, h], [0, h]], 48)} m={m.accent} />
+        <Shape id={`can${r},${h}`} make={() => turned([[r * 0.6, 0], [r * 0.6, 0], [r * 0.64, 0], [r * 0.64, 0], [r * 0.7, h - 1], [r * 0.7, h - 1], [0, h - 1]], 40)} m={m.metal} shadow={false} />
+        <Shape id={`lens${r},${h}`} make={() => turned([[0, 0.3], [r * 0.4, 0.34], [r * 0.56, 0.6], [r * 0.58, 0.9], [0, 0.9]], 32)} m={m.bulb} shadow={false} />
         {/* straight down, tilted towards the fitting's front */}
         <Bulb p={p} source={{ kind: "spot", at: bulbAt(0.2), dir: [0, -Math.cos(tilt), Math.sin(tilt)], share: 1 }} />
       </group>
@@ -567,7 +521,10 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
     return (
       <group>
         <B x0={-w / 2} x1={w / 2} y0={0} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
-        <B x0={-w / 2 + 0.5} x1={w / 2 - 0.5} y0={-0.05} y1={0.2} z0={-d / 4} z1={d / 4} m={m.bulb} />
+        {[-1, 1].map((s) => (
+          <B key={s} x0={s < 0 ? -w / 2 - 0.02 : w / 2 - 0.5} x1={s < 0 ? -w / 2 + 0.5 : w / 2 + 0.02} y0={-0.06} y1={h} z0={-d / 2} z1={d / 2} m={m.accent} />
+        ))}
+        <Shape id={`diffuser${w},${d}`} make={() => new THREE.CylinderGeometry(d * 0.36, d * 0.36, w - 1, 12, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI / 2).scale(1, 0.3, 1).rotateX(Math.PI).translate(0, 0.15, 0)} m={m.bulb} shadow={false} />
         <Bulb p={p} source={{ kind: "bar", at: [0, -0.1, 0], dir: [0, -Math.cos(tilt), Math.sin(tilt)], share: 1, widthCm: w }} />
       </group>
     );
@@ -576,27 +533,24 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
     const cord = kind === "pendant" ? Math.max(0, ceilingCm - (p.elevationCm + h)) : 0;
     const canopyH = kind === "ceiling" ? Math.min(4, h * 0.2) : 0;
     const shadeH = h - canopyH;
+    const bulbR = Math.min(3.2, shadeR * 0.3);
     return (
       <group>
         {cord > 0 && (
           <>
-            <mesh position={[0, h + cord / 2, 0]} material={m.metal}>
-              <cylinderGeometry args={[0.3, 0.3, cord, 6]} />
+            <mesh position={[0, h + cord / 2 - 1, 0]} material={m.metal}>
+              <cylinderGeometry args={[0.28, 0.28, cord + 2, 10]} />
             </mesh>
-            <mesh position={[0, h + cord - 1, 0]} material={m.metal}>
-              <cylinderGeometry args={[5, 5, 2, 20]} />
-            </mesh>
+            <CeilingRose y={h + cord} m={m.metal} />
           </>
         )}
-        {kind === "ceiling" && (
-          <mesh position={[0, h - canopyH / 2, 0]} material={m.accent}>
-            <cylinderGeometry args={[Math.min(10, shadeR * 0.6), Math.min(10, shadeR * 0.6), canopyH, 24]} />
-          </mesh>
-        )}
-        <Shade style={shade} r={shadeR} h={shadeH} y0={0} m={m.glow} />
-        <mesh position={[0, shadeH * 0.45, 0]} material={m.bulb}>
-          <sphereGeometry args={[Math.min(3.5, shadeR * 0.3), 16, 12]} />
+        {kind === "ceiling" && <Shape id={`plate${h},${shadeR}`} make={() => drum(Math.min(10, shadeR * 0.6), h - canopyH, canopyH)} m={m.accent} />}
+        <LampShade style={shade} r={shadeR} h={shadeH} y0={0} m={m.glow} metal={m.metal} />
+        {/* the holder drops from the flex to the bulb */}
+        <mesh position={[0, (h + shadeH * 0.45) / 2 + bulbR, 0]} material={m.metal}>
+          <cylinderGeometry args={[shade === "none" ? 1.4 : 0.35, shade === "none" ? 1.4 : 0.35, Math.max(0.5, h - shadeH * 0.45 - bulbR * 2), 16]} />
         </mesh>
+        <BulbInHolder y={shadeH * 0.45} r={bulbR} glass={m.bulb} metal={m.metal} />
         {kind === "pendant" ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />}
       </group>
     );
@@ -605,14 +559,10 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
     const shadeH = Math.min(h * 0.8, 22);
     return (
       <group>
-        <B x0={-4} x1={4} y0={h * 0.25} y1={h * 0.75} z0={-d / 2} z1={-d / 2 + 1.2} m={m.metal} />
-        <B x0={-0.8} x1={0.8} y0={h / 2 - 0.8} y1={h / 2 + 0.8} z0={-d / 2} z1={0} m={m.metal} />
-        <group position={[0, 0, 0]}>
-          <Shade style={shade} r={Math.min(shadeR, d / 2)} h={shadeH} y0={(h - shadeH) / 2} m={m.glow} />
-        </group>
-        <mesh position={[0, h / 2, 0]} material={m.bulb}>
-          <sphereGeometry args={[2.5, 12, 10]} />
-        </mesh>
+        {/* an oval plate on the wall, and an arm that swoops out and up to the holder */}
+        <Shape id={`sconce${d},${h}`} make={() => [drum(1, 0, 1.3).rotateX(Math.PI / 2).scale(3.6, h * 0.24, 1).translate(0, h / 2, -d / 2), drum(1.3, 0, 1.2, { seg: 24 }).rotateX(Math.PI / 2).translate(0, h * 0.42, -d / 2 + 1.2), tube([[0, h * 0.42, -d / 2 + 1], [0, h * 0.36, -d * 0.3], [0, h * 0.3, -d * 0.08], [0, h * 0.34, 0], [0, h * 0.42, 0]], 0.65)]} m={m.metal} />
+        <LampShade style={shade} r={Math.min(shadeR, d / 2)} h={shadeH} y0={(h - shadeH) / 2} m={m.glow} metal={m.metal} />
+        <BulbInHolder y={h / 2 + 1.6} r={2.2} up glass={m.bulb} metal={m.metal} />
         <Bulb p={p} source={{ kind: "point", at: bulbAt(h / 2), dir: DOWN, share: 1 }} />
       </group>
     );
@@ -620,16 +570,12 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   if (kind === "table") {
     const baseH = h * 0.5;
     const shadeH = h - baseH;
+    const tableBulb = Math.min(2.6, shadeH * 0.13);
     return (
       <group>
-        <LampBase kind={p.params.lampBase ?? "ball"} r={Math.min(w * 0.28, baseH / 2)} h={baseH} m={m.accent} />
-        <mesh position={[0, baseH + 2, 0]} material={m.metal}>
-          <cylinderGeometry args={[0.6, 0.6, 4, 8]} />
-        </mesh>
-        <Shade style={shade} r={shadeR} h={shadeH} y0={baseH} m={m.glow} />
-        <mesh position={[0, baseH + shadeH * 0.3, 0]} material={m.bulb}>
-          <sphereGeometry args={[2.5, 12, 10]} />
-        </mesh>
+        <LampBase kind={p.params.lampBase ?? "ball"} r={Math.min(w * 0.28, baseH / 2)} h={baseH} m={m.accent} metal={m.metal} />
+        <LampShade style={shade} r={shadeR} h={shadeH} y0={baseH} m={m.glow} metal={m.metal} />
+        <BulbInHolder y={baseH + Math.max(shadeH * 0.34, tableBulb * 2.7)} r={tableBulb} up glass={m.bulb} metal={m.metal} />
         <Bulb p={p} source={{ kind: "point", at: bulbAt(baseH + shadeH * 0.4), dir: DOWN, share: 1 }} />
       </group>
     );
@@ -638,16 +584,9 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   const shadeH = Math.min(35, h * 0.22);
   return (
     <group>
-      <mesh position={[0, 1.2, 0]} material={m.metal} castShadow receiveShadow>
-        <cylinderGeometry args={[w * 0.4, w * 0.42, 2.4, 32]} />
-      </mesh>
-      <mesh position={[0, (h - shadeH) / 2, 0]} material={m.metal} castShadow>
-        <cylinderGeometry args={[0.9, 0.9, h - shadeH, 10]} />
-      </mesh>
-      <Shade style={shade} r={shadeR} h={shadeH} y0={h - shadeH} m={m.glow} />
-      <mesh position={[0, h - shadeH * 0.6, 0]} material={m.bulb}>
-        <sphereGeometry args={[2.5, 12, 10]} />
-      </mesh>
+      <Standard r={w * 0.42} h={h - shadeH * 0.86} m={m.metal} />
+      <LampShade style={shade} r={shadeR} h={shadeH} y0={h - shadeH} m={m.glow} metal={m.metal} />
+      <BulbInHolder y={h - shadeH * 0.5} r={2.8} up glass={m.bulb} metal={m.metal} />
       <Bulb p={p} source={{ kind: "point", at: bulbAt(h - shadeH / 2), dir: DOWN, share: 1 }} />
     </group>
   );
@@ -736,7 +675,7 @@ function MirrorCabinet({ p, m }: { p: FurniturePlacement; m: Mats }) {
 const NO_EASE = { noEase: true };
 /** A TV's screen, showing a programme when it is on. One material, on or off: switching it builds nothing. While the day plays its light flickers with the picture. */
 function useTvScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, rest: number, live: boolean, realistic: boolean) {
-  const screen = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#07080a", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.2, metalness: 0.2, userData: { nits: TV_PEAK_NITS } }), []);
+  const screen = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#0c0e11", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.2, metalness: 0.15, userData: { nits: TV_PEAK_NITS } }), []);
   React.useEffect(() => () => screen.dispose(), [screen]);
   React.useLayoutEffect(() => {
     screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
@@ -793,6 +732,15 @@ function TvArms({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
+let tvParts: Record<"glass" | "dark" | "standby", THREE.Material> | null = null;
+/** What every TV has, whatever its colour. */
+const tvMats = () =>
+  (tvParts ??= {
+    glass: new THREE.MeshStandardMaterial({ color: "#050506", roughness: 0.12, metalness: 0.1 }),
+    dark: new THREE.MeshStandardMaterial({ color: "#0b0b0c", roughness: 0.8 }),
+    standby: new THREE.MeshBasicMaterial({ color: "#c2261c" }),
+  });
+
 function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const w = p.widthCm;
   const d = p.depthCm;
@@ -810,17 +758,38 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const pose = tvPose(p);
   const panelT = Math.min(TV_PANEL_CM, d);
   const panelY0 = stand ? Math.min(7, h * 0.15) : 0;
-  const bezel = 1;
+  const bezel = 0.7;
+  const chin = 1.2;
   // pulled out on its bracket, the screen is drawn round the middle of its back
   const zBack = pose ? 0 : stand ? -panelT / 2 : d / 2 - panelT;
+  const front = zBack + panelT;
+  const slimZ = front - panelT * 0.38;
   return (
     <group>
       <group position={[0, 0, pose?.backZ ?? 0]} rotation={[0, -THREE.MathUtils.degToRad(pose?.turnDeg ?? 0), 0]}>
-      {/* panel and screen */}
-      <B x0={-w / 2} x1={w / 2} y0={panelY0} y1={h} z0={zBack} z1={zBack + panelT} m={m.accent} r={0.6} />
-      <mesh position={[0, (panelY0 + h) / 2, zBack + panelT + 0.05]} material={screen} onBeforeRender={inView("tv", on && !house)}>
-        <planeGeometry args={[w - 2 * bezel, h - panelY0 - 2 * bezel]} />
+      {/* a slim panel in a metal frame, with the works in a deeper box low on its back */}
+      <Shape id={`tv${w},${h},${panelY0},${zBack},${panelT}`} make={() => [block(-w / 2, w / 2, panelY0, h, slimZ, front - 0.12, 0.35), block(-w * 0.4, w * 0.4, panelY0 + (h - panelY0) * 0.06, panelY0 + (h - panelY0) * 0.6, zBack, slimZ + 0.3, Math.min(1.2, panelT * 0.3))]} m={m.accent} />
+      {/* black glass from edge to edge; the picture stops just short of it */}
+      <mesh position={[0, (panelY0 + h) / 2, front - 0.06]} material={tvMats().glass} receiveShadow>
+        <boxGeometry args={[w - 0.5, h - panelY0 - 0.5, 0.12]} />
       </mesh>
+      <mesh position={[0, (panelY0 + h + chin - bezel) / 2, front + 0.05]} material={screen} onBeforeRender={inView("tv", on && !house)}>
+        <planeGeometry args={[w - 2 * bezel, h - panelY0 - bezel - chin]} />
+      </mesh>
+      {/* the little light that says it is on standby, slots for the heat, and the sockets */}
+      <mesh position={[0, panelY0 + 0.55, front + 0.02]} material={on ? tvMats().dark : tvMats().standby}>
+        <boxGeometry args={[0.9, 0.16, 0.06]} />
+      </mesh>
+      <Shape
+        id={`tvback${w},${h},${panelY0},${zBack}`}
+        make={() => {
+          const y = (t: number) => panelY0 + (h - panelY0) * t;
+          const slots = Array.from({ length: 22 }, (_, i) => new THREE.BoxGeometry(w * 0.018, (h - panelY0) * 0.05, 0.1).translate((i - 10.5) * w * 0.032, y(0.52), zBack));
+          return [...slots, new THREE.BoxGeometry(w * 0.05, (h - panelY0) * 0.22, 0.1).translate(-w * 0.33, y(0.24), zBack)];
+        }}
+        m={tvMats().dark}
+        shadow={false}
+      />
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
       {(live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={rest} color="#dfe8ff" />}
       </group>
@@ -828,8 +797,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
         <TvArms p={p} m={m} />
       ) : stand ? (
         <>
-          <B x0={-w * 0.12} x1={w * 0.12} y0={0} y1={1.2} z0={-d / 2} z1={d / 2} m={m.accent} r={0.5} />
-          <B x0={-2} x1={2} y0={1.2} y1={panelY0 + 4} z0={-2} z1={1} m={m.accent} />
+          <Shape id={`tvstand${w},${d},${panelY0}`} make={() => [block(-w * 0.14, w * 0.14, 0, 0.9, -d / 2, d / 2, 0.4), block(-w * 0.035, w * 0.035, 0.7, panelY0 + 8, -panelT / 2 - 1.2, -panelT / 2 + 0.2, 0.5)]} m={m.accent} />
         </>
       ) : (
         <B x0={-w * 0.15} x1={w * 0.15} y0={h * 0.3} y1={h * 0.7} z0={-d / 2} z1={zBack} m={m.metal} />
@@ -838,56 +806,32 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   );
 }
 
-function Plant({ p, m }: { p: FurniturePlacement; m: Mats }) {
-  const w = p.widthCm;
-  const h = p.heightCm;
-  const potH = Math.min(40, h * 0.32);
-  const potR = Math.min(w * 0.3, 22);
-  const planes = useFoldPlanes();
-  const blobs = React.useMemo(() => {
-    const rand = mulberry32(Math.round(w * 13 + h * 7));
-    return Array.from({ length: 14 }, () => {
-      const a = rand() * Math.PI * 2;
-      const rr = rand() * w * 0.3;
-      const y = potH + 8 + rand() * (h - potH - 14);
-      const s = 7 + rand() * Math.min(14, w * 0.18);
-      const at = new THREE.Vector3(Math.cos(a) * rr, Math.min(y, h - s * 0.6), Math.sin(a) * rr);
-      if (planes.length) foldPoint(at, planes, { x: 0, z: 0, heightCm: h - s * 0.6 }, s + 0.5);
-      return { x: at.x, y: at.y, z: at.z, s };
-    });
-  }, [w, h, potH, planes]);
-  return (
-    <group>
-      <mesh position={[0, potH / 2, 0]} material={m.accent} castShadow receiveShadow>
-        <cylinderGeometry args={[potR, potR * 0.8, potH, 24]} />
-      </mesh>
-      <mesh position={[0, potH - 1, 0]} material={m.soil}>
-        <cylinderGeometry args={[potR - 1, potR - 1, 1, 24]} />
-      </mesh>
-      <mesh position={[0, potH + (h - potH) * 0.35, 0]} material={m.soil}>
-        <cylinderGeometry args={[0.8, 1.2, (h - potH) * 0.7, 6]} />
-      </mesh>
-      {blobs.map((b, i) => (
-        <mesh key={i} position={[b.x, b.y, b.z]} material={m.leaf} castShadow>
-          <icosahedronGeometry args={[b.s, 0]} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
 /** A garden piece. Shrubs and flowers against a wall or fence fold back from it. */
 function GardenPiece({ p }: { p: FurniturePlacement }) {
   const planes = useFoldPlanes();
-  return (
+  const room = React.useContext(SceneRoomContext);
+  const view = room?.plantView;
+  const plant = !!gardenItemOf(p)?.heading;
+  const season = plant ? seasonFor(view, room?.lighting.sunTime?.season) : undefined;
+  // seen as it will be: the model itself grows, whatever its size is set to
+  const k = plant && view?.growth ? growthFactor(p, view.growth) : 1;
+  const wall = hangsOnFence(p);
+  const model = (
     <KitModel
-      id={JSON.stringify([p.params.garden, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, planes])}
+      // planted many at once, those that look alike share one model
+      shared={p.params.seed !== undefined && !planes.length}
+      id={JSON.stringify([p.params.garden, p.params.seed, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, p.params.look, season, planes])}
       build={() => {
-        const parts = buildItem(p);
+        const parts = buildItem(p, season);
         if (planes.length) for (const part of parts) foldGeometry(part.geometry, planes, p.heightCm, !!part.leaves);
         return parts;
       }}
     />
+  );
+  if (k === 1) return model;
+  // what grows on a wall spreads out over it, but stays on it
+  return (
+    <group scale={[k, k, wall ? 1 : k]}>{model}</group>
   );
 }
 
@@ -990,7 +934,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
         <WallArt p={p} m={m} />
       );
     case "plant":
-      return p.params.plantSpecies ? <PlantModel p={p} pot={m.accent} soil={m.soil} /> : <Plant p={p} m={m} />;
+      return <PlantModel p={p} pot={m.accent} />;
     case "decoration":
       return <DecorModel p={p} m={m} />;
     case "desk":
@@ -1037,7 +981,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "gardenWall":
       return (
         <group position={[-p.widthCm / 2, 0, p.depthCm / 2]}>
-          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color])} build={() => buildBoundary({ style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
+          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color, p.params.boundaryFinish, p.params.endHeightCm])} build={() => buildBoundary({ finish: p.params.boundaryFinish, endHeightCm: p.params.endHeightCm, style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
         </group>
       );
     case "worktop":

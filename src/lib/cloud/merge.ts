@@ -68,7 +68,7 @@ function mergeById(base: Array<{ id: string }> | undefined, local: Array<{ id: s
   return out;
 }
 
-const CONTENT_KEYS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting"];
+const CONTENT_KEYS: Array<keyof DesignContent> = ["furniture", "floorMaterial", "floorLaying", "wallFinish", "wallFinishes", "ceilingColor", "skirtingColor", "skirtingProfile", "lighting", "boundary", "boundaries"];
 
 /**
  * A room with every design holding its own content and nothing about which
@@ -79,10 +79,16 @@ function canonical(room: Room): Record<string, Json> {
   const c: Record<string, Json> = { ...room };
   const open: Record<string, Json> = {};
   for (const k of CONTENT_KEYS) {
-    open[k] = room[k];
+    // left out when there's none, so it doesn't read as something changed
+    if (room[k] !== undefined) open[k] = room[k];
     delete c[k];
   }
-  c.designs = room.designs.map((d) => (d.id === room.activeDesignId ? { ...d, ...open } : d));
+  c.designs = room.designs.map((d) => {
+    if (d.id !== room.activeDesignId) return d;
+    const mine: Record<string, Json> = { ...d };
+    for (const k of CONTENT_KEYS) delete mine[k];
+    return { ...mine, ...open };
+  });
   delete c.activeDesignId;
   delete c.updatedAt;
   return c;
@@ -93,7 +99,7 @@ export function mergeRoom(base: Room | undefined, local: Room, remote: Room): Ro
   const merged = merge3(base ? canonical(base) : undefined, canonical(local), canonical(remote)) as unknown as Room;
   const open = merged.designs.find((d) => d.id === local.activeDesignId) ?? merged.designs.find((d) => d.id === remote.activeDesignId) ?? merged.designs[0];
   const out = { ...merged, activeDesignId: open?.id ?? local.activeDesignId, updatedAt: local.updatedAt > remote.updatedAt ? local.updatedAt : remote.updatedAt } as Room;
-  if (open) for (const k of CONTENT_KEYS) (out as unknown as Record<string, Json>)[k] = structuredClone(open[k]);
+  if (open) for (const k of CONTENT_KEYS) if (open[k] !== undefined) (out as unknown as Record<string, Json>)[k] = structuredClone(open[k]);
   return out;
 }
 

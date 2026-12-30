@@ -71,7 +71,7 @@ export function SavedViewsMenu() {
 }
 
 /** Opens the render dialog. */
-export function RenderButton() {
+export function RenderButton({ compact }: { compact?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const viewMode = useUIStore((s) => s.viewMode);
   return (
@@ -79,7 +79,7 @@ export function RenderButton() {
       <Tooltip content="High-quality render of this view">
         <button aria-label="Render" disabled={viewMode === "plan"} onClick={() => setOpen(true)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink disabled:opacity-40">
           <Sparkles className="h-4 w-4" />
-          <span>High-quality render</span>
+          <span className={compact ? "hidden sm:inline" : undefined}>{compact ? "Picture" : "High-quality render"}</span>
         </button>
       </Tooltip>
       <RenderDialog open={open} onOpenChange={setOpen} />

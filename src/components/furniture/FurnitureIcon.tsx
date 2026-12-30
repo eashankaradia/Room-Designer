@@ -1,8 +1,9 @@
+import { OUTDOOR_LAMPS } from "@/lib/garden/lamps";
 import { LampWallDown, AlignHorizontalJustifyCenter, PanelsLeftRight, StairsArrowUpRight, Armchair as _A, BookOpen, Briefcase, Footprints, Laptop, Microwave, MonitorSmartphone, Square, RectangleEllipsis, Refrigerator, Trash2, WashingMachine, Amphora, Archive, Armchair, BedDouble, Blinds, Box, Columns2, Columns3, Container, Cylinder, Frame, LampCeiling, LampDesk, LampFloor, LampWallUp, Lightbulb, Monitor, PersonStanding, RectangleHorizontal, Sofa, Spotlight, Sprout, Table, Tv } from "lucide-react";
 import { Bath, ShowerHead, Toilet, Droplet } from "lucide-react";
 import { Image as ImageIcon, Disc3, Speaker, Radio, Library, BookCopy, Flower2, Flame, Apple, Clock, ShoppingBasket, Layers } from "lucide-react";
 import { AlignVerticalSpaceAround, DoorClosed, Drill, Hammer, Wrench } from "lucide-react";
-import { Brush, Gem, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
+import { Brush, Gem, Shapes, Handbag, HatGlasses, Luggage, Package, Shirt, SprayCan, Watch } from "lucide-react";
 import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindling, Flower, Gamepad2, LayoutGrid, Leaf, Pizza, PlugZap, Projector, Router, SolarPanel, Speaker as SoundBar, Sun, Tablet, ToyBrick, Trees, TreeDeciduous, TreePine, Umbrella, Volume2, Warehouse, Waves, Wind } from "lucide-react";
 import { Baby, CakeSlice, CarFront, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
 import { Carrot, Cherry, Citrus, Grape, LeafyGreen, Rose, Shrub, TreePalm, Wheat } from "lucide-react";
@@ -141,6 +142,7 @@ const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.
   booksRow: Library,
   photoFrame: ImageIcon,
   vase: Amphora,
+  ornament: Shapes,
   flowers: Flower2,
   candles: Flame,
   bowl: Apple,
@@ -372,6 +374,6 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
     if (group === "Hedges") Icon = Leaf;
   }
   if (category === "lighting" && params?.lamp === "firePit") Icon = FlameKindling;
-  if (category === "lighting" && (params?.lamp === "bollard" || params?.lamp === "lantern" || params?.lamp === "festoon")) Icon = Sun;
+  if (category === "lighting" && params?.lamp !== "firePit" && OUTDOOR_LAMPS.has(params?.lamp ?? "")) Icon = Sun;
   return <Icon className={className} strokeWidth={1.75} />;
 }

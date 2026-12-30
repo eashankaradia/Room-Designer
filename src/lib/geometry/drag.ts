@@ -2,6 +2,7 @@ import type { FurniturePlacement, Room } from "../types";
 import { distToSegment, wallsOf, type ShapeRoom } from "./shape";
 import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
+import { baseUnder, groundUnder } from "../garden/ground";
 import { hangsOnFence, isOverhead } from "../garden/items";
 import { withSills } from "../windowAlcove";
 import { nearestSeat } from "../furniture/people";
@@ -38,7 +39,7 @@ const PIECE_PX = 12;
 
 export function isWallPiece(p: Pick<FurniturePlacement, "category" | "params">) {
   if (p.category === "tv") return p.params.tvMount === "wall";
-  if (p.category === "lighting") return p.params.lamp === "wall" || p.params.lamp === "picture";
+  if (p.category === "lighting") return p.params.lamp === "wall" || p.params.lamp === "picture" || p.params.lamp === "fenceLight";
   if (hangsOnFence(p) || p.params.mount === "wall") return true;
   const meta = CATEGORY_META[p.category];
   return !!meta.wallMounted && p.params.mount !== "leaning";
@@ -84,7 +85,7 @@ function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, o
       return { xCm: round(seat.xCm), zCm: round(seat.zCm), guides: [], rotationDeg: seat.rotationDeg, elevationCm: 0, params: { ...p.params, pose: "sit", sitCm: Math.round(seat.seatCm) } };
     }
     const pose = p.params.pose === "sit" ? "stand" : p.params.pose;
-    return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: 0, params: { ...p.params, pose } };
+    return { xCm: round(x), zCm: round(z), guides: [], rotationDeg: p.rotationDeg, elevationCm: groundUnder({ id: p.id, xCm: x, zCm: z }, others), params: { ...p.params, pose } };
   }
 
   if (isTopPiece(p)) {
@@ -130,7 +131,9 @@ function dragFree(p: FurniturePlacement, room: DragRoom, x: number, z: number, o
   }
 
   const s = snapPosition({ ...p, xCm: x, zCm: z }, room, sameLayer(p, others), pieceTol, wallTol);
-  return { ...s, rotationDeg: p.rotationDeg, elevationCm: p.elevationCm };
+  // a patio laid on a terrace or in a hollow stays on the ground as it is dragged about
+  const laid = p.category === "gardenArea" && Math.abs(p.elevationCm - baseUnder(p, others)) < 0.6;
+  return { ...s, rotationDeg: p.rotationDeg, elevationCm: laid ? baseUnder({ ...p, xCm: s.xCm, zCm: s.zCm }, others) : p.elevationCm };
 }
 
 const sameLayer = (p: FurniturePlacement, others: FurniturePlacement[]) =>

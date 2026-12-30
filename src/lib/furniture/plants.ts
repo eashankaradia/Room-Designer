@@ -201,7 +201,7 @@ export const PLANT_SPECIES: Record<PlantSpecies, PlantSpeciesMeta> = {
   },
   cactus: {
     label: "Cactus",
-    note: "Small is a flowering barrel cactus, medium a cluster of columns, tall a branching cactus.",
+    note: "Small is a flowering barrel cactus, medium and tall branching ones.",
     foliage: "#587a42",
     sizes: [
       { size: "small", widthCm: 18, heightCm: 20, potCm: 13, potStyle: "terracotta", potColor: TERRACOTTA },
@@ -216,6 +216,10 @@ export const PLANT_ORDER = Object.keys(PLANT_SPECIES) as PlantSpecies[];
 export const POT_STYLES: Array<{ value: PotStyle; label: string }> = [
   { value: "cylinder", label: "Straight ceramic" },
   { value: "tapered", label: "Tapered planter" },
+  { value: "ribbed", label: "Ribbed ceramic" },
+  { value: "rounded", label: "Rounded ceramic" },
+  { value: "square", label: "Square planter" },
+  { value: "footed", label: "Planter on legs" },
   { value: "terracotta", label: "Terracotta with rim" },
   { value: "basket", label: "Woven basket" },
   { value: "bowl", label: "Low bowl" },
