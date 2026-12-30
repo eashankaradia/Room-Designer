@@ -45,7 +45,39 @@ export type FloorMaterialId =
   | "tarmac"
   | "resin-gravel"
   | "brushed-concrete"
-  | "pavement";
+  | "pavement"
+  | "limestone-paving"
+  | "travertine-paving"
+  | "natural-stone-paving"
+  | "brick-paving"
+  | "deck-oak"
+  | "deck-teak"
+  | "deck-cedar"
+  | "deck-composite-dark"
+  | "decorative-stone";
+
+export type LayPattern = "straight" | "staggered" | "herringbone" | "mixed" | "random";
+export type LayFinish = "polished" | "smooth" | "textured" | "riven" | "grooved" | "oiled";
+export type AreaEdge = "plain" | "bullnose" | "border";
+export type BedEdge = "timber" | "sleepers" | "brick" | "stone" | "steel" | "none";
+
+/** How a patio, deck or lawn is laid; anything left out is as the material usually comes (see lib/garden/laying.ts). */
+export interface Laying {
+  color?: string;
+  /** Each slab, block or board. */
+  longCm?: number;
+  wideCm?: number;
+  thicknessCm?: number;
+  jointCm?: number;
+  jointColor?: string;
+  pattern?: LayPattern;
+  finish?: LayFinish;
+  /** The way it's laid, turned from the area's own. */
+  turnDeg?: number;
+  edge?: AreaEdge;
+  borderCm?: number;
+  borderColor?: string;
+}
 
 /* ---------------------------------- Gardens --------------------------------- */
 
@@ -70,6 +102,7 @@ export type BoundaryStyle =
   | "closeboard"
   | "lapPanel"
   | "slatted"
+  | "slattedUp"
   | "picket"
   | "postRail"
   | "trellis"
@@ -85,7 +118,14 @@ export interface Boundary {
   style: BoundaryStyle;
   heightCm: number;
   color: string;
+  /** Left out: as thick as the style usually is. */
+  thicknessCm?: number;
+  /** What it's made of, or how a wall is topped. Left out: as the style usually comes. */
+  finish?: BoundaryFinish;
+  /** Its height at the far end, reached in level steps. Left out: the same all along. */
+  endHeightCm?: number;
 }
+export type BoundaryFinish = "timber" | "painted" | "composite" | "metal" | "coping" | "brickTop" | "flatTop";
 
 /* ------------------------------ Finishes (Phase 4) ------------------------------ */
 
@@ -904,6 +944,14 @@ export interface ProceduralParams {
   ground?: FloorMaterialId;
   /** Garden areas: planted up (flower beds) or water (ponds) rather than plain ground. */
   area?: GardenAreaKind;
+  /** How a garden area's paving, boards or grass is laid. */
+  laying?: Laying;
+  /** What holds a flower bed's edge. */
+  bedEdge?: BedEdge;
+  bedEdgeColor?: string;
+  /** A piece of fence or wall: what it's made of, and its height at the far end. */
+  boundaryFinish?: BoundaryFinish;
+  endHeightCm?: number;
   /** Garden areas drawn to a shape of their own. Without one, `shape` says whether it is straight or round. */
   outline?: AreaOutline;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
@@ -1556,6 +1604,8 @@ export interface PieceOption {
 export interface DesignContent {
   furniture: FurniturePlacement[];
   floorMaterial: FloorMaterialId;
+  /** How a garden's own ground is laid. */
+  floorLaying?: Laying;
   wallFinish: WallFinish;
   wallFinishes: Partial<Record<WallId, WallFinish>>;
   ceilingColor: string;
@@ -1643,6 +1693,8 @@ export interface Room {
   wallThicknessCm: number;
   skirtingHeightCm: number;
   floorMaterial: FloorMaterialId;
+  /** How a garden's own ground is laid. */
+  floorLaying?: Laying;
   /** Default finish for every wall. */
   wallFinish: WallFinish;
   /** Per-wall overrides of the default finish. */

@@ -61,12 +61,15 @@ import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/vie
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
 import { isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport } from "@/lib/geometry/rest";
-import { BOUNDARIES, boundaryDef, boundaryIn } from "@/lib/garden/boundaries";
+import { BOUNDARIES, BOUNDARY_LIMITS, boundaryDef, boundaryIn, finishesFor } from "@/lib/garden/boundaries";
+import { finishLabel } from "../garden/BoundaryPicker";
 import { gardenItemOf } from "@/lib/garden/items";
 import type { ColourPick } from "@/lib/garden/plants";
 import { ColourChips } from "../garden/BoundaryPicker";
 import { groundOptions } from "../garden/GardenForm";
-import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
+import { EdgingFields, LayingFields } from "../garden/LayingSection";
+import { isLaid } from "@/lib/garden/laying";
+import type { BoundaryFinish, BoundaryStyle, FloorMaterialId } from "@/lib/types";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { DEFAULT_HAIR, DEFAULT_SKIN, HAIR_COLOURS, SKIN_TONES, formatFeetInches, fromFeetInches, isChild, personSize, toFeetInches } from "@/lib/people/figure";
@@ -477,15 +480,25 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
   const rows: React.ReactNode[] = [];
   if (f.category === "gardenArea") {
     if (p.area !== "flowerBed" && p.area !== "pond")
-      rows.push(<Select<FloorMaterialId> key="ground" label="Made of" value={p.ground ?? "sandstone-paving"} disabled={locked} onChange={(ground) => setParams({ ground })} options={groundOptions} />);
+      rows.push(<Select<FloorMaterialId> key="ground" label="Made of" value={p.ground ?? "sandstone-paving"} disabled={locked} onChange={(ground) => setParams({ ground, laying: undefined })} options={groundOptions} />);
     if (p.area !== "steppingStones")
       rows.push(
         <Row key="shape" label="Shape">
           <Segmented ariaLabel="Shape" value={p.outline ? "own" : p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect" | "own") => (shape === "own" ? onOwnShape?.() : setParams({ shape, outline: undefined })))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Round" }, ...(onOwnShape || p.outline ? [{ value: "own" as const, label: "Your own" }] : [])]} />
         </Row>,
       );
+    if (p.area === "flowerBed")
+      rows.push(
+        <Select<FloorMaterialId> key="bed" label="Covered with" value={p.ground ?? "soil"} disabled={locked} onChange={(ground) => setParams({ ground, laying: undefined })} options={groundOptions.filter((g) => ["soil", "bark", "gravel", "decorative-stone"].includes(g.value))} />,
+      );
+    if (p.area !== "pond") {
+      const ground = p.ground ?? (p.area === "flowerBed" ? "soil" : "sandstone-paving");
+      rows.push(<LayingFields key={`laying-${ground}`} ground={ground} value={p.laying} disabled={locked} edges colourOnly={p.area === "steppingStones"} onChange={(laying) => setParams({ laying })} />);
+      if (p.area === "flowerBed" || (p.area !== "steppingStones" && !isLaid(ground) && ground !== "tarmac" && ground !== "resin-gravel"))
+        rows.push(<EdgingFields key="edging" value={p.bedEdge ?? (p.area === "flowerBed" ? (p.shape === "round" && !p.outline ? "brick" : "timber") : undefined)} color={p.bedEdgeColor} disabled={locked} onChange={setParams} />);
+    }
   }
-  if (f.category === "gardenWall")
+  if (f.category === "gardenWall") {
     rows.push(
       <Select<BoundaryStyle>
         key="style"
@@ -494,11 +507,15 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
         disabled={locked}
         onChange={(boundary) => {
           const def = boundaryDef(boundary);
-          setParams({ boundary }, { depthCm: def.thicknessCm, heightCm: boundaryIn(boundary, { style: p.boundary ?? "closeboard", heightCm: f.heightCm, color: "" }).heightCm, color: def.color, accentColor: def.color, name: def.name });
+          setParams({ boundary, boundaryFinish: undefined, endHeightCm: undefined }, { depthCm: def.thicknessCm, heightCm: boundaryIn(boundary, { style: p.boundary ?? "closeboard", heightCm: f.heightCm, color: "" }).heightCm, color: def.color, accentColor: def.color, name: def.name });
         }}
         options={BOUNDARIES.filter((b) => b.freestanding).map((b) => ({ value: b.id, label: b.name, group: b.group, swatch: b.color }))}
       />,
     );
+    const finishes = finishesFor(p.boundary ?? "closeboard");
+    if (finishes.length) rows.push(<Select<BoundaryFinish> key="finish" label={finishLabel(p.boundary ?? "closeboard")} value={p.boundaryFinish ?? finishes[0].id} disabled={locked} onChange={(boundaryFinish) => setParams({ boundaryFinish })} options={finishes.map((o) => ({ value: o.id, label: o.name }))} />);
+    rows.push(<NumberField key="end" label="Height at the far end" hint="steps up or down to it" value={p.endHeightCm ?? f.heightCm} {...BOUNDARY_LIMITS} disabled={locked} onCommit={(h) => setParams({ endHeightCm: h === f.heightCm ? undefined : h })} />);
+  }
   if (f.category === "sofa" || f.category === "armchair") {
     const corner = f.category === "sofa" ? p.corner ?? "none" : "none";
     const lay = sofaLayout({ ...f, widthCm: "widthCm" in f ? (f as FurniturePlacement).widthCm : 200 } as FurniturePlacement);

@@ -1,3 +1,4 @@
+import { mitred } from "./edging";
 import type { AreaOutline, AreaPoint, FurniturePlacement, RoomShape } from "../types";
 import { distToSegment, isValidOutline, moveWall, pointInPolygon, setDrawnLength, setWallLength, signedArea2, type Pt } from "./shape";
 
@@ -329,20 +330,8 @@ export const edgeOfCm = (p: Pick<Area, "widthCm" | "depthCm" | "params">): numbe
 
 /** A shape drawn in by `d` all round (clockwise in, clockwise out), for the soil inside a bed's edging. Corners stay sharp up to a point. */
 export function inset(pts: Pt[], d: number): Pt[] {
-  const clean = pts.filter((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(q.x - p.x, q.z - p.z) > 0.05; });
+  const { outer: clean, inner: moved } = mitred(pts, d);
   const n = clean.length;
-  const moved = clean.map((p, i) => {
-    const a = clean[(i - 1 + n) % n];
-    const b = clean[(i + 1) % n];
-    const l1 = Math.hypot(p.x - a.x, p.z - a.z);
-    const l2 = Math.hypot(b.x - p.x, b.z - p.z);
-    // inward normals of the sides either side
-    const n1 = { x: -(p.z - a.z) / l1, z: (p.x - a.x) / l1 };
-    const n2 = { x: -(b.z - p.z) / l2, z: (b.x - p.x) / l2 };
-    const m = { x: n1.x + n2.x, z: n1.z + n2.z };
-    const l = Math.max(0.4, m.x * m.x + m.z * m.z);
-    return { x: p.x + (m.x * 2 * d) / l, z: p.z + (m.z * 2 * d) / l };
-  });
   // in a narrow neck the two sides would pass each other: leave those points out
   const kept = moved.filter((q) => pointInPolygon(clean, q, 0) && !clean.some((a, i) => distToSegment(q, a, clean[(i + 1) % n]) < d * 0.8 - 0.05));
   return kept.length >= 3 ? kept : [];

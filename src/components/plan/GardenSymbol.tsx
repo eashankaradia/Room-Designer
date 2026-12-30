@@ -22,7 +22,7 @@ export function GardenSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; s
     );
   if (p.category === "gardenWall") return outline(p.color, 1);
   if (p.category === "gardenArea") {
-    const ground = floorMaterial(p.params.ground ?? "sandstone-paving").swatch;
+    const ground = p.params.laying?.color ?? floorMaterial(p.params.ground ?? "sandstone-paving").swatch;
     if (p.params.area === "pond") return outline("#8fb8c6", 0.8);
     if (p.params.area === "flowerBed") return <>{outline("#8a6b4f", 0.55)}{dots(p, p.accentColor)}</>;
     if (p.params.area === "steppingStones") {

@@ -1,7 +1,9 @@
 "use client";
 
 import * as THREE from "three";
-import type { FloorMaterialId } from "@/lib/types";
+import type { FloorMaterialId, Laying } from "@/lib/types";
+import { finishDef, isCustomLaid, layTile, layingOf } from "@/lib/garden/laying";
+import { drawLaid } from "@/lib/materials/grounds";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
 import { MATT } from "./gardenMaterials";
 
@@ -31,17 +33,77 @@ const cache = new Map<string, THREE.MeshStandardMaterial>();
 /** How many sunken roads the ground outside can be left open over. */
 export const MAX_ROADS = 4;
 
-/** `fade`: the ground outside the garden, which melts into the sky's colour far away. `holes`: rectangles (x0, z0, x1, z1, in its own frame) left open in it. */
-export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color }, holes?: { value: THREE.Vector4[] }): THREE.MeshStandardMaterial {
-  const key = `${id}${fade ? ":far" : ""}`;
-  const hit = fade ? undefined : cache.get(key);
-  if (hit) return hit;
+/** How many chosen looks are kept ready. */
+const KEPT = 40;
+const custom = new Map<string, THREE.MeshStandardMaterial>();
+
+/** Paving, boards or loose ground with its own colour, size, pattern, joints and finish. */
+export function groundAs(id: FloorMaterialId, laying?: Laying): THREE.MeshStandardMaterial {
+  const l = layingOf(id, laying);
+  if (!laying || !isCustomLaid(laying) || (!l && !laying.color)) return groundMaterial(id);
+  const key = JSON.stringify(l ? [id, l.color, l.longCm, l.wideCm, l.jointCm, l.jointColor, l.pattern, l.finish, l.turnDeg] : [id, laying.color]);
+  const hit = custom.get(key);
+  if (hit) {
+    custom.delete(key);
+    custom.set(key, hit);
+    return hit;
+  }
+  let m: THREE.MeshStandardMaterial;
+  if (l) {
+    const tile = layTile(l);
+    const most = window.matchMedia?.("(pointer: coarse)").matches ? 1024 : 2048;
+    const canvas = document.createElement("canvas");
+    // boards need their detail across, not along
+    canvas.width = Math.round(Math.min(most, tile.wCm * (l.kind === "deck" && l.pattern !== "herringbone" ? 2 : 5)));
+    canvas.height = Math.round(Math.min(most, tile.dCm * 5));
+    drawLaid(canvas.getContext("2d")!, canvas.width, canvas.height, l);
+    const map = new THREE.CanvasTexture(canvas);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    map.repeat.set(1 / tile.wCm, 1 / tile.dCm);
+    map.rotation = (-l.turnDeg * Math.PI) / 180;
+    const f = finishDef(l.finish);
+    m = make(id, map, f.roughness, f.bump);
+  } else {
+    m = make(id, pictureOf(id), floorMaterial(id).roughness, 1.4);
+    // the picture's own colour, shifted to the one chosen
+    const from = new THREE.Color(floorMaterial(id).swatch);
+    const to = new THREE.Color(laying.color);
+    m.color.setRGB(Math.min(4, to.r / Math.max(0.01, from.r)), Math.min(4, to.g / Math.max(0.01, from.g)), Math.min(4, to.b / Math.max(0.01, from.b)));
+  }
+  custom.set(key, m);
+  if (custom.size > KEPT) {
+    const [old, was] = custom.entries().next().value!;
+    custom.delete(old);
+    // anything still showing it draws it again from its picture
+    was.map?.dispose();
+    was.dispose();
+  }
+  return m;
+}
+
+function pictureOf(id: FloorMaterialId): THREE.Texture {
   const def = floorMaterial(id);
   const map = floorTexture(id).clone();
-  map.repeat.set(1 / def.tileCm, 1 / def.tileCm);
+  map.repeat.set(1 / def.tileCm, 1 / (def.tileDCm ?? def.tileCm));
   map.rotation = def.rotation ?? 0;
   map.needsUpdate = true;
-  const m = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.4, roughness: def.roughness, metalness: 0 });
+  return map;
+}
+
+/** `fade`: the ground outside the garden, which melts into the sky's colour far away. `holes`: rectangles (x0, z0, x1, z1, in its own frame) left open in it. */
+export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color }, holes?: { value: THREE.Vector4[] }): THREE.MeshStandardMaterial {
+  const hit = fade ? undefined : cache.get(id);
+  if (hit) return hit;
+  const l = layingOf(id);
+  const m = make(id, pictureOf(id), floorMaterial(id).roughness, l && floorMaterial(id).tileDCm ? finishDef(l.finish).bump : 1.4, fade, holes);
+  if (!fade) cache.set(id, m);
+  return m;
+}
+
+function make(id: FloorMaterialId, map: THREE.Texture, roughness: number, bumpScale: number, fade?: { value: THREE.Color }, holes?: { value: THREE.Vector4[] }): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale, roughness, metalness: 0 });
   const amount = patchiness(id).toFixed(3);
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
@@ -64,6 +126,5 @@ export function groundMaterial(id: FloorMaterialId, fade?: { value: THREE.Color 
     }
   };
   m.customProgramCacheKey = () => `ground:${amount}:${!!fade}:${!!holes}:${growing(id)}`;
-  if (!fade) cache.set(key, m);
   return m;
 }

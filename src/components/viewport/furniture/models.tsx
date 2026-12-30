@@ -1417,7 +1417,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "gardenWall":
       return (
         <group position={[-p.widthCm / 2, 0, p.depthCm / 2]}>
-          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color])} build={() => buildBoundary({ style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
+          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color, p.params.boundaryFinish, p.params.endHeightCm])} build={() => buildBoundary({ finish: p.params.boundaryFinish, endHeightCm: p.params.endHeightCm, style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
         </group>
       );
     case "worktop":

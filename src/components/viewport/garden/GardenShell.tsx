@@ -4,7 +4,7 @@ import * as React from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { DoorFeature, Room, WallId } from "@/lib/types";
-import { boundaryDef, boundaryOf, isFenceSide } from "@/lib/garden/boundaries";
+import { boundaryHeightAt, boundaryOf, boundaryThickness, isFenceSide } from "@/lib/garden/boundaries";
 import { coversGrass } from "@/lib/garden/ground";
 import { isOverhead } from "@/lib/garden/items";
 import { outline, pointInPolygon, wallsOf } from "@/lib/geometry/shape";
@@ -19,7 +19,7 @@ import { tint } from "./plantForms";
 import { buildBoundary, runsBetween } from "./buildBoundary";
 import { cardsGeometry } from "./foliage";
 import { leafMaterial } from "./gardenMaterials";
-import { groundMaterial } from "./groundMaterial";
+import { groundAs } from "./groundMaterial";
 import { Kit } from "./kit";
 import { KitModel } from "./KitModel";
 
@@ -38,7 +38,7 @@ export function GardenGround({ room, onSelect }: { room: Room; onSelect: () => v
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <>
-      <mesh name="floor" geometry={geometry} material={groundMaterial(room.floorMaterial)} receiveShadow onClick={clickHandler(onSelect)} />
+      <mesh name="floor" geometry={geometry} material={groundAs(room.floorMaterial, room.floorLaying)} receiveShadow onClick={clickHandler(onSelect)} />
       {(room.floorMaterial === "lawn" || room.floorMaterial === "meadow") && !house && <Grass room={room} />}
     </>
   );
@@ -81,18 +81,20 @@ function Grass({ room }: { room: Room }) {
     if (!m) return;
     const o = new THREE.Object3D();
     const c = new THREE.Color();
+    // the blades take the colour chosen for the lawn
+    const chosen = groundAs(room.floorMaterial, room.floorLaying).color;
     tufts.forEach((t, i) => {
       o.position.set(t.x, 0, t.z);
       o.rotation.set(0, t.r, 0);
       o.scale.setScalar(t.s);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
-      m.setColorAt(i, c.setHSL(0.225 + t.c * 0.035, 0.52, 0.19 + ((t.c * 7) % 1) * 0.08));
+      m.setColorAt(i, c.setHSL(0.225 + t.c * 0.035, 0.52, 0.19 + ((t.c * 7) % 1) * 0.08).multiply(chosen));
     });
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.computeBoundingSphere();
-  }, [tufts]);
+  }, [tufts, room.floorMaterial, room.floorLaying]);
   if (!tufts.length) return null;
   return <instancedMesh key={tufts.length} ref={ref} args={[geometry, leafMaterial("blade"), tufts.length]} receiveShadow raycast={() => null} />;
 }
@@ -108,16 +110,19 @@ export function FenceSide({ room, side, select, hidden }: { room: Room; side: Wa
   const gates = room.features.filter((f): f is DoorFeature => f.type === "door" && f.wall === side);
   const gaps = gates.map((f): [number, number] => [f.offsetCm, f.offsetCm + f.widthCm]);
   const corner = outsideCorner(room, side);
+  // sides overlap where they meet at a corner: a hair's difference in height, so their tops don't flicker
+  const hair = 1 + (wallsOf(room).findIndex((w) => w.id === side) % 3) * 0.0008;
   if (b.style === "open" || b.style === "house") return null;
   return (
     <group position={[frame.originX, 0, frame.originZ]} rotation={[0, frame.rotationY, 0]}>
       <group ref={ref} name={`fence-${side}`}>
         <group
+          scale={[1, hair, 1]}
           onClick={clickHandler(() => {
             select({ kind: "wall", wall: side });
           })}
         >
-          <KitModel id={JSON.stringify([b, frame.length, gaps, corner])} build={() => buildBoundary({ style: b.style, lengthCm: frame.length, heightCm: b.heightCm, color: b.color, gaps, cornerCm: corner })} />
+          <KitModel id={JSON.stringify([b, frame.length, gaps, corner])} build={() => buildBoundary({ style: b.style, lengthCm: frame.length, heightCm: b.heightCm, endHeightCm: b.endHeightCm, thicknessCm: b.thicknessCm, finish: b.finish, color: b.color, gaps, cornerCm: corner })} />
         </group>
         {gates.map((f) => (
           <group key={f.id} onClick={clickHandler(() => select({ kind: "feature", id: f.id }))}>
@@ -139,14 +144,18 @@ function outsideCorner(room: Room, side: WallId): number {
   if (prev.dir.x * w.dir.z - prev.dir.z * w.dir.x <= 0.01) return 0;
   if (!isFenceSide(room, prev.id)) return 0;
   const p = boundaryOf(room, prev.id);
-  return p.style === "open" ? 0 : Math.min(boundaryDef(p.style).thicknessCm, boundaryDef(boundaryOf(room, side).style).thicknessCm * 1.6);
+  if (p.style === "open") return 0;
+  // back to where the side before it ends on the outside: less at a gentle bend
+  const cos = prev.dir.x * w.dir.x + prev.dir.z * w.dir.z;
+  const sin = prev.dir.x * w.dir.z - prev.dir.z * w.dir.x;
+  return Math.min(boundaryThickness(p) * (cos > 0 ? sin : 1), boundaryThickness(boundaryOf(room, side)) * 1.6);
 }
 
 /** A gate in a fence or wall, swinging on its hinges like the doors indoors. */
 function Gate({ f, room, side }: { f: DoorFeature; room: Room; side: WallId }) {
   const b = boundaryOf(room, side);
-  const h = Math.max(60, Math.min(f.heightCm, b.heightCm) - 2);
-  const t = boundaryDef(b.style).thicknessCm;
+  const h = Math.max(60, Math.min(f.heightCm, boundaryHeightAt(b, wallFrame(room, side).length, f.offsetCm, f.offsetCm + f.widthCm)) - 2);
+  const t = boundaryThickness(b);
   const angle = THREE.MathUtils.degToRad(Math.min(110, Math.max(0, f.openAngleDeg)));
   const post = 8;
   const z = -Math.min(t / 2 + 1, 14);

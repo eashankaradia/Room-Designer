@@ -3,14 +3,17 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { FloorMaterialId, FurniturePlacement } from "@/lib/types";
-import { areaRoundHouse, liftOver, steppingStones } from "@/lib/garden/ground";
+import { areaRoundHouse, housesOn, liftOver, steppingStones } from "@/lib/garden/ground";
 import { isGarden } from "@/lib/garden/boundaries";
-import { areaPolygon, inset, outlineOf } from "@/lib/geometry/areaShape";
+import { areaPolygon, cutShape, inset, outlineOf } from "@/lib/geometry/areaShape";
 import { distToSegment, pointInPolygon, type Pt } from "@/lib/geometry/shape";
 import { SceneRoomContext } from "../houseContext";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { mulberry32 } from "@/lib/materials/patterns";
-import { groundMaterial } from "./groundMaterial";
+import { drawnIn } from "@/lib/geometry/edging";
+import { borderColorOf, edgingDef, isDeck, isLaid, layingOf } from "@/lib/garden/laying";
+import { borderGeometry, sweep } from "./edgeForms";
+import { groundAs } from "./groundMaterial";
 import { matFor } from "./gardenMaterials";
 import { Kit } from "./kit";
 import { KitModel } from "./KitModel";
@@ -32,12 +35,11 @@ function model(p: FurniturePlacement) {
     case "pond":
       return <Pond p={p} />;
     default:
-      return <Plain p={p} />;
+      return p.params.laying && isLaid(p.params.ground ?? "sandstone-paving") ? <Laid p={p} /> : <Plain p={p} />;
   }
 }
 
-const isDeck = (g: FloorMaterialId) => g === "deck-softwood" || g === "deck-composite";
-const isRaised = (g: FloorMaterialId) => isDeck(g) || g.endsWith("paving") || !["lawn", "meadow", "artificial-grass", "gravel", "bark", "soil"].includes(g);
+const isRaised = (g: FloorMaterialId) => !["lawn", "meadow", "artificial-grass", "gravel", "bark", "soil", "decorative-stone"].includes(g);
 
 /** A flat top with cm UVs; round ones are ovals. */
 function topGeometry(w: number, d: number, round: boolean) {
@@ -88,8 +90,11 @@ function Plain({ p }: { p: FurniturePlacement }) {
   const top = React.useMemo(() => (cut ? cutGeometry(cut) : topGeometry(w, d, round)), [w, d, round, cutKey]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => top.dispose(), [top]);
   const edge = p.accentColor;
+  const held = !isRaised(ground) && p.params.bedEdge;
+  const houses = held && clear && garden ? housesOn(p, garden, rooms) : [];
   const build = () => {
     const k = new Kit(3);
+    if (held) edging(k, areaPolygon(p), p, h + 2, houses, 0.2); // just proud of the ground's own side
     if (round && !cut) {
       const g = new THREE.CylinderGeometry(1, 1, h, 72, 1, true);
       g.scale(w / 2 - 0.05, 1, d / 2 - 0.05);
@@ -111,8 +116,69 @@ function Plain({ p }: { p: FurniturePlacement }) {
   };
   return (
     <>
-      <mesh geometry={top} position={[0, h, 0]} material={groundMaterial(ground)} receiveShadow castShadow={h > 8} />
-      <KitModel id={JSON.stringify([w, d, h, round, ground, edge, cutKey])} build={build} />
+      <mesh geometry={top} position={[0, h, 0]} material={groundAs(ground, p.params.laying)} receiveShadow castShadow={h > 8} />
+      <KitModel id={JSON.stringify([w, d, h, round, ground, edge, cutKey, held, p.params.bedEdgeColor])} build={build} />
+    </>
+  );
+}
+
+/** The strip that holds in a bed, a lawn or gravel. */
+function edging(k: Kit, pts: Pt[], p: FurniturePlacement, top: number, holes: Pt[][] = [], out = 0) {
+  const id = p.params.bedEdge ?? "none";
+  const def = edgingDef(id);
+  if (!def.widthCm) return;
+  const color = p.params.bedEdgeColor ?? def.color;
+  const t = def.widthCm;
+  const mat = ({ timber: "wood", sleepers: "wood", brick: "brick", stone: "stone", steel: "metal" } as const)[id as "timber"];
+  const r = Math.min(id === "steel" ? 0.2 : id === "stone" ? 1.6 : 0.6, top / 3);
+  k.add(mat, color, sweep(pts, [[-out, 0], [-out, top - r], [r, top], [t - r, top], [t, top - r], [t, 0]], { holes }));
+}
+
+/** Paving or decking whose colour, size, pattern or edge has been chosen. */
+function Laid({ p }: { p: FurniturePlacement }) {
+  const { heightCm: h, accentColor: riser } = p;
+  const garden = React.useContext(SceneRoomContext);
+  const rooms = useProjectStore((s) => s.rooms);
+  const ground = p.params.ground ?? "sandstone-paving";
+  const laying = p.params.laying!;
+  const l = layingOf(ground, laying)!;
+  const poly = React.useMemo(() => areaPolygon(p), [p]);
+  const houses = React.useMemo(() => (garden && isGarden(garden) && areaRoundHouse(p, garden, rooms) ? housesOn(p, garden, rooms) : []), [garden, rooms, p]);
+  const edge = laying.edge ?? "plain";
+  const wide = edge === "border" ? laying.borderCm ?? (l.kind === "deck" ? l.wideCm : 20) : 0;
+  const slab = Math.min(l.thicknessCm, h);
+  const nose = edge === "bullnose" ? Math.min(slab / 2, 2.5) : 0;
+  const key = JSON.stringify([poly, houses, wide, slab, nose, h, riser, l.color, l.kind]);
+  const { top, border } = React.useMemo(() => {
+    const row = wide || nose ? drawnIn(poly, wide || nose) : null;
+    const inner = row?.inner ?? poly;
+    return { top: cutGeometry(houses.length ? cutShape(inner, houses) : [inner]), border: wide && row ? borderGeometry(row, houses) : null };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(
+    () => () => {
+      top.dispose();
+      border?.dispose();
+    },
+    [top, border],
+  );
+  const build = () => {
+    const k = new Kit(3);
+    const mat = l.kind === "deck" ? "wood" : "render";
+    const o = { holes: houses };
+    if (h - slab > 0.1) k.add(mat, riser, sweep(poly, [[0, 0], [0, h - slab]], o));
+    // too narrow to round over: a plain edge
+    const r = nose && drawnIn(poly, nose) ? nose : 0;
+    const shade = edge === "border" ? borderColorOf(l.color, laying.borderColor) : l.color;
+    if (r) k.add(mat, shade, sweep(poly, [[0, h - slab], ...Array.from({ length: 6 }, (_, i): [number, number] => [r * (1 - Math.cos((i / 5) * Math.PI * 0.5)), h - r + r * Math.sin((i / 5) * Math.PI * 0.5)])], { ...o, smooth: true }));
+    else k.add(mat, shade, sweep(poly, [[0, h - slab], [0, h]], o));
+    return k.build();
+  };
+  const borderLook = { ...laying, color: borderColorOf(l.color, laying.borderColor), pattern: "straight" as const, longCm: l.kind === "deck" ? 240 : Math.max(20, Math.min(90, l.longCm)), wideCm: wide || 20, turnDeg: 0 };
+  return (
+    <>
+      <mesh geometry={top} position={[0, h, 0]} material={groundAs(ground, laying)} receiveShadow castShadow={h > 8} />
+      {border && <mesh geometry={border} position={[0, h, 0]} material={groundAs(ground, borderLook)} receiveShadow />}
+      <KitModel id={key + edge + (laying.borderColor ?? "")} build={build} />
     </>
   );
 }
@@ -122,10 +188,19 @@ function FlowerBed({ p }: { p: FurniturePlacement }) {
   const round = p.params.shape === "round";
   const own = useOwnShape(p);
   const ground = p.params.ground ?? "soil";
-  const top = React.useMemo(() => (own.pts ? cutGeometry([own.pts]) : topGeometry(w - 5, d - 5, round)), [w, d, round, own.pts]);
+  const edge = p.params.bedEdge;
+  const around = edge ? edgingDef(edge).widthCm : 0;
+  const top = React.useMemo(() => (own.pts || edge ? cutGeometry([own.pts ?? areaPolygon(p)]) : topGeometry(w - 5, d - 5, round)), [w, d, round, own.pts, edge]);
   React.useEffect(() => () => top.dispose(), [top]);
   const build = () => {
     const k = new Kit(11);
+    if (edge) {
+      const pts = areaPolygon(p);
+      edging(k, pts, p, h);
+      const inside = (x: number, z: number, margin: number) => pointInPolygon(pts, { x, z }, 0) && !pts.some((a, i) => distToSegment({ x, z }, a, pts[(i + 1) % pts.length]) < margin + around + 2);
+      planting(k, w, d, h - 2, 52, "#5d8a3e", p.accentColor, 17, 0.8, false, inside);
+      return k.build();
+    }
     if (own.pts) {
       const pts = own.pts;
       k.add("wood", "#8a6a4a", rim(pts, 3, h));
@@ -150,8 +225,8 @@ function FlowerBed({ p }: { p: FurniturePlacement }) {
   };
   return (
     <>
-      <mesh geometry={top} position={[0, h - 1.5, 0]} material={groundMaterial(ground)} receiveShadow />
-      <KitModel id={JSON.stringify([w, d, h, round, p.accentColor, own.key])} build={build} />
+      <mesh geometry={top} position={[0, h - 1.5, 0]} material={groundAs(ground, p.params.laying)} receiveShadow />
+      <KitModel id={JSON.stringify([w, d, h, round, p.accentColor, own.key, edge, p.params.bedEdgeColor])} build={build} />
     </>
   );
 }
@@ -181,7 +256,7 @@ function SteppingStones({ p }: { p: FurniturePlacement }) {
   return (
     <>
       {stones.map((s, i) => (
-        <mesh key={i} geometry={s.g} position={[s.x, 0, s.z]} material={groundMaterial(p.params.ground ?? "sandstone-paving")} castShadow receiveShadow />
+        <mesh key={i} geometry={s.g} position={[s.x, 0, s.z]} material={groundAs(p.params.ground ?? "sandstone-paving", p.params.laying)} castShadow receiveShadow />
       ))}
     </>
   );

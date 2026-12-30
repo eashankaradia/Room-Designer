@@ -69,16 +69,23 @@ export function houseOutlines(garden: Room, rooms: Room[]): Pt[][] {
     );
 }
 
+type Placed = Pick<FurniturePlacement, "xCm" | "zCm" | "widthCm" | "depthCm" | "rotationDeg"> & Partial<Pick<FurniturePlacement, "params">>;
+
+/** The rooms standing on or near an area, in the area's own frame (cm). */
+export function housesOn(p: Placed, garden: Room, rooms: Room[]): Pt[][] {
+  const [hw, hd] = [p.widthCm / 2, p.depthCm / 2];
+  return houseOutlines(garden, rooms)
+    .map((pts) => pts.map((q) => fromPlan(p, q)))
+    .filter((pts) => Math.min(...pts.map((q) => q.x)) < hw && Math.max(...pts.map((q) => q.x)) > -hw && Math.min(...pts.map((q) => q.z)) < hd && Math.max(...pts.map((q) => q.z)) > -hd);
+}
+
 /**
  * What is left of a patio, deck or lawn where the house doesn't stand on it,
  * in pieces in its own frame (cm), or null when that's all of it. One laid up
  * to a bay goes round it instead of showing through its floor.
  */
-export function areaRoundHouse(p: Pick<FurniturePlacement, "xCm" | "zCm" | "widthCm" | "depthCm" | "rotationDeg"> & Partial<Pick<FurniturePlacement, "params">>, garden: Room, rooms: Room[]): Pt[][] | null {
-  const [hw, hd] = [p.widthCm / 2, p.depthCm / 2];
-  const house = houseOutlines(garden, rooms)
-    .map((pts) => pts.map((q) => fromPlan(p, q)))
-    .filter((pts) => Math.min(...pts.map((q) => q.x)) < hw && Math.max(...pts.map((q) => q.x)) > -hw && Math.min(...pts.map((q) => q.z)) < hd && Math.max(...pts.map((q) => q.z)) > -hd);
+export function areaRoundHouse(p: Placed, garden: Room, rooms: Room[]): Pt[][] | null {
+  const house = housesOn(p, garden, rooms);
   if (!house.length) return null;
   const shape = areaPolygon({ ...p, params: p.params ?? {} });
   const out = cutShape(shape, house);

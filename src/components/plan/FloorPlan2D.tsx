@@ -17,7 +17,7 @@ import { featureDepth, openingRect, wallFrame, wallToPlan, type Rect, type WallF
 import { floorRuns } from "@/lib/geometry/walls";
 import { floorMaterial } from "@/lib/materials/floors";
 import { getImageUrl } from "@/lib/images";
-import { boundaryDef, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
+import { boundaryThickness, boundaryOf, isFenceSide, isGarden } from "@/lib/garden/boundaries";
 import { useUIStore } from "@/lib/store/uiStore";
 import { wallColor } from "../viewport/materials";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -598,7 +598,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         const frame = wallFrame(room, side);
         const fence = isFenceSide(room, side) ? boundaryOf(room, side) : null;
         const open = fence?.style === "open";
-        const thick = fence ? Math.max(8, boundaryDef(fence.style).thicknessCm) : t;
+        const thick = fence ? Math.max(8, boundaryThickness(fence)) : t;
         const ext = 0;
         const openings = room.features.filter((f) => f.wall === side).map(openingRect).filter((r): r is Rect => !!r);
         const runs = floorRuns(-ext, frame.length + ext, openings, Infinity);

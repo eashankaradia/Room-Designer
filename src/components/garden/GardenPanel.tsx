@@ -21,6 +21,7 @@ import { DRAWN_AREAS, drawNew, metres, sqm } from "../plan/ShapeDetails";
 import { useDesignLock } from "../household/Whose";
 import { BoundaryPicker } from "./BoundaryPicker";
 import { groundOptions } from "./GardenForm";
+import { LayingFields } from "./LayingSection";
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -46,7 +47,10 @@ export function GardenInspector({ room, warn }: { room: Room; warn: Map<string, 
         </div>
       </Section>
       <Section title="Ground">
-        <Select<FloorMaterialId> ariaLabel="Ground" value={room.floorMaterial} onChange={(floorMaterial) => set({ floorMaterial })} options={groundOptions} />
+        <Select<FloorMaterialId> ariaLabel="Ground" value={room.floorMaterial} onChange={(floorMaterial) => set({ floorMaterial, floorLaying: undefined })} options={groundOptions} />
+        <div className="mt-3">
+          <LayingFields key={room.floorMaterial} ground={room.floorMaterial} value={room.floorLaying} onChange={(floorLaying) => set({ floorLaying })} />
+        </div>
         <p className="mt-1.5 text-[11.5px] text-muted">Patios, decking, paths, beds and ponds go on top: use Add.</p>
       </Section>
       {!designLocked && (
