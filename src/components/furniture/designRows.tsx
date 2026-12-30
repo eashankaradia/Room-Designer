@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { NumberField, Segmented, Select, Switch } from "@/components/ui";
-import type { FurniturePlacement, LegStyle, ProceduralParams, RugPattern } from "@/lib/types";
+import type { FurniturePlacement, LegStyle, ProceduralParams, RugMade, RugPattern } from "@/lib/types";
 import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
 import { tableDef } from "@/lib/furniture/dressingTable";
 import { Row } from "../layout/RightPanel";
@@ -23,6 +23,14 @@ export const LEGS: Options<LegStyle> = [
   { value: "metal", label: "Slim metal" },
   { value: "hairpin", label: "Hairpin" },
   { value: "sled", label: "Sled" },
+];
+
+const RUG_MADE: Options<RugMade | "shaggy"> = [
+  { value: "pile", label: "Soft wool pile" },
+  { value: "loop", label: "Looped wool" },
+  { value: "flat", label: "Flat-woven cotton" },
+  { value: "jute", label: "Braided jute" },
+  { value: "shaggy", label: "Long, shaggy pile" },
 ];
 
 export const RUG_PATTERNS: Options<RugPattern> = [
@@ -114,6 +122,12 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       if ((p.arms ?? "both") !== "none") pick("armStyle", "Arm shape", p.armStyle ?? "square", [{ value: "square", label: "Square" }, { value: "round", label: "Rounded" }, { value: "rolled", label: "Rolled" }]);
       count("scatter", "Scatter cushions", p.scatter ?? 0, f.category === "sofa" ? [0, 1, 2, 3, 4] : [0, 1]);
       toggle("throwOver", "Throw over it", !!p.throwOver);
+      if (p.throwOver) {
+        if ((p.arms ?? "both") === "both") pick("throwAt", "Throw lies", p.throwAt ?? "left", [{ value: "left", label: "Left arm" }, { value: "right", label: "Right arm" }, { value: "seat", label: "Seat" }]);
+        toggle("throwKnit", "Chunky knit", !!p.throwKnit);
+      }
+      if (f.category === "sofa") toggle("modular", "Made of separate units", !!p.modular);
+      toggle("piping", "Piped seams", !!p.piping, "In the second colour");
       break;
     case "coffeeTable":
     case "sideTable":
@@ -148,7 +162,12 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       pick("shape", "Shape", p.shape ?? "rect", [{ value: "rect", label: "Rectangle" }, { value: "round", label: "Round" }]);
       break;
     case "rug":
-      toggle("shaggy", "Deep, shaggy pile", !!p.shaggy);
+      rows.push(
+        <Row key="rugMade" label="Made of">
+          <Select<RugMade | "shaggy"> ariaLabel="Made of" value={p.shaggy ? "shaggy" : (p.rugMade ?? "pile")} disabled={locked} onChange={(v) => setParams({ shaggy: v === "shaggy", rugMade: v === "shaggy" || v === "pile" ? undefined : v })} options={RUG_MADE} />
+        </Row>,
+      );
+      if (!p.shaggy) pick("rugEdge", "Edge", p.rugEdge ?? "bound", [{ value: "bound", label: "Bound" }, { value: "contrast", label: "Second colour" }, { value: "none", label: "Unbound" }]);
       if ((p.shape ?? "rect") === "rect") toggle("fringe", "Tassels at the ends", !!p.fringe);
       break;
     case "curtains":

@@ -18,6 +18,18 @@ export type Storey = number | "outside";
 export const storeyOf = (r: Partial<Pick<Room, "kind" | "outside">> & { house: Pick<HousePlacement, "level"> }): Storey => (isOutside(r) ? "outside" : r.house.level);
 export const storeyName = (s: Storey) => (s === "outside" ? "Outside" : levelName(s));
 
+/** Rooms as every list of them shows: floor by floor, top floor first, then everything outside. */
+export function roomsByFloor<T extends Parameters<typeof storeyOf>[0]>(rooms: T[]): { storey: Storey; name: string; rooms: T[] }[] {
+  const height = (s: Storey) => (s === "outside" ? -Infinity : s);
+  return [...new Set(rooms.map(storeyOf))].sort((a, b) => (height(a) < height(b) ? 1 : -1)).map((storey) => ({ storey, name: storeyName(storey), rooms: rooms.filter((r) => storeyOf(r) === storey) }));
+}
+
+/** The same, as options for a drop-down. The floors are only named once there's more than one. */
+export function roomOptions(rooms: (Parameters<typeof storeyOf>[0] & Pick<Room, "id" | "name">)[]) {
+  const floors = roomsByFloor(rooms);
+  return floors.flatMap((f) => f.rooms.map((r) => ({ value: r.id, label: r.name, group: floors.length > 1 ? f.name : undefined })));
+}
+
 /** Interior size as laid out in the house (turned a quarter turn swaps length and width). */
 export function houseSize(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Pick<HousePlacement, "rotationDeg"> }) {
   return r.house.rotationDeg % 180 ? { w: r.widthCm, d: r.lengthCm } : { w: r.lengthCm, d: r.widthCm };
@@ -41,6 +53,22 @@ export function roomToHouse(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Hou
       return { x: hx + z, z: hz + r.lengthCm - x };
     default:
       return { x: hx + x, z: hz + z };
+  }
+}
+
+/** House point -> room plan point. */
+export function houseToRoom(r: Pick<Room, "lengthCm" | "widthCm"> & { house: HousePlacement }, x: number, z: number) {
+  const dx = x - r.house.xCm;
+  const dz = z - r.house.zCm;
+  switch (r.house.rotationDeg) {
+    case 90:
+      return { x: dz, z: r.widthCm - dx };
+    case 180:
+      return { x: r.lengthCm - dx, z: r.widthCm - dz };
+    case 270:
+      return { x: r.lengthCm - dz, z: dx };
+    default:
+      return { x: dx, z: dz };
   }
 }
 

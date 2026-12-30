@@ -204,7 +204,16 @@ export type SurfaceFinishId =
   | "clearGlass"
   | "chenille"
   | "limestone"
-  | "granite";
+  | "granite"
+  | "cotton"
+  | "jute"
+  | "ceramic"
+  | "nickel"
+  | "agedBrass"
+  | "frostedGlass";
+
+/** How shiny something is finished, when it isn't the material's own: a matt, satin or gloss lacquer, or a brushed or polished metal. */
+export type Polish = "matt" | "satin" | "gloss";
 
 export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
@@ -561,6 +570,7 @@ export type PartId = "legs" | "handles" | "fronts" | "top" | "shelf" | "cushions
 export interface PartLook {
   color: string;
   finish?: SurfaceFinishId;
+  polish?: Polish;
   /** Bedding: a printed or woven pattern, and its colour. */
   print?: BedPrint;
   printColor?: string;
@@ -599,6 +609,8 @@ export type FrameDesign = "plain" | "rounded" | "bevelled" | "scooped" | "steppe
 /** Shelf lights: under each shelf glowing down, on top of it glowing up, or both. */
 export type ShelfGlow = "below" | "above" | "both";
 
+export type RugMade = "pile" | "loop" | "flat" | "jute";
+
 export interface ProceduralParams {
   /** Curtains: what they hang from (left out, a pole). */
   curtainRail?: "pole" | "track";
@@ -609,6 +621,11 @@ export interface ProceduralParams {
   armStyle?: "square" | "round" | "rolled";
   scatter?: number;
   throwOver?: boolean;
+  /** Where that throw lies (left out: the left arm, or the seat of a sofa without arms), and whether it is knitted. */
+  throwAt?: "left" | "right" | "seat";
+  throwKnit?: boolean;
+  /** Sofas made of separate units pushed together. (Cord sewn into the seams is `piping`.) */
+  modular?: boolean;
   /** Tables: what holds the top up (left out: legs, or a pedestal under a round top), its thickness, its corners, and a shelf underneath. */
   tableBase?: "legs" | "pedestal" | "tulip" | "drum" | "trestle" | "cross";
   topThickness?: "thin" | "standard" | "chunky";
@@ -717,6 +734,9 @@ export interface ProceduralParams {
   tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
   shade?: "drum" | "cone" | "dome" | "globe" | "none";
+  /** Rugs: what the top is (left out, cut wool pile; `shaggy` is a long one), and its edge (left out, bound in its own colour). */
+  rugMade?: RugMade;
+  rugEdge?: "bound" | "contrast" | "none";
   /** Rugs: woven pattern (main colour is the ground, accent the pattern). */
   rugPattern?: RugPattern;
   legs?: LegStyle;
@@ -782,8 +802,12 @@ export interface ProceduralParams {
   panelAcross?: boolean;
   panelWide?: boolean;
   panelGlow?: "off" | "warm" | "cool";
-  /** Staircases: straight, or turning at a quarter landing (to the left or right as you go up). */
-  stairShape?: "straight" | "turnLeft" | "turnRight";
+  /** Staircases: straight, straight with a landing half way, or turning a quarter or half turn at a landing (to the left or right as you go up). */
+  stairShape?: "straight" | "landing" | "turnLeft" | "turnRight" | "halfLeft" | "halfRight";
+  /** Staircases: how many steps up, counting the last one onto the floor above (left out, as many as the height needs). */
+  stairSteps?: number;
+  /** Staircases: no rail round the opening in the floor above. */
+  noLandingRail?: boolean;
   /** Staircases: tread width in cm (the flight's width). */
   stairWidthCm?: number;
   /** Staircases: open risers (gaps between treads). */
@@ -1525,7 +1549,7 @@ export interface FurniturePlacement {
   accentColor: string;
   params: ProceduralParams;
   /** Surface finishes of the generated model's main and accent parts. */
-  finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId };
+  finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId; mainPolish?: Polish; accentPolish?: Polish };
   /** Light fittings only. */
   light?: LightSettings;
   locked?: boolean;
@@ -1617,6 +1641,42 @@ export interface HousePlacement {
   level: number;
 }
 
+/** A staircase between two floors, as seen from one of the rooms it joins. Everything is in that room's own plan (cm). */
+export interface Stairwell {
+  /** The staircase, stood where it is in this room's plan and at its full height. From the room above, it starts `riseCm` below the floor. */
+  stair: FurniturePlacement;
+  /** The room it stands in. */
+  roomId: string;
+  /** From the floor it stands on to the floor above. */
+  riseCm: number;
+  /** The ceiling of the room it stands in. */
+  ceilingCm: number;
+  /** The opening, as convex pieces that meet edge to edge, and its outline. */
+  parts: { x: number; z: number }[][];
+  outline: { x: number; z: number }[];
+  /** The edge you step off onto the floor above, and the way you are going (a unit vector). */
+  arrival: { a: { x: number; z: number }; b: { x: number; z: number }; dir: { x: number; z: number } };
+  /** How far on from there the floor of the room you arrive in begins. */
+  gapCm: number;
+  /** Where the other rooms it joins stand in this room's plan: their middles, and how far round they are turned and how far up they are. */
+  others: { roomId: string; x: number; z: number; y: number; turnDeg: number }[];
+  /** The room you step off into, if there is one. */
+  arrivesIn?: string;
+  /** Nothing upstairs covers the opening: it is a shaft of its own. */
+  uncovered: boolean;
+  /** A room upstairs with a wall across the opening. */
+  crossedBy?: string;
+}
+
+export interface RoomWells {
+  /** Stairs coming up through this room's floor, or into it through a wall. */
+  up: Stairwell[];
+  /** This room's own stairs, on their way to the floor above. */
+  down: Stairwell[];
+  /** Openings in this room's walls where stairs arrive through them, along each wall. */
+  gaps: { stairId: string; wall: WallId; x0: number; x1: number; heightCm: number }[];
+}
+
 export interface Room {
   id: string;
   projectId: string;
@@ -1669,6 +1729,8 @@ export interface Room {
   compass?: RoomCompass;
   /** Layout suggestions you've dismissed (by notice key, lib/geometry/notices.ts); listed at the bottom of the room's details. */
   dismissedChecks?: string[];
+  /** The stairs that come up into this room or leave it. Worked out from the house each time (lib/stairwells.ts), never saved. */
+  wells?: RoomWells;
   house: HousePlacement;
   createdAt: string;
   updatedAt: string;

@@ -4,7 +4,7 @@ import { createStore, del, get, keys, set } from "idb-keyval";
 import { create } from "zustand";
 import { stable } from "./cloud/merge";
 import { getImageUrl } from "./images";
-import { isViewOnly } from "./share/viewOnly";
+import { savesNothing } from "./testRoom/isTestRoom";
 import type { Product, Room } from "./types";
 
 /**
@@ -59,7 +59,7 @@ const looking = new Set<string>();
 export async function lookForSnapshot(place: string, key: string) {
   if (looking.has(key) || useSnapshots.getState().shots[key]) return;
   looking.add(key);
-  const kept = isViewOnly() ? undefined : await get<Kept>(place, shelf()).catch(() => undefined);
+  const kept = savesNothing() ? undefined : await get<Kept>(place, shelf()).catch(() => undefined);
   looking.delete(key);
   put(key, kept?.key === key ? { url: URL.createObjectURL(kept.blob) } : "missing");
 }
@@ -75,7 +75,7 @@ async function lacksImages(shown: Room, products: Product[]) {
 export async function keepSnapshot(place: string, key: string, blob: Blob, shown: Room, products: Product[]) {
   put(key, { url: URL.createObjectURL(blob) });
   // nothing is saved from a read-only link, nor a picture drawn before its photos had arrived
-  if (isViewOnly() || (await lacksImages(shown, products))) return;
+  if (savesNothing() || (await lacksImages(shown, products))) return;
   await set(place, { key, blob } satisfies Kept, shelf()).catch(() => {});
 }
 
@@ -83,7 +83,7 @@ export const snapshotFailed = (key: string) => put(key, "failed");
 
 /** Drop the pictures of designs that are gone. */
 export async function tidySnapshots(rooms: Room[]) {
-  if (isViewOnly()) return;
+  if (savesNothing()) return;
   const live = new Set(rooms.flatMap((r) => r.designs.map((d) => placeOf(r.id, d.id))));
   try {
     for (const k of await keys<string>(shelf())) if (!live.has(k)) await del(k, shelf());
