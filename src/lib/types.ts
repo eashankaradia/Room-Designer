@@ -297,7 +297,10 @@ export type ExteriorMaterialId =
   | "charredTimber"
   | "tileHanging"
   | "cementPanels"
-  | "standingSeam";
+  | "standingSeam"
+  | "tudorFrame"
+  | "timberSlats"
+  | "flint";
 
 /** How its bricks, stones or boards are laid. */
 export type ExteriorPattern = "stretcher" | "thirdBond" | "flemish" | "english" | "stack" | "horizontal" | "vertical";
@@ -367,6 +370,14 @@ export interface OpeningTrim {
 export interface ExteriorDesign {
   /** Every outside wall without a finish of its own. */
   wall: ExteriorWall;
+  /** The top half of the house, when it is finished differently from the bottom half (`wall`). */
+  upper?: ExteriorWall;
+  /** Where the two halves meet, cm above the ground. Left out, where the upstairs starts. */
+  splitCm?: number;
+  /** Stones or bricks up the corners of the house. */
+  corners?: { style: "stone" | "brick"; color?: string };
+  /** A course round the foot of the house. */
+  plinth?: { style: "painted" | "brick" | "stone"; heightCm: number; color?: string };
   /** Walls with their own finish, by room and wall (see wallKey). */
   walls?: Record<string, ExteriorWall>;
   /** Left out, flat roofs. */
@@ -375,8 +386,8 @@ export interface ExteriorDesign {
   windowTrim?: OpeningTrim;
   /** Windows and doors with their own trimmings, by feature id. */
   trims?: Record<string, OpeningTrim>;
-  /** A course along the wall between one floor and the next. Left out, none. */
-  band?: { style: "brick" | "stone"; color?: string };
+  /** A course along the wall between one floor and the next, or where the two halves meet. Left out, none. */
+  band?: { style: "brick" | "stone" | "timber"; color?: string };
   /** Which way the front faces. Left out, it is worked out from the front door and the road. */
   front?: HouseFacing;
 }

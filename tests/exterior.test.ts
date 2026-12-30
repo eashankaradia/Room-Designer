@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { houseFromOutside } from "../src/lib/garden/outside";
-import { entranceOf, facingOf, frontOf, isSeen, openingLooks, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withOpeningLooks, withWalls } from "../src/lib/exterior/design";
+import { entranceOf, facingOf, frontOf, isSeen, openingLooks, READY_MADE, readyMadeFor, sideFacing, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withHalves, withOpeningLooks, withWalls, type WallReach } from "../src/lib/exterior/design";
 import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
 import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
 import { completeRoof, LEAN_RISE_CM, roofParts, slopeOf } from "../src/lib/exterior/roof";
 import { detailBrick, trimOf, trimsFor, withTrim, withTrimOnWindows } from "../src/lib/exterior/trim";
+import { cornersOf } from "../src/components/viewport/garden/buildHouse";
 import { useProjectStore } from "../src/lib/store/projectStore";
 import { daylightLux, glazing } from "../src/lib/daylight";
 import { apertures, uncoveredRect } from "../src/lib/realisticLight";
@@ -16,6 +17,7 @@ const win = (id: string, wall: string) => ({ type: "window", id, wall, label: id
 const door = (id: string, wall: string) => ({ type: "door", id, wall, label: id, offsetCm: 20, widthCm: 90, elevationCm: 0, heightCm: 205, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#112233", leadsOutside: true }) as Room["features"][number];
 
 const home = () => [room("a", 0, 0, { features: [win("w1", "south"), door("front", "west")] }), room("b", 412), room("up", 0, 1, { features: [win("w2", "north")] })];
+const finish = (d: ExteriorDesign, id: string, wall: string, level = 0) => stretchesOf(d, id, wall, { level, y0: 0, y1: 240 })[0].wall;
 const red: ExteriorDesign = { wall: { material: "redBrick", color: "#a4553c" } };
 
 describe("the sides of the house", () => {
@@ -39,6 +41,7 @@ describe("the sides of the house", () => {
 
   it("reaches the walls that are seen, and never one between two rooms", () => {
     const outside = houseFromOutside(home(), [], true);
+    const wallsWithin = (_: unknown, at: { roomId: string; wall: string }, reach: WallReach, front: "south") => stretchesWithin(outside, red, { ...at, y: 100 }, reach, front).map((x) => x.key);
     const at = { roomId: "a", wall: "south" };
     expect(wallsWithin(outside, at, "part", "south")).toEqual(["a/south"]);
     expect(wallsWithin(outside, at, "side", "south").sort()).toEqual(["a/south", "b/south", "up/south"]);
@@ -53,10 +56,10 @@ describe("finishes", () => {
   it("the last change wins, and one wall can go back to the house's own", () => {
     const stone = inMaterial("rubbleStone");
     const white = inMaterial("smoothRender");
-    let d = withWalls(red, ["a/south"], "part", stone);
-    expect(wallOf(d, "a", "south")).toEqual(stone);
-    expect(wallOf(d, "a", "north")).toEqual(red.wall);
-    d = withWalls(d, ["a/south"], "part", null);
+    let d = withWalls(red, [{ key: "a/south", half: "bottom" }], "part", stone);
+    expect(finish(d, "a", "south")).toEqual(stone);
+    expect(finish(d, "a", "north")).toEqual(red.wall);
+    d = withWalls(d, [{ key: "a/south", half: "bottom" }], "part", null);
     expect(d.walls).toBeUndefined();
     expect(withWalls({ ...red, walls: { "a/south": stone } }, [], "house", white)).toEqual({ wall: white, walls: undefined });
   });
@@ -77,7 +80,8 @@ describe("finishes", () => {
       for (const [k, shift] of [16, 8, 0].entries()) {
         let sum = 0;
         for (let i = 0; i < s.w * s.h; i++) sum += s.color[i * 4 + k];
-        expect(Math.abs(sum / (s.w * s.h) - ((want >> shift) & 255)), `${m.id} ${k}`).toBeLessThan(45);
+        // dark beams cover nearly half of a timber frame, and slats have dark gaps
+        expect(Math.abs(sum / (s.w * s.h) - ((want >> shift) & 255)), `${m.id} ${k}`).toBeLessThan(m.id === "tudorFrame" ? 100 : m.id === "timberSlats" ? 60 : 45);
       }
       expect(completeWall({ material: m.id, color: m.color, pattern: "english" }).pattern).toBe(m.patterns?.includes("english") ? "english" : (m.patterns?.[0] ?? "stretcher"));
     }
@@ -130,7 +134,7 @@ describe("schemes", () => {
 
   it("switching never loses one: walls, windows and doors all come back", () => {
     start();
-    state().setExterior("home", (d) => withWalls(d, ["a/south"], "part", inMaterial("ashlarStone")));
+    state().setExterior("home", (d) => withWalls(d, [{ key: "a/south", half: "bottom" }], "part", inMaterial("ashlarStone")));
     state().updateFeature("a", "w1", { frameColor: "#010203" });
     const first = state().projects[0].activeExteriorId!;
     const dark = READY_MADE.find((r) => r.id === "render-dark")!;
@@ -229,5 +233,60 @@ describe("frames and glass", () => {
     expect(a.openness).toBeCloseTo(0.55);
     expect(uncoveredRect({ ...a, closesFrom: "top" })).toEqual(a.rect);
     expect(apertures(clear)[0]).not.toHaveProperty("uncovered");
+  });
+});
+
+describe("a top and a bottom half", () => {
+  const outside = () => houseFromOutside(home(), [], true);
+  const white = { material: "smoothRender" as const, color: "#eceae3" };
+  const two: ExteriorDesign = { ...red, upper: white };
+
+  it("meets between the floors unless given a height", () => {
+    expect(finish(two, "a", "south").material).toBe("redBrick");
+    expect(finish(two, "up", "south", 1).material).toBe("smoothRender");
+    const cut = stretchesOf({ ...two, splitCm: 120 }, "a", "south", { level: 0, y0: -4, y1: 240 });
+    expect(cut.map((s) => [s.from, s.to, s.half, s.wall.material])).toEqual([[-4, 120, "bottom", "redBrick"], [120, 240, "top", "smoothRender"]]);
+    expect(stretchAt(cut, 119).half).toBe("bottom");
+    expect(stretchAt(cut, 121).half).toBe("top");
+    // the whole of an upstairs wall is above it
+    expect(stretchesOf({ ...two, splitCm: 120 }, "up", "south", { level: 1, y0: 246, y1: 500 })).toHaveLength(1);
+  });
+
+  it("changes on one half never reach the other", () => {
+    const at = { roomId: "a", wall: "south", y: 50 };
+    expect(reachFor(two, "house")).toBe("half");
+    expect(reachFor(red, "half")).toBe("house");
+    const d: ExteriorDesign = { ...two, splitCm: 120 };
+    const side = stretchesWithin(outside(), d, { ...at, y: 200 }, "side", "south");
+    expect(side.every((s) => s.half === "top")).toBe(true);
+    expect(side.map((s) => s.key).sort()).toEqual(["a/south^", "b/south^", "up/south"]);
+    const green = { material: "tileHanging" as const, color: "#9c523a" };
+    const own = withWalls(d, side, "side", green);
+    expect(own.wall).toEqual(red.wall);
+    expect(stretchesOf(own, "a", "south", { level: 0, y0: 0, y1: 240 }).map((s) => s.wall.material)).toEqual(["redBrick", "tileHanging"]);
+    // all of the top takes it, and none of its walls keeps another
+    const all = withHalf(own, outside(), "top", white);
+    expect(all).toMatchObject({ wall: red.wall, upper: white, walls: undefined });
+    expect(withWalls(own, stretchesWithin(outside(), own, at, "half", "south"), "half", green)).toMatchObject({ wall: green, upper: white });
+  });
+
+  it("can be turned on, swapped and turned off", () => {
+    const on = withHalves(red, true, true);
+    expect(on.upper).toBeDefined();
+    expect(on.splitCm).toBeUndefined();
+    expect(withHalves(red, true, false).splitCm).toBe(120);
+    expect(swapHalves(two)).toMatchObject({ wall: white, upper: red.wall });
+    const off = withHalves({ ...two, splitCm: 120, walls: { "a/south^": white, "a/north": white } }, false, true);
+    expect(off).toMatchObject({ wall: red.wall, upper: undefined, splitCm: undefined, walls: { "a/north": white } });
+  });
+
+  it("finds the corners of the house, and not where two rooms' walls meet in a line", () => {
+    const rooms = outside();
+    const ends = cornersOf(rooms);
+    const of = (id: string, wall: string) => ends.get(rooms.find((r) => r.room.id === id)!.walls.find((w) => w.wall.id === wall)!)!;
+    expect([of("up", "south").x0, of("up", "south").x1]).toEqual([true, true]);
+    expect(Object.values(of("a", "south")).filter(Boolean)).toHaveLength(1);
+    expect(Object.values(of("b", "south")).filter(Boolean)).toHaveLength(1);
+    expect(placeOf(rooms.find((r) => r.room.id === "up")!, rooms.find((r) => r.room.id === "up")!.walls[0]).y0).toBeGreaterThan(200);
   });
 });

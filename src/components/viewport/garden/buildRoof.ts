@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { ExteriorDesign, ExteriorRoof } from "@/lib/types";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { completeWall } from "@/lib/exterior/walls";
-import { wallOf } from "@/lib/exterior/design";
+import { stretchesOf } from "@/lib/exterior/design";
 import { chimneyBrick, roofParts, slopeOf, wallUnder, type RoofPart } from "@/lib/exterior/roof";
 import { Kit } from "./kit";
 
@@ -100,7 +100,9 @@ function oneRoof(p: RoofPart, rooms: OutsideRoom[], design: ExteriorDesign, roof
   const skin = (end: 0 | 1) => {
     const side = `${p.along}${end}` as "x0" | "x1" | "z0" | "z1";
     const w = wallUnder(rooms, p, side);
-    return skinOf(w ? wallOf(design, w.roomId, w.wall) : design.wall);
+    // it carries on from the top of the wall under it
+    const under = w && stretchesOf(design, w.roomId, w.wall, { level: w.level, y0: p.base - 200, y1: p.base });
+    return skinOf(under ? under[under.length - 1].wall : (design.upper ?? design.wall));
   };
   const wallUv = (n: 0 | 1) => (_: number, y: number, v: number): [number, number] => [v * (n ? 1 : -1), y];
 

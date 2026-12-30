@@ -222,12 +222,12 @@ export function houseTop(rooms: OutsideRoom[], design: { roof?: ExteriorRoof }):
 }
 
 /** The room wall under a side of a roof, whose finish its gable carries on. */
-export function wallUnder(rooms: OutsideRoom[], p: RoofPart, side: "x0" | "x1" | "z0" | "z1"): { roomId: string; wall: WallId } | null {
+export function wallUnder(rooms: OutsideRoom[], p: RoofPart, side: "x0" | "x1" | "z0" | "z1"): { roomId: string; wall: WallId; level: number } | null {
   const across = side[0] as "x" | "z";
   const other = across === "x" ? "z" : "x";
   const out = side[1] === "0" ? -1 : 1;
   const m = (p.box[`${other}0`] + p.box[`${other}1`]) / 2;
-  let best: { roomId: string; wall: WallId; far: number } | null = null;
+  let best: { roomId: string; wall: WallId; level: number; far: number } | null = null;
   for (const r of rooms) {
     if (Math.abs(r.floor + r.top - p.base) > 60) continue;
     for (const w of r.walls) {
@@ -236,7 +236,7 @@ export function wallUnder(rooms: OutsideRoom[], p: RoofPart, side: "x0" | "x1" |
       if (Math.abs(at - p.box[side]) > 12) continue;
       const [a, b] = [w.wall.a[other], w.wall.a[other] + w.wall.dir[other] * w.wall.length].sort((x, y) => x - y);
       const far = Math.max(0, a - m, m - b);
-      if (!best || far < best.far) best = { roomId: r.room.id, wall: w.wall.id, far };
+      if (!best || far < best.far) best = { roomId: r.room.id, wall: w.wall.id, level: r.room.house.level, far };
     }
   }
   return best;
