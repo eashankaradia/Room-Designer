@@ -102,6 +102,8 @@ export function CarModel({ p }: { p: FurniturePlacement }) {
     const { r, g, b } = mats.paint.color;
     const lightness = r * 0.21 + g * 0.72 + b * 0.07;
     const metallic = lightness < 0.7 && lightness > 0.012;
+    // flakes send light back brighter than the shade on a colour chart
+    if (metallic) mats.paint.color.multiplyScalar(0.72);
     mats.paint.metalness = metallic ? 0.85 : 0;
     mats.paint.roughness = metallic ? 0.36 : 0.5;
     mats.alloy.color.set(p.accentColor).multiplyScalar(0.72);

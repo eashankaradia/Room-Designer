@@ -367,6 +367,10 @@ def body(c, cell):
     for a, b, y in c["reflectors"]:
         q, nn = s.ahead(np.linspace(a, b, 10), np.full(10, y), True)
         half.sweep(q - nn * 0.1, nn, 1.8, 0.4, "red")
+    if c["sillStrip"]:
+        a, b, y = c["sillStrip"]
+        q, nn = s.beside(np.linspace(a, b, 24), np.full(24, y))
+        half.sweep(q, nn, 1.3, 0.5, "chrome", taper=True)
     for x, y, rx, ry in c["tailpipes"]:
         q, nn = s.ahead([x], [y], True)
         tip = q[0] + np.array([0, 0, 0.6])
@@ -392,12 +396,13 @@ def body(c, cell):
     for _ in range(60):
         y -= np.clip(s.body.shell(np.zeros(1, F), y, np.full(1, z, F)), -2, 2) * 0.7
     top = float(y[0])
+    tall = min(5.4, c["height"] + 1.4 - top)
 
     def fin(X, Y, Z):
         k = np.clip((Y - top + 1) / 6.6, 0, 1)
         return (np.sqrt(np.square(X / (2.3 - 1.7 * k)) + np.square((Z - z - 3.2 * k) / (8.5 - 5.0 * k))) - 1) * 1.6
 
-    whole.solid(lambda X, Y, Z: smax(fin(X, Y, Z), Y - top - 5.4, 1), (-4, top - 2, z - 11), (4, top + 7, z + 11), 0.5, "paint")
+    whole.solid(lambda X, Y, Z: smax(fin(X, Y, Z), Y - top - tall, 1), (-4, top - 2, z - 11), (4, top + 7, z + 11), 0.5, "paint")
 
     # door handles and mirrors
     for z, y in c["handles"]:
@@ -420,10 +425,10 @@ def body(c, cell):
     part[(p[t][:, :, 1].mean(1) < y + 3) & ~face] = PARTS.index("trim")
     half.add(p, n, t, part)
     half.add(np.array([[x0 + 9.6 + 9 * np.cos(a), y + 7.2 + 5.2 * np.sin(a), z + 4.2] for a in np.linspace(0, 2 * np.pi, 24, endpoint=False)]), np.tile([0, 0, 1.0], (24, 1)), np.array([[0, i + 1, i] for i in range(1, 23)]), "chrome")
-    q, _ = s.beside([z], [98.6])
+    q, _ = s.beside([z], [y - 1])
     foot = float(q[0, 0]) - 1.5
-    arm = rounded_box((foot, 97.8, z - 3.6), (x0 + 8, y + 1.6, z + 2.4), 1.6)
-    half.solid(arm, (foot - 1, 94, z - 6), (x0 + 9, y + 4, z + 4), 0.6, "trim")
+    arm = rounded_box((foot, y - 2.6, z - 3.6), (x0 + 8, y + 1.6, z + 2.4), 1.6)
+    half.solid(arm, (foot - 1, y - 5, z - 6), (x0 + 9, y + 4, z + 4), 0.6, "trim")
 
     # the inside of the wheel arches
     for at in (c["front"], c["rear"]):
@@ -443,7 +448,7 @@ def body(c, cell):
 
 def cabin_things(c, half, whole):
     """Seats, dashboard and a steering wheel on the right: enough to look real through the glass."""
-    z0 = 168 if c["name"] == "c-class" else 158
+    z0 = c["seats"]
     rear = z0 + 84
     floor = 30
     for z, w0, w1 in ((z0, 11, 62),):
