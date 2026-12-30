@@ -41,6 +41,7 @@ import { usePlanCamera } from "./usePlanCamera";
 import { planPoint } from "@/lib/planView";
 import { moveRuler, newRuler, rulerEdges, type Ruler, type RulerPart } from "@/lib/ruler";
 import { alignFloors, snapOnPlan } from "@/lib/alignFloors";
+import { outsideWallsOf } from "@/lib/outsideWalls";
 import { RoomScene } from "../viewport/RoomScene";
 import { drawFrames, SmoothRender, SteadyCoast, touchShadows } from "../viewport/redraw";
 import { putAway } from "../viewport/cutaway";
@@ -678,6 +679,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
   const storeys = storeyHeights(rooms);
   // the floors are drawn lined up with each other; the rooms themselves keep their size and place
   const aligned = React.useMemo(() => alignFloors(rooms), [rooms]);
+  const backs = React.useMemo(() => outsideWallsOf(rooms), [rooms]);
   const placed = React.useMemo(() => rooms.map((r) => ({ ...r, house: aligned.get(r.id)!.house })), [rooms, aligned]);
   const cx = (b.x0 + b.x1) / 2 / CM_PER_UNIT;
   const cz = (b.z0 + b.z1) / 2 / CM_PER_UNIT;
@@ -715,7 +717,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0 }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, backs: backs.get(r.id) }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>

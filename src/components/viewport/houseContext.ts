@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type * as THREE from "three";
+import type { WallBack } from "@/lib/outsideWalls";
 import type { Room, WallId } from "@/lib/types";
 
 /**
@@ -18,6 +19,8 @@ export interface HouseRoomContextValue {
   walls?: Record<WallId, number>;
   /** How far the walls carry on above the ceiling to meet the floor above (cm). */
   riseCm?: number;
+  /** Which stretches of the room's walls are on the outside of the house, with every room round it drawn too. */
+  backs?: Record<WallId, WallBack>;
   /**
    * On a floor that isn't being looked at. Nothing of the room is seen, but its lights
    * stay in the scene at no brightness, so changing floor never builds the shaders again (see redraw.tsx).
