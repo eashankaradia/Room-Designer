@@ -3,6 +3,8 @@
 import { AreaModel } from "../garden/AreaModel";
 import { buildBoundary } from "../garden/buildBoundary";
 import { buildItem } from "../garden/buildItem";
+import { gardenItemOf, hangsOnFence } from "@/lib/garden/items";
+import { growthFactor, seasonFor } from "@/lib/garden/seasons";
 import { KitModel } from "../garden/KitModel";
 import { OutdoorLamp } from "../garden/OutdoorLamp";
 import { PersonBody } from "../people/Person";
@@ -49,6 +51,7 @@ import { BarStool, Bench, DiningChair, Footstool, OfficeChair } from "./SeatMode
 import { B, Buttons, Legs, Slab, TableBase } from "./primitives";
 import { DressingTableBody, MirrorFoot, MirrorWings } from "./dressing/DressingTableModel";
 import { DressingModel } from "./dressing/DressingModel";
+import { OUTDOOR_LAMPS } from "@/lib/garden/lamps";
 import { CurtainRail } from "../CurtainRail";
 import { clothMaterial, hungFrom } from "../features/cloth";
 import { FOLD_REACH, pleatGeometry } from "../features/WindowDressing";
@@ -469,7 +472,7 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   const tilt = ((lightOf(p).tiltDeg ?? 0) * Math.PI) / 180;
   const bulbAt = (y: number): [number, number, number] => [0, y, 0];
 
-  if (kind === "bollard" || kind === "lantern" || kind === "festoon" || kind === "firePit") return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
+  if (OUTDOOR_LAMPS.has(kind)) return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
   if (p.params.lampStyle || kind === "picture") return <StyledLamp p={p} m={m} ceilingCm={ceilingCm} />;
   if (kind === "spot") {
     const r = Math.min(w, d) / 2;
@@ -784,15 +787,29 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
 /** A garden piece. Shrubs and flowers against a wall or fence fold back from it. */
 function GardenPiece({ p }: { p: FurniturePlacement }) {
   const planes = useFoldPlanes();
-  return (
+  const room = React.useContext(SceneRoomContext);
+  const view = room?.plantView;
+  const plant = !!gardenItemOf(p)?.heading;
+  const season = plant ? seasonFor(view, room?.lighting.sunTime?.season) : undefined;
+  // seen as it will be: the model itself grows, whatever its size is set to
+  const k = plant && view?.growth ? growthFactor(p, view.growth) : 1;
+  const wall = hangsOnFence(p);
+  const model = (
     <KitModel
-      id={JSON.stringify([p.params.garden, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, planes])}
+      // planted many at once, those that look alike share one model
+      shared={p.params.seed !== undefined && !planes.length}
+      id={JSON.stringify([p.params.garden, p.params.seed, p.widthCm, p.depthCm, p.heightCm, p.color, p.accentColor, p.params.look, season, planes])}
       build={() => {
-        const parts = buildItem(p);
+        const parts = buildItem(p, season);
         if (planes.length) for (const part of parts) foldGeometry(part.geometry, planes, p.heightCm, !!part.leaves);
         return parts;
       }}
     />
+  );
+  if (k === 1) return model;
+  // what grows on a wall spreads out over it, but stays on it
+  return (
+    <group scale={[k, k, wall ? 1 : k]}>{model}</group>
   );
 }
 
@@ -942,7 +959,7 @@ function PieceShape({ p, ceilingCm, photo }: ModelProps) {
     case "gardenWall":
       return (
         <group position={[-p.widthCm / 2, 0, p.depthCm / 2]}>
-          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color])} build={() => buildBoundary({ style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
+          <KitModel id={JSON.stringify([p.params.boundary, p.widthCm, p.depthCm, p.heightCm, p.color, p.params.boundaryFinish, p.params.endHeightCm])} build={() => buildBoundary({ finish: p.params.boundaryFinish, endHeightCm: p.params.endHeightCm, style: p.params.boundary ?? "closeboard", lengthCm: p.widthCm, heightCm: p.heightCm, thicknessCm: p.depthCm, color: p.color })} />
         </group>
       );
     case "worktop":

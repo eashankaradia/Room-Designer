@@ -16,6 +16,8 @@ export interface FloorMaterialDef {
   group: "Wood" | "Carpet" | "Stone & tile" | "Garden";
   swatch: string;
   tileCm: number;
+  /** When the picture repeats at another distance downwards than across. */
+  tileDCm?: number;
   roughness: number;
   /** Rotation of the pattern on the floor (radians). */
   rotation?: number;

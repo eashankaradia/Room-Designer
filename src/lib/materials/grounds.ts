@@ -1,5 +1,7 @@
 import type { FloorMaterialDef } from "./floors";
 import { mulberry32 } from "./patterns";
+import { finishDef, layTile, layingOf, type LaidAs, type LayUnit } from "../garden/laying";
+import type { FloorMaterialId } from "../types";
 
 /**
  * Ground for gardens, drawn like the indoor floors: seamless, at real size.
@@ -237,6 +239,121 @@ function loose(base: Hsl[], under: Hsl, seed: number, count: number, sizeCm: [nu
   };
 }
 
+export function hexToHsl(hex: string): Hsl {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (!d) return [0, 0, l * 100];
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, (d / (1 - Math.abs(2 * l - 1))) * 100, l * 100];
+}
+
+/** One slab, block or board of a laid pattern, at (0, 0) of the canvas. */
+function layUnit(ctx: CanvasRenderingContext2D, u: LayUnit, l: LaidAs, base: Hsl, rand: () => number, ppc: number) {
+  const deck = l.kind === "deck";
+  const c = vary(rand, base, 8 * l.vary, 8 * l.vary, (deck ? 9 : 11) * l.vary);
+  const xs = u.pts.map((p) => p.x);
+  const zs = u.pts.map((p) => p.z);
+  const [x0, z0] = [Math.min(...xs), Math.min(...zs)];
+  const [w, d] = [Math.max(...xs) - x0, Math.max(...zs) - z0];
+  const [mx, mz] = [x0 + w / 2, z0 + d / 2];
+  const j = l.jointCm / 2;
+  // drawn in by half the joint all round
+  const path = () => {
+    ctx.beginPath();
+    if (u.pts.length === 4 && l.pattern !== "random") ctx.rect((x0 + j) * ppc, (z0 + j) * ppc, (w - 2 * j) * ppc, (d - 2 * j) * ppc);
+    else {
+      u.pts.forEach((p, i) => {
+        const k = Math.max(0.5, 1 - (j * 2.4) / Math.max(1, Math.min(w, d)));
+        const [x, z] = [(mx + (p.x - mx) * k) * ppc, (mz + (p.z - mz) * k) * ppc];
+        if (i) ctx.lineTo(x, z);
+        else ctx.moveTo(x, z);
+      });
+      ctx.closePath();
+    }
+  };
+  ctx.save();
+  path();
+  ctx.fillStyle = css(c);
+  ctx.fill();
+  ctx.clip();
+  if (deck) {
+    // grain along the board
+    const [len, wide] = u.upright ? [d, w] : [w, d];
+    const line = (off: number, colour: string, width: number, amp: number, f: number, ph: number) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = Math.max(0.6, width * ppc);
+      ctx.beginPath();
+      for (let t = 0; t <= 24; t++) {
+        const a = (t / 24) * len;
+        const b = off + Math.sin((t / 24) * Math.PI * 2 * f + ph) * amp;
+        ctx.lineTo((u.upright ? x0 + b : x0 + a) * ppc, (u.upright ? z0 + a : z0 + b) * ppc);
+      }
+      ctx.stroke();
+    };
+    const n = Math.round(wide * (l.vary > 0.5 ? 2 : 1));
+    for (let i = 0; i < n; i++) line(rand() * wide, css([c[0], c[1], c[2] + (rand() < 0.6 ? -13 : 9)], 0.14 + rand() * 0.2), rand() * 0.22, rand() * 0.35, 1 + rand() * 3, rand() * 7);
+    if (l.finish === "grooved") for (let g = 1; g < 7; g++) line((g * wide) / 7, css([c[0], c[1], c[2] - 18], 0.55), 0.2, 0, 0, 0);
+    if (l.vary > 0.5)
+      for (const a of [2, len - 2])
+        for (const f of [0.26, 0.74]) {
+          ctx.fillStyle = "rgba(60,56,50,0.8)";
+          ctx.beginPath();
+          ctx.arc((u.upright ? x0 + wide * f : x0 + a) * ppc, (u.upright ? z0 + a : z0 + wide * f) * ppc, ppc * 0.32, 0, 7);
+          ctx.fill();
+        }
+  } else {
+    const rough = l.finish === "riven" ? 1.5 : l.finish === "textured" ? 1 : 0.5;
+    const n = Math.min(900, Math.round((w * d) / 12));
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = css(vary(rand, c, 14, 10, 15 * rough), 0.15);
+      ctx.beginPath();
+      ctx.ellipse((x0 + rand() * w) * ppc, (z0 + rand() * d) * ppc, ppc * (0.4 + rand() * Math.min(4, w / 6)), ppc * (0.3 + rand() * 1.6), rand() * 3, 0, 7);
+      ctx.fill();
+    }
+  }
+  // a worn edge, dark outside and light just in
+  path();
+  ctx.strokeStyle = css([c[0], c[1], c[2] - 17], 0.55);
+  ctx.lineWidth = ppc * 0.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Draw a laid material as it has been chosen: `w` x `h` pixels cover exactly one repeat of its pattern. */
+export function drawLaid(ctx: CanvasRenderingContext2D, w: number, h: number, l: LaidAs) {
+  const tile = layTile(l);
+  const base = hexToHsl(l.color);
+  ctx.save();
+  ctx.scale(w / (tile.wCm * 10), h / (tile.dCm * 10));
+  const ppc = 10;
+  ctx.fillStyle = l.jointColor;
+  ctx.fillRect(0, 0, tile.wCm * ppc, tile.dCm * ppc);
+  tile.units.forEach((u, i) => {
+    const [x0, x1] = [Math.min(...u.pts.map((p) => p.x)), Math.max(...u.pts.map((p) => p.x))];
+    const [z0, z1] = [Math.min(...u.pts.map((p) => p.z)), Math.max(...u.pts.map((p) => p.z))];
+    for (const dx of [-tile.wCm, 0, tile.wCm])
+      for (const dz of [-tile.dCm, 0, tile.dCm]) {
+        if (x1 + dx <= 0 || x0 + dx >= tile.wCm || z1 + dz <= 0 || z0 + dz >= tile.dCm) continue;
+        ctx.save();
+        ctx.translate(dx * ppc, dz * ppc);
+        // the same unit looks the same wherever it comes in again
+        layUnit(ctx, u, l, base, mulberry32(i * 131 + 17), ppc);
+        ctx.restore();
+      }
+  });
+  ctx.restore();
+}
+
+/** A laid material as it usually comes, for the floor list. */
+const usual = (id: FloorMaterialId) => (ctx: CanvasRenderingContext2D, size: number) => drawLaid(ctx, size, size, layingOf(id)!);
+const laid = (id: FloorMaterialId, name: string): FloorMaterialDef => {
+  const l = layingOf(id)!;
+  const t = layTile(l);
+  return { id, name, group: "Garden", swatch: l.color, tileCm: t.wCm, tileDCm: t.dCm, roughness: finishDef(l.finish).roughness, draw: usual(id) };
+};
+
 const LAWN: Hsl = [84, 27, 41];
 
 export const GROUND_MATERIALS: FloorMaterialDef[] = [
@@ -256,4 +373,13 @@ export const GROUND_MATERIALS: FloorMaterialDef[] = [
   { id: "resin-gravel", name: "Resin-bound gravel", group: "Garden", swatch: "#b89b74", tileCm: 90, roughness: 0.85, draw: loose([[34, 34, 60], [28, 30, 50], [40, 28, 70], [22, 24, 42]], [32, 26, 40], 103, 22000, [0.25, 0.6], 0.8, [8, 8, 10]) },
   { id: "brushed-concrete", name: "Concrete", group: "Garden", swatch: "#aeaba4", tileCm: 400, roughness: 0.92, draw: regularPaving([42, 5, 65], 105, 200, 200, "hsl(40 5% 40%)", 1, 0.5) },
   { id: "pavement", name: "Pavement slabs", group: "Garden", swatch: "#a8a59e", tileCm: 360, roughness: 0.93, draw: regularPaving([42, 5, 62], 107, 60, 60, "hsl(40 6% 36%)", 0.9, 0.7) },
+  laid("limestone-paving", "Limestone paving"),
+  laid("travertine-paving", "Travertine paving"),
+  laid("natural-stone-paving", "Natural stone paving"),
+  laid("brick-paving", "Brick paving"),
+  laid("deck-oak", "Oak decking"),
+  laid("deck-teak", "Teak decking"),
+  laid("deck-cedar", "Cedar decking"),
+  laid("deck-composite-dark", "Dark composite decking"),
+  { id: "decorative-stone", name: "Decorative stone", group: "Garden", swatch: "#c9c3b6", tileCm: 120, roughness: 0.8, draw: loose([[40, 10, 78], [34, 8, 66], [30, 6, 58], [42, 12, 84]], [34, 10, 30], 109, 2600, [1.6, 3.2], 0.7, [10, 6, 12]) },
 ];

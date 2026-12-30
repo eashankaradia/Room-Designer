@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { pageStorage } from "./deviceStorage";
+import type { PresentMoment } from "../garden/present";
 import type { ProceduralParams, SavedView, WallId } from "../types";
 
 export type ViewMode = "orbit" | "dollhouse" | "top" | "walk" | "plan" | "house";
@@ -56,6 +57,14 @@ export interface Settings {
 export type Page = "home" | "editor" | "products" | "designs";
 
 export type PlanTool = "select" | "shape" | "draw";
+
+/** The garden area whose shape is being drawn or changed on the plan: one already there, or a new one made from a library piece. */
+export interface AreaEdit {
+  id?: string;
+  presetId?: string;
+  /** Drawing the middle of a path this wide, rather than an edge. */
+  pathCm?: number;
+}
 export type SetupStep = "walls" | "openings";
 
 export type GizmoMode = "move" | "rotate" | "resize";
@@ -66,6 +75,9 @@ export interface Browsing {
   query: string;
   piece: string | null;
 }
+
+/** The day is playing or the garden is being shown off: nothing can be selected or changed. */
+export const onlyLooking = (s: Pick<UIState, "live" | "presenting">) => s.live || !!s.presenting;
 
 interface UIState {
   viewMode: ViewMode;
@@ -84,6 +96,8 @@ interface UIState {
   controlsHidden: boolean;
   /** The day is playing (see lib/live): only for looking at, so nothing can be selected. */
   live: boolean;
+  /** The garden is being shown off at this time of day (see lib/garden/present): only for looking at too. */
+  presenting: PresentMoment | null;
   /** The help line at the bottom was closed; it comes back when the buttons are shown again. */
   hintDismissed: boolean;
   /** The extra view tools behind the toolbar's arrow are showing. */
@@ -108,6 +122,10 @@ interface UIState {
   setup: { roomId: string; step: SetupStep } | null;
   /** The corner picked while reshaping, by index round the outline. */
   shapeCorner: number | null;
+  /** The side picked while reshaping, by the corner it starts from. */
+  shapeSide: number | null;
+  /** Shaping an area in the garden instead of the garden itself. */
+  areaEdit: AreaEdit | null;
   /** Snap guides to draw while dragging (plan coordinates, cm). */
   guides: Array<{ a: { x: number; z: number }; b: { x: number; z: number } }>;
   /** Live transform of the piece being dragged, committed to the document on release. */
@@ -120,6 +138,9 @@ interface UIState {
   /** The design whose shopping list is open. */
   shoppingList: { roomId: string; designId: string } | null;
   selection: Selection;
+  /** Several pieces chosen together (the selected one among them), and whether tapping adds more. */
+  picked: string[];
+  picking: boolean;
   sidebarSection: SidebarSection;
   /** The piece panel's "Position and more" fold is open. */
   pieceDetails: boolean;
@@ -163,6 +184,9 @@ interface UIState {
   /** Move the new-room setup to a step, or finish it (null: on to furniture). */
   setSetup: (roomId: string, step: SetupStep | null, draw?: boolean) => void;
   setShapeCorner: (i: number | null) => void;
+  setShapeSide: (i: number | null) => void;
+  /** Draw or reshape a garden area on the plan. */
+  editArea: (a: AreaEdit, tool: "shape" | "draw") => void;
   setProjection: (p: Projection) => void;
   setCutaway: (v: boolean) => void;
   toggleWall: (w: WallId) => void;
@@ -175,6 +199,8 @@ interface UIState {
   setProfileOpen: (v: boolean) => void;
   nudgeLock: () => void;
   setLightMap: (p: Partial<UIState["lightMap"]>) => void;
+  /** Start showing the garden off (from eye level), change the time of day, or stop. */
+  present: (m: PresentMoment | null) => void;
   setGizmo: (g: GizmoMode) => void;
   setGuides: (g: UIState["guides"]) => void;
   setPreview: (p: UIState["preview"]) => void;
@@ -184,6 +210,11 @@ interface UIState {
   setProductDialog: (d: UIState["productDialog"]) => void;
   setShoppingList: (l: UIState["shoppingList"]) => void;
   select: (s: Selection) => void;
+  /** Start or stop choosing several pieces. */
+  setPicking: (on: boolean) => void;
+  /** Add a piece to the ones chosen together, or leave it out again. */
+  pick: (id: string) => void;
+  setPicked: (ids: string[]) => void;
   /** Select a clicked wall and offer the flat view of it. */
   offerWallView: (wall: WallId) => void;
   dismissWallOffer: () => void;
@@ -225,6 +256,7 @@ export const useUIStore = create<UIState>()(
       whose: "everyone",
       controlsHidden: false,
       live: false,
+      presenting: null,
       hintDismissed: false,
       moreTools: false,
       profileOpen: false,
@@ -236,6 +268,8 @@ export const useUIStore = create<UIState>()(
       browse: null,
       drawPoints: [],
       shapeCorner: null,
+      shapeSide: null,
+      areaEdit: null,
       setup: null,
       guides: [],
       preview: null,
@@ -244,6 +278,8 @@ export const useUIStore = create<UIState>()(
       productDialog: null,
       shoppingList: null,
       selection: null,
+      picked: [],
+      picking: false,
       sidebarSection: "rooms",
       sidebarOpen: false,
       pieceDetails: false,
@@ -282,7 +318,7 @@ export const useUIStore = create<UIState>()(
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, planTool: viewMode === "plan" ? s.planTool : "select" })),
+        set((s) => ({ viewMode, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, ...(viewMode === "plan" ? {} : { planTool: "select", areaEdit: null }) })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setBrowse: (b) => set((s) => ({ browse: b && { section: null, query: "", piece: null, ...s.browse, ...b } })),
@@ -296,14 +332,18 @@ export const useUIStore = create<UIState>()(
                 planTool: step === "walls" ? (draw ? "draw" : "shape") : "select",
                 drawPoints: [],
                 shapeCorner: null,
+                shapeSide: null,
+                areaEdit: null,
                 selection: step === "openings" ? { kind: "room" } : null,
                 frameRequest: s.frameRequest + 1,
                 page: "editor",
               },
         ),
-      setShapeCorner: (shapeCorner) => set({ shapeCorner }),
+      setShapeCorner: (shapeCorner) => set({ shapeCorner, shapeSide: null }),
+      setShapeSide: (shapeSide) => set({ shapeSide, shapeCorner: null }),
+      editArea: (areaEdit, planTool) => set((s) => ({ areaEdit, planTool, drawPoints: [], shapeCorner: null, shapeSide: null, selection: null, viewMode: "plan", frameRequest: s.viewMode === "plan" ? s.frameRequest : s.frameRequest + 1 })),
       setPlanTool: (planTool) =>
-        set((s) => ({ planTool, drawPoints: [], shapeCorner: null, viewMode: planTool === "select" ? s.viewMode : "plan", selection: planTool === "select" ? s.selection : null, frameRequest: planTool === "select" ? s.frameRequest : s.frameRequest + 1 })),
+        set((s) => ({ planTool, areaEdit: null, drawPoints: [], shapeCorner: null, shapeSide: null, viewMode: planTool === "select" ? s.viewMode : "plan", selection: planTool === "select" ? s.selection : null, frameRequest: planTool === "select" ? s.frameRequest : s.frameRequest + 1 })),
       setProjection: (projection) => set((s) => ({ projection, frameRequest: s.frameRequest + 1 })),
       setCutaway: (cutaway) => set({ cutaway }),
       toggleWall: (w) =>
@@ -319,6 +359,8 @@ export const useUIStore = create<UIState>()(
       setProfileOpen: (profileOpen) => set({ profileOpen }),
       nudgeLock: () => set((s) => ({ lockNudge: s.lockNudge + 1 })),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
+      present: (presenting) =>
+        set((s) => (presenting && !s.presenting ? { presenting, viewMode: "walk", beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
@@ -333,8 +375,24 @@ export const useUIStore = create<UIState>()(
       setShowCeiling: (showCeiling) => set({ showCeiling }),
       setProductDialog: (productDialog) => set({ productDialog }),
       setShoppingList: (shoppingList) => set({ shoppingList }),
-      select: (selection) => set((s) => (s.live && selection ? s : { selection, askWall: null, storageSpace: null })),
-      offerWallView: (wall) => set((s) => (s.live ? s : { selection: { kind: "wall", wall }, askWall: wall })),
+      select: (selection) =>
+        set((s) => {
+          if (onlyLooking(s) && selection) return s;
+          const piece = selection?.kind === "furniture" ? selection.id : null;
+          // choosing several: another piece joins them; anything else ends it
+          const picked = piece && s.picking ? [...new Set([...s.picked, piece])] : piece && s.picked.includes(piece) ? s.picked : [];
+          return { selection, askWall: null, storageSpace: null, ...(picked.length || s.picked.length ? { picked } : {}), ...(s.picking && !piece ? { picking: false } : {}) };
+        }),
+      setPicking: (picking) => set((s) => ({ picking, picked: picking && s.selection?.kind === "furniture" ? [...new Set([...s.picked, s.selection.id])] : s.picked })),
+      pick: (id) =>
+        set((s) => {
+          const now = s.picked.length ? s.picked : s.selection?.kind === "furniture" ? [s.selection.id] : [];
+          const picked = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+          const at = picked.includes(id) ? id : picked[picked.length - 1];
+          return { picked, selection: at ? { kind: "furniture", id: at } : s.selection, askWall: null, storageSpace: null };
+        }),
+      setPicked: (picked) => set({ picked }),
+      offerWallView: (wall) => set((s) => (onlyLooking(s) ? s : { selection: { kind: "wall", wall }, askWall: wall })),
       dismissWallOffer: () => set({ askWall: null }),
       setSidebarSection: (sidebarSection) => set({ sidebarSection }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

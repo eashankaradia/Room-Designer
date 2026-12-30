@@ -1,3 +1,4 @@
+import { timerAllows } from "./garden/lamps";
 import type { FurniturePlacement, LightingPresetId, LightSettings, ProceduralParams, RoomLighting } from "./types";
 import { hasMirrorLights } from "./furniture/dressingTable";
 
@@ -131,6 +132,13 @@ export const LAMP_META: Record<LampKind, { label: string; overhead: boolean; lum
   bollard: { label: "Path light", overhead: false, lumens: 350, kelvin: 2900 },
   lantern: { label: "Lantern", overhead: false, lumens: 160, kelvin: 2200 },
   festoon: { label: "Festoon lights", overhead: false, lumens: 700, kelvin: 2300 },
+  fenceLight: { label: "Fence light", overhead: false, lumens: 120, kelvin: 2700, beamDeg: 110 },
+  pathLight: { label: "Mushroom path light", overhead: false, lumens: 220, kelvin: 2700, beamDeg: 140 },
+  uplight: { label: "Uplight", overhead: false, lumens: 500, kelvin: 2700, beamDeg: 36, tiltDeg: 0 },
+  plantLight: { label: "Planting light", overhead: false, lumens: 120, kelvin: 2700 },
+  pergolaLight: { label: "Pergola light", overhead: false, lumens: 400, kelvin: 2400 },
+  canopy: { label: "Outdoor ceiling light", overhead: false, lumens: 500, kelvin: 2700, beamDeg: 80, tiltDeg: 0 },
+  stringLights: { label: "String lights", overhead: false, lumens: 450, kelvin: 2300 },
   firePit: { label: "Fire pit", overhead: false, lumens: 900, kelvin: 1900 },
 };
 
@@ -153,7 +161,7 @@ export const lightOf = (p: Pick<FurniturePlacement, "light" | "params">): LightS
  */
 export function effectiveLevel(p: Pick<FurniturePlacement, "light" | "params">, room: RoomLighting): number {
   const l = lightOf(p);
-  if (!l.on) return 0;
+  if (!l.on || !timerAllows(l, room)) return 0;
   const meta = LAMP_META[lampOf(p)];
   if (meta.overhead && !room.overhead) return 0;
   return Math.max(0, room.fixtures);

@@ -45,7 +45,45 @@ export type FloorMaterialId =
   | "tarmac"
   | "resin-gravel"
   | "brushed-concrete"
-  | "pavement";
+  | "pavement"
+  | "limestone-paving"
+  | "travertine-paving"
+  | "natural-stone-paving"
+  | "brick-paving"
+  | "deck-oak"
+  | "deck-teak"
+  | "deck-cedar"
+  | "deck-composite-dark"
+  | "decorative-stone";
+
+/** Show plants as the season has them, and as they are when planted or full grown. For looking only: nothing about them changes. */
+export interface PlantView {
+  seasons?: boolean;
+  growth?: "young" | "mature";
+}
+
+export type LayPattern = "straight" | "staggered" | "herringbone" | "mixed" | "random";
+export type LayFinish = "polished" | "smooth" | "textured" | "riven" | "grooved" | "oiled";
+export type AreaEdge = "plain" | "bullnose" | "border";
+export type BedEdge = "timber" | "sleepers" | "brick" | "stone" | "steel" | "none";
+
+/** How a patio, deck or lawn is laid; anything left out is as the material usually comes (see lib/garden/laying.ts). */
+export interface Laying {
+  color?: string;
+  /** Each slab, block or board. */
+  longCm?: number;
+  wideCm?: number;
+  thicknessCm?: number;
+  jointCm?: number;
+  jointColor?: string;
+  pattern?: LayPattern;
+  finish?: LayFinish;
+  /** The way it's laid, turned from the area's own. */
+  turnDeg?: number;
+  edge?: AreaEdge;
+  borderCm?: number;
+  borderColor?: string;
+}
 
 /* ---------------------------------- Gardens --------------------------------- */
 
@@ -70,6 +108,7 @@ export type BoundaryStyle =
   | "closeboard"
   | "lapPanel"
   | "slatted"
+  | "slattedUp"
   | "picket"
   | "postRail"
   | "trellis"
@@ -85,7 +124,14 @@ export interface Boundary {
   style: BoundaryStyle;
   heightCm: number;
   color: string;
+  /** Left out: as thick as the style usually is. */
+  thicknessCm?: number;
+  /** What it's made of, or how a wall is topped. Left out: as the style usually comes. */
+  finish?: BoundaryFinish;
+  /** Its height at the far end, reached in level steps. Left out: the same all along. */
+  endHeightCm?: number;
 }
+export type BoundaryFinish = "timber" | "painted" | "composite" | "metal" | "coping" | "brickTop" | "flatTop";
 
 /* ------------------------------ Finishes (Phase 4) ------------------------------ */
 
@@ -358,6 +404,8 @@ export interface LightSettings {
   beamDeg?: number;
   /** Spotlights and wall lights: tilt from straight down (spot) or from the wall (wall light), degrees. */
   tiltDeg?: number;
+  /** Garden lights: when they come on by themselves, while switched on. Hours are clock time, 0 to 24. */
+  timer?: { from: "dusk" | number; to: "dawn" | number };
 }
 
 /** A saved camera position, so a view can be revisited and compared. */
@@ -820,7 +868,7 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit" | "fenceLight" | "pathLight" | "uplight" | "plantLight" | "pergolaLight" | "canopy" | "stringLights";
   /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
   lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
@@ -1065,11 +1113,63 @@ export interface ProceduralParams {
   ground?: FloorMaterialId;
   /** Garden areas: planted up (flower beds) or water (ponds) rather than plain ground. */
   area?: GardenAreaKind;
+  /** How a garden area's paving, boards or grass is laid. */
+  laying?: Laying;
+  /** What holds a flower bed's edge. */
+  bedEdge?: BedEdge;
+  bedEdgeColor?: string;
+  /** A piece of fence or wall: what it's made of, and its height at the far end. */
+  boundaryFinish?: BoundaryFinish;
+  endHeightCm?: number;
+  /** Garden items: what has been chosen about it (see lib/garden/options.ts). */
+  look?: Record<string, string | number | boolean>;
+  /** Garden plants planted many at once: which of a few shapes this one grows in, instead of one all its own. */
+  seed?: number;
+  /** Garden areas drawn to a shape of their own. Without one, `shape` says whether it is straight or round. */
+  outline?: AreaOutline;
   /** Garden walls and fences standing on their own: the same styles as a garden's sides. */
   boundary?: BoundaryStyle;
+  /** Garden areas that aren't flat on the lawn (see lib/garden/terrain.ts). */
+  terrain?: AreaTerrain;
+  /** Garden areas: what holds up the sides of a raised, sunken or sloping one, and its colour. */
+  sideWall?: SideWall;
+  sideWallColor?: string;
+  /** Garden steps: how many. Without one, as many as make comfortable risers. */
+  stepCount?: number;
 }
 
-export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond";
+/** What holds the ground up at the side of a garden area. */
+export type SideWall = "none" | "brick" | "stone" | "render" | "sleepers";
+
+/** How a garden area's surface lies, on top of its own thickness. Heights at its corners are on the outline's points. */
+export interface AreaTerrain {
+  /** Dug down this far below the ground round it, instead of standing on it. */
+  sunkCm?: number;
+  /** One straight slope. `towardsDeg`: the way up, in the piece's frame, clockwise from its back. */
+  slope?: { riseCm: number; towardsDeg: number };
+  /** The outer strip of it is a grassy bank this wide, running smoothly down (or up) to the ground round it. */
+  bankCm?: number;
+}
+
+/** A corner of a garden area's own outline, in the piece's frame. `bowCm`: how far the middle of the side after it curves out (negative: in). */
+export interface AreaPoint {
+  xCm: number;
+  zCm: number;
+  bowCm?: number;
+  /** The ground is this much higher here than the rest of the area (negative: lower). In between it runs smoothly. */
+  upCm?: number;
+}
+
+/** A garden area drawn to a shape of its own (see lib/geometry/areaShape.ts). */
+export interface AreaOutline {
+  points: AreaPoint[];
+  /** One flowing curve through every point, instead of a side from each to the next. */
+  smooth?: boolean;
+  /** The points are the middle of a path this wide, not a closed edge. */
+  pathCm?: number;
+}
+
+export type GardenAreaKind = "plain" | "flowerBed" | "steppingStones" | "pond" | "steps";
 
 /** Trees and plants for the garden: one entry each in lib/garden/plants.ts. */
 export type GardenPlantKind =
@@ -1208,16 +1308,23 @@ export type GardenKind =
   | "gardenBench"
   | "parasol"
   | "swingSeat"
+  | "gardenSofa"
+  | "gardenTable"
+  | "gardenDiningChair"
+  | "gardenCoffeeTable"
   // buildings
   | "shed"
   | "greenhouse"
   | "summerHouse"
   | "pergola"
   | "arch"
+  | "gazebo"
+  | "classicSummerHouse"
   // cooking and warmth
   | "bbq"
   | "kettleBbq"
   | "pizzaOven"
+  | "outdoorKitchen"
   // play and water
   | "hotTub"
   | "trampoline"
@@ -1226,12 +1333,15 @@ export type GardenKind =
   | "sandpit"
   | "birdBath"
   | "fountain"
+  | "waterWall"
   // useful things
   | "washingLine"
   | "waterButt"
   | "wheelieBin"
   | "compostBin"
   | "bicycle"
+  | "storageBox"
+  | "logStore"
   // tech
   | "robotMower"
   | "gardenSpeaker"
@@ -1679,6 +1789,8 @@ export interface FurniturePlacement {
   finish?: { main?: SurfaceFinishId; accent?: SurfaceFinishId; mainPolish?: Polish; accentPolish?: Polish };
   /** Light fittings only. */
   light?: LightSettings;
+  /** Pieces with the same one are a group: they are moved, copied and deleted together. */
+  groupId?: string;
   locked?: boolean;
   /** Already bought: kept in the starter room and carried into new designs. */
   owned?: boolean;
@@ -1707,6 +1819,8 @@ export interface PieceOption {
 export interface DesignContent {
   furniture: FurniturePlacement[];
   floorMaterial: FloorMaterialId;
+  /** How a garden's own ground is laid. */
+  floorLaying?: Laying;
   wallFinish: WallFinish;
   wallFinishes: Partial<Record<WallId, WallFinish>>;
   ceilingColor: string;
@@ -1814,6 +1928,10 @@ export interface Room {
   outside?: OutsidePlace;
   /** The road and pavement past a front garden or driveway. */
   street?: Street;
+  /** A garden: how its plants are shown. */
+  plantView?: PlantView;
+  /** A garden: what you've been quoted for its materials, in pounds for one of each (see lib/garden/quantities.ts). Every design uses the same ones. */
+  prices?: Record<string, number>;
   /**
    * The floor outline, for rooms that aren't a plain rectangle. Without it the
    * room is the rectangle lengthCm x widthCm. With it, lengthCm and widthCm are
@@ -1830,6 +1948,8 @@ export interface Room {
   wallThicknessCm: number;
   skirtingHeightCm: number;
   floorMaterial: FloorMaterialId;
+  /** How a garden's own ground is laid. */
+  floorLaying?: Laying;
   /** Default finish for every wall. */
   wallFinish: WallFinish;
   /** Per-wall overrides of the default finish. */

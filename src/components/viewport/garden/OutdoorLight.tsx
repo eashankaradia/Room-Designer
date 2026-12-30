@@ -16,6 +16,10 @@ import { STREET_BEYOND_CM, roadRect, streetOf } from "@/lib/garden/street";
 import { gardensTogether, houseInRoom } from "@/lib/garden/outside";
 import { isGarden } from "@/lib/garden/boundaries";
 import { turnY } from "@/lib/doorways";
+import { dugOutOf } from "@/lib/garden/ground";
+import { areaPolygonInPlan } from "@/lib/geometry/areaShape";
+import type { Pt } from "@/lib/geometry/shape";
+import { roomToHouse } from "@/lib/house";
 import { useShownRooms } from "@/lib/live/liveStore";
 
 /**
@@ -125,10 +129,13 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false }: { radius: num
  * is for standing in it: the sky is there, and grass to the horizon. Without it
  * you look at the place as a model, and whatever nobody has designed is left empty.
  */
-export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[] }) {
+export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, open = true, roads, pits }: { room: Room; sky: SkyKind; scale?: number; expose?: boolean; spanM?: number; open?: boolean; roads?: Road[]; pits?: Pt[][] }) {
   const quality = useUIStore((s) => s.settings.quality);
   const gl = useThree((s) => s.gl);
-  const { o, sunDir, exposure } = outdoorState(room, sky);
+  const { o, sunDir, exposure: seen } = outdoorState(room, sky);
+  // shown off at night, as a photograph would be: the shutter open a little longer than the eye
+  const presenting = useUIStore((s) => !!s.presenting);
+  const exposure = seen * (presenting ? 1 + Math.max(0, 1 - o.day * 6) * 1.1 : 1);
   const own = useRoads(room);
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const targetRef = React.useRef<THREE.Object3D>(null);
@@ -189,7 +196,7 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
         {surroundings}
       </Environment>
       {open && <SkyDome radius={190} scale={scale} room={room} sky={sky} disc />}
-      {open && <FarGround far={far} roads={roads ?? own} />}
+      {open && <FarGround far={far} roads={roads ?? own} pits={pits ?? pitsBeside(room, [room])} />}
     </>
   );
 }
@@ -217,6 +224,21 @@ export function roadsBeside(from: Room, gardens: Room[], rooms: Room[]): Road[] 
   });
 }
 
+/** Where these gardens are dug down, in the frame of `from` (metres from its middle): the ground beyond is left out there too. */
+export function pitsBeside(from: Room, gardens: Room[]): Pt[][] {
+  const at = houseInRoom(from);
+  return gardens.flatMap((g) =>
+    dugOutOf(null, g.furniture).map((a) =>
+      areaPolygonInPlan(a).map((q) => {
+        if (g.id === from.id) return { x: (q.x - from.lengthCm / 2) / 100, z: (q.z - from.widthCm / 2) / 100 };
+        const h = roomToHouse(g, q.x, q.z);
+        const p = turnY(h.x, h.z, at.turnDeg);
+        return { x: (p.x + at.x - from.lengthCm / 2) / 100, z: (p.z + at.z - from.widthCm / 2) / 100 };
+      }),
+    ),
+  );
+}
+
 /** The roads past this garden and the ones that join on to it. */
 function useRoads(room: Room): Road[] {
   const rooms = useShownRooms();
@@ -224,14 +246,20 @@ function useRoads(room: Room): Road[] {
 }
 
 /** Grass outside the garden, running off into the distance. */
-export function FarGround({ far, y = -0.03, roads = NO_ROADS }: { far: { value: THREE.Color }; y?: number; roads?: Road[] }) {
+export function FarGround({ far, y = -0.03, roads = NO_ROADS, pits = [] }: { far: { value: THREE.Color }; y?: number; roads?: Road[]; pits?: Pt[][] }) {
+  const pitKey = JSON.stringify(pits);
   const geometry = React.useMemo(() => {
-    const g = new THREE.CircleGeometry(185, 72);
+    let g: THREE.BufferGeometry = new THREE.CircleGeometry(185, 72);
+    if (pits.length) {
+      const disc = new THREE.Shape(Array.from({ length: 72 }, (_, i) => new THREE.Vector2(185 * Math.cos((i / 36) * Math.PI), 185 * Math.sin((i / 36) * Math.PI))));
+      disc.holes = pits.map((pts) => new THREE.Path(pts.map((q) => new THREE.Vector2(q.x, -q.z))));
+      g = new THREE.ShapeGeometry(disc);
+    }
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) * 100, -p.getZ(i) * 100);
     return g;
-  }, []);
+  }, [pitKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const holes = React.useMemo(() => ({ value: Array.from({ length: MAX_ROADS }, () => new THREE.Vector4()) }), []);
   const material = React.useMemo(() => {
     const m = groundMaterial("lawn", far, holes);

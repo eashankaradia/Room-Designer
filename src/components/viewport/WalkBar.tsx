@@ -19,8 +19,10 @@ export function WalkBar({ room }: { room: Room }) {
   const panel = useWalkStore((s) => !!s.picked);
   const mouseLook = useWalkStore((s) => s.mouseLook);
   const selected = useUIStore((s) => (s.selection?.kind === "furniture" ? s.selection.id : null));
-  const pads = useUIStore((s) => s.settings.walkPads);
-  const player = useLive((s) => (s.on ? (s.minimised ? "small" : "big") : null));
+  const presenting = useUIStore((s) => (s.presenting ? "small" : null));
+  const player = useLive((s) => (s.on ? (s.minimised ? "small" : "big") : null)) ?? presenting;
+  // showing the garden off with a mouse and keyboard: nothing over the picture
+  const pads = useUIStore((s) => s.settings.walkPads) && !(presenting && !window.matchMedia("(pointer: coarse)").matches);
   const hintDismissed = useUIStore((s) => s.hintDismissed);
   const setHintDismissed = useUIStore((s) => s.setHintDismissed);
   const picked = React.useMemo(() => {

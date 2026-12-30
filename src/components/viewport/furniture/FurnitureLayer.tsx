@@ -44,12 +44,14 @@ import { cutAway, forgetCutaway } from "../cutaway";
 import { SafeBoundary } from "@/components/ui/SafeBoundary";
 import { alongWall } from "@/lib/views";
 import { wallById, type Wall } from "@/lib/geometry/shape";
+import { alongWith, together } from "@/lib/furniture/groups";
 import { flatDrag, gapsOf, onWallForFlat, wallContext } from "@/lib/geometry/wallNeighbours";
 import { useDesignLock } from "../../household/Whose";
 
 /** The room with the in-progress drag applied, so warnings and measurements update live. */
 export function useLiveRoom(room: Room): Room {
   const preview = useUIStore((s) => s.preview);
+  const picked = useUIStore((s) => s.picked);
   return React.useMemo(() => {
     if (!preview) return room;
     const { params, ...pos } = preview;
@@ -58,8 +60,11 @@ export function useLiveRoom(room: Room): Room {
     // a chair turning on its base takes whoever and whatever is on it round with it
     if (was && swivels(was) && was.xCm === preview.xCm && was.zCm === preview.zCm) return { ...room, furniture: turnOnBase(room.furniture, preview.id, preview.rotationDeg) };
     // a TV panel or media wall takes the TV along as it is dragged
-    return { ...room, furniture: settleTvWalls(room.furniture, furniture, preview.id) };
-  }, [room, preview]);
+    const moved = settleTvWalls(room.furniture, furniture, preview.id);
+    // and a group goes along with the one being dragged (they settle on the ground when it is let go)
+    const mates = alongWith(room.furniture, preview.id, preview, picked);
+    return { ...room, furniture: Object.keys(mates).length ? moved.map((f) => (mates[f.id] ? { ...f, ...mates[f.id] } : f)) : moved };
+  }, [room, preview, picked]);
 }
 
 export function issueSeverityById(issues: SpatialIssue[]) {
@@ -115,6 +120,33 @@ export function FurnitureLayer({ room }: { room: Room }) {
   );
 }
 
+/** A line on the ground round each of several pieces that go together. */
+function MateRing({ w, d }: { w: number; d: number }) {
+  const line = React.useMemo(() => {
+    const [x, z] = [w / 2 + 3, d / 2 + 3];
+    const r = Math.min(x, z) * 0.35;
+    const outer = new THREE.Shape();
+    const round = (s: THREE.Shape | THREE.Path, x: number, z: number, r: number) => {
+      s.moveTo(-x + r, -z);
+      s.lineTo(x - r, -z).quadraticCurveTo(x, -z, x, -z + r);
+      s.lineTo(x, z - r).quadraticCurveTo(x, z, x - r, z);
+      s.lineTo(-x + r, z).quadraticCurveTo(-x, z, -x, z - r);
+      s.lineTo(-x, -z + r).quadraticCurveTo(-x, -z, -x + r, -z);
+    };
+    round(outer, x, z, r);
+    const hole = new THREE.Path();
+    round(hole, x - 2, z - 2, Math.max(0.5, r - 2));
+    outer.holes.push(hole);
+    return new THREE.ShapeGeometry(outer, 5);
+  }, [w, d]);
+  React.useEffect(() => () => line.dispose(), [line]);
+  return (
+    <mesh geometry={line} rotation={[-Math.PI / 2, 0, 0]} position={[0, 1.5, 0]} raycast={() => null}>
+      <meshBasicMaterial color="#c8683f" side={THREE.DoubleSide} toneMapped={false} />
+    </mesh>
+  );
+}
+
 /** Stands in for a piece that can't be drawn, at its real size, so it can still be selected, changed or removed. */
 function BrokenPiece({ p }: { p: FurniturePlacement }) {
   return (
@@ -125,12 +157,26 @@ function BrokenPiece({ p }: { p: FurniturePlacement }) {
   );
 }
 
+/** Choose a piece, or, choosing several (or with Shift), add it to them or leave it out. */
+export function tapPiece(id: string, shift = false) {
+  const ui = useUIStore.getState();
+  if (shift || ui.picking) ui.pick(id);
+  else ui.select({ kind: "furniture", id });
+}
+
 /** Memoised: dragging one piece leaves the others alone. */
 const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; room: Room }) {
   const ref = React.useRef<THREE.Group>(null!);
   const house = useHouseRoom();
   const selectedInUi = useUIStore((s) => s.selection?.kind === "furniture" && s.selection.id === p.id);
   const selected = !house && selectedInUi;
+  // one of several that go together with the selected one
+  const mate = useUIStore((s) => {
+    if (house || s.selection?.kind !== "furniture" || isViewOnly()) return false;
+    if (s.picked.includes(p.id) && s.picked.length > 1) return true;
+    const id = s.selection.id;
+    return !!p.groupId && room.furniture.some((f) => f.groupId === p.groupId && (f.id === id || (s.picked.includes(id) && s.picked.includes(f.id)))) && room.furniture.some((f) => f.groupId === p.groupId && f.id !== p.id);
+  });
   const viewMode = useUIStore((s) => s.viewMode);
   const designLocked = useDesignLock(room).locked;
   const gizmo = useUIStore((s) => s.gizmo);
@@ -278,7 +324,9 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
       ui.setPreview({ id: p.id, xCm: f.xCm, zCm: f.zCm, elevationCm: f.elevationCm, rotationDeg: p.rotationDeg });
       return;
     }
-    const s = dragPlacement(p, live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping, floating: ui.settings.floating });
+    // those going along with it aren't there to line up with
+    const mates = together(live.furniture, p.id, ui.picked).slice(1).map((f) => f.id);
+    const s = dragPlacement(p, mates.length ? { ...live, furniture: live.furniture.filter((f) => !mates.includes(f.id)) } : live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping, floating: ui.settings.floating });
     d.moved = true;
     ui.setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: s.elevationCm, rotationDeg: s.rotationDeg, params: s.params });
     ui.setGuides(s.guides);
@@ -354,7 +402,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
           if (e.delta > 4) return;
           e.stopPropagation();
           if (house) house.onOpen();
-          else if (!tapped(e)) useUIStore.getState().select({ kind: "furniture", id: p.id });
+          else if (!tapped(e)) tapPiece(p.id, e.nativeEvent.shiftKey);
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -379,6 +427,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
             </Standing.Provider>
           </TakenRows.Provider>
         </SafeBoundary>
+        {mate && <MateRing w={p.widthCm} d={p.depthCm} />}
         {!house && <StorageTags p={p} selected={selected} />}
         </group>
       </group>

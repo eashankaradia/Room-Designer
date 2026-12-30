@@ -37,7 +37,7 @@ await page.screenshot({ path: `${shots}/garden-1-new.png` });
 
 // a different fence on every side, then one side of its own with a gate
 await page.getByRole("combobox", { name: "Fence, wall or hedge" }).click();
-await page.getByRole("option", { name: "Slatted fence" }).click();
+await page.getByRole("option", { name: "Slatted fence", exact: true }).click();
 check((await garden()).boundary.style === "slatted" && (await garden()).boundaries.north.style === "house", "changing the fence changes every side but the house");
 await page.getByRole("button", { name: /^East side/ }).click();
 await page.getByTestId("garden-side-inspector").waitFor();

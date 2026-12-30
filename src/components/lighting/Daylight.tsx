@@ -10,7 +10,7 @@ import { bandOf } from "@/lib/lightMap";
 import { pointInRoom } from "@/lib/geometry/shape";
 import { isLight, lightOf } from "@/lib/lighting";
 import { useProjectStore } from "@/lib/store/projectStore";
-import { SEASON_LABEL, compassPoint, daylightLux, glazing, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
+import { DAY_MOMENTS, SEASON_LABEL, compassPoint, daylightLux, glazing, momentHour, planUpBearing, seasonalSun, wallBearing, windowOpenness } from "@/lib/daylight";
 import { editLighting } from "@/lib/lighting";
 import type { ArchitecturalFeature, Room, Season, WallId, WindowDressing } from "@/lib/types";
 import { wallName, wallsOf } from "@/lib/geometry/shape";
@@ -87,7 +87,20 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
         onChange={(season) => apply(season, current.hour)}
         options={(["spring", "summer", "autumn", "winter"] as Season[]).map((v) => ({ value: v, label: SEASON_LABEL[v] }))}
       />
-      {compact ? (
+      {garden && (
+        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Time of day" data-testid="day-moments">
+          {DAY_MOMENTS.map((m) => {
+            const hour = momentHour(current.season, m.id);
+            const on = !!room.lighting.sunTime && Math.abs(current.hour - hour) < 0.2;
+            return (
+              <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => apply(current.season, hour)} className={cx("flex-auto rounded-md border px-1.5 py-1.5 text-[11.5px]", on ? "border-ink bg-panel font-medium text-ink" : "border-line text-ink-soft")}>
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {compact && !garden ? (
         <div className="flex gap-1" role="radiogroup" aria-label="Time of day">
           {TIMES.map((t) => {
             const on = !!room.lighting.sunTime && Math.abs(current.hour - t.hour) < 1.5;
@@ -110,9 +123,9 @@ export function SunTimeSection({ room, compact }: { room: Room; compact?: boolea
         label="Time of day"
         value={current.hour}
         min={5}
-        max={22}
+        max={garden ? 23.5 : 22}
         step={0.5}
-        format={(v) => `${Math.floor(v)}:${v % 1 ? "30" : "00"}`}
+        format={(v) => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, "0")}`}
         onChange={(h) => apply(current.season, h)}
       />
       )}

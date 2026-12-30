@@ -1,4 +1,4 @@
-import { boundaryOf, isGarden } from "./garden/boundaries";
+import { boundaryHeightAt, boundaryOf, isGarden } from "./garden/boundaries";
 import { migrateRoomV5 } from "./designs";
 import { nanoid } from "nanoid";
 import type {
@@ -190,7 +190,7 @@ export function createFeature(
         const w = Math.min(100, len);
         const wood = !["brick", "rendered", "stone", "hedge"].includes(b.style);
         return {
-          id, type, label: `Gate ${count}`, wall, widthCm: w, heightCm: b.heightCm, offsetCm: centred(w),
+          id, type, label: `Gate ${count}`, wall, widthCm: w, heightCm: Math.round(boundaryHeightAt(b, len, centred(w), centred(w) + w)), offsetCm: centred(w),
           elevationCm: 0, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: wood ? b.color : "#8a6a4a",
         };
       }

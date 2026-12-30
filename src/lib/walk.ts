@@ -1,3 +1,4 @@
+import { groundAt } from "./garden/ground";
 import type { ArchitecturalFeature, FurniturePlacement, Room, SavedView } from "./types";
 import { seatsIn, type Seat } from "./furniture/people";
 import { footprintParts } from "./geometry/furniture";
@@ -202,7 +203,9 @@ export function viewThrough(next: Room, twin: ArchitecturalFeature, eyeHeightCm:
   const into = wallToPlan(frame, u, 100);
   const inside = wallToPlan(frame, u, STEP_IN);
   const at = walkFloor(next).nearest(inside) ?? inside;
-  const y = Math.min(eyeHeightCm, next.ceilingHeightCm - 10) / 100;
+  // a terrace outside the door may be raised
+  const under = groundAt(at.x, at.z, next.furniture.filter((f) => f.category === "gardenArea"));
+  const y = (Math.min(eyeHeightCm, next.ceilingHeightCm - 10) + under) / 100;
   const scene = (p: Pt): [number, number, number] => [(p.x - next.lengthCm / 2) / 100, y, (p.z - next.widthCm / 2) / 100];
   return { id: "through", name: "", mode: "walk", projection: "perspective", position: scene(at), target: scene({ x: at.x + into.x - door.x, z: at.z + into.z - door.z }), createdAt: "" };
 }

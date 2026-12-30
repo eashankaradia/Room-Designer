@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock, PenLine } from "lucide-react";
+import { areaOfCm2, edgeOfCm } from "@/lib/geometry/areaShape";
+import { metres, sqm } from "../plan/ShapeDetails";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
 import { StairRailSection } from "./StairRail";
 import { isStairs } from "@/lib/stairwells";
@@ -58,12 +60,21 @@ import { alongWall as pieceAlongWall, seatView, slideAlongWall } from "@/lib/vie
 import { alignAcross, alignUp, centreBetween, gapAbove, gapLeft, gapRight, gapsOf, relationTo, wallContext } from "@/lib/geometry/wallNeighbours";
 import { isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport } from "@/lib/geometry/rest";
-import { BOUNDARIES, boundaryDef, boundaryIn } from "@/lib/garden/boundaries";
+import { BOUNDARIES, BOUNDARY_LIMITS, boundaryDef, boundaryIn, finishesFor } from "@/lib/garden/boundaries";
+import { finishLabel } from "../garden/BoundaryPicker";
 import { gardenItemOf } from "@/lib/garden/items";
 import type { ColourPick } from "@/lib/garden/plants";
 import { ColourChips } from "../garden/BoundaryPicker";
 import { groundOptions } from "../garden/GardenForm";
-import type { BoundaryStyle, FloorMaterialId } from "@/lib/types";
+import { GardenLookSection, GrowthSection, PlantMoreSection, TogetherSection } from "../garden/PlantSections";
+import { deleteTogether, duplicateTogether } from "./together";
+import { EdgingFields, LayingFields } from "../garden/LayingSection";
+import { gardenLampOf } from "@/lib/garden/lamps";
+import { TimerFields } from "../garden/TimerFields";
+import { TerrainSection } from "../garden/TerrainSection";
+import { isGarden } from "@/lib/garden/boundaries";
+import { isLaid } from "@/lib/garden/laying";
+import type { BoundaryFinish, BoundaryStyle, FloorMaterialId } from "@/lib/types";
 import { openWallFlat } from "../viewport/openWallFlat";
 import { seatsIn } from "@/lib/furniture/people";
 import { DEFAULT_HAIR, DEFAULT_SKIN, HAIR_COLOURS, SKIN_TONES, formatFeetInches, fromFeetInches, isChild, personSize, toFeetInches } from "@/lib/people/figure";
@@ -75,7 +86,7 @@ import { useDesignLock } from "../household/Whose";
 const norm = (d: number) => Math.round((((d % 360) + 360) % 360) * 10) / 10;
 
 export function FurnitureInspector({ room, item: f }: { room: Room; item: FurniturePlacement }) {
-  const { updateFurniture, duplicateFurniture, deleteFurniture } = useProjectStore.getState();
+  const { updateFurniture } = useProjectStore.getState();
   const select = useUIStore((s) => s.select);
   const set = (patch: Partial<FurniturePlacement>) => updateFurniture(room.id, f.id, patch);
   const setParams = (patch: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => {
@@ -115,6 +126,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           f,
           setParams,
           locked,
+          onOwnShape: () => useUIStore.getState().editArea({ id: f.id }, "shape"),
           onTvMount: (m) => set(mountTvAs(f, room, m)),
           // a light you put up shines, even if the room's lights were dimmed to nothing
           onNewLight: () => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true),
@@ -197,6 +209,16 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => resize({ depthCm })} />
           <NumberField label="Height" value={f.heightCm} disabled={locked || isStairs(f)} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
         </div>
+        {f.category === "gardenArea" && f.params.area !== "steppingStones" && f.params.area !== "steps" && (
+          <div className="mt-2.5 space-y-2">
+            <p className="text-[12.5px] tabular-nums text-ink-soft" data-testid="area-size">
+              <span className="font-semibold text-ink">{sqm(areaOfCm2(f))}</span> · {metres(edgeOfCm(f))} round the edge
+            </p>
+            <Button size="sm" className="w-full" disabled={locked} onClick={() => useUIStore.getState().editArea({ id: f.id }, "shape")}>
+              <PenLine className="h-3.5 w-3.5" /> Change its shape
+            </Button>
+          </div>
+        )}
         {sizeable && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <Button size="sm" disabled={locked} onClick={() => set(scaled(f, 1 / 1.1))}>Smaller</Button>
@@ -212,6 +234,15 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       {design && <Section title="Design">{design}</Section>}
 
+      <TerrainSection f={f} set={set} locked={locked} />
+      {f.category === "garden" && f.modelKind !== "manufacturer" && (
+        <>
+          <GrowthSection f={f} set={set} locked={locked} />
+          <GardenLookSection f={f} set={set} locked={locked} />
+          <PlantMoreSection room={room} f={f} locked={designLock.locked} />
+        </>
+      )}
+      <TogetherSection room={room} f={f} />
       {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
       <StorageSection room={room} item={f} />
@@ -258,11 +289,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           <NumberField label="X (from west wall)" hint="centre" value={f.xCm} disabled={locked} min={-2000} max={7000} onCommit={(xCm) => set({ xCm })} />
           <NumberField label="Z (from north wall)" hint="centre" value={f.zCm} disabled={locked} min={-2000} max={7000} onCommit={(zCm) => set({ zCm })} />
           <NumberField
-            label="Height off floor"
+            label={isGarden(room) ? "Height off the lawn" : "Height off floor"}
             hint={rests ? "rests on what's under it" : undefined}
             value={f.elevationCm}
             disabled={locked || rests}
-            min={0}
+            min={isGarden(room) ? -300 : 0}
             max={room.ceilingHeightCm}
             onCommit={(elevationCm) => set({ elevationCm })}
           />
@@ -335,10 +366,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       <div className="flex gap-2 px-4 py-4">
         <Button
           size="sm"
-          onClick={() => {
-            const id = duplicateFurniture(room.id, f.id);
-            if (id) select({ kind: "furniture", id });
-          }}
+          onClick={() => duplicateTogether(room.id, f.id)}
         >
           <Copy className="h-3.5 w-3.5" /> Duplicate
         </Button>
@@ -347,7 +375,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
           variant="danger"
           disabled={locked}
           onClick={() => {
-            deleteFurniture(room.id, f.id);
+            deleteTogether(room.id, f.id);
             select({ kind: "room" });
           }}
         >
@@ -382,6 +410,8 @@ function PieceDetails({ children }: { children: React.ReactNode }) {
 function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Partial<FurniturePlacement>) => void; roomId: string }) {
   const light = lightOf(f);
   const kind = lampOf(f);
+  const outdoors = useProjectStore((s) => s.rooms.some((r) => r.id === roomId && isGarden(r)));
+  const aims = gardenLampOf(f)?.aims;
   const setLight = (patch: Partial<typeof light>) => set({ light: { ...light, ...patch } });
   return (
     <Section title="Light">
@@ -396,6 +426,14 @@ function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Part
             <NumberField label="Tilt" unit="°" hint="towards the front" value={light.tiltDeg ?? 0} min={-60} max={60} onCommit={(tiltDeg) => setLight({ tiltDeg })} />
           </>
         )}
+        {(aims || kind === "fenceLight" || kind === "pathLight") && (
+          <NumberField label="Beam angle" unit="°" hint="how wide it spreads" value={light.beamDeg ?? LAMP_META[kind].beamDeg ?? 40} min={10} max={kind === "pathLight" ? 160 : 120} onCommit={(beamDeg) => setLight({ beamDeg })} />
+        )}
+        {aims && (
+          <NumberField label="Tilt" unit="°" hint={aims === "up" ? "0 = straight up" : "0 = straight down"} value={light.tiltDeg ?? 0} min={-90} max={90} onCommit={(tiltDeg) => setLight({ tiltDeg })} />
+        )}
+        {aims && <p className="-mt-2 text-[11px] text-muted">It tilts towards its front. Turn it with Rotate to aim it.</p>}
+        {outdoors && <TimerFields light={light} set={setLight} onAll={() => useProjectStore.getState().timeLights(roomId, light.timer)} />}
         {kind === "strip" && (
           <Row label="Shines">
             <Segmented<string>
@@ -454,21 +492,37 @@ export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOwnShape }: { /** Shape a garden area on the plan. */ onOwnShape?: () => void; f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
   if (f.category === "gardenArea") {
     if (p.area !== "flowerBed" && p.area !== "pond")
-      rows.push(<Select<FloorMaterialId> key="ground" label="Made of" value={p.ground ?? "sandstone-paving"} disabled={locked} onChange={(ground) => setParams({ ground })} options={groundOptions} />);
-    if (p.area !== "steppingStones")
+      rows.push(<Select<FloorMaterialId> key="ground" label="Made of" value={p.ground ?? "sandstone-paving"} disabled={locked} onChange={(ground) => setParams({ ground, laying: undefined })} options={groundOptions} />);
+    if (p.area === "steps")
       rows.push(
         <Row key="shape" label="Shape">
-          <Segmented ariaLabel="Shape" value={p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect") => setParams({ shape }))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Round" }]} />
+          <Segmented ariaLabel="Shape" value={p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect") => setParams({ shape }))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Curved" }]} />
         </Row>,
       );
+    else if (p.area !== "steppingStones")
+      rows.push(
+        <Row key="shape" label="Shape">
+          <Segmented ariaLabel="Shape" value={p.outline ? "own" : p.shape === "round" ? "round" : "rect"} onChange={guard((shape: "round" | "rect" | "own") => (shape === "own" ? onOwnShape?.() : setParams({ shape, outline: undefined })))} options={[{ value: "rect", label: "Straight" }, { value: "round", label: "Round" }, ...(onOwnShape || p.outline ? [{ value: "own" as const, label: "Your own" }] : [])]} />
+        </Row>,
+      );
+    if (p.area === "flowerBed")
+      rows.push(
+        <Select<FloorMaterialId> key="bed" label="Covered with" value={p.ground ?? "soil"} disabled={locked} onChange={(ground) => setParams({ ground, laying: undefined })} options={groundOptions.filter((g) => ["soil", "bark", "gravel", "decorative-stone"].includes(g.value))} />,
+      );
+    if (p.area !== "pond") {
+      const ground = p.ground ?? (p.area === "flowerBed" ? "soil" : "sandstone-paving");
+      rows.push(<LayingFields key={`laying-${ground}`} ground={ground} value={p.laying} disabled={locked} edges={p.area !== "steps"} colourOnly={p.area === "steppingStones"} onChange={(laying) => setParams({ laying })} />);
+      if (p.area === "flowerBed" || (p.area !== "steppingStones" && p.area !== "steps" && !p.terrain && (p.sideWall ?? "none") === "none" && !isLaid(ground) && ground !== "tarmac" && ground !== "resin-gravel"))
+        rows.push(<EdgingFields key="edging" value={p.bedEdge ?? (p.area === "flowerBed" ? (p.shape === "round" && !p.outline ? "brick" : "timber") : undefined)} color={p.bedEdgeColor} disabled={locked} onChange={setParams} />);
+    }
   }
-  if (f.category === "gardenWall")
+  if (f.category === "gardenWall") {
     rows.push(
       <Select<BoundaryStyle>
         key="style"
@@ -477,11 +531,15 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         disabled={locked}
         onChange={(boundary) => {
           const def = boundaryDef(boundary);
-          setParams({ boundary }, { depthCm: def.thicknessCm, heightCm: boundaryIn(boundary, { style: p.boundary ?? "closeboard", heightCm: f.heightCm, color: "" }).heightCm, color: def.color, accentColor: def.color, name: def.name });
+          setParams({ boundary, boundaryFinish: undefined, endHeightCm: undefined }, { depthCm: def.thicknessCm, heightCm: boundaryIn(boundary, { style: p.boundary ?? "closeboard", heightCm: f.heightCm, color: "" }).heightCm, color: def.color, accentColor: def.color, name: def.name });
         }}
         options={BOUNDARIES.filter((b) => b.freestanding).map((b) => ({ value: b.id, label: b.name, group: b.group, swatch: b.color }))}
       />,
     );
+    const finishes = finishesFor(p.boundary ?? "closeboard");
+    if (finishes.length) rows.push(<Select<BoundaryFinish> key="finish" label={finishLabel(p.boundary ?? "closeboard")} value={p.boundaryFinish ?? finishes[0].id} disabled={locked} onChange={(boundaryFinish) => setParams({ boundaryFinish })} options={finishes.map((o) => ({ value: o.id, label: o.name }))} />);
+    rows.push(<NumberField key="end" label="Height at the far end" hint="steps up or down to it" value={p.endHeightCm ?? f.heightCm} {...BOUNDARY_LIMITS} disabled={locked} onCommit={(h) => setParams({ endHeightCm: h === f.heightCm ? undefined : h })} />);
+  }
   if (f.category === "sofa" || f.category === "armchair") {
     const corner = f.category === "sofa" ? p.corner ?? "none" : "none";
     const lay = sofaLayout({ ...f, widthCm: "widthCm" in f ? (f as FurniturePlacement).widthCm : 200 } as FurniturePlacement);

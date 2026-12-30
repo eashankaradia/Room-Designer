@@ -81,7 +81,7 @@ export function Walker({ p, onSelect }: { p: FurniturePlacement; onSelect: () =>
   return (
     <group
       ref={group}
-      position={[p.xCm, 0, p.zCm]}
+      position={[p.xCm, p.params.pose === "sit" ? 0 : p.elevationCm, p.zCm]}
       name={`furniture-${p.id}`}
       onClick={(e) => {
         if (e.delta > 4) return;

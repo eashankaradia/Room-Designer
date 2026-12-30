@@ -12,6 +12,7 @@ import type { Pt } from "@/lib/geometry/shape";
 import { isCandle } from "@/lib/roomControls";
 import { isOn } from "@/lib/furniture/switches";
 import { stirAir } from "@/lib/furniture/air";
+import { groundAt } from "@/lib/garden/ground";
 import { touchShadows } from "./redraw";
 
 const KEYS: Record<string, WalkMove> = {
@@ -107,7 +108,11 @@ export function WalkControls({ room }: { room: Room }) {
     room.wells?.up.map((w) => w.parts),
     room.furniture.map((f) => [f.id, f.category, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, { ...f.params, on: undefined, tvOn: undefined, drawn: undefined, doorsOpen: undefined }]),
   ]);
-  const ground = React.useMemo(() => ({ room, floor: walkFloor(room) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ground = React.useMemo(() => {
+    const areas = room.furniture.filter((f) => f.category === "gardenArea");
+    // in a garden your eyes go up and down with the ground you are on
+    return { room, floor: walkFloor(room), eyes: (q: Pt) => eyeCm + (areas.length ? groundAt(q.x, q.z, areas) : 0) };
+  }, [key, eyeCm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const candles = React.useRef<Pt[]>([]);
   React.useEffect(() => void (candles.current = room.furniture.filter((f) => isCandle(f) && isOn(f)).map((f) => ({ x: f.xCm, z: f.zCm }))), [room.furniture]);
@@ -152,7 +157,7 @@ export function WalkControls({ room }: { room: Room }) {
       useUIStore.getState().clearPendingView();
     } else {
       const start = startSpot(room, floor);
-      Object.assign(me.current, { x: start?.x ?? room.lengthCm / 2, z: start?.z ?? room.widthCm / 2, y: eyeCm, yaw: start?.heading ?? 0, pitch: 0 });
+      Object.assign(me.current, { x: start?.x ?? room.lengthCm / 2, z: start?.z ?? room.widthCm / 2, y: ground.eyes(start ?? { x: room.lengthCm / 2, z: room.widthCm / 2 }), yaw: start?.heading ?? 0, pitch: 0 });
     }
     invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,7 +218,7 @@ export function WalkControls({ room }: { room: Room }) {
       if (!s) return;
       const at = ground.floor.nearest(s.stand) ?? s.stand;
       const { yaw } = me.current;
-      go([], { ...at, y: eyeCm, yaw, pitch: 0 }, leaveSeat);
+      go([], { ...at, y: ground.eyes(at), yaw, pitch: 0 }, leaveSeat);
     };
     walker.sit = (pieceId) => {
       const from = seat.current;
@@ -383,8 +388,14 @@ export function WalkControls({ room }: { room: Room }) {
     if (trip.current || seat.current) g.x = g.z = 0;
     walker.busy = !!trip.current?.to;
     g.resting = !walker.held.size && !walker.owed.size && !trip.current && !g.level && !g.x && !g.z && !g.yaw && !g.pitch && !g.toYaw && !g.toPitch;
+    if (!seat.current && !trip.current?.to) {
+      const y = viewHeight.current ?? ground.eyes(m);
+      // up and down steps as smoothly as you walk
+      const by = viewHeight.current === null && Math.abs(y - m.y) < 60 ? (y - m.y) * Math.min(1, dt * 9) : y - m.y;
+      m.y = Math.abs(y - m.y - by) < 0.3 ? y : m.y + by;
+      if (m.y !== y) g.resting = false;
+    }
     if (!g.resting) invalidate();
-    if (!seat.current && !trip.current?.to) m.y = viewHeight.current ?? eyeCm;
     camera.position.set((m.x - room.lengthCm / 2) / CM_PER_UNIT, m.y / CM_PER_UNIT, (m.z - room.widthCm / 2) / CM_PER_UNIT);
     camera.rotation.set(-m.pitch, -m.yaw, 0, "YXZ");
   });
@@ -392,7 +403,7 @@ export function WalkControls({ room }: { room: Room }) {
   const travel = (m: Pose, t: Trip, dt: number) => {
     let left = t.speed * dt;
     // up from another seat first
-    if (t.way.length && t.to) m.y += (eyeCm - m.y) * Math.min(1, dt * 6);
+    if (t.way.length && t.to) m.y += (ground.eyes(m) - m.y) * Math.min(1, dt * 6);
     while (t.way.length && left > 0) {
       const next = t.way[0];
       const d = Math.hypot(next.x - m.x, next.z - m.z);

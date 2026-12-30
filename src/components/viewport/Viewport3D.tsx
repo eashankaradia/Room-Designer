@@ -11,7 +11,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { isCandle } from "@/lib/roomControls";
-import { useUIStore } from "@/lib/store/uiStore";
+import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, ViewOutside } from "./garden/OutdoorLight";
@@ -89,6 +89,8 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   const garden = isGarden(room);
   const walking = useUIStore((s) => s.viewMode === "walk");
   const live = useUIStore((s) => s.live);
+  // showing a garden off: as sharp as the screen, except on phones and tablets, which have the least to spare
+  const sharp = useUIStore((s) => !!s.presenting) && !window.matchMedia?.("(pointer: coarse)").matches;
   const outdoor = outdoorColours(room.lighting.daylight, live ? (settings.realisticLighting ? "#1c2338" : "#39456b") : undefined);
   const { canvasKey, watch } = useContextRecovery();
   return (
@@ -99,7 +101,7 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       frameloop={paused ? "never" : rendering ? "always" : "demand"}
       // "percentage" is what three.js draws for "soft" too, after marking every material as changed, on every edit
       shadows={settings.shadows || rendering ? "percentage" : false}
-      dpr={settings.quality === "high" ? [1, 2] : [1, 1.5]}
+      dpr={settings.quality === "high" || sharp ? [1, 2] : [1, 1.5]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       events={visiblePointerEvents}
       onPointerMissed={(e) => e.button === 0 && select(null)}
@@ -460,7 +462,7 @@ function Cameras({ room }: { room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const projection = useUIStore((s) => s.projection);
   const flat = useUIStore((s) => !!s.wallFlat);
-  const live = useUIStore((s) => s.live);
+  const looking = useUIStore(onlyLooking);
   const ortho = viewMode === "top" || (projection === "orthographic" && viewMode !== "walk");
   return (
     <>
@@ -472,7 +474,7 @@ function Cameras({ room }: { room: Room }) {
       {viewMode === "walk" ? (
         <>
           <WalkControls room={room} />
-          {!live && <WalkHands room={room} />}
+          {!looking && <WalkHands room={room} />}
         </>
       ) : (
         <OrbitControls

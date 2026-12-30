@@ -1,3 +1,4 @@
+import { gardenLampPresets } from "../garden/lamps";
 import { mediaWallPresets } from "./mediaWallDesigns";
 import { monitorSize } from "./screens";
 import { tvSize } from "./tvSize";
@@ -275,6 +276,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "garden-light-lantern", name: "Lantern", category: "lighting", widthCm: 20, depthCm: 20, heightCm: 38, color: "#2b2c2d", accentColor: "#ffd9a0", params: { lamp: "lantern" } },
   { id: "garden-light-wall", name: "Outdoor wall light", category: "lighting", widthCm: 14, depthCm: 16, heightCm: 26, elevationCm: 165, color: "#2b2c2d", accentColor: "#fff1d6", params: { lamp: "wall" } },
   { id: "garden-light-fire", name: "Fire pit", category: "lighting", widthCm: 80, depthCm: 80, heightCm: 38, color: "#4a4643", accentColor: "#ff9a3c", params: { lamp: "firePit", shape: "round" } },
+  ...gardenLampPresets(),
   { id: "person-girl", name: "Girl", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#b7685c", accentColor: "#36465c", params: { pose: "walk", figure: "girl" } },
   { id: "person-walking", name: "Guy", category: "person", widthCm: 51, depthCm: 30, heightCm: 177.8, color: "#5f7f8f", accentColor: "#3a3d44", params: { pose: "walk", figure: "guy" } },
   { id: "person-girl-standing", name: "Girl standing still", category: "person", widthCm: 47, depthCm: 28, heightCm: 165.1, color: "#6f8a6b", accentColor: "#2f3640", params: { pose: "stand", figure: "girl" } },
@@ -292,7 +294,7 @@ export function newLight(params: ProceduralParams): LightSettings {
 /** Goes on a wall rather than standing on the floor or hanging from the ceiling. */
 export function hangsOnWall(preset: Pick<FurniturePreset, "id" | "category" | "params">): boolean {
   const { lamp, mount, tvMount } = preset.params;
-  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
+  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || lamp === "fenceLight" || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
 }
 
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */

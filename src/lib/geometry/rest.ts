@@ -5,7 +5,9 @@ import { takesTv } from "../furniture/tvPlaces";
 import { stairLayout } from "../furniture/stairs";
 import { footprint, footprintParts, partsOverlap, type Polygon } from "./furniture";
 import { isWallPiece } from "./drag";
-import { groundUnder } from "../garden/ground";
+import { baseUnder, groundUnder } from "../garden/ground";
+import { GROUND_LAMPS } from "../garden/lamps";
+import { sizeOf } from "../garden/terrain";
 import { isShelving, openSpaces } from "../furniture/shelving";
 import { hasInside, onAShelf, shelfUnder, shelvesAt, standSpaces } from "./shelves";
 import { localRectToPlan } from "./furniture";
@@ -33,7 +35,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 export function needsSupport(p: Pick<FurniturePlacement, "category" | "params" | "heightCm">): boolean {
   if (isWallPiece(p)) return false;
   if (p.category === "curtains" || p.category === "person" || p.category === "gardenArea") return false;
-  if (p.category === "lighting") return ["table", "floor", "bollard", "lantern", "festoon", "firePit"].includes(p.params.lamp ?? "");
+  if (p.category === "lighting") return p.params.lamp === "table" || p.params.lamp === "floor" || GROUND_LAMPS.has(p.params.lamp ?? "");
   if (p.category === "appliance" && p.params.appliance === "extractor") return false;
   if (p.params.hanging) return false;
   return true;
@@ -121,22 +123,25 @@ export function restHeight(p: FurniturePlacement, others: FurniturePlacement[], 
   return r1(best);
 }
 
+/** Lower than this, a thing isn't on top of `t`: the floor, or the bottom of a hollow in the garden that `t` stands in. */
+const lowest = (t: FurniturePlacement) => 1 + Math.min(0, t.elevationCm);
+
 /** Is `a` standing on `b` (directly or on something that is)? */
 function restsOn(a: FurniturePlacement | undefined, b: FurniturePlacement, all: FurniturePlacement[], depth = 0): boolean {
-  if (!a || depth > 6 || a.elevationCm < 1) return false;
+  if (!a || depth > 6 || a.elevationCm < lowest(b)) return false;
   return directRiders(b, all).some((r) => r.id === a.id || restsOn(a, r, all, depth + 1));
 }
 
 /** Pieces standing right on top of `t` (their base is at its top). */
 function directRiders(t: FurniturePlacement, all: FurniturePlacement[]): FurniturePlacement[] {
-  if (isShelving(t)) return all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= 1 && !!shelfUnder(r, t));
-  const within = hasInside(t) ? all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= 1 && onAShelf(r, t)) : [];
+  if (isShelving(t)) return all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= lowest(t) && !!shelfUnder(r, t));
+  const within = hasInside(t) ? all.filter((r) => r.id !== t.id && needsSupport(r) && r.elevationCm >= lowest(t) && onAShelf(r, t)) : [];
   if (!(isSurface(t) || takesTv(t) || t.category === "staircase") || (isWallPiece(t) && !takesTv(t))) return within;
   const parts = footprintParts(t);
   const top = t.elevationCm + restingTop(t);
   return all.filter((r) => {
     if (within.includes(r)) return true;
-    if (r.id === t.id || !needsSupport(r) || r.elevationCm < 1 || (t.category !== "staircase" && !isSurface(t, r))) return false;
+    if (r.id === t.id || !needsSupport(r) || r.elevationCm < lowest(t) || (t.category !== "staircase" && !isSurface(t, r))) return false;
     const dot = [footprint({ xCm: r.xCm, zCm: r.zCm, widthCm: 2, depthCm: 2, rotationDeg: 0 })];
     if (t.category === "staircase") {
       return stairLayout(t).treads.some((tr) => Math.abs(t.elevationCm + tr.top - r.elevationCm) < 1.5 && partsOverlap(dot, [treadPolygon(t, tr)]));
@@ -203,7 +208,7 @@ export function moveResting(furniture: FurniturePlacement[], id: string, patch: 
     if (!ride.has(f.id)) return f;
     const local = rot(f.xCm - old.xCm, f.zCm - old.zCm, -old.rotationDeg);
     const w = rot(local.x, local.z, next.rotationDeg);
-    return { ...f, xCm: r1(next.xCm + w.x), zCm: r1(next.zCm + w.z), rotationDeg: r1((((f.rotationDeg + dRot) % 360) + 360) % 360), elevationCm: r1(Math.max(0, f.elevationCm + rise(f.id))) };
+    return { ...f, xCm: r1(next.xCm + w.x), zCm: r1(next.zCm + w.z), rotationDeg: r1((((f.rotationDeg + dRot) % 360) + 360) % 360), elevationCm: r1(Math.max(Math.min(0, next.elevationCm), f.elevationCm + rise(f.id))) };
   });
   // carried things that no longer fit on it (it got smaller) and things it held up with others settle where they are
   for (const r of [...loose, ...ride.values()]) {
@@ -214,16 +219,43 @@ export function moveResting(furniture: FurniturePlacement[], id: string, patch: 
   return stayOnGround(furniture, out, next);
 }
 
+/** Does it stand on the garden's ground, going up and down with it? */
+const onFoot = (f: FurniturePlacement) => needsSupport(f) || (f.category === "person" && f.params.pose !== "sit");
+
+/**
+ * Areas laid on a raised terrace, in a hollow or on a slope keep lying on it
+ * when it changes or they are moved about on it.
+ */
+function settleAreas(before: FurniturePlacement[], after: FurniturePlacement[]): FurniturePlacement[] {
+  const areas = after.filter((f) => f.category === "gardenArea").sort((a, b) => sizeOf(b) - sizeOf(a));
+  let out = after;
+  for (const { id } of areas) {
+    const was = before.find((f) => f.id === id);
+    const now = out.find((f) => f.id === id)!;
+    if (!was || was.elevationCm !== now.elevationCm || Math.abs(was.elevationCm - baseUnder(was, before)) > 0.6) continue;
+    const h = baseUnder(now, out);
+    if (Math.abs(h - now.elevationCm) > 0.05) out = out.map((f) => (f.id === id ? { ...f, elevationCm: h } : f));
+  }
+  return out;
+}
+
 /** After a patio or deck is moved or changed, whatever was standing on the ground stands on the ground as it is now. */
 function stayOnGround(before: FurniturePlacement[], after: FurniturePlacement[], area: Pick<FurniturePlacement, "category">): FurniturePlacement[] {
   if (area.category !== "gardenArea") return after;
-  let out = after;
+  let out = settleAreas(before, after);
   for (const f of before) {
-    if (!needsSupport(f) || Math.abs(f.elevationCm - groundUnder(f, before)) > 1) continue;
+    if (!onFoot(f) || Math.abs(f.elevationCm - groundUnder(f, before)) > 1) continue;
     const g = groundUnder(f, out);
     if (Math.abs(g - f.elevationCm) > 0.05) out = moveResting(out, f.id, { elevationCm: g });
   }
   return out;
+}
+
+/** Lay a new area in the garden: on top of the terrace or in the hollow it lies in, with whatever stands there standing on it. */
+export function addResting(furniture: FurniturePlacement[], item: FurniturePlacement): FurniturePlacement[] {
+  if (item.category !== "gardenArea") return [...furniture, item];
+  const laid = item.elevationCm ? item : { ...item, elevationCm: baseUnder(item, furniture) };
+  return stayOnGround(furniture, [...furniture, laid], laid);
 }
 
 /** Take a piece away; anything standing on it drops onto what is under it. */
