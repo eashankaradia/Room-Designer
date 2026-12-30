@@ -7,6 +7,7 @@ import { turnSitters } from "../furniture/swivel";
 import { isViewOnly, viewerMay, viewerPass } from "../share/viewOnly";
 import { temporal } from "zundo";
 import { changeRoom, type RoomChange } from "../roomControls";
+import { connected, withRisenStairs } from "../stairwells";
 import * as D from "../designs";
 import { markBought, unmarkBought, type BeforeBought } from "../shopping";
 import type { DesignSource } from "../designs";
@@ -534,7 +535,9 @@ export const useProjectStore = create<ProjectState>()(
           set((s) => ({ rooms: mapRoom(s.rooms, roomId, (r) => ({ ...r, furniture: [...r.furniture, ...items.map((i) => D.asAdded(r, i))] })) })),
         updateFurniture: (roomId, id, patch, also) =>
           viewerMayIf(!also && onlyTvSwitch(get().rooms, roomId, id, patch), set, (s) => ({
-            rooms: mapRoom(s.rooms, roomId, (was) => {
+            rooms: mapRoom(s.rooms, roomId, (saved) => {
+              // things on the stairs stand on the steps as they are drawn
+              const was = withRisenStairs(saved, s.rooms);
               const r = also ? { ...was, furniture: withAlso(was.furniture, also) } : was;
               return {
               ...r,
@@ -656,8 +659,9 @@ export function migrateRoomV4(r: Room): Room {
   };
 }
 
+/** The room that is open, with its stairs joined to the floors above and below. */
 export const useActiveRoom = () =>
-  useProjectStore((s) => s.rooms.find((r) => r.id === s.activeRoomId) ?? null);
+  useProjectStore((s) => connected(s.rooms).find((r) => r.id === s.activeRoomId) ?? null);
 
 /**
  * Live edits (dragging, gizmo transforms) update the 3D objects directly and are

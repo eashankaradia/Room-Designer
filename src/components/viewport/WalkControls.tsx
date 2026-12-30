@@ -104,6 +104,7 @@ export function WalkControls({ room }: { room: Room }) {
   const key = JSON.stringify([
     room.id, room.lengthCm, room.widthCm, room.shape,
     room.features.map((f) => ("dressing" in f ? { ...f, dressing: undefined } : f)),
+    room.wells?.up.map((w) => w.parts),
     room.furniture.map((f) => [f.id, f.category, f.xCm, f.zCm, f.elevationCm, f.rotationDeg, f.widthCm, f.depthCm, f.heightCm, { ...f.params, on: undefined, tvOn: undefined, drawn: undefined, doorsOpen: undefined }]),
   ]);
   const ground = React.useMemo(() => ({ room, floor: walkFloor(room) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps

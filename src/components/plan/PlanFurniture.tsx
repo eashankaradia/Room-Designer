@@ -248,7 +248,13 @@ export function PlanPiece({ p, selected, severity, px, showLabel, within }: { p:
         if (!a || !b) return;
         const c = (t: typeof a): [number, number] => [(t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2];
         if (i === 0) pts.push(f.dir.z !== 0 ? [c(a)[0], a.z1] : [a.x1, c(a)[1]]);
-        else pts.push(c(lay.treads.find((t) => t.landing)!));
+        else {
+          // over the landing in line with each flight, so a half turn goes out and back
+          const landing = c(lay.treads.find((t) => t.landing)!);
+          const was = pts[pts.length - 1];
+          if (f.dir.z !== 0) pts.push([was[0], landing[1]], [c(a)[0], landing[1]]);
+          else pts.push(landing);
+        }
         pts.push(c(b));
       });
       const last = pts[pts.length - 1];
