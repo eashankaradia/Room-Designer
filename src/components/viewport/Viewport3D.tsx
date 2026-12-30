@@ -41,9 +41,10 @@ import { WalkControls } from "./WalkControls";
 import { WalkHands, sceneName } from "./WalkHands";
 import { Outline } from "./outline";
 import { targetKey } from "@/lib/interactions";
+import { walkLens } from "@/lib/walk";
 import { useWalkStore } from "@/lib/store/walkStore";
 import { SideVision } from "./sideVision";
-import { DrawOnChange, SmoothRender, SteadyCoast, useSettledShadows } from "./redraw";
+import { DrawOnChange, SmoothRender, SteadyCoast, SteadyEye, useSettledShadows } from "./redraw";
 
 RectAreaLightUniformsLib.init();
 
@@ -124,13 +125,14 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
       <Handles />
       <DrawOnChange paused={paused} />
       <SteadyCoast />
+      <SteadyEye />
       <EaseLights />
       <Screens />
       {rendering ? <RenderJob scale={render.scale} outdoors={garden} /> : <ViewRender />}
       <Cameras room={room} everything={everything} />
       {garden ? (
         <group position={everything ? [everything.target[0], 0, everything.target[2]] : [0, 0, 0]}>
-          <OutdoorLighting room={room} sky={settings.sky} open={walking} spanM={everything?.radius} />
+          <OutdoorLighting room={room} sky={settings.sky} open={walking} trees={walking} spanM={everything?.radius} />
         </group>
       ) : <Lighting room={room} realistic={settings.realisticLighting} />}
       {/* standing in a room, the windows look out on a real sky; from above, a plain backdrop keeps the plan clear */}
@@ -473,13 +475,14 @@ function Cameras({ room, everything }: { room: Room; everything: Everything }) {
   const projection = useUIStore((s) => s.projection);
   const flat = useUIStore((s) => !!s.wallFlat);
   const looking = useUIStore(onlyLooking);
+  const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
   const ortho = viewMode === "top" || (projection === "orthographic" && viewMode !== "walk");
   return (
     <>
       {ortho ? (
         <OrthographicCamera makeDefault near={0.1} far={400} position={[10, 10, 10]} zoom={60} />
       ) : (
-        <PerspectiveCamera makeDefault fov={viewMode === "walk" ? 70 : 45} near={0.05} far={400} position={[8, 8, 8]} />
+        <PerspectiveCamera makeDefault fov={viewMode === "walk" ? walkLens(aspect) : 45} near={0.05} far={400} position={[8, 8, 8]} />
       )}
       {viewMode === "walk" ? (
         <>

@@ -6,7 +6,7 @@ import { pointInPolygon } from "../src/lib/geometry/shape";
 import { inTheWay } from "../src/lib/people/floor";
 import type { FurniturePlacement, Room } from "../src/lib/types";
 import { seatView } from "../src/lib/views";
-import { SIGHT, buried, headingTo, inSight, seatOfView, seatToTake, sitPlaces, startSpot, step, turnBetween, walkFloor } from "../src/lib/walk";
+import { SIGHT, buried, headingTo, inSight, seatOfView, seatToTake, sitPlaces, startSpot, step, turnBetween, walkFloor, walkLens } from "../src/lib/walk";
 
 const room = (furniture: FurniturePlacement[] = [], size: Partial<Room> = {}): Room => ({ ...createRoom("p", { ...DEFAULT_ROOM_INPUT, name: "Lounge", lengthCm: 500, widthCm: 400 }), ...size, furniture });
 const piece = (id: string, xCm: number, zCm: number, more: Partial<FurniturePlacement> = {}): FurniturePlacement => ({ ...placementFromPreset(PRESETS.find((p) => p.id === id)!, room()), id: more.id ?? id, xCm, zCm, ...more });
@@ -108,4 +108,14 @@ it("sees about 200 degrees across and 130 up and down", () => {
   expect(inSight(0, -65)).toBe(true);
   expect(inSight(90, 50)).toBe(false);
   expect(SIGHT.side).toBe(100);
+});
+
+describe("the lens of a walk", () => {
+  const across = (aspect: number) => (2 * Math.atan(Math.tan((walkLens(aspect) * Math.PI) / 360) * aspect) * 180) / Math.PI;
+  it("stays as it was on a phone held upright", () => expect(walkLens(390 / 780)).toBe(70));
+  it("doesn't stretch what is near the edges of a wide screen", () => {
+    expect(across(16 / 9)).toBeCloseTo(84, 0);
+    expect(across(4 / 3)).toBeLessThan(85);
+  });
+  it("still shows a good part of the room from top to bottom on a very wide one", () => expect(walkLens(4)).toBe(50));
 });

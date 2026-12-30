@@ -398,7 +398,8 @@ export function WalkControls({ room }: { room: Room }) {
     if (!g.resting) invalidate();
     camera.position.set((m.x - room.lengthCm / 2) / CM_PER_UNIT, m.y / CM_PER_UNIT, (m.z - room.widthCm / 2) / CM_PER_UNIT);
     camera.rotation.set(-m.pitch, -m.yaw, 0, "YXZ");
-  });
+    // like the other controls, before anything is drawn from there (see SteadyEye)
+  }, -1);
 
   const travel = (m: Pose, t: Trip, dt: number) => {
     let left = t.speed * dt;

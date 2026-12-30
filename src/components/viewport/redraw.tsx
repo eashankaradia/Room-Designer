@@ -77,6 +77,19 @@ export function SteadyCoast() {
   return null;
 }
 
+/** When, in each frame, what depends on where you look from is worked out: after the controls have moved the camera (-1) and SteadyEye, before what is seen through windows is drawn (0). */
+export const ONCE_MOVED = -0.5;
+/**
+ * What is seen through doors and windows is drawn before the room is. three.js
+ * only takes in where the camera has moved to as it draws the room, so the view
+ * outside was always one picture behind and slid about in its frame as you
+ * turned: take it in as soon as the controls have moved it.
+ */
+export function SteadyEye() {
+  useFrame(({ camera }) => camera.updateMatrixWorld(), -0.75);
+  return null;
+}
+
 /* --------------------------------- Shadows -------------------------------- */
 
 let shadowStamp = 0;
