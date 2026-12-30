@@ -156,7 +156,7 @@ function drawFold(k: DressKit, s: Slot, l: Of<"fold">, paint: Paint) {
       const h = Math.min(layers * l.h, s.clear - 0.5);
       let y = s.y;
       for (let i = 0; i < layers; i++) {
-        foldedStack(k, x + (i ? k.between(-0.4, 0.4) : 0), y, s.z1 - 1 - d / 2, w - 0.6, d, Math.min(l.h, h), () => ({ mat: "cloth", color: paint(n * 2 + i) }));
+        foldedStack(k, x + (i ? k.between(-0.4, 0.4) : 0), y, s.z1 - 1 - d / 2, w - 0.6, d, Math.min(l.h, h), () => ({ mat: (n + i) % 2 ? "woven" : "knit", color: paint(n * 2 + i) }));
         y += l.h;
         if (y + l.h > s.y + s.clear) break;
       }
@@ -462,7 +462,7 @@ export function drawStuff(k: DressKit, stuff: Stuff, s: Slot, color?: string) {
       const n = Math.max(1, Math.floor((s.x1 - s.x0) / 5.6));
       const step = (s.x1 - s.x0) / n;
       const usual = { shirt: 74, dress: 112, coat: 104, trousers: 82 }[l.garment];
-      for (let i = 0; i < n; i++) hang(k, l.garment, paint(i), s.x0 + (i + 0.5) * step, rail, zc + k.between(-0.8, 0.8), Math.min(21.5, depth / 2 - 1) * k.between(0.92, 1), Math.min(s.clear - 7, usual * k.between(0.9, 1.06)));
+      for (let i = 0; i < n; i++) hang(k, l.garment, paint(i), s.x0 + (i + 0.5) * step, rail, zc + k.between(-0.8, 0.8), Math.min(21.5, depth / 2 - 1) * k.between(0.92, 1), Math.min(s.clear - 7, usual * k.between(0.9, 1.06)), i * 7 + n, step);
       return;
     }
     case "shoes": {

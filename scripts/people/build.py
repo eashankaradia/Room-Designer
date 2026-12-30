@@ -369,7 +369,8 @@ def made(name, gender, age, tall, long):
     """The fine shapes. PEOPLE_KEEP=<folder> remembers them, for trying out other pictures."""
     keep = os.environ.get("PEOPLE_KEEP") and f"{os.environ['PEOPLE_KEEP']}/{name}.pickle"
     if keep and os.path.exists(keep):
-        return pickle.load(open(keep, "rb"))
+        F, fine = pickle.load(open(keep, "rb"))[:2]
+        return finished(F, fine)
     F = Figure(name, gender, age, tall)
     u, at = F.u, F.at
     F.hem = at["thighL"][1] + (-0.35 if F.man else 0.10 if F.child else 0.22) * u
@@ -394,10 +395,17 @@ def made(name, gender, age, tall, long):
     body.v = F.posed(body.v, body.a["w"])
 
     fine = {"skin": body, "top": top, "bottom": pants, "shoe": joined(F.shoes_), "eye": joined(eyes(F))}
-    cap, cards = hair_of(F, body, top)
-    fine["hair"] = cap
     if keep:
-        pickle.dump((F, fine, cards), open(keep, "wb"))
+        pickle.dump((F, fine), open(keep, "wb"))
+    return finished(F, fine)
+
+
+def finished(F, fine):
+    pants, u = fine["bottom"], F.u
+    # drawn in under the shirt, which would otherwise let it through when both are thinned out
+    under = smoothstep(F.hem - 0.02 * u, F.hem + 0.22 * u, pants.a["p0"][:, 1])
+    pants.v = pants.v - pants.normals() * (0.14 * u * under)[:, None]
+    fine["hair"], cards = hair_of(F, fine["skin"], fine["top"])
     return F, fine, cards
 
 

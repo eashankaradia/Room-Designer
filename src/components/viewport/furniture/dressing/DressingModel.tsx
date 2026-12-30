@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { FurniturePlacement } from "@/lib/types";
+import type { FurniturePlacement, SurfaceFinishId } from "@/lib/types";
 import { isDrawnExact, type DressingDecor } from "@/lib/furniture/dressing";
 import { hasThings } from "@/lib/furniture/storage";
 import { buildAccessory } from "./buildAccessory";
 import { buildDressing } from "./buildDressing";
 import type { DressMat } from "./shapes";
 import { Contents } from "../storage/Contents";
+import { makeTriplanar, surfaceMaterial } from "../../surfaceMaterials";
 import { useGlowBoost, usePieceOn } from "../Powered";
 
 /** The piece's own materials, made from its colours and finishes. */
@@ -35,8 +36,18 @@ let shared: Record<Shared | `${Lit}Off` | `${Lit}Real`, THREE.Material> | null =
  */
 export function sharedMats() {
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+  /** Cloth with its weave, in the colour each thing is given. */
+  const textile = (finish: SurfaceFinishId, finer = 1) => {
+    const m = surfaceMaterial("#ffffff", finish, { roughness: 0.95 });
+    // clothes are knitted finer than blankets
+    if (finer !== 1 && m.userData.tileCm) makeTriplanar(m, m.userData.tileCm * finer);
+    m.vertexColors = true;
+    return m;
+  };
   return (shared ??= {
     cloth: std({ roughness: 0.95 }),
+    woven: textile("linen", 0.7),
+    knit: textile("knit", 0.3),
     leather: std({ roughness: 0.42 }),
     shiny: std({ roughness: 0.25, metalness: 0.7 }),
     glass: std({ roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false }),

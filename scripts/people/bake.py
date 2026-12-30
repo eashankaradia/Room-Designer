@@ -248,7 +248,7 @@ def bake(F, fine, cards, PARTS, OUT):
     soft = gaussian_filter(high, (1.2, 2.5))
     dv = np.gradient(soft, axis=0) * 3.2
     relief[y0:] = unit(np.stack([np.zeros_like(dv), -dv, np.ones_like(dv)], 2))
-    rough[y0:] = 0.42 + 0.2 * (1 - high)
+    rough[y0:] = 0.36 + 0.2 * (1 - high)
 
     # ---- all of it, as one mesh
     v, n, uv, w, f, part, tint, o = [], [], [], [], [], [], [], 0

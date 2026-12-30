@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { Kit, type V3 } from "../../garden/kit";
+import { folded, hang, type Garment } from "./garments";
 
 /**
  * Shapes shared by dressing room furniture and accessories: clothes on
@@ -12,9 +13,10 @@ import { Kit, type V3 } from "../../garden/kit";
 /**
  * What a part is made of. main, accent, metal, fabric and white are the
  * piece's own materials, so they follow its colours and finishes; the rest
- * are shared, and take the colour each part is given.
+ * are shared, and take the colour each part is given: woven and knit are
+ * clothes and towels, cloth anything matt.
  */
-export type DressMat = "main" | "accent" | "metal" | "fabric" | "white" | "cloth" | "leather" | "shiny" | "glass" | "mirror" | "glow" | "ember" | "display";
+export type DressMat = "main" | "accent" | "metal" | "fabric" | "white" | "cloth" | "woven" | "knit" | "leather" | "shiny" | "glass" | "mirror" | "glow" | "ember" | "display";
 export type DressKit = Kit<DressMat>;
 export const dressKit = (seed: number): DressKit => new Kit<DressMat>(seed);
 
@@ -87,28 +89,6 @@ const move = (x: number, y: number, z: number, yaw = 0) => new THREE.Matrix4().c
 
 /* ---------------------------------- Clothes --------------------------------- */
 
-export type Garment = "shirt" | "dress" | "coat" | "trousers";
-
-/** Outline of a garment seen from its front, hanging from y = 0: half of it, mirrored. */
-function garmentOutline(kind: Garment, half: number, len: number): Array<[number, number]> {
-  const side: Array<[number, number]> =
-    kind === "trousers"
-      ? [[half * 0.5, 0], [half * 0.52, -len]]
-      : kind === "dress"
-        ? [[half * 0.28, 0], [half * 0.7, -4], [half * 0.62, -len * 0.18], [half * 0.52, -len * 0.38], [half * 0.86, -len]]
-        : [[half * 0.24, 0], [half * 0.8, -5], [half, -Math.min(len * 0.72, kind === "coat" ? 58 : 48)], [half * 0.82, -Math.min(len * 0.74, kind === "coat" ? 60 : 50)], [half * 0.72, -16], [half * 0.74, -len]];
-  return [...side, ...side.map(([x, y]) => [-x, y] as [number, number]).reverse()];
-}
-
-/** One thing on a hanger. The rail runs along X through (x, railY, z), so the garment hangs with its shoulders front to back. */
-export function hang(k: DressKit, kind: Garment, color: string, x: number, railY: number, z: number, half: number, len: number, thick = 2.6) {
-  const turn = Math.PI / 2;
-  k.rod("shiny", "#b9b6b0", [x, railY - 3.5, z], [x, railY + 1.2, z], 0.25, 0.25, 6);
-  k.rod("cloth", "#6f5238", [x, railY - 3.4, z], [x, railY - 6.6, z - half * 0.78], 0.5, 0.5, 6);
-  k.rod("cloth", "#6f5238", [x, railY - 3.4, z], [x, railY - 6.6, z + half * 0.78], 0.5, 0.5, 6);
-  slab(k, "cloth", color, garmentOutline(kind, half, len), thick, move(x - thick / 2, railY - 4, z, turn));
-}
-
 /** A row of clothes along a rail, with a little space here and there, none longer than reaches `floor`. */
 export function hangRow(k: DressKit, kinds: Garment[], x0: number, x1: number, railY: number, floor: number, z: number, half: number, seed: number) {
   const n = Math.max(1, Math.floor((x1 - x0) / 5.4));
@@ -119,7 +99,7 @@ export function hangRow(k: DressKit, kinds: Garment[], x0: number, x1: number, r
     // the same kind of thing hangs together
     const kind = kinds[Math.min(kinds.length - 1, Math.floor((i / n) * kinds.length))];
     const usual = { shirt: 74, dress: 112, coat: 104, trousers: 82 }[kind];
-    hang(k, kind, clothesColor(i * 5 + seed), x0 + (i + 0.5) * step, railY, z + k.between(-0.8, 0.8), half * k.between(0.92, 1), Math.min(room, usual * k.between(0.9, 1.08)));
+    hang(k, kind, clothesColor(i * 5 + seed), x0 + (i + 0.5) * step, railY, z + k.between(-0.8, 0.8), half * k.between(0.92, 1), Math.min(room, usual * k.between(0.9, 1.08)), i * 7 + seed, step);
   }
 }
 
@@ -128,11 +108,9 @@ export function foldedStack(k: DressKit, x: number, y: number, z: number, w: num
   const n = Math.max(1, Math.round(h / 4.6));
   const t = h / n;
   for (let i = 0; i < n; i++) {
-    const c = color(i);
     const dx = i === 0 ? 0 : k.between(-0.5, 0.5);
     const s = i === 0 ? 0 : k.between(0.2, 1);
-    // each one is folded over: two layers with the fold at the front
-    for (const j of [0, 1]) k.pad(c.mat, c.color, x + dx - w / 2 + s, x + dx + w / 2 - s, y + i * t + (j * t) / 2, y + i * t + ((j + 1) * t) / 2 + 0.05, z - d / 2 + s, z + d / 2 - (j ? 0.5 : 0), t * 0.24);
+    folded(k, color(i), x + dx, y + i * t, z - s / 4, w - 2 * s, d - s, t + 0.1, { layers: t > 3.4 ? 3 : 2, seed: Math.floor(k.random() * 997), top: i === n - 1 || t < 3 });
   }
 }
 
@@ -259,4 +237,5 @@ export function hat(k: DressKit, m: THREE.Matrix4, w: number, d: number, h: numb
 }
 
 export const placeAt = move;
+export { hang, type Garment };
 export type { V3 };

@@ -66,7 +66,7 @@ function unpack(buffer: ArrayBuffer, [colour, relief, rough]: THREE.Texture[]): 
 async function picture(url: string, colours = false): Promise<THREE.Texture> {
   const t = await new THREE.TextureLoader().loadAsync(url);
   t.flipY = false;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   if (colours) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -109,6 +109,10 @@ const PLAIN = "#a9a7a2";
 function colours(f: Figure, l: Looks): Float32Array {
   const skin = new THREE.Color(l.skin ?? DEFAULT_SKIN);
   const hair = new THREE.Color(l.hair ?? DEFAULT_HAIR);
+  // even black hair catches some light
+  hair.r += 0.022;
+  hair.g += 0.016;
+  hair.b += 0.012;
   const plain = new THREE.Color(PLAIN);
   // shoes and eyes have their colours in the picture
   const white = new THREE.Color("#ffffff");
@@ -214,7 +218,7 @@ export class Body {
     for (const k of ["position", "normal", "uv", "skinIndex", "skinWeight"]) g.setAttribute(k, figure.geometry.getAttribute(k));
     g.setIndex(figure.geometry.getIndex());
     g.setAttribute("color", new THREE.BufferAttribute(colours(figure, looks), 3));
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5 });
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.35 });
     this.dress(looks);
     this.mesh = new THREE.SkinnedMesh(g, this.material);
     this.mesh.add(list[0]);

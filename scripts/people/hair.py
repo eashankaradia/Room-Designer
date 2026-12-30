@@ -121,41 +121,43 @@ def short_locks(F, cap, n, grow, body, top, rng):
     u, k = F.u, 4
     p = cap.v
     ok = np.nonzero(grow > 0.05)[0]
-    pick = ok[spread(p[ok], 620, rng, 0.070 * u)]
+    pick = ok[spread(p[ok], 1000, rng, 0.052 * u)]
     root, nn, g = p[pick], n[pick], grow[pick]
     up = cap.a["mask"][pick, 1]
     whorl = np.array([0.1 * u, F.crown, F.at["head"][2] - 0.45 * u])
     d = root - whorl
     d = d - nn * (d * nn).sum(1, keepdims=True)
-    d = unit(d) + rng.normal(0, 0.16, d.shape)
+    d = unit(d) + rng.normal(0, 0.15, d.shape)
     front = smoothstep(0.35 * u, 0.95 * u, root[:, 2] - F.at["head"][2]) * smoothstep(0.55, 0.85, up)
     d[:, 0] += 0.55 * front
     d[:, 1] += 0.5 * front
-    long = u * (0.13 + 0.26 * smoothstep(0.45, 0.95, up)) * rng.uniform(0.8, 1.2, len(root))
-    long *= 0.45 + 0.55 * smoothstep(0.1 * u, 0.5 * u, np.linalg.norm(root - whorl, axis=1))
-    lift = 0.04 + 0.10 * smoothstep(0.5, 1, up) + 0.42 * front
+    long = u * (0.13 + 0.26 * smoothstep(0.45, 0.95, up)) * rng.uniform(0.7, 1.3, len(root))
+    long *= 0.55 + 0.45 * smoothstep(0.1 * u, 0.5 * u, np.linalg.norm(root - whorl, axis=1))
+    lift = 0.03 + 0.05 * smoothstep(0.5, 1, up) + 0.30 * front
     t = np.linspace(0, 1, k)[None, :, None]
     lines = root[:, None] + unit(d)[:, None] * long[:, None, None] * t + nn[:, None] * (long * lift)[:, None, None] * np.sin(t * np.pi * 0.62) - nn[:, None] * (0.03 * u + (long[:, None, None] * t) ** 2 / (1.7 * u))
     c = np.linspace(0, 1, k)[None]
-    wide = 0.052 * u * (1 - 0.35 * c) * rng.uniform(0.8, 1.25, len(root))[:, None]
+    wide = 0.047 * u * (0.75 + 0.25 * np.minimum(1, c * 3)) * (1 - 0.45 * c**2) * rng.uniform(0.8, 1.25, len(root))[:, None]
     return lines, np.repeat(nn[:, None], k, 1), wide
 
 
 def long_locks(F, cap, n, grow, body, top, rng):
     """Falls from a side parting, tucked back from the face and over the shoulders. Each lock is let go and lands where it will."""
-    u, k = F.u, 12
+    u, k = F.u, 13
     p = cap.v
     high = cap.a["mask"][:, 1]
     front = p[:, 2] > F.at["head"][2] + 0.35 * u
     ok = np.nonzero((grow > np.where(front, 0.10 * u, 0)) & ((high > 0.12) | (p[:, 2] < F.at["head"][2] - 0.25 * u)))[0]
-    pick = ok[spread(p[ok], 350, rng, 0.100 * u)]
+    pick = ok[spread(p[ok], 430, rng, 0.088 * u)]
     root, nn = p[pick], n[pick]
     m = len(root)
     head = F.at["head"]
     part = 0.22 * u  # to one side
     side = np.sign(root[:, 0] - part * smoothstep(-0.8 * u, 0.5 * u, root[:, 2] - head[2]))
     length = u * (3.05 if not F.child else 2.7) * rng.uniform(0.93, 1.06, m) + np.maximum(0, (root[:, 1] - F.eye[1])) * 0.9
-    seg = (length / (k - 1))[:, None]
+    # shorter steps over the crown, where it bends most
+    share = np.linspace(0.45, 1.3, k - 1)
+    seg = length[:, None] * share / share.sum()
     # they start off across the head and back
     ahead = smoothstep(-0.2 * u, 0.9 * u, root[:, 2] - head[2])
     # down the middle of the back it falls straight
@@ -165,25 +167,25 @@ def long_locks(F, cap, n, grow, body, top, rng):
     # and then turn down, close to the head
     over = np.maximum(0, 1 - np.arange(k) / (3.2 + 2.2 * ahead[:, None]))[..., None]
     way = unit(d[:, None] * over + nn[:, None] * 0.25 * over + np.array([0, -1.0, -0.10]) * (1 - over))
-    x = root[:, None] + np.concatenate([np.zeros((m, 1, 3)), np.cumsum(way[:, :-1] * seg[:, None], 1)], 1)
+    x = root[:, None] + np.concatenate([np.zeros((m, 1, 3)), np.cumsum(way[:, :-1] * seg[..., None], 1)], 1)
     # what they lie on: the capped head, the neck and shoulders, the shirt
     c = np.concatenate([cap.v[::3], body.v[::4], top.v[::4]])
     cn = np.concatenate([n[::3], body.normals()[::4], top.normals()[::4]])
     tree = cKDTree(c)
     layer = rng.uniform(0.0, 1.0, m)
     off = (0.03 + 0.10 * layer)[:, None] * u * np.minimum(1, np.arange(k) / 2.5)[None]
-    face = F.eye[2]
+    fore = rng.uniform(0, 1, m) ** 0.8
     vel = np.zeros_like(x)
     for s in range(600):
         was = x.copy()
         vel[..., 1] -= 0.012 * u
         x = x + vel * 0.93
         x[:, 0] = root
-        x[:, 1] = root + d * seg
+        x[:, 1] = root + d * seg[:, :1]
         for _ in range(8):
             q = x[:, 1:] - x[:, :-1]
             L = np.linalg.norm(q, axis=2, keepdims=True)
-            fix = q * (1 - seg[:, None] / np.maximum(L, 1e-6))
+            fix = q * (1 - seg[..., None] / np.maximum(L, 1e-6))
             x[:, 2:] -= fix[:, 1:] * 0.5
             x[:, 1:-1] += fix[:, 1:] * 0.5 * (np.arange(1, k - 1) > 1)[None, :, None]
             # hair doesn't kink
@@ -196,22 +198,23 @@ def long_locks(F, cap, n, grow, body, top, rng):
         x += b * push[..., None]
         # kept clear of the face: behind the line of the ears' front
         fr = (x[..., 1] < F.eye[1] + 0.75 * u) & (x[..., 1] > F.at["neck"][1] - 0.2 * u)
-        lim = head[2] + 0.28 * u + 0.2 * u * layer[:, None]
+        lim = head[2] - 0.15 * u + 0.72 * u * fore[:, None]
         x[..., 2] -= np.where(fr, np.maximum(0, x[..., 2] - lim), 0) * 0.3
         # and close to the neck until it reaches the shoulders
         way = (x - head) * [1, 0, 1]
         far = np.linalg.norm(way, axis=2)
-        most = (0.90 + 0.16 * layer[:, None]) * u
+        most = (0.92 + 0.26 * layer[:, None]) * u
         above = smoothstep(F.new_at["neck"][1] - 0.5 * u, F.new_at["neck"][1] + 0.1 * u, x[..., 1])
         x -= unit(way) * (np.maximum(0, far - most) * above * 0.4)[..., None]
         x[:, 0] = root
-        x[:, 1] = root + d * seg
+        x[:, 1] = root + d * seg[:, :1]
         vel = np.clip(x - was, -0.12 * u, 0.12 * u)
         touching = gap < off + 0.02 * u
         vel *= np.where(touching, 0.75, 1)[..., None]
     # one that caught on something and stands off is left out
     flat = np.linalg.norm((x - head) * [1, 0, 1], axis=2)
-    good = (x[..., 1].max(1) < F.crown + 0.22 * u) & (flat.max(1) < 1.35 * u) & (np.linalg.norm(np.diff(x, axis=1), axis=2).max(1) < 1.6 * seg[:, 0])
+    good = (x[..., 1].max(1) < F.crown + 0.22 * u) & (flat.max(1) < 1.5 * u) & (np.linalg.norm(np.diff(x, axis=1), axis=2).max(1) < 1.6 * seg[:, -1])
+    nn_root = nn[good][:, None]
     x, b, root, layer, m = x[good], b[good], root[good], layer[good], int(good.sum())
     # a loose wave, more towards the ends
     t = np.linspace(0, 1, k)[None]
@@ -219,12 +222,13 @@ def long_locks(F, cap, n, grow, body, top, rng):
     dirn = unit(np.gradient(x, axis=1))
     outw = b
     sd = unit(np.cross(dirn, outw))
-    x = x + sd * (0.06 * u * smoothstep(0.15, 0.8, t) * np.sin(t * 13 + ph * 6))[..., None]
+    x = x - nn_root * 0.05 * u * (1 - smoothstep(0, 0.12, t))[..., None]
+    x = x + sd * (0.085 * u * smoothstep(0.15, 0.8, t) * np.sin(t * 13 + ph * 6))[..., None]
     # the shading follows the head of hair as a whole
     axis = np.stack([np.zeros_like(x[..., 0]), x[..., 1] * 0, np.full_like(x[..., 0], head[2] - 0.1 * u)], 2)
     round_ = (x - axis) * [1, 0, 1]
     nn2 = unit(unit(round_) * 0.75 + b * 0.6 + np.stack([t * 0, 0.9 * (1 - smoothstep(0.0, 0.25, t)), t * 0], 2))
-    wide = u * (0.125 * (0.35 + 0.65 * smoothstep(0, 0.2, t)) * (1 - 0.55 * smoothstep(0.7, 1, t))) * rng.uniform(0.8, 1.25, m)[:, None]
+    wide = u * (0.120 * (0.45 + 0.55 * smoothstep(0, 0.2, t)) * (1 - 0.35 * smoothstep(0.7, 1, t))) * rng.uniform(0.8, 1.25, m)[:, None]
     return x, nn2, wide
 
 
@@ -237,12 +241,12 @@ def lock_pictures(w, h):
     for b in range(BANDS):
         yy = np.arange(bh)[:, None] + 0.5
         T, H, C = np.zeros((bh, w)), np.zeros((bh, w)), np.zeros((bh, w))
-        for _ in range(64):
+        for _ in range(90):
             y0 = rng.uniform(0.10, 0.90)
             # strands gather a little towards the tip, and end at different places
-            y = (0.5 + (y0 - 0.5) * (1 - 0.35 * x**2) + 0.035 * np.sin(x * rng.uniform(3, 9) + rng.uniform(0, 6))) * bh
-            r = bh * rng.uniform(0.012, 0.034)
-            end = rng.uniform(0.72, 1.0)
+            y = (0.5 + (y0 - 0.5) * (1 - 0.25 * x**2) + 0.035 * np.sin(x * rng.uniform(3, 9) + rng.uniform(0, 6))) * bh
+            r = bh * rng.uniform(0.012, 0.030)
+            end = rng.uniform(0.78, 1.0)
             begin = rng.uniform(-0.03, 0.05)
             r = r * np.clip((end - x) / 0.25, 0, 1) ** 0.6 * np.clip((x - begin) / 0.03, 0, 1)
             a = np.clip((r - np.abs(yy - y)) + 0.5, 0, 1) * (r > 0.05)

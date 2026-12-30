@@ -8,6 +8,8 @@ import { hasThings } from "@/lib/furniture/storage";
 import { drawerIsOpen, drawerPull } from "@/lib/furniture/units";
 import { Contents, Standing } from "./storage/Contents";
 import { DrawerBox } from "./UnitBody";
+import { Parts } from "./dressing/DressingModel";
+import { dressKit, foldedStack, hang } from "./dressing/shapes";
 import { MirrorGlass } from "./MirrorGlass";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { SceneRoomContext } from "../houseContext";
@@ -51,11 +53,10 @@ export function useExtras() {
       glass: new THREE.MeshStandardMaterial({ color: "#c9d3d4", roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false }),
       cane: surfaceMaterial("#dcc296", "rattan", { roughness: 0.7 }),
       shadow: new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.9 }),
-      clothes: CLOTHES.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })),
     }),
     [],
   );
-  React.useEffect(() => () => [mats.glass, mats.cane, mats.shadow, ...mats.clothes].forEach((m) => m.dispose()), [mats]);
+  React.useEffect(() => () => [mats.glass, mats.cane, mats.shadow].forEach((m) => m.dispose()), [mats]);
   return mats;
 }
 export type Extras = ReturnType<typeof useExtras>;
@@ -144,7 +145,7 @@ function Run({ run, index, lay, p, m, x, opened, onSwing }: { run: WardrobeRun; 
             <Box key={i} x0={dx - t / 2} x1={dx + t / 2} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 0.5} m={m.white} />
           ))}
           {run.bays.map((b, i) => (
-            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} bare={p.params.noShelves?.includes(`r${index}b${i}`)} m={m} x={x} seed={i * 7 + Math.round(L)} clothes={ready} empty={(j) => standing.includes(`"r${index}b${i}s${j}"`)} />
+            <Bay key={i} x0={b.x0 + (i === 0 ? t : t / 2)} x1={b.x1 - (i === run.bays.length - 1 ? t : t / 2)} y0={lay.doorY0 + t} y1={top - t} z0={zB + t} z1={zF - 1} fill={b.fill} bare={p.params.noShelves?.includes(`r${index}b${i}`)} m={m} seed={i * 7 + Math.round(L)} clothes={ready} empty={(j) => standing.includes(`"r${index}b${i}s${j}"`)} />
           ))}
           <Contents p={p} shut={!!opened} only={(s) => s.key.startsWith(`r${index}b`)} />
         </group>
@@ -206,58 +207,75 @@ export function WardrobeLegs({ L, zB, zF, h, style, m }: { L: number; zB: number
 }
 
 /** Inside one bay: a rail with clothes under a hat shelf, or shelves of folded clothes. */
-function Bay({ x0, x1, y0, y1, z0, z1, fill, bare = false, m, x, seed, shelf = true, clothes = true, empty }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; bare?: boolean; m: WardrobeMats; x: Extras; seed: number; shelf?: boolean; clothes?: boolean; empty?: (shelf: number) => boolean }) {
+function Bay({ x0, x1, y0, y1, z0, z1, fill, bare = false, m, seed, shelf = true, clothes = true, empty }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; fill: "hang" | "shelves"; bare?: boolean; m: WardrobeMats; seed: number; shelf?: boolean; clothes?: boolean; empty?: (shelf: number) => boolean }) {
   const w = x1 - x0;
-  if (w < 8) return null;
   const zc = (z0 + z1) / 2;
-  const depth = z1 - z0;
-  if (bare) return null;
+  const n = fill === "shelves" ? bayInside(y0, y1, fill).shelves.length : 0;
+  const free = Array.from({ length: n }, (_, i) => (empty?.(i) ? "" : i)).join();
+  if (w < 8 || bare) return null;
+  const worn = clothes && <BayClothes x0={x0} x1={x1} y0={y0} y1={y1} z0={z0} z1={z1} shelves={n} free={free} rail={shelf ? undefined : y1 - 12} seed={seed} m={m} />;
   if (fill === "shelves") {
-    const n = bayInside(y0, y1, fill).shelves.length;
     const gap = (y1 - y0) / n;
     return (
       <group>
         {Array.from({ length: n }, (_, i) => {
           const sy = y0 + i * gap;
-          const stacks = Math.max(1, Math.floor((w - 4) / 30));
-          const sw = (w - 4) / stacks;
           return (
             <group key={i}>
               {i > 0 && <Box x0={x0} x1={x1} y0={sy - 0.9} y1={sy + 0.9} z0={z0} z1={z1} m={m.white} />}
-              {clothes && !empty?.(i) && Array.from({ length: stacks }, (_, s) => {
-                const c = x.clothes[(seed + i * 3 + s) % x.clothes.length];
-                const sh = Math.min(gap - 8, 10 + ((seed + i + s) % 3) * 6);
-                return <Box key={s} x0={x0 + 2 + s * sw + 2} x1={x0 + 2 + (s + 1) * sw - 2} y0={sy + 0.9} y1={sy + 0.9 + sh} z0={zc - depth * 0.35} z1={zc + depth * 0.3} m={c} />;
-              })}
             </group>
           );
         })}
+        {worn}
       </group>
     );
   }
   const railY = shelf ? bayInside(y0, y1, fill).rail! : y1 - 12;
-  const count = Math.max(1, Math.min(14, Math.floor((w - 6) / 6)));
-  const step = (w - 6) / count;
   return (
     <group>
       {shelf && <Box x0={x0} x1={x1} y0={railY + 6} y1={railY + 7.8} z0={z0} z1={z1} m={m.white} />}
       {shelf && <mesh position={[(x0 + x1) / 2, railY, zc]} rotation={[0, 0, Math.PI / 2]} material={m.metal}>
         <cylinderGeometry args={[0.8, 0.8, w, 10]} />
       </mesh>}
-      {clothes && Array.from({ length: count }, (_, i) => {
-        const gx = x0 + 3 + (i + 0.5) * step;
-        const len = Math.min(railY - y0 - 6, 70 + ((seed + i * 5) % 4) * 14);
-        const c = x.clothes[(seed + i) % x.clothes.length];
-        return (
-          <group key={i}>
-            <Box x0={gx - 1.4} x1={gx + 1.4} y0={railY - 3 - len} y1={railY - 3} z0={zc - Math.min(24, depth / 2 - 2)} z1={zc + Math.min(24, depth / 2 - 2)} m={c} />
-            <Box x0={gx - 0.3} x1={gx + 0.3} y0={railY - 3} y1={railY + 1} z0={zc - 0.3} z1={zc + 0.3} m={m.metal} cast={false} />
-          </group>
-        );
-      })}
+      {worn}
     </group>
   );
 }
+
+/** What a bay holds until the person says: clothes along the rail, or folded on the shelves named in `free`. */
+const BayClothes = React.memo(function BayClothes({ x0, x1, y0, y1, z0, z1, shelves, free, rail, seed, m }: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; shelves: number; free: string; rail?: number; seed: number; m: WardrobeMats }) {
+  const parts = React.useMemo(() => {
+    const k = dressKit(seed + 1);
+    const w = x1 - x0;
+    const zc = (z0 + z1) / 2;
+    const depth = z1 - z0;
+    const color = (i: number) => CLOTHES[(((seed + i) % CLOTHES.length) + CLOTHES.length) % CLOTHES.length];
+    if (shelves) {
+      const gap = (y1 - y0) / shelves;
+      const stacks = Math.max(1, Math.floor((w - 4) / 30));
+      const sw = (w - 4) / stacks;
+      const d = Math.min(36, depth * 0.72);
+      for (const i of free.split(",").filter(Boolean).map(Number))
+        for (let s = 0; s < stacks; s++) {
+          const tall = Math.min(gap - 8, 10 + ((seed + i + s) % 3) * 6);
+          foldedStack(k, x0 + 2 + (s + 0.5) * sw, y0 + i * gap + 0.9, z1 - 3 - d / 2, Math.min(34, sw - 3), d, tall, (j) => ({ mat: (i + s + j) % 3 === 1 ? "woven" : "knit", color: color(i * 3 + s + j * 3) }));
+        }
+    } else {
+      const railY = rail ?? bayInside(y0, y1, "hang").rail!;
+      const count = Math.max(1, Math.min(14, Math.floor((w - 6) / 6)));
+      const step = (w - 6) / count;
+      const half = Math.min(24, depth / 2 - 2);
+      for (let i = 0; i < count; i++) {
+        const kind = (["shirt", "shirt", "shirt", "dress", "coat", "trousers"] as const)[Math.floor((i / count) * 6)];
+        const usual = { shirt: 74, dress: 108, coat: 104, trousers: 84 }[kind];
+        hang(k, kind, color(i), x0 + 3 + (i + 0.5) * step, railY, zc, half * k.between(0.92, 1), Math.min(railY - y0 - 6, usual * k.between(0.92, 1.08)), seed + i * 7, step);
+      }
+    }
+    return k.merged();
+  }, [x0, x1, y0, y1, z0, z1, shelves, free, rail, seed]);
+  const mats = React.useMemo(() => ({ main: m.main, accent: m.main, metal: m.metal, fabric: m.main, white: m.white }), [m]);
+  return <Parts parts={parts} m={mats} />;
+});
 
 /** One door, hinged (swinging out about its hinge edge) or sliding on its track. */
 function Door({ dr, id, onSwing, zF, y0, y1, lay, m, x }: { dr: WardrobeDoor; id: string; onSwing: (door: number, open: boolean) => void; zF: number; y0: number; y1: number; lay: WardrobeLayout; m: WardrobeMats; x: Extras }) {
@@ -542,7 +560,7 @@ function ClothesRail({ p, m, x }: { p: FurniturePlacement; m: WardrobeMats; x: E
       </mesh>
       <Box x0={-w / 2 + 2 * r} x1={w / 2 - 2 * r} y0={14} y1={16} z0={-d / 2 + 2} z1={d / 2 - 2} m={m.main} />
       <Contents p={p} />
-      <Bay clothes={p.params.filled !== false && !hasThings(p)} x0={rail.x0} x1={rail.x1} y0={16} y1={h + 8 - r} z0={-d / 2} z1={d / 2} fill="hang" m={m} x={x} seed={Math.round(w)} shelf={false} />
+      <Bay clothes={p.params.filled !== false && !hasThings(p)} x0={rail.x0} x1={rail.x1} y0={16} y1={h + 8 - r} z0={-d / 2} z1={d / 2} fill="hang" m={m} seed={Math.round(w)} shelf={false} />
     </group>
   );
 }
