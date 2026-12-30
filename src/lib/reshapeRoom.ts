@@ -128,6 +128,8 @@ export function reshapeRoom(room: Room, corners: Corner[]): Room {
       compass,
       wallNames: kept(room.wallNames, false),
       wallFinishes: kept<WallFinish>(room.wallFinishes, true)!,
+      // every design has finishes of its own
+      designs: room.designs.map((d) => ({ ...d, wallFinishes: kept<WallFinish>(d.wallFinishes, true)! })),
       ...(room.boundaries && { boundaries: kept(room.boundaries, true) }),
     },
     shape,

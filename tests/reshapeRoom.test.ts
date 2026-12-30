@@ -79,6 +79,16 @@ describe("changing a room on the house plan", () => {
     expect(Math.hypot(moved.x - windowAt(room).x, moved.z - windowAt(room).z)).toBeCloseTo(80);
   });
 
+  it("gives both halves of a wall its finish, in every design", () => {
+    const base = lived(0);
+    const finish = { ...base.wallFinish };
+    const room = { ...base, wallFinishes: { north: finish }, designs: base.designs.map((d) => ({ ...d, wallFinishes: { north: finish } })) };
+    const c = outlineInHouse(room);
+    const next = reshapeRoom(room, out(addCorner(c, side(c, "north")), side(c, "north"), 80));
+    expect(room.designs.length).toBeGreaterThan(0);
+    for (const set of [next.wallFinishes, ...next.designs.map((d) => d.wallFinishes)]) expect(Object.keys(set)).toHaveLength(2);
+  });
+
   it("keeps true north when the wall it's set by slants", () => {
     const room = lived(0);
     const next = reshapeRoom(room, pullCorner(outlineInHouse(room), 0, { x: 0, z: -100 }, [], 14).corners);
