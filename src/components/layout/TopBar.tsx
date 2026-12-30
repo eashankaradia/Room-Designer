@@ -9,6 +9,8 @@ import { useCloudStore } from "@/lib/cloud/sync";
 import { useUIStore } from "@/lib/store/uiStore";
 import { redo, undo, useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { nameFromEmail } from "@/lib/cloud/household";
+import { roomsByFloor } from "@/lib/house";
+import { DesignOwnerTags } from "../household/Whose";
 import { LIMIT_BYTES, useDeviceStorage } from "@/lib/store/deviceStorage";
 import { useShareStore } from "@/lib/share/shares";
 import { CommentsButton } from "../share/Comments";
@@ -96,7 +98,7 @@ function RoomSwitcher() {
   const room = useActiveRoom()!;
   const project = useProjectStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const allRooms = useProjectStore((s) => s.rooms);
-  const rooms = allRooms.filter((r) => r.projectId === project?.id);
+  const floors = roomsByFloor(allRooms.filter((r) => r.projectId === project?.id));
   const ui = useUIStore.getState();
   const item = "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel";
   return (
@@ -109,19 +111,24 @@ function RoomSwitcher() {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content sideOffset={6} align="start" className="z-50 max-h-[70vh] min-w-[220px] overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-float">
-          {rooms.map((r) => (
-            <DropdownMenu.Item
-              key={r.id}
-              onSelect={() => {
-                ui.select(null);
-                useProjectStore.getState().setActiveRoom(r.id);
-                ui.setPage("editor");
-              }}
-              className={item}
-            >
-              <span className="w-4">{r.id === room.id && <Check className="h-3.5 w-3.5 text-accent" />}</span>
-              <span className="flex-1 truncate">{r.name}</span>
-            </DropdownMenu.Item>
+          {floors.map((f) => (
+            <DropdownMenu.Group key={f.storey} aria-label={f.name}>
+              {floors.length > 1 && <DropdownMenu.Label className="label-caps px-2 pb-1 pt-2">{f.name}</DropdownMenu.Label>}
+              {f.rooms.map((r) => (
+                <DropdownMenu.Item
+                  key={r.id}
+                  onSelect={() => {
+                    ui.select(null);
+                    useProjectStore.getState().setActiveRoom(r.id);
+                    ui.setPage("editor");
+                  }}
+                  className={item}
+                >
+                  <span className="w-4">{r.id === room.id && <Check className="h-3.5 w-3.5 text-accent" />}</span>
+                  <span className="flex-1 truncate">{r.name}</span>
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Group>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           {!isViewOnly() && (
@@ -155,11 +162,13 @@ function DesignSwitcher() {
       <DropdownMenu.Trigger asChild>
         <button aria-label="Switch design" className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-ink-soft hover:bg-panel hover:text-ink">
           <span className="max-w-[10rem] truncate">{current?.name ?? "Design"}</span>
+          {/* no space beside it on a phone: the list it opens has the tags */}
+          {current && <DesignOwnerTags room={room} design={current} className="shrink-0 max-sm:hidden" />}
           <ChevronDown className="h-3.5 w-3.5 shrink-0" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content sideOffset={6} align="start" className="z-50 min-w-[220px] rounded-lg border border-line bg-surface p-1 shadow-float">
+        <DropdownMenu.Content sideOffset={6} align="start" className="z-50 min-w-[220px] max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-surface p-1 shadow-float">
           {room.designs.map((d) => (
             <DropdownMenu.Item
               key={d.id}
@@ -170,7 +179,10 @@ function DesignSwitcher() {
               className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-panel"
             >
               <span className="w-4">{d.id === room.activeDesignId && <Check className="h-3.5 w-3.5 text-accent" />}</span>
-              <span className="flex-1 truncate">{d.name}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="truncate">{d.name}</span>
+                <DesignOwnerTags room={room} design={d} className="shrink-0" />
+              </span>
               {d.lockedBy && <Lock className="h-3 w-3 text-muted" aria-label="Locked" />}
               {d.isBase && <span className="text-[11px] text-muted">Starter</span>}
             </DropdownMenu.Item>

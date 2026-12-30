@@ -71,37 +71,29 @@ export function treadTopAt(r: RailRun, s: number): number {
 
 const pointAt = (r: RailRun, s: number): Pt => ({ x: r.at.x + r.dir.x * s, z: r.at.z + r.dir.z * s });
 
+/** Square to the right of a direction, in plan. */
+export const rightOf = (d: Pt): Pt => ({ x: d.z ? -d.z : 0, z: d.x });
+
 /** The runs along one side of the stair, bottom to top, `inset` cm in from the edge. */
 function sideRuns(p: StairPiece, side: "left" | "right", inset: number): RailRun[] {
   const L = stairLayout(p);
   const landing = L.treads.find((t) => t.landing);
-  const runs: RailRun[] = [];
-  L.flights.forEach((f, fi) => {
-    const first = f.treads[0];
-    if (!first) return;
-    const going = f.dir.x !== 0 ? first.x1 - first.x0 : first.z1 - first.z0;
-    const len = going * f.treads.length;
-    const [a, b] = f[side];
-    const mid = { x: (first.x0 + first.x1) / 2, z: (first.z0 + first.z1) / 2 };
-    // out of the stair, square to the way it climbs
-    const out = f.dir.x !== 0 ? { x: 0, z: Math.sign(a.z - mid.z) } : { x: Math.sign(a.x - mid.x), z: 0 };
-    const along = Math.hypot(b.x - a.x, b.z - a.z);
-    const outer = !!landing && along > len + 1; // this side goes round the outside of the landing
-    // the outside of the upper flight starts at the landing's corner: skip the landing's own length
-    const skip = outer && fi > 0 ? along - len : 0;
-    const start = { x: a.x + f.dir.x * skip - out.x * inset, z: a.z + f.dir.z * skip - out.z * inset };
-    const flight: RailRun = { at: start, dir: f.dir, s0: 0, s1: len, y0: f.y0, slope: L.riseCm / going, going, rise: L.riseCm, treads: f.treads.length, out };
-    const level = (from: Pt, dir: Pt, length: number, o: Pt): RailRun => ({ at: from, dir, s0: 0, s1: length, y0: landing!.top, slope: 0, going: 0, rise: 0, treads: 0, out: o });
-    if (outer && fi === 0) {
-      runs.push(flight, level(pointAt(flight, len), f.dir, along - len - inset, out));
-    } else if (outer) {
-      runs.push(level({ x: a.x + f.dir.x * inset - out.x * inset, z: a.z + f.dir.z * inset - out.z * inset }, f.dir, skip - inset, out), flight);
-    } else if (landing && L.flights.length > 1) {
-      // the inside corner: both flights' rails meet at one post, just in from the corner
-      runs.push(fi === 0 ? { ...flight, s1: len + inset } : { ...flight, s0: -inset });
-    } else runs.push(flight);
+  const legs = L.edges[side].map((leg) => {
+    const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+    const dir = { x: (leg.to.x - leg.from.x) / len, z: (leg.to.z - leg.from.z) / len };
+    const r = rightOf(dir);
+    return { ...leg, len, dir, inn: side === "left" ? r : { x: r.x ? -r.x : 0, z: r.z ? -r.z : 0 } };
   });
-  return runs;
+  return legs.map((leg, i): RailRun => {
+    const { from, len, dir, inn } = leg;
+    // two lengths that meet at a corner meet where their insets cross
+    const over = (other?: { inn: Pt }) => (other ? inset * (other.inn.x * dir.x + other.inn.z * dir.z) : 0);
+    const run = { at: { x: from.x + inn.x * inset, z: from.z + inn.z * inset }, dir, s0: over(legs[i - 1]), s1: len + over(legs[i + 1]), out: { x: inn.x ? -inn.x : 0, z: inn.z ? -inn.z : 0 } };
+    if (leg.flight === undefined) return { ...run, y0: landing!.top, slope: 0, going: 0, rise: 0, treads: 0 };
+    const f = L.flights[leg.flight];
+    const going = len / f.treads.length;
+    return { ...run, y0: f.y0, slope: L.riseCm / going, going, rise: L.riseCm, treads: f.treads.length };
+  });
 }
 
 /** Sides with a banister; the default matches staircases saved before rails had styles. */

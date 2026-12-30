@@ -4,6 +4,7 @@ import { CANDELA_TO_SCENE, kelvinToHex } from "@/lib/lighting";
 import { GLASS_T, apertures, daylightSetup, windowLuminance, type SkyKind } from "@/lib/realisticLight";
 import { floorMaterial } from "@/lib/materials/floors";
 import { wallFrame } from "@/lib/geometry/room";
+import { STAIR_PANE, insideOf } from "../portals";
 import { withCutawayShown } from "../cutaway";
 import { OUTDOOR_GROUND } from "../lightingContext";
 import { longestAxis, shiftAt, softenedBox, unitCm, withSizedUv } from "./photoGeometry";
@@ -45,6 +46,12 @@ function seen(root: THREE.Object3D, visit: (o: THREE.Object3D) => void) {
   const walk = (o: THREE.Object3D) => {
     if (o.name === "ceiling") return visit(o);
     if (!o.visible || o.name === OUTDOOR_GROUND || o.name === "realistic-daylight") return;
+    // the floor the stairs lead to is right there, not a picture on a pane
+    const beyond = o.name === STAIR_PANE ? insideOf(o) : undefined;
+    if (beyond) {
+      beyond.updateMatrixWorld(true);
+      return beyond.children.forEach(walk);
+    }
     visit(o);
     o.children.forEach(walk);
   };
