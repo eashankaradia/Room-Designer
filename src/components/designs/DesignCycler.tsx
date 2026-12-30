@@ -7,6 +7,7 @@ import { useUIStore } from "@/lib/store/uiStore";
 import { activeDesign, neighbourDesign } from "@/lib/designs";
 import { viewerMay } from "@/lib/share/viewOnly";
 import type { Room } from "@/lib/types";
+import { DesignOwnerTags } from "../household/Whose";
 
 /**
  * Step through a room's designs with two arrows, or see them all together,
@@ -28,8 +29,9 @@ export function DesignCycler({ room, className }: { room: Room; className?: stri
       <IconButton label={`Previous design of ${room.name}`} onClick={() => go(-1)}>
         <ChevronLeft className="h-4 w-4" />
       </IconButton>
-      <span className="flex min-w-0 flex-1 items-center justify-center gap-1 text-[12px] text-ink-soft" aria-live="polite">
-        <span className="truncate font-medium" title={design.name}>{design.name}</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-1 py-0.5 text-[12px] text-ink-soft" aria-live="polite">
+        <span className="max-w-full truncate font-medium" title={design.name}>{design.name}</span>
+        <DesignOwnerTags room={room} design={design} />
         {design.lockedBy && <Lock className="h-3 w-3 shrink-0 text-muted" aria-label="Locked" />}
         <span className="shrink-0 tabular-nums text-muted">
           {room.designs.indexOf(design) + 1}/{room.designs.length}
