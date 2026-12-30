@@ -144,13 +144,13 @@ function Facing({ face, L, w, h, z, look, m }: { face: MergedFace; L: MediaWallL
   }, [face, key, w, h, z, upright]);
   React.useEffect(() => () => geo?.dispose(), [geo]);
   const shaded = isShaded(face);
-  const { color, finish } = look;
+  const { color, finish, polish } = look;
   const own = React.useMemo(() => {
     if (!shaded) return null;
-    const x = surfaceMaterial(color, finish, { roughness: 0.9 });
+    const x = surfaceMaterial(color, finish, { roughness: 0.9 }, polish);
     x.vertexColors = true;
     return x;
-  }, [shaded, color, finish]);
+  }, [shaded, color, finish, polish]);
   React.useEffect(() => () => own?.dispose(), [own]);
   return geo && <mesh geometry={geo} material={own ?? m} rotation={[0, 0, upright ? Math.PI / 2 : 0]} castShadow receiveShadow />;
 }

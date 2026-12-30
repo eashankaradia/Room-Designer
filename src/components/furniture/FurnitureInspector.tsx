@@ -4,17 +4,16 @@ import * as React from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
 import { StairRailSection } from "./StairRail";
-import { stairLayout } from "@/lib/furniture/stairs";
+import { isStairs } from "@/lib/stairwells";
+import { StairSection } from "./StairSection";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CATEGORY_META, CATEGORY_ORDER, FURNITURE_LIMITS, OUTDOOR_CATEGORIES, newLight } from "@/lib/furniture/catalog";
 import { insideRoom, againstWall, round, surfaceBelow, wallClearances } from "@/lib/geometry/furniture";
 import { activeIssues } from "@/lib/geometry/notices";
-import { surfaceFinish } from "@/lib/materials/surfaces";
 import { scaled } from "@/lib/furniture/looks";
-import { LooksSection, PartsEditor } from "./CustomiseSections";
-import { FinishSelect } from "./FinishSelect";
+import { LooksSection, MaterialsEditor } from "./CustomiseSections";
 import { RUG_PATTERNS, designRows, legRow } from "./designRows";
 import { LAMP_META, LIGHT_LIMITS, isLight, lampOf, lightOf } from "@/lib/lighting";
 import { MIRROR_LIGHTS, MIRROR_SHAPES, TABLE_DESIGNS, hasMirrorLights, setDressingMirror, setTableDesign, tableDef, tableDesign, tableMirror } from "@/lib/furniture/dressingTable";
@@ -109,6 +108,19 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
   // cord has its own weave: only its colour changes
   const cordOnly = isSeating(f) && seatingLook(f).seat === "woven" && !seatingLook(f).padded;
   const plant = gardenItemOf(f);
+  // how it is made, apart from how big it is and what it is made of; called rather than drawn, to leave the heading out when a piece has nothing to choose
+  const design =
+    f.modelKind !== "manufacturer" && f.category !== "person"
+      ? ShapeOptions({
+          f,
+          setParams,
+          locked,
+          onTvMount: (m) => set(mountTvAs(f, room, m)),
+          // a light you put up shines, even if the room's lights were dimmed to nothing
+          onNewLight: () => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true),
+        })
+      : null;
+  const madeOf = f.modelKind !== "manufacturer" && !outdoor && f.category !== "car";
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
@@ -171,6 +183,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {f.category === "staircase" && f.modelKind !== "manufacturer" && <StairSection room={room} stairs={f} set={set} locked={locked} />}
       {f.category === "staircase" && f.modelKind !== "manufacturer" && <StairRailSection stairs={f} set={set} locked={locked} nearby={roomColours} />}
       {tvOnArm(f) && f.modelKind !== "manufacturer" && <TvArmSection room={room} tv={f} setParams={setParams} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
@@ -178,11 +191,11 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       {f.category === "person" ? (
         <PersonSection room={room} person={f} set={set} locked={locked} />
       ) : (
-      <Section title="Dimensions">
+      <Section title="Size" fold="Dimensions">
         <div className="grid grid-cols-3 gap-2.5">
           <NumberField label="Width" value={f.widthCm} disabled={locked} {...FURNITURE_LIMITS.widthCm} validate={positive} onCommit={(widthCm) => resize({ widthCm })} />
           <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => resize({ depthCm })} />
-          <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
+          <NumberField label="Height" value={f.heightCm} disabled={locked || isStairs(f)} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
         </div>
         {sizeable && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -194,18 +207,10 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         {f.modelKind !== "manufacturer" && (
           <ProjectorOptions f={f} room={room} setParams={setParams} set={set} locked={locked} />
         )}
-        {f.modelKind !== "manufacturer" && (
-          <ShapeOptions
-            f={f}
-            setParams={setParams}
-            locked={locked}
-            onTvMount={(m) => set(mountTvAs(f, room, m))}
-            // a light you put up shines, even if the room's lights were dimmed to nothing
-            onNewLight={() => room.lighting.fixtures <= 0 && useProjectStore.getState().switchLights(room.id, f.id, true)}
-          />
-        )}
       </Section>
       )}
+
+      {design && <Section title="Design">{design}</Section>}
 
       {f.category === "bed" && f.modelKind !== "manufacturer" && <BedSection f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
       <StorageDesignSection room={room} f={f} setParams={setParams} locked={locked} />
@@ -214,29 +219,20 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       {!outdoor && f.category !== "person" && f.modelKind !== "manufacturer" && <LooksSection room={room} f={f} set={set} locked={locked} />}
 
-      <Section title="Colours & finishes">
-        <div className="space-y-4">
-          {f.modelKind !== "manufacturer" && !outdoor && !cordOnly && f.category !== "car" && (
-            <FinishSelect label={`${labels.main} finish`} value={f.finish?.main} disabled={locked} onChange={(id) => {
-              const def = surfaceFinish(id);
-              set({ finish: { ...f.finish, main: id }, ...(def.swatch && def.group !== "Fabric" ? { color: def.swatch } : {}) });
-            }} />
-          )}
-          {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
-          {plant?.mainPicks && <PlantPicks part={plant.parts![0]} picks={plant.mainPicks} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
-          {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
-          {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? labels.main} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
-          {f.modelKind !== "manufacturer" && !outdoor && f.category !== "car" && f.category !== "bed" && (
-            <FinishSelect label={`${labels.accent} finish`} value={f.finish?.accent} disabled={locked} onChange={(id) => {
-              const def = surfaceFinish(id);
-              set({ finish: { ...f.finish, accent: id }, ...(def.swatch ? { accentColor: def.swatch } : {}) });
-            }} />
-          )}
-          {plant?.picks && <PlantPicks part={plant.parts![1]} picks={plant.picks} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />}
-          {f.category !== "gardenWall" && !(f.category === "bed" && f.modelKind !== "manufacturer") && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? labels.accent} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
-          {f.modelKind !== "manufacturer" && <PartsEditor f={f} setParams={setParams} locked={locked} nearby={roomColours} />}
-          {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
-        </div>
+      <Section title="Materials & colours" fold="Colours & finishes">
+        {madeOf ? (
+          <MaterialsEditor key={f.id} f={f} set={set} setParams={setParams} locked={locked} nearby={roomColours} labels={labels} plainMain={cordOnly} hideAccent={f.category === "bed"} />
+        ) : (
+          <div className="space-y-4">
+            {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+            {plant?.mainPicks && <PlantPicks part={plant.parts![0]} picks={plant.mainPicks} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+            {f.category === "car" && f.modelKind !== "manufacturer" && <ColourChips colours={carDef(f).colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
+            {f.category !== "gardenArea" && <ColorField label={plant?.parts?.[0] ?? labels.main} value={f.color} disabled={locked} onChange={(color) => set({ color })} palette="items" nearby={roomColours} />}
+            {plant?.picks && <PlantPicks part={plant.parts![1]} picks={plant.picks} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} />}
+            {f.category !== "gardenWall" && <ColorField label={f.category === "gardenArea" ? (f.params.area === "flowerBed" ? "Flowers" : "Edge") : plant?.parts?.[1] ?? labels.accent} value={f.accentColor} disabled={locked} onChange={(accentColor) => set({ accentColor })} palette="items" nearby={roomColours} />}
+            {f.modelKind === "manufacturer" && <p className="text-[11.5px] text-muted">Manufacturer 3D files keep their own materials.</p>}
+          </div>
+        )}
       </Section>
 
       <PieceDetails>
@@ -725,16 +721,8 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       <p key="mw-hint" className="text-[11px] text-muted">Main colour is the plaster, accent colour the shelves and fire surround. Drag a wall TV over the recess, or use Put in on the toolbar, and the recess is cut to fit it. Other things can stand in the recess and on the shelves.</p>,
     );
   }
-  if (f.category === "staircase") {
-    const turning = (p.stairShape ?? "straight") !== "straight";
-    const sw = p.stairWidthCm ?? 90;
+  if (f.category === "staircase")
     rows.push(
-      <Row key="stair-shape" label="Shape">
-        <Segmented ariaLabel="Stair shape" value={p.stairShape ?? "straight"} onChange={guard((stairShape) => setParams({ stairShape }))} options={[{ value: "straight", label: "Straight" }, { value: "turnLeft", label: "Turns left" }, { value: "turnRight", label: "Turns right" }]} />
-      </Row>,
-      ...(turning
-        ? [<NumberField key="sw" label="Width of each flight" value={sw} min={60} max={150} disabled={locked} onCommit={(stairWidthCm) => setParams({ stairWidthCm })} />]
-        : []),
       <Row key="risers" label="Risers">
         <Segmented ariaLabel="Risers" value={p.openRisers ? "open" : "closed"} onChange={guard((v) => setParams({ openRisers: v === "open" }))} options={[{ value: "closed", label: "Closed" }, { value: "open", label: "Open" }]} />
       </Row>,
@@ -742,15 +730,6 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         <Segmented ariaLabel="Under the stairs" value={p.understairs ?? "open"} onChange={guard((understairs) => setParams({ understairs }))} options={[{ value: "open", label: "Nothing" }, { value: "cupboard", label: "Cupboard" }]} />
       </Row>,
     );
-    const lay = stairLayout(f);
-    rows.push(
-      <p key="stair-hint" className="text-[11px] text-muted">
-        {lay.risers} steps of {lay.riseCm.toFixed(1)} cm, going {lay.goingCm.toFixed(1)} cm. Height follows the room&apos;s ceiling height. Left and right are as you go up.
-        {turning && f.widthCm < sw * 2 + 20 ? " The stair is narrow for a turn: widen it for a proper landing." : ""}
-        {lay.goingCm < 22 ? " The treads are shallow (under 22 cm): make the stair longer for a comfortable climb." : ""}
-      </p>,
-    );
-  }
   if (f.category === "plant") {
     const species = p.plantSpecies;
     // switching plant or size takes that plant's real size, pot and colours
@@ -1036,7 +1015,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
     );
   }
   if (!rows.length) return null;
-  return <div className="mt-4 space-y-3">{rows}</div>;
+  return <div className="space-y-3">{rows}</div>;
 }
 
 

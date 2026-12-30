@@ -19,6 +19,7 @@ import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/
 import { decomposeWall, floorRuns, runsAtHeight, finishParts, uprightRuns } from "@/lib/geometry/walls";
 import { useFloorPicture } from "./surfaceMaterials";
 import { floorMaterial, floorTexture } from "@/lib/materials/floors";
+import { WEAVE_CM, addWeave } from "./furniture/rugSurface";
 import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -35,6 +36,10 @@ import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
 import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
 import { hideButKeepShadow } from "./cutaway";
+import { cutsIn, trianglesOf } from "@/lib/stairwells";
+import { subtract } from "@/lib/geometry/cut";
+import { flatPieces, merged, standing } from "./flatPieces";
+import { StairJoins } from "./StairJoins";
 import { wallBackAt } from "@/lib/windowAlcove";
 
 /**
@@ -127,6 +132,7 @@ function IndoorScene({ room }: { room: Room }) {
         <Wall key={w.id} room={room} side={w.id} mats={mats} />
       ))}
       <CornerPosts room={room} mats={mats} />
+      <StairJoins room={room} />
       {!house && <FloorPlanUnderlay room={room} />}
       {!house && showLightMap && <LightMap3D room={room} />}
       {(!house || house.lit) && realistic && <RealisticDaylight room={room} />}
@@ -173,10 +179,17 @@ function planShapeGeometry(pts: Pt[], facingUp: boolean) {
   return g;
 }
 
+/** The openings stairs need through this room's floor, or its ceiling, as far as they are inside it. */
+function useStairCuts(room: Room, which: "up" | "down") {
+  const key = JSON.stringify([outline(room), room.wells?.[which].map((w) => w.parts)]);
+  const cuts = React.useMemo(() => (room.wells?.[which] ?? []).flatMap((w) => cutsIn(room, w.parts)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { cuts, key };
+}
+
 function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
   const def = floorMaterial(room.floorMaterial);
-  const key = JSON.stringify(outline(room));
-  const geometry = React.useMemo(() => planShapeGeometry(outline(room), true), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { cuts, key } = useStairCuts(room, "up");
+  const geometry = React.useMemo(() => (cuts.length ? flatPieces(subtract(trianglesOf(outline(room)), cuts), 0, true) : planShapeGeometry(outline(room), true)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   const texture = React.useMemo(() => {
     const t = floorTexture(room.floorMaterial).clone();
@@ -188,8 +201,12 @@ function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
   }, [room.floorMaterial, def.tileCm, def.rotation]);
   useFloorPicture(room.floorMaterial, texture);
   const material = React.useMemo(
-    () => new THREE.MeshStandardMaterial({ map: texture, bumpMap: texture, bumpScale: def.group === "Carpet" ? 1.2 : 0.6, roughness: def.roughness, metalness: 0, userData: { floor: def.id } }),
-    [texture, def.roughness, def.group, def.id],
+    () => {
+      const look = { map: texture, roughness: def.roughness, metalness: 0, userData: { floor: def.id } };
+      if (def.group === "Carpet") return addWeave(new THREE.MeshStandardMaterial(look), "pile", new THREE.Vector2(1, 1).multiplyScalar(def.tileCm / WEAVE_CM));
+      return new THREE.MeshStandardMaterial({ ...look, bumpMap: texture, bumpScale: 0.6 });
+    },
+    [texture, def.roughness, def.group, def.id, def.tileCm],
   );
   React.useEffect(() => () => material.dispose(), [material]);
   return <mesh name="floor" geometry={geometry} material={material} receiveShadow onClick={clickHandler(onSelect)} />;
@@ -201,8 +218,9 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const root = React.useContext(RoomRootContext);
   const thick = useWallThickness(room);
-  const key = JSON.stringify([outline(room), thick.key]);
-  const geometry = React.useMemo(() => planShapeGeometry(outerCorners(room, thick.of), false), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { cuts, key: cutKey } = useStairCuts(room, "down");
+  const key = JSON.stringify([cutKey, thick.key]);
+  const geometry = React.useMemo(() => (cuts.length ? flatPieces(subtract(trianglesOf(outerCorners(room, thick.of)), cuts), 0, false) : planShapeGeometry(outerCorners(room, thick.of), false)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => geometry.dispose(), [geometry]);
   useFrame(({ camera }) => {
     if (!ref.current) return;
@@ -215,9 +233,15 @@ function Ceiling({ room, mats }: { room: Room; mats: RoomMaterials }) {
 /** The concrete slab under the floor and walls. */
 function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
   const thick = useWallThickness(room);
-  const key = JSON.stringify([outline(room), thick.key]);
+  const { cuts, key: cutKey } = useStairCuts(room, "up");
+  const key = JSON.stringify([cutKey, thick.key]);
   const geometry = React.useMemo(() => {
     const pts = outerCorners(room, thick.of);
+    if (cuts.length) {
+      // with the stairs' opening right through it; its sides are lined with the stairs (StairJoins)
+      const left = subtract(trianglesOf(pts), cuts);
+      return merged([flatPieces(left, -0.2, true), flatPieces(left, -20, false), standing(pts, -20, -0.2)]);
+    }
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: 19.8, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     g.translate(0, -20, 0);
@@ -317,7 +341,9 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
   // corners are filled by CornerPosts, so each wall runs exactly its own length
   const ext = 0;
   const features = room.features.filter((f) => f.wall === side);
-  const openings = features.map(openingRect).filter((r): r is Rect => r !== null);
+  // where stairs arrive through this wall
+  const gaps = (own.wells?.gaps ?? []).filter((g) => g.wall === side);
+  const openings = [...features.map(openingRect).filter((r): r is Rect => r !== null), ...gaps.map((g) => ({ x0: g.x0, x1: g.x1, y0: 0, y1: g.heightCm }))];
   const openingKey = JSON.stringify(openings);
   const select = React.useContext(SelectContext);
 
@@ -407,6 +433,9 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {wm.rail && ends.map((r, i) => <Box key={`end${i}`} {...r} z0={0} z1={END_STRIP.out} material={wm.rail!} castShadow={false} />)}
         {room.skirtingHeightCm > 0 &&
           runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
+        {gaps.map((g, i) => (
+          <GapLining key={`gap${i}`} g={g} t={t} material={mats.skirting} />
+        ))}
         {features.map((f) => (
           <group key={f.id} onClick={clickHandler(() => select(f.id.startsWith(SEEN_WINDOW) ? { kind: "wall", wall: side } : { kind: "feature", id: f.id }))}>
             {f.id.startsWith(SEEN_WINDOW) && <DarkInside f={f} t={t} />}
@@ -426,6 +455,19 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
 
 /** How far wall pieces overlap at an opening. */
 const LAP_CM = 0.05;
+/** The wooden lining round an opening that stairs arrive through, with a flat trim on the room side. */
+function GapLining({ g, t, material }: { g: { x0: number; x1: number; heightCm: number }; t: number; material: THREE.Material }) {
+  const deep = 2.2;
+  const wide = 6.5;
+  return (
+    <group>
+      {([[g.x0, g.x0 + deep], [g.x1 - deep, g.x1]] as const).map(([a, b], i) => <Box key={`l${i}`} x0={a} x1={b} y0={0} y1={g.heightCm} z0={-t} z1={0} material={material} />)}
+      <Box x0={g.x0} x1={g.x1} y0={g.heightCm - deep} y1={g.heightCm} z0={-t} z1={0} material={material} />
+      {([[g.x0 - wide, g.x0 + 0.5], [g.x1 - 0.5, g.x1 + wide]] as const).map(([a, b], i) => <Box key={`t${i}`} x0={a} x1={b} y0={0} y1={g.heightCm + wide} z0={0} z1={1.8} material={material} castShadow={false} />)}
+      <Box x0={g.x0 + 0.5} x1={g.x1 - 0.5} y0={g.heightCm - 0.5} y1={g.heightCm + wide} z0={0} z1={1.8} material={material} castShadow={false} />
+    </group>
+  );
+}
 
 /** Behind a window seen from the garden: the unlit inside of the house. */
 function DarkInside({ f, t }: { f: ArchitecturalFeature; t: number }) {
