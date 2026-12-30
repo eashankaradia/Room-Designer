@@ -15,45 +15,57 @@ interface CarFile {
   /** Middle of the outer face of the front and rear wheels. */
   wheels: Array<[number, number, number]>;
   span: number;
-  pieces: Record<"half" | "whole" | "wheel", { position: [number, number]; normal: [number, number]; index: [number, number]; runs: Run[] }>;
+  pieces: Record<"half" | "whole" | "wheel", { position: [number, number]; normal: [number, number]; /** How open each point is to the light around it, 0 to 255. */ shade: [number, number]; index: [number, number]; runs: Run[] }>;
+  /** The same for the ground under one half of the car: a grid of points, out from the middle and along it. */
+  ground: { across: number; along: number; step: number; z0: number; shade: [number, number] };
 }
 
 /** What each part is drawn with, its colour, and for glass how solid it is. */
 const LOOK: Record<string, [mat: CarMat, colour: string, solid?: number]> = {
   paint: ["paint", "#ffffff"],
   alloy: ["alloy", "#ffffff"],
-  glass: ["glass", "#10161a", 0.62],
-  lens: ["glass", "#dfe8ee", 0.16],
-  chrome: ["metal", "#e4e7ea"],
-  lamp: ["metal", "#f2f4f6"],
-  steel: ["metal", "#8d9195"],
-  gloss: ["shiny", "#0b0c0d"],
-  red: ["shiny", "#8e0d14"],
-  glassy: ["shiny", "#23292f"],
+  glass: ["glass", "#0b1012", 0.6],
+  lens: ["glass", "#dfe8ee", 0.06],
+  chrome: ["metal", "#dfe3e6"],
+  lamp: ["metal", "#e6eaee"],
+  bowl: ["metal", "#3a3e43"],
+  steel: ["metal", "#7d8186"],
+  gloss: ["shiny", "#08090a"],
+  red: ["shiny", "#6d060c"],
+  ember: ["shiny", "#d3141c"],
+  rearClear: ["shiny", "#c9bcbc"],
+  glassy: ["shiny", "#1b2128"],
   light: ["shiny", "#ffffff"],
   amber: ["shiny", "#d9cfc9"],
-  trim: ["dull", "#17181a"],
-  rubber: ["dull", "#1b1b1c"],
-  inside: ["dull", "#121314"],
+  trim: ["dull", "#141516"],
+  rubber: ["dull", "#262627"],
+  caliper: ["dull", "#5c6064"],
+  inside: ["dull", "#0e0f10"],
   seat: ["dull", "#2c2d30"],
-  plateFront: ["dull", "#f2f2ee"],
+  plateFront: ["dull", "#d6d6d0"],
   plateRear: ["dull", "#edc52b"],
 };
 
 export type CarMat = "paint" | "alloy" | "glass" | "metal" | "shiny" | "dull";
 export type CarShape = Partial<Record<CarMat, THREE.BufferGeometry>>;
 
+/** The least light left in the deepest corners. */
+const DEEP = 0.1;
+/** From how open a point is to how bright it is drawn: flat panels keep all their colour. */
+const lit = (shade: number) => DEEP + (1 - DEEP) * Math.min(1, shade / 255 / 0.92) ** 1.25;
+
 /** Exported for the tests. */
-export function unpackCar(buffer: ArrayBuffer): { file: CarFile; shape: CarShape } {
+export function unpackCar(buffer: ArrayBuffer): { file: CarFile; shape: CarShape; ground: THREE.BufferGeometry } {
   const size = new DataView(buffer).getUint32(0, true);
   const file: CarFile = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
   const base = 4 + size;
   const found: Partial<Record<CarMat, THREE.BufferGeometry[]>> = {};
 
   const take = (piece: keyof CarFile["pieces"], mirror: boolean, at: [number, number, number] = [0, 0, 0]) => {
-    const { position, normal, index, runs } = file.pieces[piece];
+    const { position, normal, shade, index, runs } = file.pieces[piece];
     const p = new Int16Array(buffer, base + position[0], position[1]);
-    const n = new Int8Array(buffer, base + normal[0], normal[1]);
+    const n = new Int16Array(buffer, base + normal[0], normal[1]);
+    const open = new Uint8Array(buffer, base + shade[0], shade[1]);
     const all = new Uint16Array(buffer, base + index[0], index[1]);
     const k = file.span / 32767;
     const side = mirror ? -1 : 1;
@@ -75,13 +87,14 @@ export function unpackCar(buffer: ArrayBuffer): { file: CarFile; shape: CarShape
       const col = new Float32Array(m * 4);
       for (const [v, i] of own) {
         pos.set([side * (p[v * 3] * k + at[0]), p[v * 3 + 1] * k + at[1], p[v * 3 + 2] * k + at[2]], i * 3);
-        nor.set([(side * n[v * 3]) / 127, n[v * 3 + 1] / 127, n[v * 3 + 2] / 127], i * 3);
-        col.set([c.r, c.g, c.b, solid], i * 4);
+        nor.set([(side * n[v * 3]) / 32767, n[v * 3 + 1] / 32767, n[v * 3 + 2] / 32767], i * 3);
+        const near = lit(open[v]);
+        col.set([c.r * near, c.g * near, c.b * near, solid], i * 4);
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-      if (mat !== "paint" && mat !== "alloy") g.setAttribute("color", new THREE.BufferAttribute(col, 4));
+      g.setAttribute("color", new THREE.BufferAttribute(col, 4));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       (found[mat] ??= []).push(g);
     }
@@ -97,16 +110,43 @@ export function unpackCar(buffer: ArrayBuffer): { file: CarFile; shape: CarShape
     shape[mat] = mergeGeometries(list);
     list.forEach((g) => g.dispose());
   }
-  return { file, shape };
+  return { file, shape, ground: groundShade(buffer, base, file.ground) };
 }
 
-const loaded = new Map<string, CarShape>();
-const loading = new Map<string, Promise<CarShape>>();
+/** The soft dark patch where the car keeps the sky off the ground, both halves of it, fading out to nothing. */
+function groundShade(buffer: ArrayBuffer, base: number, { across, along, step, z0, shade }: CarFile["ground"]) {
+  const open = new Uint8Array(buffer, base + shade[0], shade[1]);
+  const wide = across * 2 - 1;
+  const pos = new Float32Array(wide * along * 3);
+  const dark = new Float32Array(wide * along);
+  const index: number[] = [];
+  for (let j = 0; j < along; j++)
+    for (let i = 0; i < wide; i++) {
+      const x = i - (across - 1);
+      const v = j * wide + i;
+      const edge = Math.min(1, (across - 1 - Math.abs(x)) / 3, j / 3, (along - 1 - j) / 3);
+      pos.set([x * step, 0.4, z0 + j * step], v * 3);
+      dark[v] = (1 - open[j * across + Math.abs(x)] / 255) * edge;
+      if (i && j) index.push(v - wide - 1, v - 1, v - wide, v - wide, v - 1, v);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("dark", new THREE.BufferAttribute(dark, 1));
+  g.setIndex(index);
+  return g;
+}
+
+export interface LoadedCar {
+  shape: CarShape;
+  ground: THREE.BufferGeometry;
+}
+const loaded = new Map<string, LoadedCar>();
+const loading = new Map<string, Promise<LoadedCar>>();
 
 export const carNow = (file: string) => loaded.get(file) ?? null;
 
 /** Fetched once, when the first such car appears. A failed try is made again next time. */
-export function loadCar(file: string): Promise<CarShape> {
+export function loadCar(file: string): Promise<LoadedCar> {
   let p = loading.get(file);
   if (!p) {
     p = fetch(`/cars/${file}.bin`)
@@ -115,9 +155,10 @@ export function loadCar(file: string): Promise<CarShape> {
         return r.arrayBuffer();
       })
       .then((b) => {
-        const { shape } = unpackCar(b);
-        loaded.set(file, shape);
-        return shape;
+        const { shape, ground } = unpackCar(b);
+        const car = { shape, ground };
+        loaded.set(file, car);
+        return car;
       });
     p.catch(() => loading.delete(file));
     loading.set(file, p);
