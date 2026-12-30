@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// ROOFS=1 only takes pictures of roofs, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -33,7 +33,7 @@ await page.evaluate(() => {
     room("kitchen", "Kitchen", 632, 340, 0, -352, 0, [win("Patio doors", "north", 80, 240, 0, 210, { style: "slidingDoors" }), win("Kitchen window", "east", 100, 120, 100, 100)]),
     room("bed", "Bedroom", 420, 380, 0, 0, 1, [win("Bedroom window", "south", 120, 180, 85, 120, { paneColumns: 3 })]),
     room("small", "Small bedroom", 200, 380, 432, 0, 1, [win("Small window", "south", 40, 110, 95, 110)]),
-    room("bath", "Bathroom", 632, 340, 0, -352, 1, [win("Bathroom window", "north", 250, 100, 100, 90)]),
+    room("bath", "Bathroom", 420, 340, 0, -352, 1, [win("Bathroom window", "north", 150, 100, 100, 90)]),
   ];
   raw.state.activeRoomId = "living";
   localStorage.setItem("room-designer:v1", JSON.stringify(raw));
@@ -54,6 +54,21 @@ const shot = (name) => canvas.screenshot({ path: `${shots}/exterior-${phone ? "p
 const panel = page.getByTestId("exterior-panel");
 await settle(3000);
 
+const roofFold = async () => { const f = panel.getByRole("button", { name: /^Roof$/i }).first(); if (!(await page.getByTestId("exterior-roof").count())) await f.click(); };
+if (process.env.ROOFS === "1") {
+  const roof = page.getByTestId("exterior-roof");
+  await roofFold();
+  for (const [shape, tile, front] of [["Gable", "Plain clay tiles", ["Corner", "Front", "Right", "Back", "Everything"]], ["Hipped", "Natural slate", ["Corner", "Everything"]], ["Flat", "Green roof", ["Everything"]]]) {
+    await roof.getByRole("radio", { name: shape }).click();
+    await roof.getByRole("button", { name: tile }).click();
+    if (shape !== "Flat") await roof.getByRole("radio", { name: shape === "Gable" ? "Two" : "One", exact: true }).click();
+    await settle(2500);
+    for (const f of front) { await from(f); await shot(`roof-${shape.toLowerCase()}-${f.toLowerCase()}`); }
+  }
+  check(!errors.length, "no errors on the page" + errors.slice(0, 2).join());
+  await browser.close();
+  process.exit(0);
+}
 if (looks) {
   for (const s of phone ? ["Front", "Left"] : ["Front", "Back", "Left", "Right"]) { await from(s); await shot(`plain-${s.toLowerCase()}`); }
   await from("Corner");
@@ -103,7 +118,7 @@ check(!(await design()).design.walls, "reset puts them back to the rest of the h
 
 check(await tapUntil(/(window|door), (living|hall|bed|small)/i, grid), "tapping a window or door opens its colour");
 check(await tapUntil(/window, (living|bed|small)/i, grid), "a window can be tapped");
-await panel.getByRole("button", { name: "Anthracite grey", exact: true }).click();
+await panel.getByRole("group", { name: "Frame colour" }).getByRole("button", { name: "Anthracite grey", exact: true }).click();
 await panel.getByRole("button", { name: "Use on every window" }).click();
 await settle(600);
 check((await feature("Bathroom window")).frameColor === "#383e42" && (await feature("Living window")).frameColor === "#383e42", "a frame colour can go on every window");
@@ -121,6 +136,13 @@ await page.keyboard.press("Control+z");
 await settle(600);
 check((await design()).id === d.id, "undo works out here too");
 
+await roofFold();
+const roof = page.getByTestId("exterior-roof");
+await roof.getByRole("radio", { name: "Gable" }).click();
+await roof.getByRole("button", { name: "Natural slate" }).click();
+await settle();
+d = await design();
+check(d.design.roof.shape === "gable" && d.design.roof.covering === "slate", "the roof can be given a shape and slates");
 for (const s of ["Back", "Left", "Right", "Everything"]) { await from(s); await shot(s.toLowerCase()); }
 await page.getByRole("radio", { name: "All rooms in 3D" }).click();
 await settle(9000);

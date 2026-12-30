@@ -14,6 +14,7 @@ import { houseBounds, houseRect } from "@/lib/house";
 import { isGarden } from "@/lib/garden/boundaries";
 import { houseFromOutside, type OutsideRoom, type OutsideWall } from "@/lib/garden/outside";
 import { openingRect } from "@/lib/geometry/room";
+import { houseTop } from "@/lib/exterior/roof";
 import { FACING_DIR, facingOf, frontOf, wallKey, type HouseSide } from "@/lib/exterior/design";
 import { RoomScene } from "../viewport/RoomScene";
 import { HouseRoomContext, type HouseRoomContextValue } from "../viewport/houseContext";
@@ -80,7 +81,7 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot }: { rooms: Room
       <SmoothRender />
       <SteadyCoast />
       <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI / 2 - 0.02} minDistance={0.6} maxDistance={120} />
-      <Shots outside={outside} rooms={rooms} front={front} shot={shot} />
+      <Shots outside={outside} rooms={rooms} front={front} highest={houseTop(outside, design)} shot={shot} />
       <group position={[cx, 0, cz]}>
         <Judging room={sunRoom} sky={sky} />
         <OutdoorLighting room={sunRoom} sky={sky} open={false} expose={false} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
@@ -223,11 +224,11 @@ function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: Ext
 const MOVE_MS = 900;
 
 /** Where the camera stands for a shot, and what it looks at, in metres. `aspect` is the picture's width over its height. */
-export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFacing, from: ExteriorShot["from"], aspect: number, /** How much of the top of the picture the buttons cover, 0 to 1. */ covered = 0) {
+export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFacing, highest: number, from: ExteriorShot["from"], aspect: number, /** How much of the top of the picture the buttons cover, 0 to 1. */ covered = 0) {
   const seen = outside.length ? outside.map((r) => r.edge).flat() : [{ x: 0, z: 0 }, { x: 500, z: 500 }];
   let b = { x0: Math.min(...seen.map((p) => p.x)), x1: Math.max(...seen.map((p) => p.x)), z0: Math.min(...seen.map((p) => p.z)), z1: Math.max(...seen.map((p) => p.z)) };
   if (from === "property") b = houseBounds(rooms);
-  const top = Math.max(250, ...outside.map((r) => r.floor + r.top)) / 100 + 0.4;
+  const top = Math.max(250, highest) / 100 + 0.2;
   const c = new THREE.Vector3((b.x0 + b.x1) / 200, 0, (b.z0 + b.z1) / 200);
   const [w, d] = [(b.x1 - b.x0) / 100, (b.z1 - b.z0) / 100];
   const halfV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
@@ -241,7 +242,7 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
     const dir = new THREE.Vector3(f.x + r.x * 0.72, high, f.z + r.z * 0.72).normalize();
     const reach = fit(Math.hypot(w, d), top + (from === "property" ? Math.min(w, d) * 0.6 : 0));
     const far = reach + Math.min(w, d) * 0.3;
-    const target = c.clone().setY((from === "property" ? 0 : top * 0.42) + lift(far));
+    const target = c.clone().setY(top * 0.42 + lift(far));
     return { target, position: target.clone().addScaledVector(dir, far) };
   }
   const n = FACING_DIR[facingOf(from, front)];
@@ -253,18 +254,18 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
   return { target, position: new THREE.Vector3(c.x + n.x * far, Math.max(1.7, top * 0.42), c.z + n.z * far) };
 }
 
-function Shots({ outside, rooms, front, shot }: { outside: OutsideRoom[]; rooms: Room[]; front: HouseFacing; shot: ExteriorShot }) {
+function Shots({ outside, rooms, front, highest, shot }: { highest: number; outside: OutsideRoom[]; rooms: Room[]; front: HouseFacing; shot: ExteriorShot }) {
   const get = useThree((s) => s.get);
   const move = React.useRef<{ t: number; from: THREE.Vector3; to: THREE.Vector3; a: THREE.Vector3; b: THREE.Vector3 } | null>(null);
   const first = React.useRef(true);
-  const latest = React.useRef({ outside, rooms, front });
+  const latest = React.useRef({ outside, rooms, front, highest });
   React.useEffect(() => {
-    latest.current = { outside, rooms, front };
+    latest.current = { outside, rooms, front, highest };
   });
   React.useEffect(() => {
     const { camera, size, invalidate } = get();
     const l = latest.current;
-    const to = shotFrom(l.outside, l.rooms, l.front, shot.from, size.width / Math.max(1, size.height), Math.min(0.4, (size.width < 640 ? 140 : 90) / Math.max(1, size.height)));
+    const to = shotFrom(l.outside, l.rooms, l.front, l.highest, shot.from, size.width / Math.max(1, size.height), Math.min(0.4, (size.width < 640 ? 140 : 90) / Math.max(1, size.height)));
     const controls = get().controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     if (first.current || !controls) {
       camera.position.copy(to.position);

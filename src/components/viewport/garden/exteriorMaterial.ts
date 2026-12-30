@@ -1,9 +1,9 @@
 "use client";
 
 import * as THREE from "three";
-import type { ExteriorWall } from "@/lib/types";
+import type { ExteriorWall, RoofCoveringId } from "@/lib/types";
 import { completeWall } from "@/lib/exterior/walls";
-import { wallSurface, type Surface } from "@/lib/exterior/surface";
+import { roofSurface, wallSurface, type Surface } from "@/lib/exterior/surface";
 
 /**
  * Materials for the outside of the house, at true size on anything whose UVs
@@ -72,7 +72,16 @@ export function weathered(m: THREE.MeshStandardMaterial, amount: number) {
 /** The material of an outside wall. Shared by everything in that finish: never dispose of it. `tinted`: its geometry carries colours of its own, as everything made with a Kit does. */
 export function exteriorWallMaterial(wall: ExteriorWall, tinted = true): THREE.MeshStandardMaterial {
   const w = completeWall(wall);
-  const key = JSON.stringify([w, tinted]);
+  return made([w.material, w.pattern, w.sheen, w.texture], [w.color, w.mortarColor], w.weathering, tinted, w.material === "standingSeam" ? 0.35 : 0, () => wallSurface(w));
+}
+
+/** The material of a roof's covering, for geometry whose UVs run along the eaves and up the slope in cm. Shared, like the walls'. */
+export function roofMaterial(r: { covering: RoofCoveringId; color: string; weathering: number }): THREE.MeshStandardMaterial {
+  return made(["roof", r.covering], [r.color], r.weathering, true, r.covering === "seamedMetal" ? 0.35 : 0, () => roofSurface(r.covering, r.color));
+}
+
+function made(form: unknown[], hues: string[], weathering: number, tinted: boolean, metalness: number, draw: () => Surface): THREE.MeshStandardMaterial {
+  const key = JSON.stringify([form, hues, weathering, tinted]);
   const hit = mats.get(key);
   if (hit) {
     // used last, so thrown out last
@@ -80,11 +89,11 @@ export function exteriorWallMaterial(wall: ExteriorWall, tinted = true): THREE.M
     mats.set(key, hit);
     return hit;
   }
-  const shape = JSON.stringify([w.material, w.pattern, w.sheen, w.texture]);
-  const tint = JSON.stringify([shape, w.color, w.mortarColor]);
+  const shape = JSON.stringify(form);
+  const tint = JSON.stringify([form, hues]);
   let [relief, map] = [reliefs.get(shape), colours.get(tint)];
   if (!relief || !map) {
-    const s = wallSurface(w);
+    const s = draw();
     relief ??= { normal: picture(s.normal, s, false), rough: picture(s.rough, s, false) };
     map ??= picture(s.color, s, true);
   }
@@ -92,8 +101,7 @@ export function exteriorWallMaterial(wall: ExteriorWall, tinted = true): THREE.M
     kept.delete(k);
     kept.set(k, v);
   }
-  const metal = w.material === "standingSeam";
-  const m = weathered(new THREE.MeshStandardMaterial({ vertexColors: tinted, map, normalMap: relief.normal, roughnessMap: relief.rough, roughness: 1, metalness: metal ? 0.35 : 0 }), w.weathering);
+  const m = weathered(new THREE.MeshStandardMaterial({ vertexColors: tinted, map, normalMap: relief.normal, roughnessMap: relief.rough, roughness: 1, metalness }), weathering);
   mats.set(key, m);
   // one still in use is simply sent to the graphics chip again
   trim(mats, (x) => x.dispose());

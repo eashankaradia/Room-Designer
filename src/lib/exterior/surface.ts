@@ -1,4 +1,4 @@
-import type { ExteriorWall } from "../types";
+import type { ExteriorWall, RoofCoveringId } from "../types";
 import { mulberry32 } from "../materials/patterns";
 import { completeWall } from "./walls";
 
@@ -423,6 +423,56 @@ export function wallSurface(wall: ExteriorWall, size = 1024): Surface {
           for (let j = 0; j < 3; j++) c.color[i * 3 + j] *= k;
         }
       return finish(c, cm, cm, relief);
+    }
+  }
+}
+
+/** The picture of a roof's covering: across is along the eaves, up is up the slope. */
+export function roofSurface(covering: RoofCoveringId, color: string, size = 1024): Surface {
+  const base = rgb(color);
+  const lay = (tw: number, th: number, across: number, up: number, seed: number, look: Omit<UnitLook, "color" | "face"> & { vary: number; dark?: number; shift?: number; face?: (c: { speck: number; cloud: number }, x: number, y: number, seed: number) => [number, number] }) => {
+    const [wCm, hCm] = [tw * across, th * up];
+    const c = canvas(wCm, hCm, size, shaded(base, 0.3), 0.95, seed);
+    const speck = blotches(c.w, c.h, 240, 240, c.rand);
+    const cloud = blotches(c.w, c.h, 36, 36, c.rand);
+    layUnits(c, hCm, gridUnits(wCm, hCm, tw, th, look.shift ?? tw / 2), {
+      ...look,
+      color: (r) => shaded(blend(base, [52, 46, 46], r() * r() * (look.dark ?? 0.4)), 1 + (r() - 0.5) * 2 * look.vary),
+      face: (i, x, y, s) => look.face?.({ speck: speck[i], cloud: cloud[i] }, x, y, s) ?? [(speck[i] - 0.5) * 0.14 + (cloud[i] - 0.5) * 0.14, (speck[i] - 0.5) * 0.05],
+    });
+    return finish(c, wCm, hCm, 1);
+  };
+  switch (covering) {
+    case "clayTile":
+      return lay(16.5, 10, 14, 24, 41, { joint: 0.3, round: 0.15, wobble: 0.06, proud: 0.4, uneven: 0.12, lap: 1.2, rough: 0.92, vary: 0.11 });
+    case "slate":
+      return lay(25, 21, 10, 12, 43, { joint: 0.3, round: 0.1, wobble: 0.1, proud: 0.25, uneven: 0.08, lap: 0.55, rough: 0.6, vary: 0.09, dark: 0.25 });
+    case "shingle":
+      return lay(11, 13, 22, 18, 47, { joint: 0.45, round: 0.1, wobble: 0.08, proud: 0.35, uneven: 0.12, lap: 1, rough: 0.94, vary: 0.17, dark: 0.5, face: (b, x, y, s) => { const g = grain(y, x, s); return [g * 0.1 + (b.speck - 0.5) * 0.1, g * 0.03]; } });
+    case "concreteTile":
+      // two rolls to a tile
+      return lay(30, 34, 8, 7, 53, { joint: 0.25, round: 0.2, wobble: 0.02, proud: 0.3, uneven: 0.05, lap: 1.8, rough: 0.9, vary: 0.06, dark: 0.2, shift: 0, face: (b, x) => { const roll = Math.max(0, Math.cos(((x % 15) - 7.5) * 0.62)) * (Math.abs((x % 15) - 7.5) < 2.6 ? 1 : 0); return [(b.speck - 0.5) * 0.14 + (b.cloud - 0.5) * 0.1 + roll * 0.05, roll * 1.7]; } });
+    case "pantile":
+      // an S across each tile: a deep trough and a round roll
+      return lay(21, 30, 11, 8, 59, { joint: 0.05, round: 0.1, wobble: 0.03, proud: 0.2, uneven: 0.08, lap: 1.8, rough: 0.9, vary: 0.09, dark: 0.35, shift: 0, face: (b, x) => { const s = Math.sin((x / 21) * Math.PI * 2 + 0.6); return [(b.speck - 0.5) * 0.12 + (b.cloud - 0.5) * 0.12 + s * 0.1, s * 1.9]; } });
+    case "seamedMetal":
+      return wallSurface({ material: "standingSeam", color, pattern: "vertical" }, size);
+    case "membrane":
+    case "sedum": {
+      const cm = covering === "sedum" ? 180 : 240;
+      const c = canvas(cm, cm, size, base, 0.95, 61);
+      const [fine, mid, broad] = [blotches(c.w, c.h, 300, 300, c.rand), blotches(c.w, c.h, 60, 60, c.rand), blotches(c.w, c.h, 11, 11, c.rand)];
+      const plants = covering === "sedum";
+      const other: Rgb = [138, 84, 62];
+      for (let i = 0; i < c.w * c.h; i++) {
+        const k = 1 + (fine[i] - 0.5) * (plants ? 0.75 : 0.08) + (mid[i] - 0.5) * (plants ? 0.4 : 0.05);
+        const t = plants ? smooth(0.55, 0.8, broad[i] * 0.6 + mid[i] * 0.4) * 0.55 : 0;
+        for (let j = 0; j < 3; j++) c.color[i * 3 + j] = (base[j] + (other[j] - base[j]) * t) * k;
+        c.height[i] = plants ? fine[i] * 0.9 + mid[i] * 1.6 : fine[i] * 0.02;
+        // the welded laps of the sheet, a metre apart
+        if (!plants) c.height[i] += ((((i % c.w) / c.w) * cm) % 120 < 6 ? 0.3 : 0);
+      }
+      return finish(c, cm, cm, 1);
     }
   }
 }

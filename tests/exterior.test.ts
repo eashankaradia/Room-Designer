@@ -4,6 +4,7 @@ import { houseFromOutside } from "../src/lib/garden/outside";
 import { facingOf, frontOf, isSeen, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withWalls } from "../src/lib/exterior/design";
 import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
 import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
+import { completeRoof, LEAN_RISE_CM, roofParts, slopeOf } from "../src/lib/exterior/roof";
 import { useProjectStore } from "../src/lib/store/projectStore";
 import type { ExteriorDesign, Room } from "../src/lib/types";
 
@@ -69,6 +70,45 @@ describe("finishes", () => {
       expect(completeWall({ material: m.id, color: m.color, pattern: "english" }).pattern).toBe(m.patterns?.includes("english") ? "english" : (m.patterns?.[0] ?? "stretcher"));
     }
   }, 30000);
+});
+
+describe("roofs", () => {
+  const parts = (rooms: Room[]) => roofParts(houseFromOutside(rooms, [], true));
+  const wide = (p: { box: { x0: number; x1: number; z0: number; z1: number } }) => [p.box.x1 - p.box.x0, p.box.z1 - p.box.z0].map(Math.round);
+
+  it("covers rooms side by side with one roof, its ridge the long way", () => {
+    const [p, ...more] = parts([room("a", 0), room("b", 412)]);
+    expect(more).toEqual([]);
+    expect(p.along).toBe("x");
+    expect(p.ends).toEqual(["open", "open"]);
+    expect(wide(p)).toEqual([836, 324]);
+  });
+
+  it("leans a lower roof on the taller part of the house, under its windows", () => {
+    const all = parts([room("a", 0), room("up", 0, 1), room("b", 412)]);
+    expect(all).toHaveLength(2);
+    const low = all.find((p) => p.lean)!;
+    expect([low.along, low.lean, low.rooms]).toEqual(["z", -1, ["b"]]);
+    const roof = completeRoof({ shape: "gable", pitchDeg: 50 });
+    expect(slopeOf(low, roof) * (wide(low)[0] + roof.overhangCm)).toBeLessThanOrEqual(LEAN_RISE_CM + 0.01);
+    expect(all.find((p) => !p.lean)!.rooms).toEqual(["up"]);
+  });
+
+  it("runs a wing's ridge into the middle of the main roof", () => {
+    const wing = room("w", 0, 0, { house: { xCm: 0, zCm: 312, rotationDeg: 0, level: 0 }, lengthCm: 250, widthCm: 250 });
+    const all = parts([room("a", 0), room("b", 412), wing]);
+    expect(all).toHaveLength(2);
+    expect(all[1].along).toBe("z");
+    expect([...all[1].ends].sort()).toEqual(["open", "roof"]);
+    const main = all[0].box;
+    expect([all[1].box.z0, all[1].box.z1]).toContain((main.z0 + main.z1) / 2);
+  });
+
+  it("roofs over a landing nobody has drawn upstairs", () => {
+    const all = parts([room("a", 0), room("b", 412), room("c", 824), room("ua", 0, 1), room("uc", 824, 1)]);
+    expect(all).toHaveLength(1);
+    expect(wide(all[0])[0]).toBe(1248);
+  });
 });
 
 describe("schemes", () => {

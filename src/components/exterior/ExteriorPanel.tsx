@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import { Check, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { Button, ColorField, cx, FieldLabel, IconButton, Section, Segmented, Select, Slider } from "@/components/ui";
-import type { ExteriorWall, HouseFacing, Room } from "@/lib/types";
+import { Button, ColorField, cx, FieldLabel, IconButton, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
+import type { ExteriorRoof, ExteriorWall, HouseFacing, RoofCoveringId, Room } from "@/lib/types";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { activeExterior, facingOf, frontOf, HOUSE_SIDES, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, wallOf, wallsWithin, withWalls, type WallReach } from "@/lib/exterior/design";
 import { completeWall, EXTERIOR_GROUPS, EXTERIOR_MATERIALS, exteriorMaterialDef, inMaterial, PATTERN_NAMES, SHEEN_NAMES } from "@/lib/exterior/walls";
-import { wallSurface } from "@/lib/exterior/surface";
+import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterior/roof";
+import { roofSurface, wallSurface } from "@/lib/exterior/surface";
 import { levelName } from "@/lib/house";
 import { useExterior } from "../viewport/garden/useExterior";
 import type { ExteriorPick } from "./ExteriorView";
@@ -21,10 +22,13 @@ export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReac
         <WallSection key={`${picked.roomId}/${picked.wall}`} projectId={projectId} rooms={rooms} outside={outside} picked={picked} reach={reach} onReach={onReach} />
       ) : picked?.kind === "opening" ? (
         <OpeningSection key={picked.featureId} rooms={rooms} picked={picked} />
+      ) : picked?.kind === "roof" ? (
+        <RoofSection projectId={projectId} picked />
       ) : (
-        <p className="border-b border-line px-4 py-3 text-[12.5px] leading-snug text-ink-soft">Tap a wall, window or door to change it, or start from a scheme.</p>
+        <p className="border-b border-line px-4 py-3 text-[12.5px] leading-snug text-ink-soft">Tap a wall, window, door or the roof to change it, or start from a scheme.</p>
       )}
       <Schemes projectId={projectId} rooms={rooms} outside={outside} />
+      {picked?.kind !== "roof" && <RoofSection projectId={projectId} picked={false} />}
       <FrontChoice projectId={projectId} rooms={rooms} />
     </div>
   );
@@ -47,15 +51,17 @@ function useSettled<T>(value: T, onChange: (v: T) => void): [T, (v: T) => void] 
 
 const label = "text-[12.5px] font-medium text-ink-soft";
 
-function SettledSlider({ name, value, min, max, onChange, format }: { name: string; value: number; min: number; max: number; onChange: (v: number) => void; format: (v: number) => string }) {
+const weatherName = (v: number) => (v < 0.1 ? "New" : v < 0.5 ? "Light" : v < 0.8 ? "Aged" : "Old");
+
+function SettledSlider({ name, value, min, max, step = 0.05, onChange, format }: { step?: number; name: string; value: number; min: number; max: number; onChange: (v: number) => void; format: (v: number) => string }) {
   const [v, set] = useSettled(value, onChange);
-  return <Slider label={name} value={v} min={min} max={max} step={0.05} onChange={set} format={format} />;
+  return <Slider label={name} value={v} min={min} max={max} step={step} onChange={set} format={format} />;
 }
 
 function Colours({ name, value, colors, onChange }: { name: string; value: string; colors?: { name: string; hex: string }[]; onChange: (hex: string) => void }) {
   const [v, set] = useSettled(value, onChange);
   return (
-    <div>
+    <div role="group" aria-label={name}>
       <FieldLabel>{name}</FieldLabel>
       {colors && (
         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -130,7 +136,7 @@ function WallSection({ projectId, rooms, outside, picked, reach, onReach }: { pr
           <Segmented ariaLabel="Finish" value={w.sheen} onChange={(sheen) => set({ ...now, sheen })} options={(["matt", "satin", "gloss"] as const).map((v) => ({ value: v, label: SHEEN_NAMES[v] }))} />
         </div>
         <SettledSlider name="Texture" value={w.texture} min={0} max={2} onChange={(texture) => set({ ...now, texture })} format={(v) => (v < 0.3 ? "Flat" : v < 0.8 ? "Soft" : v <= 1.2 ? "Natural" : "Strong")} />
-        <SettledSlider name="Weathering" value={w.weathering} min={0} max={1} onChange={(weathering) => set({ ...now, weathering })} format={(v) => (v < 0.1 ? "New" : v < 0.5 ? "Light" : v < 0.8 ? "Aged" : "Old")} />
+        <SettledSlider name="Weathering" value={w.weathering} min={0} max={1} onChange={(weathering) => set({ ...now, weathering })} format={weatherName} />
       </div>
     </Section>
   );
@@ -138,13 +144,20 @@ function WallSection({ projectId, rooms, outside, picked, reach, onReach }: { pr
 
 const pictures = new Map<string, string>();
 /** A small picture of a finish, drawn when the page has a moment. */
-export function SurfacePicture({ wall, className }: { wall: ExteriorWall; className?: string }) {
-  const key = JSON.stringify(wall);
+function SurfacePicture({ wall, className }: { wall: ExteriorWall; className?: string }) {
+  return <Picture of={JSON.stringify(wall)} color={wall.color} className={className} />;
+}
+function RoofPicture({ covering, color, className }: { covering: RoofCoveringId; color: string; className?: string }) {
+  return <Picture of={JSON.stringify({ covering, color })} color={color} className={className} />;
+}
+
+function Picture({ of: key, color, className }: { of: string; color: string; className?: string }) {
   const [url, setUrl] = React.useState(pictures.get(key));
   React.useEffect(() => {
     if (pictures.has(key)) return setUrl(pictures.get(key));
     const id = setTimeout(() => {
-      const s = wallSurface(JSON.parse(key) as ExteriorWall, 256);
+      const what = JSON.parse(key) as ExteriorWall | { covering: RoofCoveringId; color: string };
+      const s = "covering" in what ? roofSurface(what.covering, what.color, 256) : wallSurface(what, 256);
       // about a metre of it, the right way up
       const [w, h] = [Math.round((s.w / s.wCm) * Math.min(s.wCm, 95)), Math.round((s.h / s.hCm) * Math.min(s.hCm, 50))];
       const c = document.createElement("canvas");
@@ -157,7 +170,51 @@ export function SurfacePicture({ wall, className }: { wall: ExteriorWall; classN
     }, 0);
     return () => clearTimeout(id);
   }, [key]);
-  return <span aria-hidden className={cx("block bg-cover bg-center", className)} style={{ backgroundColor: wall.color, backgroundImage: url && `url(${url})` }} />;
+  return <span aria-hidden className={cx("block bg-cover bg-center", className)} style={{ backgroundColor: color, backgroundImage: url && `url(${url})` }} />;
+}
+
+/* ---------------------------------- Roof ---------------------------------- */
+
+const TRIMS = [{ name: "White", hex: "#eeece6" }, { name: "Cream", hex: "#e9e0cb" }, { name: "Anthracite grey", hex: "#383e42" }, { name: "Black", hex: "#232527" }, { name: "Oak", hex: "#a87a4c" }, { name: "Dark wood", hex: "#5d4030" }];
+const GUTTERS = [{ name: "Black", hex: "#2b2d2f" }, { name: "White", hex: "#eeece6" }, { name: "Anthracite grey", hex: "#383e42" }, { name: "Brown", hex: "#4d3a30" }, { name: "Steel", hex: "#a9adaf" }, { name: "Copper", hex: "#a0684a" }];
+const SHAPES: { value: ExteriorRoof["shape"]; label: string }[] = [{ value: "flat", label: "Flat" }, { value: "gable", label: "Gable" }, { value: "hip", label: "Hipped" }];
+
+function RoofSection({ projectId, picked }: { projectId: string; picked: boolean }) {
+  const design = useExterior(projectId);
+  const setExterior = useProjectStore((s) => s.setExterior);
+  const r = completeRoof(design.roof);
+  const set = (patch: Partial<ExteriorRoof>) => setExterior(projectId, (d) => ({ ...d, roof: { ...(d.roof ?? { shape: "flat" }), ...patch } }));
+  const flat = r.shape === "flat";
+  return (
+    <Section title="Roof" fold={picked ? undefined : "exterior-roof"} fixed={picked} action={design.roof ? <Button size="sm" variant="ghost" onClick={() => setExterior(projectId, (d) => ({ ...d, roof: undefined }))}><RotateCcw className="h-3.5 w-3.5" /> Reset</Button> : undefined}>
+      <div className="space-y-4" data-testid="exterior-roof">
+        <Segmented<ExteriorRoof["shape"]> ariaLabel="Roof shape" value={r.shape} onChange={(shape) => set({ shape })} options={SHAPES} />
+        {!flat && <SettledSlider name="Slope" value={r.pitchDeg} min={PITCH[0]} max={PITCH[1]} step={1} onChange={(pitchDeg) => set({ pitchDeg })} format={(v) => `${Math.round(v)}°`} />}
+        <div className="grid grid-cols-3 gap-2">
+          {ROOF_COVERINGS.filter((x) => (x.on === "flat") === flat).map((x) => (
+            <button key={x.id} type="button" aria-pressed={r.covering === x.id} onClick={() => r.covering !== x.id && set({ covering: x.id, color: x.color })} className={cx("overflow-hidden rounded-lg border text-left", r.covering === x.id ? "border-ink ring-1 ring-ink" : "border-line hover:border-line-strong")}>
+              <RoofPicture covering={x.id} color={x.color} className="h-14 w-full" />
+              <span className="block px-1.5 py-1 text-[11px] leading-tight text-ink">{x.name}</span>
+            </button>
+          ))}
+        </div>
+        <Colours name="Roof colour" value={r.color} colors={roofCovering(r.covering).colors} onChange={(color) => set({ covering: r.covering, color })} />
+        <Colours name="Fascias and soffits" value={r.trimColor} colors={TRIMS} onChange={(trimColor) => set({ trimColor })} />
+        {!flat && (
+          <>
+            <Switch label="Gutters and downpipes" checked={r.gutters} onChange={(gutters) => set({ gutters })} />
+            {r.gutters && <Colours name="Gutter colour" value={r.gutterColor} colors={GUTTERS} onChange={(gutterColor) => set({ gutterColor })} />}
+            <div>
+              <FieldLabel>Chimneys</FieldLabel>
+              <Segmented ariaLabel="Chimneys" value={String(r.chimneys)} onChange={(n) => set({ chimneys: Number(n) as 0 | 1 | 2 })} options={[{ value: "0", label: "None" }, { value: "1", label: "One" }, { value: "2", label: "Two" }]} />
+            </div>
+            <SettledSlider name="Overhang" value={r.overhangCm} min={10} max={70} step={5} onChange={(overhangCm) => set({ overhangCm })} format={(v) => `${Math.round(v)} cm`} />
+          </>
+        )}
+        <SettledSlider name="Roof weathering" value={r.weathering} min={0} max={1} onChange={(weathering) => set({ weathering })} format={weatherName} />
+      </div>
+    </Section>
+  );
 }
 
 /* ---------------------------- Windows and doors --------------------------- */
@@ -232,7 +289,11 @@ function Schemes({ projectId, rooms, outside }: { projectId: string; rooms: Room
       <Section title="Ready-made schemes" fold="exterior-ready">
         <div className="grid grid-cols-2 gap-2">
           {READY_MADE.map((r) => (
-            <button key={r.id} type="button" onClick={() => addExterior(projectId, r.name, readyMadeFor(r, rooms, outside))} className="overflow-hidden rounded-lg border border-line text-left hover:border-line-strong">
+            <button key={r.id} type="button" onClick={() => {
+              // which way the house faces and the shape of its roof are the house's own, whatever it is dressed in
+              const made = readyMadeFor(r, rooms, outside);
+              addExterior(projectId, r.name, { ...made, design: { ...made.design, front: design.front, roof: design.roof } });
+            }} className="overflow-hidden rounded-lg border border-line text-left hover:border-line-strong">
               <span className="relative block">
                 <SurfacePicture wall={r.design.wall} className="h-14 w-full" />
                 <span className="absolute bottom-1.5 right-1.5 flex gap-1">

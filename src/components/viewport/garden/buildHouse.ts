@@ -8,6 +8,8 @@ import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
 import { SLAB_CM } from "@/lib/house";
 import type { Pt } from "@/lib/geometry/shape";
+import { completeRoof } from "@/lib/exterior/roof";
+import { roofShadows, slopingRoofs } from "./buildRoof";
 import { openingRect, type Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { DOOR_GLASS } from "@/lib/realisticLight";
@@ -40,6 +42,8 @@ export interface HouseMesh {
 export interface HousePart {
   room: OutsideRoom;
   wall: OutsideWall | null;
+  /** A sloping roof covers these rooms, by id: it goes when any of them does. */
+  roofOver?: string[];
 }
 
 /** A wall's finish as a material of the kit. */
@@ -220,7 +224,7 @@ function skin(w: OutsideWall, holes: Rect[], face: number, floor: number): THREE
       if (i && !solid(i - 1, j)) quad([[x0, y0, face], [x0, y0, back], [x0, y1, back], [x0, y1, face]], [[x0, y0], [x0 + SKIN, y0], [x0 + SKIN, y1], [x0, y1]]);
       if (i < xs.length - 2 && !solid(i + 1, j)) quad([[x1, y0, back], [x1, y0, face], [x1, y1, face], [x1, y1, back]], [[x1 + SKIN, y0], [x1, y0], [x1, y1], [x1 + SKIN, y1]]);
       // under and over the wall, just behind its face, or its edge would glint along the join between floors
-      const [low, top] = [j ? face : face + 7, j < ys.length - 2 ? face : face + 7];
+      const [low, top] = [j ? face : face + 7, face + (j < ys.length - 2 ? 0 : 0.3)];
       if (!solid(i, j - 1)) quad([[x0, y0, low], [x1, y0, low], [x1, y0, back], [x0, y0, back]], [[x0, y0], [x1, y0], [x1, y0 + SKIN], [x0, y0 + SKIN]]);
       if (!solid(i, j + 1)) quad([[x1, y1, top], [x0, y1, top], [x0, y1, back], [x1, y1, back]], [[x1, y1], [x0, y1], [x0, y1 + SKIN], [x1, y1 + SKIN]]);
     }
@@ -263,6 +267,9 @@ export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign): { mesh
       by.set(key, slot);
     }
   };
+  const look = completeRoof(design.roof);
+  const sloping = look.shape !== "flat";
+  const covering = JSON.stringify({ covering: look.covering, color: look.color, weathering: look.weathering });
   for (const room of rooms) {
     for (const wall of room.walls) {
       const k = wallKit(wall, wallLook(wallOf(design, room.room.id, wall.wall.id)), room.floor);
@@ -274,13 +281,23 @@ export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign): { mesh
     }
     const y = room.floor + room.top;
     const roof = new Kit(2);
-    if (room.under) roof.add("felt", "#5a5d61", flat(grown(room.edge, -1), y, y + 6), 0);
-    else {
-      roof.add("plastic", WHITE, flat(grown(room.edge, 18), y + 1, y + 17), 0);
-      roof.add("felt", "#5a5d61", flat(grown(room.edge, 20), y + 17, y + 20.5), 0);
+    if (sloping) roof.add("felt", "#5a5d61", flat(grown(room.edge, -SKIN - 2), y, y + 6), 0);
+    else if (room.under) {
+      // inside its walls, whose tops are its rim: any nearer their faces and it glints through the join with the walls above
+      const [mat, color] = design.roof ? (["roofing", covering] as const) : (["felt", "#5a5d61"] as const);
+      roof.add(mat, color, flat(grown(room.edge, 1 - SKIN), y - 6, y - 0.5), 0);
+    } else {
+      roof.add("plastic", look.trimColor, flat(grown(room.edge, 18), y + 1, y + 17), 0);
+      if (design.roof) roof.add("roofing", covering, flat(grown(room.edge, 20), y + 17, y + 20.5), 0);
+      else roof.add("felt", "#5a5d61", flat(grown(room.edge, 20), y + 17, y + 20.5), 0);
     }
     take(roof, { room, wall: null });
   }
+  if (sloping)
+    for (const { kit, part } of slopingRoofs(rooms, design, look)) {
+      const under = rooms.filter((r) => part.rooms.includes(r.room.id));
+      if (under.length) take(kit, { room: under[0], wall: null, roofOver: part.rooms });
+    }
   const meshes = [...by.values()].map(({ material, geos, runs, at }) => {
     const geometry = mergeGeometries(geos, false)!;
     geos.forEach((g) => g.dispose());
@@ -306,9 +323,11 @@ export function showParts(meshes: HouseMesh[], shown: boolean[]) {
 }
 
 /** Solid blocks the shape of the rooms, a little smaller than their walls: all the sun needs to know of the house. */
-export function houseShadow(rooms: OutsideRoom[]): THREE.BufferGeometry | null {
+export function houseShadow(rooms: OutsideRoom[], design?: ExteriorDesign): THREE.BufferGeometry | null {
   if (!rooms.length) return null;
   const geos = rooms.map((r) => flat(grown(r.edge, -3), r.floor - (r.floor > 0 ? SLAB_CM : 0), r.floor + r.top + 14));
+  const roof = completeRoof(design?.roof);
+  if (roof.shape !== "flat") geos.push(...roofShadows(rooms, roof));
   const g = mergeGeometries(geos, false);
   geos.forEach((x) => x.dispose());
   return g;

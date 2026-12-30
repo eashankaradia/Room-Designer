@@ -72,7 +72,7 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
   // furniture moving about indoors changes nothing out here
   const design = useExterior(from.projectId);
   const key = JSON.stringify([outside.map((r) => [r.floor, r.top, r.under, r.edge, r.room.id, r.walls.map((w) => [w.wall.id, w.x0, w.x1, w.y0, w.y1, w.gaps, w.features])]), design]);
-  const house = React.useMemo(() => ({ ...buildHouse(outside, design), shadow: houseShadow(outside), footprint: houseFootprint(outside) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const house = React.useMemo(() => ({ ...buildHouse(outside, design), shadow: houseShadow(outside, design), footprint: houseFootprint(outside) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(
     () => () => {
       house.meshes.forEach((m) => m.geometry.dispose());
@@ -92,8 +92,8 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
     const blocks = new Map(clear ? outside.map((r) => [r.room.id, inTheWay(r, eye, targets)] as const) : []);
     const at = panes?.now(camera).map((q) => ref.current!.worldToLocal(q));
     const nearer = new Set(at?.length ? outside.filter((r) => r.room.id !== panes!.of && beforeAll(r, eye, at)).map((r) => r.room.id) : []);
-    const shown = house.parts.map(({ room, wall }) => {
-      if (nearer.has(room.room.id)) return false;
+    const shown = house.parts.map(({ room, wall, roofOver }) => {
+      if (nearer.has(room.room.id) || roofOver?.some((id) => nearer.has(id) || blocks.get(id))) return false;
       if (wall) {
         const { a, normal } = wall.wall;
         if ((eye.x - a.x) * normal.x + (eye.z - a.z) * normal.z > -wall.thick) return false;
