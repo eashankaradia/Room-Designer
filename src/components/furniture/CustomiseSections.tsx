@@ -2,15 +2,16 @@
 
 import * as React from "react";
 import { ChevronDown, Copy, Shuffle } from "lucide-react";
-import { Button, ColorField, Section, cx } from "@/components/ui";
+import { Button, ColorField, FieldLabel, Section, Segmented, cx } from "@/components/ui";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { copyFronts, otherStorage } from "@/lib/furniture/fronts";
-import { LOOKS, alike, applyLook, copyLook, currentLook, hasLooks, lookColours } from "@/lib/furniture/looks";
+import { LOOKS, alike, applyLook, copyLook, currentLook, hasLooks, isCloth, lookColours } from "@/lib/furniture/looks";
 import { partLook, partsOf, setPart } from "@/lib/furniture/parts";
-import { surfaceFinish } from "@/lib/materials/surfaces";
+import { showsLikely } from "@/lib/materials/likely";
+import { POLISHES, surfaceFinish, takesPolish } from "@/lib/materials/surfaces";
 import { useProjectStore } from "@/lib/store/projectStore";
-import type { FurniturePlacement, PartId, ProceduralParams, Room } from "@/lib/types";
-import { FinishSelect } from "./FinishSelect";
+import type { FurniturePlacement, PartId, PartLook, Polish, ProceduralParams, Room, SurfaceFinishId } from "@/lib/types";
+import { FinishSelect, finishName } from "./FinishSelect";
 
 type Set = (patch: Partial<FurniturePlacement>) => void;
 
@@ -69,50 +70,94 @@ export function LooksSection({ room, f, set, locked }: { room: Room; f: Furnitur
   );
 }
 
-/** Each part's own colour and material, folded to one line until tapped. */
-export function PartsEditor({ f, setParams, locked, nearby }: { f: FurniturePlacement; setParams: (p: Partial<ProceduralParams>) => void; locked: boolean; nearby: string[] }) {
-  const [open, setOpen] = React.useState<PartId | null>(null);
-  const parts = partsOf(f);
-  if (!parts.length) return null;
+/** A material, how shiny it is where it can be, and a colour: the same three for the whole piece and for each part of it. */
+function MaterialFields({ label, look, onChange, cloth, comes, locked, nearby, plainOnly }: { label: string; look: PartLook; onChange: (look: PartLook) => void; cloth: boolean; comes: boolean; locked: boolean; nearby: string[]; plainOnly?: boolean }) {
+  const shines = (id: SurfaceFinishId | undefined) => takesPolish(id) && !(cloth && (!id || id === "plain"));
   return (
-    <div data-testid="parts">
-      <p className="mb-1.5 text-[12px] font-medium text-ink-soft">Colour each part</p>
-      <div className="divide-y divide-line rounded-lg border border-line">
-        {parts.map((def) => {
-          const look = partLook(f, def);
-          const shown = open === def.id;
-          const finish = surfaceFinish(look.finish);
-          return (
-            <div key={def.id}>
-              <button type="button" aria-expanded={shown} onClick={() => setOpen(shown ? null : def.id)} className="flex min-h-10 w-full items-center gap-2.5 px-2.5 py-2 text-left text-[12.5px] text-ink">
-                <span aria-hidden className="h-5 w-5 shrink-0 rounded-md border border-black/15" style={{ background: look.color }} />
-                <span className="min-w-0 flex-1 truncate">{def.label}</span>
-                <span className="text-[11px] text-muted">{look.own ? (finish.id === "plain" ? "Own colour" : finish.name) : "Matching"}</span>
-                <ChevronDown className={cx("h-3.5 w-3.5 shrink-0 text-muted transition-transform", shown && "rotate-180")} />
-              </button>
-              {shown && (
-                <div className="space-y-3 border-t border-line px-2.5 py-3">
-                  <FinishSelect
-                    label={`${def.label} material`}
-                    value={look.finish}
-                    disabled={locked}
-                    onChange={(id) => {
-                      const next = surfaceFinish(id);
-                      setParams(setPart(f.params, def.id, { color: next.swatch && next.group !== "Fabric" ? next.swatch : look.color, finish: id }));
-                    }}
-                  />
-                  <ColorField label={`${def.label} colour`} value={look.color} disabled={locked} onChange={(color) => setParams(setPart(f.params, def.id, { color, finish: look.finish }))} palette="items" nearby={nearby} />
-                  {look.own && (
-                    <Button size="sm" disabled={locked} onClick={() => setParams(setPart(f.params, def.id, null))}>
-                      Match the piece again
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+    <div className="space-y-3">
+      {!plainOnly && (
+        <FinishSelect
+          label={`${label} material`}
+          value={look.finish}
+          comes={comes}
+          disabled={locked}
+          onChange={(id) => {
+            const next = surfaceFinish(id);
+            // woods, metals and stones bring their own colour; cloth keeps the one it has
+            onChange({ color: next.swatch && next.group !== "Fabric" ? next.swatch : look.color, finish: id, polish: shines(id) ? look.polish : undefined });
+          }}
+        />
+      )}
+      {!plainOnly && shines(look.finish) && (
+        <div>
+          <FieldLabel>Shine</FieldLabel>
+          <Segmented<Polish | "own"> ariaLabel={`${label} shine`} value={look.polish ?? "own"} onChange={(v) => !locked && onChange({ color: look.color, finish: look.finish, polish: v === "own" ? undefined : v })} options={[{ value: "own", label: "Natural" }, ...POLISHES]} />
+        </div>
+      )}
+      <ColorField label={`${label} colour`} value={look.color} disabled={locked} onChange={(color) => onChange({ color, finish: look.finish, polish: look.polish })} palette="items" nearby={nearby} />
+    </div>
+  );
+}
+
+/** Parts that are cloth whatever the rest of the piece is. */
+const CLOTH_PARTS: ReadonlySet<PartId> = new Set<PartId>(["cushions", "scatter", "throw"]);
+
+/**
+ * What a piece is made of: its main material, its second one, then every part
+ * that can differ, one line each until tapped. The same list for every kind of piece.
+ */
+export function MaterialsEditor({ f, set, setParams, locked, nearby, labels, plainMain, hideAccent }: {
+  f: FurniturePlacement;
+  set: Set;
+  setParams: (p: Partial<ProceduralParams>) => void;
+  locked: boolean;
+  nearby: string[];
+  labels: { main: string; accent: string };
+  /** The main material has a look of its own: only its colour changes. */
+  plainMain?: boolean;
+  hideAccent?: boolean;
+}) {
+  const [open, setOpen] = React.useState<PartId | "main" | "accent" | null>("main");
+  const comes = showsLikely(f.category) || f.params.decor === "throw";
+  const row = (id: PartId | "main" | "accent", name: string, look: PartLook, note: string, body: React.ReactNode) => (
+    <div key={id}>
+      <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-11 w-full items-center gap-2.5 px-2.5 py-2 text-left text-[12.5px] text-ink">
+        <span aria-hidden className="h-5 w-5 shrink-0 rounded-md border border-black/15" style={{ background: look.color }} />
+        <span className="min-w-0 flex-1">{name}</span>
+        <span className="shrink-0 text-[11px] text-muted">{note}</span>
+        <ChevronDown className={cx("h-3.5 w-3.5 shrink-0 text-muted transition-transform", open === id && "rotate-180")} />
+      </button>
+      {open === id && <div className="space-y-3 border-t border-line px-2.5 py-3">{body}</div>}
+    </div>
+  );
+  const named = (l: PartLook) => finishName(l.finish, comes) + (l.polish ? `, ${l.polish}` : "");
+  // "Main finish" and "Field colour" are said as "Main material", "Field colour"
+  const [mainName, accentName] = [labels.main, labels.accent].map((l) => l.replace(/ (finish|colour)$/i, ""));
+  const main: PartLook = { color: f.color, finish: f.finish?.main, polish: f.finish?.mainPolish };
+  const accent: PartLook = { color: f.accentColor, finish: f.finish?.accent, polish: f.finish?.accentPolish };
+  const shared = { locked, nearby, comes };
+  return (
+    <div data-testid="parts" className="divide-y divide-line rounded-lg border border-line">
+      {row("main", mainName, main, plainMain ? "" : named(main), <MaterialFields {...shared} label={mainName} look={main} cloth={isCloth(f, "main")} plainOnly={plainMain} onChange={(l) => set({ color: l.color, finish: { ...f.finish, main: l.finish, mainPolish: l.polish } })} />)}
+      {!hideAccent && row("accent", accentName, accent, named(accent), <MaterialFields {...shared} label={accentName} look={accent} cloth={isCloth(f, "accent")} onChange={(l) => set({ accentColor: l.color, finish: { ...f.finish, accent: l.finish, accentPolish: l.polish } })} />)}
+      {partsOf(f).map((def) => {
+        const look = partLook(f, def);
+        const cloth = CLOTH_PARTS.has(def.id) || ((def.follows === "main" || def.follows === "accent") && isCloth(f, def.follows));
+        return row(
+          def.id,
+          def.label,
+          look,
+          look.own ? named(look) : "Matching",
+          <>
+            <MaterialFields {...shared} label={def.label} look={look} cloth={cloth} onChange={(l) => setParams(setPart(f.params, def.id, l))} />
+            {look.own && (
+              <Button size="sm" disabled={locked} onClick={() => setParams(setPart(f.params, def.id, null))}>
+                Match the piece again
+              </Button>
+            )}
+          </>,
+        );
+      })}
     </div>
   );
 }

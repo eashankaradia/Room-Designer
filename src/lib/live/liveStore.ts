@@ -5,6 +5,7 @@ import { create } from "zustand";
 import type { Room, Season } from "../types";
 import { useProjectStore } from "../store/projectStore";
 import { useUIStore } from "../store/uiStore";
+import { connected } from "../stairwells";
 import type { Plan } from "./cast";
 import { VIBES, hourSeconds, isNight, seasonOf, wrapHour, type Moment, type Vibe } from "./day";
 import { DAYS, homeAt, householdOf, type Household } from "./house";
@@ -157,5 +158,5 @@ export function useLiveClock() {
 export function useShownRooms(): Room[] {
   const rooms = useProjectStore((s) => s.rooms);
   const live = useLive((s) => (s.on ? s.rooms : null));
-  return live ?? rooms;
+  return connected(live ?? rooms);
 }

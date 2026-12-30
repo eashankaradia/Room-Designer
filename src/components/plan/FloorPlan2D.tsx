@@ -28,6 +28,7 @@ import { foldPlanes } from "@/lib/geometry/plantWalls";
 import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece, PlanProjections, PlanTurnRing } from "./PlanFurniture";
+import { PlanGaps, PlanWells } from "./PlanWells";
 import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
 import { commitTurn, previewTurn } from "@/lib/furniture/turning";
 import { activeLockedForMe } from "@/lib/designs";
@@ -499,6 +500,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         className="cursor-pointer"
       />
 
+      <PlanWells room={room} line={px(1)} />
       {showLightMap && <LightMapPlan room={room} px={px} />}
       <CompassRose x={room.lengthCm + t + px(40)} y={-t - px(40)} r={px(20)} upBearing={planUpBearing(room.compass, room)} set={!!room.compass} px={px} />
 
@@ -544,6 +546,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
         );
       })}
 
+      <PlanGaps room={room} />
       {/* furniture, drawn over the walls so pieces pushed into a wall stay visible */}
       <clipPath id={`${planId}-room`}>
         <polygon points={outline(room).map((q) => `${q.x},${q.z}`).join(" ")} />

@@ -134,8 +134,8 @@ export function partsOf(f: Input): PartDef[] {
 export function partLook(f: Pick<FurniturePlacement, "category" | "params" | "color" | "accentColor" | "finish">, def: PartDef): PartLook & { own: boolean } {
   const own = f.params.parts?.[def.id];
   if (own) return { ...own, own: true };
-  if (def.follows === "main") return { color: f.color, finish: f.finish?.main, own: false };
-  if (def.follows === "accent") return { color: f.accentColor, finish: f.finish?.accent, own: false };
+  if (def.follows === "main") return { color: f.color, finish: f.finish?.main, polish: f.finish?.mainPolish, own: false };
+  if (def.follows === "accent") return { color: f.accentColor, finish: f.finish?.accent, polish: f.finish?.accentPolish, own: false };
   return { color: def.follows, own: false };
 }
 

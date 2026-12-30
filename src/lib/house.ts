@@ -56,6 +56,22 @@ export function roomToHouse(r: Pick<Room, "lengthCm" | "widthCm"> & { house: Hou
   }
 }
 
+/** House point -> room plan point. */
+export function houseToRoom(r: Pick<Room, "lengthCm" | "widthCm"> & { house: HousePlacement }, x: number, z: number) {
+  const dx = x - r.house.xCm;
+  const dz = z - r.house.zCm;
+  switch (r.house.rotationDeg) {
+    case 90:
+      return { x: dz, z: r.widthCm - dx };
+    case 180:
+      return { x: r.lengthCm - dx, z: r.widthCm - dz };
+    case 270:
+      return { x: r.lengthCm - dz, z: dx };
+    default:
+      return { x: dx, z: dz };
+  }
+}
+
 /** SVG transform that draws a room's own plan in house coordinates. */
 export function svgTransform(r: Pick<Room, "lengthCm" | "widthCm"> & { house: HousePlacement }) {
   const o = roomToHouse(r, 0, 0);

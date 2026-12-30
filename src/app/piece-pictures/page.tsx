@@ -4,7 +4,7 @@ import * as React from "react";
 import type { RootState } from "@react-three/fiber";
 import { Canvas } from "@react-three/fiber";
 import { PieceStage } from "@/components/furniture/PieceStage";
-import { PRESETS } from "@/lib/furniture/catalog";
+import { PRESETS, type FurniturePreset } from "@/lib/furniture/catalog";
 import { previewStamp } from "@/lib/furniture/previews";
 
 /** Drawn at twice the size and scaled down, for clean edges. */
@@ -25,11 +25,17 @@ declare global {
 export default function Page() {
   const [id, setId] = React.useState("armchair");
   const root = React.useRef<RootState | null>(null);
-  const preset = PRESETS.find((p) => p.id === id);
+  const [change, setChange] = React.useState<Partial<FurniturePreset>>({});
+  const preset = React.useMemo(() => {
+    const p = PRESETS.find((x) => x.id === id);
+    return p && { ...p, ...change, params: { ...p.params, ...change.params } };
+  }, [id, change]);
 
   React.useEffect(() => {
     const asked = new URLSearchParams(location.search).get("piece");
     if (asked) setId(asked);
+    // &change={"params":{"armStyle":"rolled"}} shows it changed
+    setChange(JSON.parse(new URLSearchParams(location.search).get("change") ?? "{}"));
     window.pieceIds = () => Object.fromEntries(PRESETS.map((p) => [p.id, previewStamp(p)]));
     window.drawPiece = async (next) => {
       const p = PRESETS.find((x) => x.id === next);
@@ -61,7 +67,7 @@ export default function Page() {
   return (
     <div style={{ width: DRAW, height: DRAW }}>
       <Canvas key="stage" dpr={1} frameloop="demand" shadows="percentage" gl={{ preserveDrawingBuffer: true }} camera={{ fov: 26 }} onCreated={(s) => void (root.current = s)}>
-        <PieceStage key={preset.id} preset={preset} />
+        <PieceStage key={preset.id + JSON.stringify(change)} preset={preset} />
       </Canvas>
     </div>
   );
