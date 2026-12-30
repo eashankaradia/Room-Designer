@@ -106,11 +106,11 @@ describe("cushions", () => {
   it("keep their shape in a photo, where plain boxes get softer edges", () => {
     const cm = new THREE.Vector3(1, 1, 1);
     expect(softenedBox(new THREE.BoxGeometry(40, 30, 20), cm)).toBeTruthy();
-    for (const kind of ["boxed", "knife", "loose"] as const) expect(softenedBox(cushionGeometry({ w: 40, h: 40, d: 14, kind }), cm)).toBeNull();
+    for (const crease of [0, 1]) expect(softenedBox(cushionGeometry({ w: 40, h: 40, d: 14, crease }), cm)).toBeNull();
   });
-  it.each(["boxed", "knife", "loose"] as const)("%s ones stay inside the size they are given", (kind) => {
+  it.each([0, 1])("stay inside the size they are given, creased %s", (crease) => {
     for (const [w, h, d] of [[72, 14, 90], [66, 40, 14], [40, 40, 14], [160, 22, 190]]) {
-      const g = cushionGeometry({ w, h, d, kind });
+      const g = cushionGeometry({ w, h, d, crease });
       const size = new THREE.Box3().setFromBufferAttribute(g.getAttribute("position") as THREE.BufferAttribute).getSize(new THREE.Vector3());
       expect(size.x).toBeLessThanOrEqual(w + 0.15);
       expect(size.y).toBeLessThanOrEqual(h + 0.15);

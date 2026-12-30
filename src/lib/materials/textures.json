@@ -107,6 +107,30 @@
   "colour": true,
   "height": true
  },
+ "cotton": {
+  "tileCm": 12,
+  "px": 1024,
+  "reliefCm": 0.018,
+  "rough": [
+   1,
+   0.88
+  ],
+  "gain": 2.174,
+  "colour": true,
+  "height": true
+ },
+ "jute": {
+  "tileCm": 24,
+  "px": 1024,
+  "reliefCm": 0.22,
+  "rough": [
+   1,
+   0.95
+  ],
+  "gain": 2.174,
+  "colour": true,
+  "height": true
+ },
  "wool": {
   "tileCm": 22,
   "px": 1024,
@@ -373,6 +397,28 @@
    0.46,
    0.26
   ],
+  "height": true
+ },
+ "nickel": {
+  "tileCm": 24,
+  "px": 1024,
+  "reliefCm": 0.0012,
+  "rough": [
+   0.4,
+   0.24
+  ],
+  "height": true
+ },
+ "agedBrass": {
+  "tileCm": 30,
+  "px": 1024,
+  "reliefCm": 0.004,
+  "rough": [
+   0.62,
+   0.34
+  ],
+  "gain": 2.174,
+  "colour": true,
   "height": true
  },
  "paint": {
