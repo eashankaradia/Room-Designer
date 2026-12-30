@@ -469,7 +469,7 @@ export function drawStuff(k: DressKit, stuff: Stuff, s: Slot, color?: string) {
       const len = Math.min(27, depth - 2);
       const kind = (l.kind === "ankleBoots" || l.kind === "heels") && s.clear < len * 0.8 ? "flats" : l.kind;
       const trainer = kind === "trainers";
-      places(s, len * 0.82, 1).forEach(({ x }, i) => pair(k, kind, x, s.y, s.z1 - len / 2 - 1, len, { mat: trainer ? "cloth" : "leather", color: paint(i) }, { mat: "leather", color: trainer ? "#f7f5f0" : "#3a2c23" }));
+      places(s, len * 0.82, 1).forEach(({ x }, i) => pair(k, kind, x, s.y, s.z1 - len / 2 - 1, len, { mat: trainer ? "woven" : "leather", color: paint(i) }, { mat: "leather", color: trainer ? "#f7f5f0" : "#3a2c23" }));
       return;
     }
     case "bags": {

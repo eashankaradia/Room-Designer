@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { DressingKind, FurniturePlacement } from "@/lib/types";
 import { CLEAR_UNDER_COATS, DRESSING_BY_KIND, dressingShelving } from "@/lib/furniture/dressing";
-import { draped, garment } from "./garments";
+import { CUTS, draped, garment } from "./garments";
 import { DARK, GOLD, bag, bagColor, clothesColor, dressKit, foldedStack, hangRow, hat, loft, pair, placeAt, shoeRow, slab, type DressKit, type DressMat, type V3 } from "./shapes";
 
 /**
@@ -312,11 +312,14 @@ const RECIPES: Record<DressingKind, Recipe> = {
     for (const s of [-1, 1]) k.rod("metal", C, [s * x, 2, d * 0.18], [s * x, 7, d * 0.18], 0.8);
     k.box("main", C, -x - 2, x + 2, h * 0.7, h * 0.7 + 1.4, -d * 0.2, d * 0.18);
     for (const z of [-d * 0.2, d * 0.18 - 0.8]) k.box("main", C, -x - 2, x + 2, h * 0.7, h * 0.7 + 3, z, z + 0.8);
-    slab(k, "main", C, [[-w / 2, -8], [-w / 2 + 3, -9.4], [-6, -2.6], [6, -2.6], [w / 2 - 3, -9.4], [w / 2, -8], [6, 0], [-6, 0]], 4.6, placeAt(0, h, -d * 0.16 - 2.3), 0.8);
+    // narrower under a jacket, which is then as wide as the stand
+    const arm = full ? w / 2 - 5.5 : w / 2;
+    const drop = full ? 6.4 : 8;
+    slab(k, "main", C, [[-arm, -drop], [-arm + 3, -drop - 1.4], [-6, -2.6], [6, -2.6], [arm - 3, -drop - 1.4], [arm, -drop], [6, 0], [-6, 0]], full ? 3 : 4.6, placeAt(0, full ? h - 1.4 : h, -d * 0.16 - (full ? 1.5 : 2.3)), 0.8);
     if (!full) return;
     // tomorrow's outfit: a jacket, trousers over the bar, shoes and a watch
     const z = -d * 0.16;
-    garment(k, "jacket", "#39434f", w / 2 - 1.2, 68, placeAt(0, h - 1, z + 0.4), 3, 1.1);
+    garment(k, { ...CUTS.jacket, slope: 6 }, "#39434f", w / 2, 68, placeAt(0, h + 0.4, z), 3, 2.2);
     draped(k, { mat: "woven", color: "#6b7480" }, -x + 4, x - 4, h * 0.42, h * 0.38, { bar: 1.1, thick: 0.9, folds: 0.25, seed: 5, crease: true, m: placeAt(0, h * 0.58, z) });
     pair(k, "flats", 0, 3, d * 0.1, 27, { mat: "leather", color: "#5b3420" }, { mat: "leather", color: "#2a1d16" }, 5.4);
     k.ring("leather", "#3a2a20", [x * 0.4, h * 0.7 + 2.2, 0], 2.6, 0.55, { rot: [Math.PI / 2, 0, 0], seg: 20 });

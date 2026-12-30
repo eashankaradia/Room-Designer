@@ -19,22 +19,22 @@ export interface Cloth {
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const soft = (a: number, b: number, v: number) => {
+export const soft = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
 /** Straight lines through [at, value] points. */
-function along(points: ReadonlyArray<readonly [number, number]>, v: number) {
+export function along(points: ReadonlyArray<readonly [number, number]>, v: number) {
   if (v <= points[0][0]) return points[0][1];
   for (let i = 1; i < points.length; i++) if (v <= points[i][0]) return mix(points[i - 1][1], points[i][1], (v - points[i - 1][0]) / (points[i][0] - points[i - 1][0]));
   return points[points.length - 1][1];
 }
 
 /** A row of points round something, each with how light it is (1: the cloth's own colour). */
-type Point = readonly [x: number, y: number, z: number, light: number];
+export type Point = readonly [x: number, y: number, z: number, light: number];
 
-/** A smooth skin over rows of points; `closed` joins the end of each row to its start. The outside faces the way (row to row) x (along the row), or the other way with `flip`. */
-function skin(k: DressKit, { mat, color }: Cloth, rows: Point[][], closed: boolean, m?: THREE.Matrix4, flip = false) {
+/** A smooth skin over rows of points; `closed` joins the end of each row to its start. The outside faces the way (row to row) x (along the row), or the other way with `flip`; `gap` leaves places out. */
+export function skin(k: DressKit, { mat, color }: Cloth, rows: Point[][], closed: boolean, m?: THREE.Matrix4, flip = false, gap?: (row: number, i: number) => boolean) {
   const n = rows[0].length;
   const c = new THREE.Color(color);
   const pos: number[] = [];
@@ -47,6 +47,7 @@ function skin(k: DressKit, { mat, color }: Cloth, rows: Point[][], closed: boole
   const idx: number[] = [];
   for (let j = 0; j + 1 < rows.length; j++)
     for (let i = 0; i < (closed ? n : n - 1); i++) {
+      if (gap?.(j, i)) continue;
       const a = j * n + i;
       const b = j * n + ((i + 1) % n);
       if (flip) idx.push(a, b, b + n, a, b + n, a + n);
@@ -63,7 +64,7 @@ function skin(k: DressKit, { mat, color }: Cloth, rows: Point[][], closed: boole
 
 /* --------------------------------- Hanging -------------------------------- */
 
-interface Cut {
+export interface Cut {
   /** Half widths down the body, as shares of the half shoulder: [share of the length, width]. */
   body: ReadonlyArray<readonly [number, number]>;
   /** How far the shoulders slope down, and half the width of the neck. */
@@ -79,11 +80,11 @@ interface Cut {
   mat: DressMat;
 }
 
-const CUTS: Record<Cut["style"], Cut> = {
+export const CUTS: Record<Cut["style"], Cut> = {
   shirt: { style: "shirt", body: [[0, 0.86], [0.12, 0.88], [0.3, 0.76], [1, 0.74]], slope: 4.6, neck: 5.4, thick: 1.15, folds: 0.95, sleeve: 1, sleeveWide: 3.5, mat: "woven" },
   jumper: { style: "jumper", body: [[0, 0.84], [0.14, 0.86], [0.32, 0.76], [0.9, 0.76], [1, 0.68]], slope: 5, neck: 6.4, thick: 1.6, folds: 0.6, sleeve: 1, sleeveWide: 3.9, mat: "knit" },
   tee: { style: "tee", body: [[0, 0.86], [0.12, 0.88], [0.3, 0.8], [1, 0.8]], slope: 4.8, neck: 6.6, thick: 0.95, folds: 0.95, sleeve: 0.34, sleeveWide: 4, mat: "woven" },
-  dress: { style: "dress", body: [[0, 0.72], [0.1, 0.7], [0.2, 0.62], [0.36, 0.5], [0.44, 0.52], [1, 0.92]], slope: 4, neck: 7, thick: 1, folds: 1.5, sleeve: 0, sleeveWide: 0, mat: "woven" },
+  dress: { style: "dress", body: [[0, 0.72], [0.1, 0.7], [0.2, 0.62], [0.36, 0.5], [0.44, 0.52], [1, 0.92]], slope: 4, neck: 7, thick: 0.9, folds: 1.1, sleeve: 0, sleeveWide: 0, mat: "woven" },
   coat: { style: "coat", body: [[0, 0.86], [0.1, 0.88], [0.24, 0.78], [0.45, 0.74], [1, 0.84]], slope: 4.4, neck: 5.4, thick: 1.8, folds: 0.65, sleeve: 1.04, sleeveWide: 4.2, mat: "woven" },
   jacket: { style: "jacket", body: [[0, 0.86], [0.14, 0.88], [0.34, 0.76], [1, 0.78]], slope: 4.2, neck: 5.2, thick: 1.7, folds: 0.45, sleeve: 1, sleeveWide: 3.9, mat: "woven" },
 };
@@ -110,7 +111,7 @@ function hanger(k: DressKit, x: number, y: number, z: number, half: number, drop
   k.rod("shiny", STEEL, [x, y - 1.6, z + 0.6], [x, y - 4.4, z], 0.16, 0.16, 5);
   for (const s of [-1, 1]) {
     const rows: Point[][] = [0, 0.35, 0.7, 0.94, 1].map((t) => {
-      const w = (bar ? mix(0.55, 0.85, t) : 0.45) * (t === 1 ? 0.5 : 1);
+      const w = (bar ? mix(0.55, 0.85, t) : 0.36) * (t === 1 ? 0.5 : 1);
       const h = mix(1.5, 1, t) * (t === 1 ? 0.6 : 1);
       const cy = y - drop(t) - h;
       return [0, 1, 2, 3, 4, 5].map((i) => {
@@ -141,7 +142,7 @@ export function hang(k: DressKit, kind: Garment, color: string, x: number, railY
   const cut = cutFor(kind, seed, len);
   const r = mulberry32(seed + 5);
   const S = cut.body[0][1] * half;
-  hanger(k, x, railY, z, S * 0.9, (t) => 5 - shoulder(t * S * 0.9, cut.slope, cut.neck, S), false);
+  hanger(k, x, railY, z, S * 0.9, (t) => 5.5 - shoulder(t * S * 0.9, cut.slope, cut.neck, S), false);
   // made facing +Z, then turned to face along the rail; one in a while the other way round
   const side = r() < 0.8 ? 1 : -1;
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, railY - 4.4, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (side * Math.PI) / 2 + (r() - 0.5) * 0.1, 0)), new THREE.Vector3(1, 1, 1));
@@ -164,7 +165,7 @@ export function garment(k: DressKit, cut: Cut | Cut["style"], color: string, hal
     const amp = deep * soft(0.02, 0.85, v) * (1 - 0.35 * Math.abs(u) ** 3);
     // rounded towards the side seams, and closed along the shoulders
     const round = Math.sqrt(Math.max(0, 1 - u ** 4));
-    const th = c.thick * room * mix(0.45, 1, soft(0, 0.1, v)) * (0.25 + 0.75 * round) * (1 + 0.18 * f * swing);
+    const th = c.thick * room * mix(0.8, 1, soft(0, 0.1, v)) * (0.4 + 0.6 * round) * (1 + 0.18 * f * swing);
     const inFold = 0.5 - 0.5 * f * swing;
     const light = 1 - 0.34 * clamp(inFold, 0, 1) * soft(0, 0.5, v) - 0.1 * (1 - round);
     return [px, y, swing * amp + f * (th * round + out), light];
@@ -396,7 +397,7 @@ export function folded(k: DressKit, cloth: Cloth, x: number, y: number, z: numbe
   }
   if (top) {
     const [p1, p2] = wob[0];
-    for (const [s, lift] of [[0.62, 0.35], [0.02, 0.5]] as const) rows.push(Array.from({ length: n }, (_, i) => {
+    for (const [s, lift] of [[0.62, 0.35], [0, 0.5]] as const) rows.push(Array.from({ length: n }, (_, i) => {
       const [px, pz] = edge(i, 0);
       return [x + px * s, y + h * 0.99 + lift * 0.4 + 0.16 * Math.sin(px * s * 0.5 + p1) + 0.14 * Math.sin(pz * s * 0.6 + p2), z + pz * s, 1] as const;
     }).reverse());

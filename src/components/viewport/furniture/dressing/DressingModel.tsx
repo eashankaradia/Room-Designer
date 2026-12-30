@@ -48,7 +48,7 @@ export function sharedMats() {
     cloth: std({ roughness: 0.95 }),
     woven: textile("linen", 0.7),
     knit: textile("knit", 0.3),
-    leather: std({ roughness: 0.42 }),
+    leather: textile("leather"),
     shiny: std({ roughness: 0.25, metalness: 0.7 }),
     glass: std({ roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false }),
     // part metal, part pale: it picks up the room where it can, and never turns black where there is nothing to reflect
