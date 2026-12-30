@@ -21,6 +21,9 @@ export interface ExteriorMaterialDef {
   sheen: ExteriorSheen;
 }
 
+/** What the second colour of a finish is for. */
+export const secondColour = (id: ExteriorMaterialId) => (id === "tudorFrame" ? "Timbers" : "Mortar");
+
 export const PATTERN_NAMES: Record<ExteriorPattern, string> = {
   stretcher: "Stretcher",
   thirdBond: "Third",
@@ -51,6 +54,9 @@ export const EXTERIOR_MATERIALS: ExteriorMaterialDef[] = [
   { id: "rubbleStone", name: "Natural stone", group: "Stone", color: "#b9a988", colors: [c("Cotswold", "#c2ab7c"), c("Sandstone", "#b9a988"), c("Yorkstone", "#a3957c"), c("Limestone", "#c9c2b2"), c("Granite", "#8b8a88")], mortar: "#b8ad99", sheen: "matt" },
   { id: "ashlarStone", name: "Cut stone blocks", group: "Stone", color: "#d2c3a2", colors: [c("Bath stone", "#d2c3a2"), c("Portland", "#d9d5ca"), c("Sandstone", "#bfa783"), c("Grey", "#a8a7a2")], patterns: ["stretcher", "stack"], mortar: "#c6baa0", sheen: "matt" },
   { id: "splitSlate", name: "Split slate cladding", group: "Stone", color: "#6b6f72", colors: [c("Grey", "#6b6f72"), c("Charcoal", "#47494c"), c("Rust", "#80695a"), c("Green grey", "#6f7669")], sheen: "matt" },
+  { id: "flint", name: "Knapped flint", group: "Stone", color: "#7d7f80", colors: [c("Grey", "#7d7f80"), c("Dark", "#55585a"), c("Pale", "#a5a49d")], mortar: "#cfc7b6", sheen: "satin" },
+  { id: "tudorFrame", name: "Tudor timber frame", group: "Boards", color: "#ece5d3", colors: [c("Cream", "#ece5d3"), c("White", "#f0eee7"), c("Ochre", "#dcc394"), c("Pale pink", "#dfc0ae")], mortar: "#33291f", sheen: "matt" },
+  { id: "timberSlats", name: "Timber slats", group: "Boards", color: "#a8744a", colors: [c("Cedar", "#a8744a"), c("Larch", "#c0925c"), c("Weathered silver", "#9a958b"), c("Dark", "#4a372b")], patterns: ["vertical", "horizontal"], sheen: "matt" },
   { id: "timberBoards", name: "Timber cladding", group: "Boards", color: "#a8744a", colors: [c("Cedar", "#a8744a"), c("Larch", "#c0925c"), c("Oak", "#b08a5f"), c("Weathered silver", "#9a958b"), c("Walnut", "#6d4c37")], patterns: ["horizontal", "vertical"], sheen: "matt" },
   { id: "featherBoards", name: "Painted weatherboard", group: "Boards", color: "#e9e6dd", colors: [...PAINTS, c("Black", "#26282a")], patterns: ["horizontal"], sheen: "satin" },
   { id: "charredTimber", name: "Charred timber", group: "Boards", color: "#2e2c2b", colors: [c("Black", "#2e2c2b"), c("Brown black", "#3d332d"), c("Silver black", "#4c4b4a")], patterns: ["vertical", "horizontal"], sheen: "satin" },

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, GarageDoor, OpeningTrim, WindowFeature } from "@/lib/types";
-import { detailBrick, TRIM_STONE, trimOf } from "@/lib/exterior/trim";
+import { BAND_TIMBER, detailBrick, detailWall, plinthWall, TRIM_STONE, trimOf } from "@/lib/exterior/trim";
 import { completeRoof } from "@/lib/exterior/roof";
 import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
@@ -154,17 +154,72 @@ export function trimmings(k: Kit, f: WindowFeature | DoorFeature, t: Required<Op
   canopy(k, t, f, design, face);
 }
 
-/** The course along the foot of an upstairs wall. */
-export function floorBand(k: Kit, w: OutsideWall, holes: { x0: number; x1: number; y0: number; y1: number }[], wall: ExteriorWall, band: NonNullable<ExteriorDesign["band"]>, face: number) {
-  const brick = band.style === "brick";
-  const high = brick ? SOLDIER : 16;
-  const out = brick ? 1.5 : 3;
-  for (const r of decomposeWall(w.x0, w.x1, high, holes)) {
+type Hole = { x0: number; x1: number; y0: number; y1: number };
+
+/** A course standing `out` from a wall, `high` tall from `at` above its bottom, left out at its openings. */
+function course(w: OutsideWall, holes: Hole[], at: number, high: number, out: number, draw: (x0: number, x1: number, y0: number, y1: number) => void) {
+  const near = holes.map((h) => ({ ...h, y0: h.y0 - at, y1: h.y1 - at })).filter((h) => h.y1 > 0 && h.y0 < high);
+  for (const r of decomposeWall(w.x0, w.x1, Math.min(high, w.y1 - w.y0 - at), near)) {
     // round the corner, to meet the next wall's
     const [a, b] = [r.x0 <= w.x0 + 0.1 ? r.x0 - out : r.x0, r.x1 >= w.x1 - 0.1 ? r.x1 + out : r.x1];
-    if (b - a < 1 || r.y1 - r.y0 < 1) continue;
-    if (brick) onEnd(k, wall, band.color ?? "", a, b, w.y0 + r.y0, w.y0 + r.y1, face - out, face + 8);
-    else k.box("render", band.color ?? TRIM_STONE, a, b, w.y0 + r.y0, w.y0 + r.y1, face - out, face + 8, { vary: 0 });
+    if (b - a >= 1 && r.y1 - r.y0 >= 1) draw(a, b, w.y0 + at + r.y0, w.y0 + at + r.y1);
+  }
+}
+
+/** A block faced like a wall, its picture running along it and up. */
+function faced(k: Kit, wall: ExteriorWall, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  const { position: p, normal: n, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i), Math.abs(n.getY(i)) > 0.5 ? p.getZ(i) : p.getY(i));
+  k.add("skin", JSON.stringify(completeWall(wall)), g, 0);
+}
+
+/** The course between floors, or where the two halves of the house meet: from `at` above the wall's bottom. */
+export function band(k: Kit, w: OutsideWall, holes: Hole[], wall: ExteriorWall, look: NonNullable<ExteriorDesign["band"]>, face: number, at: number) {
+  const { style, color } = look;
+  const out = style === "brick" ? 1.5 : 3;
+  course(w, holes, at, style === "brick" ? SOLDIER : style === "timber" ? 18 : 16, out, (x0, x1, y0, y1) => {
+    if (style === "brick") onEnd(k, wall, color ?? "", x0, x1, y0, y1, face - out, face + 8);
+    else if (style === "timber") k.box("wood", color ?? BAND_TIMBER, x0, x1, y0, y1, face - out, face + 8);
+    else k.box("render", color ?? TRIM_STONE, x0, x1, y0, y1, face - out, face + 8, { vary: 0 });
+  });
+}
+
+/** The course round the foot of the house. */
+export function plinth(k: Kit, w: OutsideWall, holes: Hole[], wall: ExteriorWall, look: NonNullable<ExteriorDesign["plinth"]>, face: number) {
+  const finish = plinthWall(look, wall);
+  course(w, holes, 0, look.heightCm - w.y0, 2.5, (x0, x1, y0, y1) => faced(k, finish, x0, x1, y0, y1, face - 2.5, face + 6));
+}
+
+/** Which ends of a wall are corners of the house. */
+export interface Ends {
+  x0: boolean;
+  x1: boolean;
+}
+
+/** Long and short blocks up the corners, a long one on this wall meeting a short one round the corner. */
+export function cornerStones(k: Kit, w: OutsideWall, holes: Hole[], wall: ExteriorWall, look: NonNullable<ExteriorDesign["corners"]>, face: number, floor: number, ends: Ends) {
+  const brick = look.style === "brick";
+  const out = brick ? 1.5 : 2.5;
+  // four courses of brick; the rows carry on up from floor to floor
+  const high = 30;
+  const first = Math.floor((floor + w.y0) / high);
+  for (const [end, s] of [["x0", 1], ["x1", -1]] as const) {
+    if (!ends[end]) continue;
+    const corner = w[end];
+    for (let n = first; n * high < floor + w.y1; n++) {
+      const [y0, y1] = [Math.max(n * high - floor, w.y0), Math.min((n + 1) * high - floor - (brick ? 0 : 0.8), w.y1 - 0.4)];
+      if (y1 - y0 < 3) continue;
+      const long = (n % 2 === 0) === (end === "x0");
+      let to = corner + s * (long ? 45 : 22.5);
+      // stop at an opening close to the corner
+      for (const h of holes) if (h.y0 + w.y0 < y1 && h.y1 + w.y0 > y0) to = s > 0 ? (h.x1 > corner ? Math.min(to, h.x0) : to) : h.x0 < corner ? Math.max(to, h.x1) : to;
+      if ((to - corner) * s < 5) continue;
+      const [a, b] = [corner - s * out, to].sort((p, q) => p - q);
+      if (brick) faced(k, detailWall(wall, look.color), a, b, y0, y1, face - out, face + 6);
+      else k.box("render", look.color ?? TRIM_STONE, a, b, y0, y1, face - out, face + 6, { vary: 0.05 });
+    }
   }
 }
 

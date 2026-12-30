@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BalconyFeature, BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, FittingFinish, GlassKind, OpeningTrim, RailDress, SurfaceFinishId, WindowFeature } from "@/lib/types";
-import { wallOf } from "@/lib/exterior/design";
+import { isSeen, placeOf, stretchAt, stretchesOf } from "@/lib/exterior/design";
 import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
 import { SLAB_CM } from "@/lib/house";
@@ -11,7 +11,7 @@ import type { Pt } from "@/lib/geometry/shape";
 import { completeRoof } from "@/lib/exterior/roof";
 import { trimOf } from "@/lib/exterior/trim";
 import { roofShadows, slopingRoofs } from "./buildRoof";
-import { canopyShadows, floorBand, garageFront, sill, trimmings } from "./buildTrim";
+import { band, canopyShadows, cornerStones, garageFront, plinth, sill, trimmings, type Ends } from "./buildTrim";
 import { openingRect, type Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { heftOf } from "@/lib/joineryChoices";
@@ -226,13 +226,13 @@ function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string], tr
 
 /**
  * The face of a wall in one piece, with its openings cut out. Everything meets edge to edge, so no thread of shadow shows between
- * the parts, and bricks carry on from one room to the next and up from floor to floor.
+ * the parts, and bricks carry on from one room to the next and up from floor to floor. `lo` and `hi`: only this much of its height, from its bottom.
  */
-function skin(w: OutsideWall, holes: Rect[], face: number, floor: number): THREE.BufferGeometry {
+function skin(w: OutsideWall, holes: Rect[], face: number, floor: number, [lo, hi]: [number, number]): THREE.BufferGeometry {
   const height = w.y1 - w.y0;
   const cuts = (from: number, to: number, at: number[]) => [from, ...[...new Set(at)].filter((v) => v > from + 0.05 && v < to - 0.05).sort((a, b) => a - b), to].filter((v, i, all) => !i || v - all[i - 1] > 0.05 || v === to);
   const xs = cuts(w.x0, w.x1, holes.flatMap((h) => [h.x0, h.x1]));
-  const ys = cuts(0, height, holes.flatMap((h) => [h.y0, h.y1]));
+  const ys = cuts(0, height, [lo, hi, ...holes.flatMap((h) => [h.y0, h.y1])]);
   const solid = (i: number, j: number) => {
     if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1) return false;
     const [x, y] = [(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2];
@@ -251,7 +251,7 @@ function skin(w: OutsideWall, holes: Rect[], face: number, floor: number): THREE
   const back = face + SKIN;
   for (let i = 0; i < xs.length - 1; i++)
     for (let j = 0; j < ys.length - 1; j++) {
-      if (!solid(i, j)) continue;
+      if (!solid(i, j) || (ys[j] + ys[j + 1]) / 2 < lo || (ys[j] + ys[j + 1]) / 2 > hi) continue;
       const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]];
       // a hair past the wall's own edges, over the next wall's: no pinholes along the join
       const [f0, f1, g0, g1] = [i ? x0 : x0 - LAP, i < xs.length - 2 ? x1 : x1 + LAP, j ? y0 : y0 - LAP, j < ys.length - 2 ? y1 : y1 + LAP];
@@ -274,21 +274,29 @@ function skin(w: OutsideWall, holes: Rect[], face: number, floor: number): THREE
   return g;
 }
 
-function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behind: Behind): Kit | null {
+function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behind: Behind, ends: Ends): Kit | null {
   const floor = room.floor;
   const level = room.room.house.level;
-  const finish = wallOf(design, room.room.id, w.wall.id);
-  const look = wallLook(finish);
+  const stretches = stretchesOf(design, room.room.id, w.wall.id, placeOf(room, w));
   const t = w.thick;
   const face = -t;
   const holes = [...w.gaps, ...w.features.map((f) => openingRect(f)!), ...w.rails.flatMap((f) => (f.type === "railing" ? [{ ...openingRect(f)!, y1: w.y1 }] : []))].map((r) => ({ ...r, y0: r.y0 - w.y0, y1: r.y1 - w.y0 }));
   const solids = decomposeWall(w.x0 + 0.4, w.x1 - 0.4, w.y1 - w.y0, holes);
   if (!solids.length && !w.features.length && !w.rails.length) return null;
   const k = new Kit(3);
-  if (solids.length) k.add(look[0], look[1], skin(w, holes, face, floor), 0);
-  if (design.band && level > 0) floorBand(k, w, holes, finish, design.band, face);
+  const from = floor + w.y0;
+  if (solids.length) for (const s of stretches) k.add(...wallLook(s.wall), skin(w, holes, face, floor, [s.from - from, s.to - from]), 0);
+  if (design.band) {
+    // where the halves meet, or else where each floor starts
+    const at = stretches[0].half === "rest" ? -1 : design.upper && design.splitCm !== undefined ? design.splitCm - from : level > 0 ? 0 : -1;
+    if (at >= 0 && at < w.y1 - w.y0 - 5) band(k, w, holes, stretches[0].wall, design.band, face, at);
+  }
+  if (design.plinth && level === 0) plinth(k, w, holes, stretches[0].wall, design.plinth, face);
+  if (design.corners && isSeen(w)) cornerStones(k, w, holes, stretches[0].wall, design.corners, face, floor, ends);
   for (const f of w.features) {
     const trim = trimOf(design, f, level);
+    const finish = stretchAt(stretches, floor + f.elevationCm).wall;
+    const look = wallLook(finish);
     if (f.type === "bayWindow") bay(k, f, t, look, trim, finish, behind);
     else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look, trim, finish, behind);
     else {
@@ -329,6 +337,26 @@ function balconyKit(f: BalconyFeature, t: number): Kit {
   return k;
 }
 
+/** Which ends of each wall are corners of the house that stick out, where another wall turns away from it. */
+export function cornersOf(rooms: OutsideRoom[]): Map<OutsideWall, Ends> {
+  const all = rooms.flatMap((r) => r.walls.filter(isSeen).map((w) => ({ w, level: r.room.house.level })));
+  const at = (w: OutsideWall, u: number) => ({ x: w.wall.a.x + w.wall.dir.x * u - w.wall.normal.x * w.thick, z: w.wall.a.z + w.wall.dir.z * u - w.wall.normal.z * w.thick });
+  const covered = (w: OutsideWall, u: number) => w.gaps.some((g) => g.y0 <= 0 && g.y1 >= w.y1 && u > g.x0 - 1 && u < g.x1 + 1);
+  const out = new Map<OutsideWall, Ends>();
+  for (const { w, level } of rooms.flatMap((r) => r.walls.map((x) => ({ w: x, level: r.room.house.level })))) {
+    const end = (u: number, s: 1 | -1) => {
+      if (covered(w, u - s * 5)) return false;
+      const p = at(w, u);
+      return all.some(({ w: o, level: l }) => {
+        if (l !== level || o === w || -(o.wall.normal.x * w.wall.dir.x + o.wall.normal.z * w.wall.dir.z) * s < 0.7) return false;
+        return [[o.x0, 1], [o.x1, -1]].some(([v, t]) => !covered(o, v + t * 5) && Math.hypot(at(o, v).x - p.x, at(o, v).z - p.z) < 4);
+      });
+    };
+    out.set(w, { x0: end(w.x0, -1), x1: end(w.x1, 1) });
+  }
+  return out;
+}
+
 /** Everything seen of the house from outdoors, in house plan centimetres. `lit`: after dark, with the lights on indoors. */
 export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign, lit = false): { meshes: HouseMesh[]; parts: HousePart[] } {
   const parts: HousePart[] = [];
@@ -348,10 +376,11 @@ export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign, lit = f
   const look = completeRoof(design.roof);
   const sloping = look.shape !== "flat";
   const covering = JSON.stringify({ covering: look.covering, color: look.color, weathering: look.weathering });
+  const ends = cornersOf(rooms);
   for (const [i, room] of rooms.entries()) {
     const behind: Behind = lit ? ["glow", LAMPLIT[i % LAMPLIT.length]] : ["felt", DARK];
     for (const wall of room.walls) {
-      const k = wallKit(wall, room, design, behind);
+      const k = wallKit(wall, room, design, behind, ends.get(wall)!);
       if (!k) continue;
       const placed = new Kit(1);
       const { a, dir } = wall.wall;
