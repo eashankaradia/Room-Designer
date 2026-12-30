@@ -294,7 +294,7 @@ export function Workspace() {
           <CommentsPanel room={room} />
           {!designLocked && <StoragePanel room={room} />}
           {showLightMap && (
-            <div className={cx("pointer-events-none absolute left-3 z-10", viewMode === "walk" ? "bottom-32" : "bottom-16")}>
+            <div className={cx("pointer-events-none absolute left-3 z-10", viewMode === "walk" ? "bottom-60" : "bottom-16")}>
               <LightMapLegend room={room} />
             </div>
           )}

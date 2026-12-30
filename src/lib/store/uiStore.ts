@@ -32,6 +32,10 @@ export interface Settings {
   /** Mirrors show a real reflection of the room (one extra render per mirror). */
   mirrorReflections: boolean;
   walkSpeedCmPerSec: number;
+  /** How fast the arrows turn your head on a walk; dragging and the mouse go along with it. */
+  walkTurnDegPerSec: number;
+  /** The walk's arrows on screen. Off, for walking by keyboard and mouse. */
+  walkPads: boolean;
   shadows: boolean;
   showGrid: boolean;
   showDimensions: boolean;
@@ -77,6 +81,8 @@ export const onlyLooking = (s: Pick<UIState, "live" | "presenting">) => s.live |
 
 interface UIState {
   viewMode: ViewMode;
+  /** The view to go back to at the end of a walk. */
+  beforeWalk: ViewMode;
   projection: Projection;
   /** Automatically hide walls between the camera and the room (dollhouse cut-away). */
   cutaway: boolean;
@@ -243,6 +249,7 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       viewMode: "dollhouse",
+      beforeWalk: "dollhouse",
       projection: "perspective",
       cutaway: true,
       hiddenWalls: [],
@@ -294,6 +301,8 @@ export const useUIStore = create<UIState>()(
         eyeHeightCm: 160,
         mirrorReflections: true,
         walkSpeedCmPerSec: 140,
+        walkTurnDegPerSec: 80,
+        walkPads: true,
         shadows: true,
         showGrid: true,
         showDimensions: true,
@@ -312,7 +321,7 @@ export const useUIStore = create<UIState>()(
       render: { status: "idle", scale: 2 },
 
       setViewMode: (viewMode) =>
-        set((s) => ({ viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, ...(viewMode === "plan" ? {} : { planTool: "select", areaEdit: null }) })),
+        set((s) => ({ viewMode, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode, wallFlat: null, askWall: null, frameRequest: s.frameRequest + 1, showCeiling: viewMode === "walk" ? true : s.showCeiling, ...(viewMode === "plan" ? {} : { planTool: "select", areaEdit: null }) })),
       setDrawPoints: (drawPoints) => set({ drawPoints }),
       setKitchenDialog: (kitchenDialog) => set({ kitchenDialog }),
       setBrowse: (b) => set((s) => ({ browse: b && { section: null, query: "", piece: null, ...s.browse, ...b } })),
@@ -354,7 +363,7 @@ export const useUIStore = create<UIState>()(
       nudgeLock: () => set((s) => ({ lockNudge: s.lockNudge + 1 })),
       setLightMap: (p) => set((s) => ({ lightMap: { ...s.lightMap, ...(p.show ? { minimised: false } : {}), ...p } })),
       present: (presenting, house) =>
-        set((s) => (presenting && !s.presenting ? { presenting, presentingHouse: !!house, viewMode: house ? "house" : "walk", wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
+        set((s) => (presenting && !s.presenting ? { presenting, presentingHouse: !!house, ...(house ? { viewMode: "house" as const } : { viewMode: "walk" as const, beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode }), wallFlat: null, selection: null, askWall: null, picked: [], picking: false, storageSpace: null, moreTools: false } : { presenting })),
       setGizmo: (gizmo) => set({ gizmo }),
       setGuides: (guides) => set({ guides }),
       setPreview: (preview) => set({ preview }),
@@ -405,6 +414,7 @@ export const useUIStore = create<UIState>()(
           wallFlat: null,
           askWall: null,
           pendingView: v,
+          beforeWalk: s.viewMode === "walk" ? s.beforeWalk : s.viewMode,
           viewMode: v.mode,
           projection: v.projection,
           showCeiling: v.mode === "walk" ? true : s.showCeiling,

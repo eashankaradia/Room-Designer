@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
 import { houseFromOutside } from "../src/lib/garden/outside";
-import { facingOf, frontOf, isSeen, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withWalls } from "../src/lib/exterior/design";
+import { entranceOf, facingOf, frontOf, isSeen, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withWalls } from "../src/lib/exterior/design";
 import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
 import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
 import { completeRoof, LEAN_RISE_CM, roofParts, slopeOf } from "../src/lib/exterior/roof";
@@ -24,6 +24,15 @@ describe("the sides of the house", () => {
     expect(sideFacing("west", "south")).toBe("left");
     expect(sideFacing("east", "south")).toBe("right");
     for (const s of ["front", "back", "left", "right"] as const) expect(sideFacing(facingOf(s, "east"), "east")).toBe(s);
+  });
+
+  it("finds the front door, on the outside of its wall", () => {
+    const outside = houseFromOutside(home(), [], true);
+    const at = entranceOf(outside, "south")!;
+    expect(at.way).toBe("west");
+    expect(at.x).toBeCloseTo(-12);
+    expect(at.z).toBeGreaterThan(0);
+    expect(entranceOf(outside.filter((r) => r.room.id === "b"), "south")).toBeNull();
   });
 
   it("reaches the walls that are seen, and never one between two rooms", () => {

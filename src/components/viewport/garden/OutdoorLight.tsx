@@ -70,6 +70,9 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** What the ground and trees far off send back, as a share of the light on them. */
+const TREES: Rgb = [0.13, 0.15, 0.09];
+
 const times = (c: Rgb, k: number) => new THREE.Vector3(c[0] * k, c[1] * k, c[2] * k);
 
 /** Everything the scene needs to know about the light outside, for a room's moment in time. */
@@ -113,7 +116,7 @@ function SkyDome({ radius, scale, room, sky, disc, fill = false, trees = false }
       uZenith: times(c.zenith, L),
       uHorizon: times(c.horizon, L),
       uGlow: times(c.glow, L),
-      uGround: times([0.13, 0.15, 0.09], G),
+      uGround: times(TREES, G),
       uSun: new THREE.Vector3(...sunDir),
       uDisc: disc && !o.overcast ? 60 : 0,
       uCloud: o.overcast ? 1 : 0.18,
@@ -143,7 +146,9 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
   const { o, sunDir, exposure: seen } = outdoorState(room, sky);
   // shown off at night, as a photograph would be: the shutter open a little longer than the eye
   const presenting = useUIStore((s) => !!s.presenting);
-  const exposure = seen * (presenting ? 1 + Math.max(0, 1 - o.day * 6) * 1.1 : 1);
+  // the house more than a garden, whose own lamps light it
+  const house = useUIStore((s) => s.presentingHouse);
+  const exposure = seen * (presenting ? 1 + Math.max(0, 1 - o.day * 6) * (house ? 2.6 : 1.1) : 1) * (presenting && house ? 1.2 : 1);
   const own = useRoads(room);
   const lightRef = React.useRef<THREE.DirectionalLight>(null);
   const targetRef = React.useRef<THREE.Object3D>(null);
@@ -183,6 +188,8 @@ export function OutdoorLighting({ room, sky, scale = 1, expose = true, spanM, op
   const horizon = skyColours(o).horizon;
   const L = ((o.skyLux * CANDELA_TO_SCENE) / Math.PI) * scale;
   far.value.setRGB(horizon[0] * L * 0.8, horizon[1] * L * 0.84, horizon[2] * L * 0.8, THREE.LinearSRGBColorSpace);
+  // up to the trees rather than up to the sky
+  if (reflect) far.value.lerp(new THREE.Color().setRGB(...(TREES.map((v) => (v * groundLux(o) * CANDELA_TO_SCENE * scale) / Math.PI) as Rgb), THREE.LinearSRGBColorSpace), 0.7);
   const skyKey = JSON.stringify([o, scale, reflect, sunDir.map((v) => Math.round(v * 30))]);
   // the same element until the sky changes: a new one makes Drei draw and blur the whole sky again (see Studio)
   const surroundings = React.useMemo(() => <SkyDome radius={50} scale={scale} room={room} sky={sky} disc={false} fill trees={reflect} />, [skyKey]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -9,7 +9,7 @@ import { useContextRecovery } from "@/components/ui/SafeBoundary";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { planUpBearing } from "@/lib/daylight";
-import { defaultRoomLighting } from "@/lib/lighting";
+import { CANDELA_TO_SCENE, defaultRoomLighting } from "@/lib/lighting";
 import { houseBounds, houseRect } from "@/lib/house";
 import { isGarden } from "@/lib/garden/boundaries";
 import { houseFromOutside, type OutsideRoom, type OutsideWall } from "@/lib/garden/outside";
@@ -74,7 +74,8 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = nu
   const b = houseBounds(rooms);
   const [cx, cz] = [(b.x0 + b.x1) / 200, (b.z0 + b.z1) / 200];
   const oriented = rooms.find((r) => r.compass);
-  const up = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : null;
+  // a home whose compass was never set is shown off with the sun on its front
+  const up = oriented ? planUpBearing(oriented.compass, oriented) - oriented.house.rotationDeg : presenting ? 212 - { north: 0, east: 90, south: 180, west: 270 }[front] : null;
   const sunRoom = React.useMemo(
     () => ({ lengthCm: b.x1 - b.x0, widthCm: b.z1 - b.z0, house: { xCm: b.x0, zCm: b.z0, rotationDeg: 0, level: 0 }, lighting: daylight, features: [], furniture: [], compass: up === null ? undefined : { wall: "north", bearingDeg: up } }) as unknown as Room,
     [b.x0, b.x1, b.z0, b.z1, daylight, up],
@@ -104,6 +105,7 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = nu
         <OutdoorLighting room={sunRoom} sky={sky} open={!!presenting} expose={!!presenting} reflect={!!presenting} roads={around?.roads} pits={around?.pits} spanM={Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 200 + 1} />
       </group>
       <House outside={outside} projectId={rooms[0]?.projectId ?? null} onPick={presenting ? noop : onPick} lit={presenting === "night"} />
+      {presenting === "night" && <PorchLight outside={outside} front={front} />}
       {presenting && <Standing turning={turning} />}
       {onCamera && <Camera onReady={onCamera} />}
       <Outline outside={outside} picked={picked} lit={lit} />
@@ -196,6 +198,14 @@ function House({ outside, projectId, onPick, lit }: { /** After dark, with the l
       ))}
     </group>
   );
+}
+
+/** The lamp over the front door, after dark. */
+function PorchLight({ outside, front }: { outside: OutsideRoom[]; front: HouseFacing }) {
+  const at = entranceOf(outside, front);
+  if (!at) return null;
+  const out = FACING_DIR[at.way];
+  return <pointLight position={[at.x / 100 + out.x * 0.75, 2.05, at.z / 100 + out.z * 0.75]} color="#ffcf94" intensity={42 * CANDELA_TO_SCENE} decay={2} distance={14} />;
 }
 
 /** Keeps you above the ground, and the frames coming while the view turns by itself. */
@@ -292,12 +302,14 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
     const target = c.clone().setY(top * 0.42 + lift(far));
     return { target, position: target.clone().addScaledVector(dir, far) };
   }
+  // shown off, the buttons are along the bottom
+  const under = (far: number) => far * halfV * 0.12;
   if (from === "approach" || from === "garden") {
     const f = FACING_DIR[from === "garden" ? facingOf("back", front) : front];
     const r = FACING_DIR[facingOf("right", front)];
     const dir = new THREE.Vector3(f.x + r.x * 0.62, 0, f.z + r.z * 0.62).normalize();
-    const far = fit(Math.hypot(w, d) * 0.9, top) + Math.min(w, d) * 0.3;
-    const target = c.clone().setY(top * 0.44);
+    const far = fit(Math.hypot(w, d) * 0.9, top) * 1.06 + Math.min(w, d) * 0.3;
+    const target = c.clone().setY(top * 0.44 - under(far));
     // over the garden fence at the back
     return { target, position: c.clone().addScaledVector(dir, far).setY(from === "garden" ? 2.7 : EYE) };
   }
@@ -306,16 +318,18 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
     const r = FACING_DIR[facingOf("left", front)];
     const dir = new THREE.Vector3(f.x + r.x * 0.8, 0.62, f.z + r.z * 0.8).normalize();
     const target = c.clone().setY(top * 0.35);
-    return { target, position: target.clone().addScaledVector(dir, fit(Math.hypot(w, d), top) * 1.05 + Math.min(w, d) * 0.3) };
+    const far = fit(Math.hypot(w, d), top) * 1.05 + Math.min(w, d) * 0.3;
+    target.y -= under(far);
+    return { target, position: target.clone().addScaledVector(dir, far) };
   }
   if (from === "entrance") {
     const at = entranceOf(outside, front);
     if (at) {
       const out = FACING_DIR[at.way];
       const side = FACING_DIR[facingOf("right", at.way)];
-      const far = Math.max(4.6, 3.4 / aspect / halfV / 2);
-      const target = new THREE.Vector3(at.x / 100, 1.35, at.z / 100);
-      return { target, position: target.clone().add(new THREE.Vector3(out.x * far + side.x * far * 0.42, EYE - 1.35, out.z * far + side.z * far * 0.42)) };
+      const far = Math.max(5.6, 3.4 / aspect / halfV / 2);
+      const target = new THREE.Vector3(at.x / 100, 0, at.z / 100).setY(1.05);
+      return { target, position: target.clone().add(new THREE.Vector3(out.x * far + side.x * far * 0.14, EYE - 1.05, out.z * far + side.z * far * 0.14)) };
     }
   }
   const n = FACING_DIR[facingOf(from === "street" || from === "entrance" ? "front" : from, front)];
@@ -323,7 +337,7 @@ export function shotFrom(outside: OutsideRoom[], rooms: Room[], front: HouseFaci
   // from the near wall of the house, a little above eye level
   const back = fit(wide, top);
   const far = deep / 2 + back;
-  const target = c.clone().setY(top / 2 + lift(back));
+  const target = c.clone().setY(from === "street" || from === "entrance" ? top / 2 - under(back) : top / 2 + lift(back));
   return { target, position: new THREE.Vector3(c.x + n.x * far, from === "street" || from === "entrance" ? EYE : Math.max(1.7, top * 0.42), c.z + n.z * far) };
 }
 

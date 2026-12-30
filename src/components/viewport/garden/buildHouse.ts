@@ -34,6 +34,8 @@ const DARK = "#1b2024";
 const LAMPLIT = ["#e8b877", "#dba765", "#efc68c"];
 /** What is behind the glass: a dark room, or one with its lights on. */
 export type Behind = readonly [MatName, string];
+/** By day the glass mostly shows the sky; with a lamp behind it you see straight in. */
+export const paneFor = (behind: Behind): MatName => (behind[0] === "glow" ? "glass" : "pane");
 const STONE = "#cfc6b8";
 const WHITE = "#eeece6";
 
@@ -79,7 +81,7 @@ export function grown(edge: Pt[], d: number): Pt[] {
 }
 
 /** A glazed frame with its bars, in front of a dark inside. z runs into the house from the brick's face at `face`. */
-function glazed(k: Kit, color: string, x0: number, x1: number, y0: number, y1: number, face: number, cols: number, rows: number, bar = 5) {
+function glazed(k: Kit, color: string, x0: number, x1: number, y0: number, y1: number, face: number, cols: number, rows: number, behind: Behind, bar = 5) {
   const a = face + 5;
   const b = face + 11;
   k.box("plastic", color, x0, x0 + bar, y0, y1, a, b);
@@ -94,7 +96,7 @@ function glazed(k: Kit, color: string, x0: number, x1: number, y0: number, y1: n
     const y = y0 + ((y1 - y0) * i) / rows;
     k.box("plastic", color, x0 + bar, x1 - bar, y - 2, y + 2, a + 1, b - 1);
   }
-  k.box("pane", "#ffffff", x0 + bar, x1 - bar, y0 + bar, y1 - bar, a + 2.5, a + 3);
+  k.box(paneFor(behind), "#ffffff", x0 + bar, x1 - bar, y0 + bar, y1 - bar, a + 2.5, a + 3);
 }
 
 const isOpen = (f: DoorFeature | WindowFeature) => (f.openAngleDeg ?? 0) > 0;
@@ -108,7 +110,7 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
   if (f.type === "window") {
     const glassDoors = f.style === "frenchDoors" || f.style === "slidingDoors";
     // open doors leave a clear way in
-    if (!(glassDoors && isOpen(f))) glazed(k, f.frameColor, x0, x1, y0, y1, face, glassDoors ? Math.max(f.leaves ?? 2, 1) : f.paneColumns, f.paneRows, glassDoors ? 7 : 5);
+    if (!(glassDoors && isOpen(f))) glazed(k, f.frameColor, x0, x1, y0, y1, face, glassDoors ? Math.max(f.leaves ?? 2, 1) : f.paneColumns, f.paneRows, behind, glassDoors ? 7 : 5);
     const past = t.surround === "band" ? 12 : 4;
     sill(k, t, wall, x0 - past, x1 + past, y0, face - 5, face + 6);
     return;
@@ -135,7 +137,7 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
       const gx0 = (a + b) / 2 - gw / 2;
       const [gy0, gy1] = [y0 + h * g.y0, y0 + h * g.y1];
       for (const r of decomposeWall(a, b, y0 + h, [{ x0: gx0, x1: gx0 + gw, y0: gy0, y1: gy1 }])) k.box("plastic", f.color, r.x0, r.x1, Math.max(y0 + 1, r.y0), r.y1, z, z + 4, { vary: 0 });
-      k.box("pane", "#ffffff", gx0, gx0 + gw, gy0, gy1, z + 1.8, z + 2.2);
+      k.box(paneFor(behind), "#ffffff", gx0, gx0 + gw, gy0, gy1, z + 1.8, z + 2.2);
     } else {
       k.box("plastic", f.color, a, b, y0 + 1, y0 + h, z, z + 4, { vary: 0 });
       // two raised panels
@@ -159,7 +161,7 @@ function setBack(k: Kit, f: WindowFeature, t: number, look: [MatName, string], t
   const to = Math.max(-t + SKIN, face + 14);
   const w = BOX_CM;
   for (const [a, b, c, d] of [[x0 - w, x0, y0 - w, y1 + w], [x1, x1 + w, y0 - w, y1 + w], [x0, x1, y1, y1 + w], [x0, x1, y0 - w, y0]] as const) k.box(look[0], look[1], a, b, c, d, back > t ? from : from + 0.2, to, { vary: 0 });
-  glazed(k, f.frameColor, x0, x1, y0, y1, face, f.paneColumns, f.paneRows);
+  glazed(k, f.frameColor, x0, x1, y0, y1, face, f.paneColumns, f.paneRows, behind);
   sill(k, trim, wall, x0 - 4, x1 + 4, y0 + 0.2, -back - 5, face + 6);
 }
 
@@ -177,7 +179,7 @@ function bay(k: Kit, f: BayWindowFeature, t: number, look: [MatName, string], tr
     side.box(look[0], look[1], 0, len, -4, f.elevationCm, -out, 0);
     sill(side, trim, wall, -2, len + 2, f.elevationCm, -out - 4, 0);
     side.box(...behind, 0, len, f.elevationCm, top, -1, -0.5);
-    glazed(side, f.frameColor, 0, len, f.elevationCm, top, -out, len > 110 ? 2 : 1, 1);
+    glazed(side, f.frameColor, 0, len, f.elevationCm, top, -out, len > 110 ? 2 : 1, 1, behind);
     k.absorb(side, new THREE.Matrix4().makeRotationY(Math.atan2(-(b.z - a.z), b.x - a.x)).setPosition(a.x, 0, a.z));
   }
   const e = out + 4;

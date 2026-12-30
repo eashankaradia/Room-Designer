@@ -11,7 +11,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
 import { isCandle } from "@/lib/roomControls";
-import { useUIStore } from "@/lib/store/uiStore";
+import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
 import { OutdoorLighting, ViewOutside } from "./garden/OutdoorLight";
@@ -35,6 +35,10 @@ import { thoroughMirrors } from "./mirrorPass";
 import { EaseLights } from "./EaseLights";
 import { Screens } from "./Screens";
 import { WalkControls } from "./WalkControls";
+import { WalkHands, sceneName } from "./WalkHands";
+import { Outline } from "./outline";
+import { targetKey } from "@/lib/interactions";
+import { useWalkStore } from "@/lib/store/walkStore";
 import { SideVision } from "./sideVision";
 import { DrawOnChange, SmoothRender, SteadyCoast, useSettledShadows } from "./redraw";
 
@@ -154,12 +158,26 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
 function ViewRender() {
   const get = useThree((s) => s.get);
   const [side] = React.useState(() => new SideVision());
-  React.useEffect(() => () => side.dispose(), [side]);
+  const [outline] = React.useState(() => new Outline());
+  React.useEffect(
+    () => () => {
+      side.dispose();
+      outline.dispose();
+    },
+    [side, outline],
+  );
   const onDrawn = React.useCallback(() => {
     const p = useViewProgress.getState();
     if (p.stage !== "ready") p.setStage("ready");
-    if (useUIStore.getState().viewMode === "walk") side.draw(get());
-  }, [get, side]);
+    if (useUIStore.getState().viewMode !== "walk") return;
+    const state = get();
+    const { picked, aimed } = useWalkStore.getState();
+    const pointed = picked ?? aimed;
+    const thing = pointed && state.scene.getObjectByName(sceneName(pointed));
+    if (!thing) outline.rest();
+    else if (outline.draw(state.gl, state.camera, thing, targetKey(pointed), !!picked)) state.invalidate();
+    side.draw(state);
+  }, [get, side, outline]);
   React.useEffect(() => () => useViewProgress.getState().setStage("script"), []);
   return <SmoothRender onDrawn={onDrawn} />;
 }
@@ -444,6 +462,7 @@ function Cameras({ room }: { room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const projection = useUIStore((s) => s.projection);
   const flat = useUIStore((s) => !!s.wallFlat);
+  const looking = useUIStore(onlyLooking);
   const ortho = viewMode === "top" || (projection === "orthographic" && viewMode !== "walk");
   return (
     <>
@@ -453,7 +472,10 @@ function Cameras({ room }: { room: Room }) {
         <PerspectiveCamera makeDefault fov={viewMode === "walk" ? 70 : 45} near={0.05} far={400} position={[8, 8, 8]} />
       )}
       {viewMode === "walk" ? (
-        <WalkControls room={room} />
+        <>
+          <WalkControls room={room} />
+          {!looking && <WalkHands room={room} />}
+        </>
       ) : (
         <OrbitControls
           makeDefault

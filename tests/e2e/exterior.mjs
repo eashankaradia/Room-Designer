@@ -1,7 +1,7 @@
 // Designing the outside of the house: tapping a wall or window, finishes that reach a wall, a side or the
 // whole house, schemes that keep each other safe, and the same finish on the rooms in 3D.
 // Usage: node tests/e2e/exterior.mjs [baseUrl]   PHONE=1 for phone size, SHOTS=<folder> for the pictures,
-// ROOFS=1 only takes pictures of roofs, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
+// PRESENT=Day|"Golden hour"|Night only takes pictures of the house shown off then, ROOFS=1 only takes pictures of roofs, TRIMS=1 of sills, surrounds, canopies and garage doors, LOOKS=1 only takes a picture of every side in every ready-made scheme.
 import { chromium } from "playwright-core";
 import { kitchenHome } from "./helpers.mjs";
 
@@ -219,6 +219,20 @@ await settle();
 d = await design();
 check(d.design.roof.shape === "gable" && d.design.roof.covering === "slate", "the roof can be given a shape and slates");
 for (const s of ["Back", "Left", "Right", "Everything"]) { await from(s); await shot(s.toLowerCase()); }
+const kept = JSON.stringify((await saved()).rooms);
+await page.getByRole("button", { name: "Present", exact: true }).click();
+const bar = page.getByTestId("house-present-bar");
+await bar.waitFor();
+check((await panel.count()) === 0 && (await page.getByRole("radio", { name: "Exterior" }).isVisible()) === false, "presenting leaves only the house and its own buttons");
+await bar.getByRole("radio", { name: "Night" }).click();
+await bar.getByRole("button", { name: "Front door", exact: true }).click();
+await settle(3000);
+await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}present.png` });
+const [file] = await Promise.all([page.waitForEvent("download"), bar.getByRole("button", { name: "Save a picture" }).click()]);
+check(/\.jpg$/.test(file.suggestedFilename()), "a picture of the view can be saved");
+await page.keyboard.press("Escape");
+await panel.waitFor();
+check(JSON.stringify((await saved()).rooms) === kept, "Escape goes back to designing, and nothing about the home has changed");
 await page.getByRole("radio", { name: "All rooms in 3D" }).click();
 await settle(9000);
 await page.screenshot({ path: `${shots}/exterior-${phone ? "phone-" : ""}rooms.png` });

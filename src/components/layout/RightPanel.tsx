@@ -25,10 +25,11 @@ import { sharedWith } from "@/lib/sharedDoors";
 import { useActiveRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { FEATURE_META, GLAZING_META, defaultRadiatorCover } from "@/lib/defaults";
+import { DOOR_DESIGNS, FITTINGS, TIMBERS, WINDOW_STYLES, windowStyleOf, type WindowStyle } from "@/lib/joineryChoices";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
-import { type ArchitecturalFeature, type FeatureType, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature } from "@/lib/types";
+import { type ArchitecturalFeature, type DoorDesign, type DoorHandleKind, type FeatureType, type FittingFinish, type SurfaceFinishId, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature, type WindowOpening } from "@/lib/types";
 import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
 import { viewAspect, wallView } from "@/lib/views";
 
@@ -658,7 +659,7 @@ function FeatureInspector({ room, feature: f, warnings }: { room: Room; feature:
 
       {(f.type === "window" || f.type === "bayWindow") && (
         <Section title="Curtains & blinds">
-          <WindowDressingEditor dressing={f.dressing} spot={{ offsetCm: f.offsetCm, widthCm: f.widthCm, wallCm: wallLength(room, f.wall) }} onChange={(dressing) => set({ dressing } as Partial<ArchitecturalFeature>)} />
+          <WindowDressingEditor dressing={f.dressing} spot={{ offsetCm: f.offsetCm, widthCm: f.widthCm, wallCm: wallLength(room, f.wall), topCm: f.elevationCm + f.heightCm, ceilingCm: room.ceilingHeightCm }} onChange={(dressing) => set({ dressing } as Partial<ArchitecturalFeature>)} />
         </Section>
       )}
 
@@ -724,6 +725,23 @@ function AlcoveSection({ f, room, locked, set }: { f: WindowFeature; room: Room;
   );
 }
 
+/** What a door or a window frame is made of: painted any colour, or a wood. */
+function TimberFields({ label, colorKey, color, finish, handleFinish, locked, set }: { label: string; colorKey: "color" | "frameColor"; color: string; finish: SurfaceFinishId | undefined; handleFinish: FittingFinish | undefined; locked: boolean; set: (p: Record<string, unknown>) => void }) {
+  return (
+    <>
+      <Select<SurfaceFinishId | "painted">
+        label="Material"
+        value={finish ?? "painted"}
+        disabled={locked}
+        options={TIMBERS}
+        onChange={(v) => set(v === "painted" ? { finish: undefined, ...(finish ? { [colorKey]: "#f6f4ef" } : {}) } : { finish: v, [colorKey]: surfaceFinish(v).swatch })}
+      />
+      <ColorField label={label} value={color} disabled={locked} onChange={(c) => set({ [colorKey]: c })} />
+      <Select<FittingFinish> label="Handles and hinges" value={handleFinish ?? "nickel"} disabled={locked} options={FITTINGS} onChange={(v) => set({ handleFinish: v })} />
+    </>
+  );
+}
+
 function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: (p: Partial<ArchitecturalFeature>) => void; locked: boolean; room: Room }) {
   const s = set as (p: Record<string, unknown>) => void;
   const gate = isFenceSide(room, f.wall);
@@ -753,6 +771,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             <Row label="Opens">
               <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: isGarden(room) ? "Into garden" : "Into room" }, { value: "outward", label: "Outward" }]} />
             </Row>
+            {!gate && <Select<DoorDesign> label="Design" value={f.design ?? "two"} disabled={locked} options={DOOR_DESIGNS} onChange={(design) => s({ design })} />}
             {!gate && (
             <div>
               <p className="mb-1.5 text-[12px] text-ink-soft">Glass in the door</p>
@@ -780,7 +799,16 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
               />
             )}
             <Slider label="Shown open" value={f.openAngleDeg} min={0} max={110} step={5} format={(v) => `${v}°`} onChange={(v) => !locked && s({ openAngleDeg: v })} />
-            <ColorField label={gate ? "Gate colour" : "Door colour"} value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+            {gate ? (
+              <ColorField label="Gate colour" value={f.color} disabled={locked} onChange={(color) => s({ color })} />
+            ) : (
+              <>
+                <TimberFields label="Door colour" colorKey="color" color={f.color} finish={f.finish} handleFinish={f.handleFinish} locked={locked} set={s} />
+                <Row label="Handle">
+                  <Segmented<DoorHandleKind> ariaLabel="Door handle" value={f.handle ?? "lever"} onChange={(handle) => !locked && s({ handle })} options={[{ value: "lever", label: "Lever" }, { value: "knob", label: "Knob" }, { value: "pull", label: "Bar" }]} />
+                </Row>
+              </>
+            )}
           </div>
         </Section>
       );
@@ -809,6 +837,19 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
                 { value: "glassWall", label: "Glass wall (fixed)" },
               ]}
             />
+            {style === "window" && (
+              <Select<WindowStyle | "custom">
+                label="Style"
+                value={windowStyleOf(f) ?? "custom"}
+                disabled={locked}
+                onChange={(v) => {
+                  if (v === "custom") return;
+                  const { opens, paneColumns, paneRows } = WINDOW_STYLES[v];
+                  s({ opens, paneColumns, paneRows });
+                }}
+                options={[...Object.entries(WINDOW_STYLES).map(([value, o]) => ({ value: value as WindowStyle, label: o.label })), ...(windowStyleOf(f) ? [] : [{ value: "custom" as const, label: "Your own panes" }])]}
+              />
+            )}
             {style === "frenchDoors" && (
               <>
                 <Row label="Doors">
@@ -847,8 +888,8 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             <NumberField label="Panes across" unit="" value={f.paneColumns} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneColumns) => s({ paneColumns })} />
             <NumberField label="Panes down" unit="" value={f.paneRows} min={1} max={12} disabled={locked} validate={(v) => (Number.isInteger(v) ? null : "Whole number")} onCommit={(paneRows) => s({ paneRows })} />
           </div>
-          <div className="mt-3">
-            <ColorField label="Frame colour" value={f.frameColor} disabled={locked} onChange={(frameColor) => s({ frameColor })} />
+          <div className="mt-3 space-y-3">
+            <TimberFields label="Frame colour" colorKey="frameColor" color={f.frameColor} finish={f.finish} handleFinish={f.handleFinish} locked={locked} set={s} />
           </div>
         </Section>
         {style === "window" && <AlcoveSection f={f} room={room} locked={locked} set={s} />}
@@ -859,7 +900,12 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
       return (
         <Section title="Bay window">
           <p className="mb-3 text-[11.5px] text-muted">Three-sided bay with 45° sides. The wall is open from the floor to the top of the glazing across the bay&apos;s width.</p>
-          <ColorField label="Frame colour" value={f.frameColor} disabled={locked} onChange={(frameColor) => s({ frameColor })} />
+          <div className="space-y-3">
+            <Row label="Opens">
+              <Segmented<WindowOpening> ariaLabel="Bay windows open" value={f.opens ?? "casement"} onChange={(opens) => !locked && s({ opens })} options={[{ value: "casement", label: "Hinged" }, { value: "sash", label: "Sash" }, { value: "fixed", label: "Fixed" }]} />
+            </Row>
+            <TimberFields label="Frame colour" colorKey="frameColor" color={f.frameColor} finish={f.finish} handleFinish={f.handleFinish} locked={locked} set={s} />
+          </div>
         </Section>
       );
     case "radiator":

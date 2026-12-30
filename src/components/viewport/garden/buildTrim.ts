@@ -5,7 +5,7 @@ import { completeRoof } from "@/lib/exterior/roof";
 import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
 import { decomposeWall } from "@/lib/geometry/walls";
-import type { Behind } from "./buildHouse";
+import { paneFor, type Behind } from "./buildHouse";
 import type { Kit } from "./kit";
 
 /**
@@ -188,7 +188,7 @@ export function garageFront(k: Kit, garage: GarageDoor, color: string, x0: numbe
       for (let n = 0; n < cells; n++) {
         const [p, q] = [x0 + n * cw + 9, x0 + (n + 1) * cw - 9];
         k.box(...behind, p, q, a + 8, b - 9, face + 6.6, face + 7, still);
-        k.box("pane", "#ffffff", p, q, a + 8, b - 9, face + 6, face + 6.4);
+        k.box(paneFor(behind), "#ffffff", p, q, a + 8, b - 9, face + 6, face + 6.4);
       }
     } else if (garage.look === "ribbed") {
       const n = Math.max(2, Math.round(h / 11));
