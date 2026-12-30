@@ -1086,6 +1086,7 @@ function FurnitureTools() {
       >
         {CATEGORY_META[item.category].label}
       </span>
+      <LockPiece locked={!!item.locked} onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })} />
       <QuickToggles item={item} />
       <PutHereMenu room={room} target={item} />
       <OptionCycler room={room} item={item} />
@@ -1095,7 +1096,6 @@ function FurnitureTools() {
       <PieceMoreMenu
         locked={!!item.locked}
         snapping={snapping}
-        onLock={() => updateFurniture(room.id, item.id, { locked: !item.locked })}
         onTurn={() => updateFurniture(room.id, item.id, turnRound(item))}
         onDuplicate={() => {
           const id = duplicateFurniture(room.id, item.id);
@@ -1143,23 +1143,28 @@ function FurnitureTools() {
   );
 }
 
+/** Keeps one piece where it is. First on the toolbar, so on a phone it shows without scrolling along. */
+function LockPiece({ locked, onLock }: { locked: boolean; onLock: () => void }) {
+  return (
+    <IconButton label={locked ? "Locked in place: tap to let it move" : "Lock in place"} active={locked} onClick={onLock} data-testid="lock-piece">
+      {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+    </IconButton>
+  );
+}
+
 /** The less used things to do with a piece, with words, so the toolbar keeps only the everyday ones. */
-function PieceMoreMenu({ locked, snapping, onLock, onTurn, onDuplicate, onSnap }: { locked: boolean; snapping: boolean; onLock: () => void; onTurn: () => void; onDuplicate: () => void; onSnap: () => void }) {
+function PieceMoreMenu({ locked, snapping, onTurn, onDuplicate, onSnap }: { locked: boolean; snapping: boolean; onTurn: () => void; onDuplicate: () => void; onSnap: () => void }) {
   const item = "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-ink outline-none data-[highlighted]:bg-panel data-[disabled]:cursor-default data-[disabled]:opacity-40";
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button aria-label="More for this piece" className={cx("inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium hover:bg-panel hover:text-ink", locked ? "text-accent" : "text-ink-soft")} data-testid="piece-more">
-          {locked ? <Lock className="h-4 w-4" /> : <MoreHorizontal className="h-4 w-4" />}
+        <button aria-label="More for this piece" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-soft hover:bg-panel hover:text-ink" data-testid="piece-more">
+          <MoreHorizontal className="h-4 w-4" />
           <span className="hidden sm:inline">More</span>
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content sideOffset={6} align="end" className="z-50 min-w-[220px] rounded-xl border border-line bg-surface p-1 shadow-float">
-          <DropdownMenu.Item className={item} onSelect={onLock}>
-            {locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-            <span className="flex-1">{locked ? "Let it move again" : "Keep it in place"}</span>
-          </DropdownMenu.Item>
           <DropdownMenu.Item className={item} disabled={locked} onSelect={onTurn}>
             <ArrowDownUp className="h-4 w-4" />
             <span className="flex-1">Face the other way</span>
@@ -1431,8 +1436,8 @@ function BottomBar() {
           </span>
         ) : isViewOnly() ? (
           <span>
-            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · the bulb switches lights and curtains</span>
-            <span className="md:hidden">View only · drag to look round · pinch to zoom</span>
+            <span className="hidden md:inline">View only · drag to look round · scroll to zoom · click a light or screen to switch it</span>
+            <span className="md:hidden">View only · drag to look round · tap a light or screen to switch it</span>
           </span>
         ) : viewMode === "plan" ? (
           <span>

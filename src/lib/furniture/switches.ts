@@ -145,7 +145,7 @@ export function glowOf(p: Sized, room?: Partial<Room>): GlowSource | null {
   if (q.appliance === "extractor") return { kind: "panel", at: [0, -1, d * 0.2], dir: DOWN, widthCm: w * 0.6, heightCm: 5, lumens: 420, kelvin: 3000 };
   switch (q.decor) {
     case "candles":
-      return { kind: "point", at: [0, h * 0.95, d / 2 + 4], dir: DOWN, widthCm: 0, heightCm: 0, lumens: 36, kelvin: 1900 };
+      return { kind: "point", at: [0, h + 8, 0], dir: DOWN, widthCm: 0, heightCm: 0, lumens: 36, kelvin: 2400 };
     case "projector":
     case "portableProjector": {
       const t = room?.lengthCm && "xCm" in p ? projectionOf(room as Room, p as FurniturePlacement) : null;
@@ -183,18 +183,19 @@ export const lightsRoom = (p: Sized): boolean => p.category === "tv" || !!glowOf
 
 /** The most of these that light a room for real: each light slows every pixel of it. The rest still look lit. */
 const MOST_GLOWS = 6;
+/** Places kept for candles, the faintest of all: by themselves in the dark, their light is the whole point. */
+const CANDLE_GLOWS = 2;
 
 /**
  * The pieces whose light is really cast in 3D, brightest first. Which they are
  * never depends on what is switched on: a change in the number of lights
  * rebuilds every shader in the room.
  */
-export const glowIds = (furniture: FurniturePlacement[]): Set<string> =>
-  new Set(
-    furniture
-      .map((p) => ({ id: p.id, lumens: glowOf(p)?.lumens ?? 0 }))
-      .filter((g) => g.lumens > 0)
-      .sort((a, b) => b.lumens - a.lumens || (a.id < b.id ? -1 : 1))
-      .slice(0, MOST_GLOWS)
-      .map((g) => g.id),
-  );
+export function glowIds(furniture: FurniturePlacement[]): Set<string> {
+  const all = furniture
+    .map((p) => ({ id: p.id, lumens: glowOf(p)?.lumens ?? 0, candle: p.params.decor === "candles" }))
+    .filter((g) => g.lumens > 0)
+    .sort((a, b) => b.lumens - a.lumens || (a.id < b.id ? -1 : 1));
+  const candles = all.filter((g) => g.candle).slice(0, CANDLE_GLOWS);
+  return new Set([...candles, ...all.filter((g) => !candles.includes(g))].slice(0, MOST_GLOWS).map((g) => g.id));
+}

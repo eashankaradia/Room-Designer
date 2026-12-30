@@ -9,10 +9,10 @@ import { showProgramme } from "./programme";
  * TV and one for every computer, drawn again a few times a second, and only
  * while one of them is in view (see Screens.tsx).
  */
-export type ScreenKind = "tv" | "computer";
+export type ScreenKind = "tv" | "computer" | "flame";
 
 const seen = new Set<ScreenKind>();
-const SEEN: Record<ScreenKind, () => void> = { tv: () => void seen.add("tv"), computer: () => void seen.add("computer") };
+const SEEN: Record<ScreenKind, () => void> = { tv: () => void seen.add("tv"), computer: () => void seen.add("computer"), flame: () => void seen.add("flame") };
 const unseen = () => {};
 /** For a lit screen's onBeforeRender: says it is in the picture being drawn. */
 export const inView = (kind: ScreenKind, on: boolean) => (on ? SEEN[kind] : unseen);
@@ -42,7 +42,8 @@ export function chartTexture() {
 /** Move the picture on. */
 export function playScreen(kind: ScreenKind) {
   if (kind === "tv") return void showProgramme();
-  if (!chart) return;
+  // a flame goes by the clock
+  if (kind === "flame" || !chart) return;
   drawChart(chart.image as HTMLCanvasElement, performance.now() / 1000);
   chart.needsUpdate = true;
 }

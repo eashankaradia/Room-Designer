@@ -96,9 +96,10 @@ await page.waitForTimeout(600);
 await settled();
 await shot("1-start");
 
-await tap("Lights on");
+await tap("Choose the lights");
+await page.getByRole("menuitemradio", { name: "All lights" }).click();
 await page.waitForTimeout(500);
-check((await room()).furniture.find((f) => f.id === "lamp").light.on, "one tap switches the lights on");
+check((await room()).furniture.find((f) => f.id === "lamp").light.on, "the Lights button switches them all on");
 await settled();
 
 /** Tap, and count the different pictures on the way: something that jumps gives one or two. */
