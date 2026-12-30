@@ -4,13 +4,13 @@ import type { FittingFinish, SurfaceFinishId } from "@/lib/types";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { surfaceMaterial } from "../surfaceMaterials";
 
-/** Turns a wood's pattern, so its grain runs up a part instead of along it. */
-function grainUp(m: THREE.MeshStandardMaterial) {
+/** Turns a wood's pattern, so its grain runs up a part instead of along it: merged parts have no grain of their own (see makeTriplanar). */
+export function grainUp(m: THREE.MeshStandardMaterial) {
   const before = m.onBeforeCompile;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
     before.call(m, shader, renderer);
-    shader.vertexShader = shader.vertexShader.replace("vTriPos = position;", "vTriPos = position.yxz;").replace("vTriNormal = normal;", "vTriNormal = normal.yxz;");
+    shader.vertexShader = shader.vertexShader.replace("attribute vec3 grain;", "const vec3 grain = vec3(1.0, 0.0, 0.0);");
   };
   m.customProgramCacheKey = () => `${key} up`;
   m.userData = { ...m.userData, grain: 1 };
