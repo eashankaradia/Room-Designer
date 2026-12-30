@@ -12,12 +12,12 @@ import { Shape, block, drum, joined, moulded, smooth, tube, turned, type P2 } fr
  * the back. Each fills exactly width x depth x height, its front towards +Z.
  */
 
-type Props = { w: number; d: number; h: number; m: DecorMats; x: Extras };
+export type Props = { w: number; d: number; h: number; m: DecorMats; x: Extras };
 
 /** A round part facing the front: its outline [radius, how far forward], its middle at (x, y, z). */
-const facing = (pts: P2[], x: number, y: number, z: number, seg = 40) => turned(pts, seg).rotateX(Math.PI / 2).translate(x, y, z);
+export const facing = (pts: P2[], x: number, y: number, z: number, seg = 40) => turned(pts, seg).rotateX(Math.PI / 2).translate(x, y, z);
 /** An outline read from the middle outwards, turned over so that it faces the front. */
-const dish = (pts: P2[], x: number, y: number, z: number, seg = 40) => facing([...pts].reverse(), x, y, z, seg);
+export const dish = (pts: P2[], x: number, y: number, z: number, seg = 40) => facing([...pts].reverse(), x, y, z, seg);
 const ring = (r: number, t: number, x: number, y: number, z: number) => new THREE.TorusGeometry(r, t, 10, 48).translate(x, y, z);
 
 let clothMap: THREE.CanvasTexture | null = null;
