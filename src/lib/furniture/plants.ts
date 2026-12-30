@@ -216,6 +216,10 @@ export const PLANT_ORDER = Object.keys(PLANT_SPECIES) as PlantSpecies[];
 export const POT_STYLES: Array<{ value: PotStyle; label: string }> = [
   { value: "cylinder", label: "Straight ceramic" },
   { value: "tapered", label: "Tapered planter" },
+  { value: "ribbed", label: "Ribbed ceramic" },
+  { value: "rounded", label: "Rounded ceramic" },
+  { value: "square", label: "Square planter" },
+  { value: "footed", label: "Planter on legs" },
   { value: "terracotta", label: "Terracotta with rim" },
   { value: "basket", label: "Woven basket" },
   { value: "bowl", label: "Low bowl" },

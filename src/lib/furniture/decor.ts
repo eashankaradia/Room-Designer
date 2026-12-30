@@ -64,6 +64,7 @@ export const DECOR: DecorPreset[] = [
   { kind: "booksRow", name: "Books with bookends", group: "books", widthCm: 45, depthCm: 20, heightCm: 25, color: "#41584f", accentColor: "#3a3836" },
   { kind: "photoFrame", name: "Photo frame", group: "books", widthCm: 15, depthCm: 8, heightCm: 20, color: "#2d2a27", accentColor: "#f4f1ea" },
   { kind: "vase", name: "Vase", group: "decor", widthCm: 20, depthCm: 20, heightCm: 35, color: "#b49a7d", accentColor: "#b49a7d", round: true },
+  { kind: "ornament", name: "Ornament (sculpture)", group: "decor", widthCm: 22, depthCm: 10, heightCm: 21, color: "#e2dacb", accentColor: "#b9a67c" },
   { kind: "flowers", name: "Vase of flowers", group: "decor", widthCm: 30, depthCm: 30, heightCm: 50, color: "#e8e4dc", accentColor: "#e7a3a8", round: true },
   { kind: "candles", name: "Three candles", group: "decor", widthCm: 26, depthCm: 10, heightCm: 20, color: "#f2ede2", accentColor: "#b9a67c" },
   { kind: "bowl", name: "Fruit bowl", group: "decor", widthCm: 30, depthCm: 30, heightCm: 12, color: "#c7b49b", accentColor: "#d4a04a", round: true },
@@ -268,6 +269,7 @@ const NAME_HINTS: Array<[RegExp, DecorKind]> = [
   [/throw|blanket/i, "throw"],
   [/basket/i, "basket"],
   [/vase/i, "vase"],
+  [/ornament|sculpture|figurine|statue/i, "ornament"],
 ];
 
 /** Best guess at what an imported decoration is, from its name. */

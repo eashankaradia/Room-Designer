@@ -123,9 +123,9 @@ export function PlantModel({ p, pot }: { p: FurniturePlacement; pot: THREE.MeshS
   React.useEffect(() => () => void (potMat !== pot && potMat.dispose()), [potMat, pot]);
 
   const { pot: pt } = model;
-  const square = pt.style === "tray";
-  const soilY = pt.y0 + pt.heightCm * (pt.style === "bowl" ? 0.76 : square ? 0.8 : 0.885);
-  const across = square ? 0.93 : pt.style === "bowl" ? 0.875 : 0.9;
+  const square = pt.style === "tray" || pt.style === "square";
+  const soilY = pt.y0 + pt.heightCm * (pt.style === "bowl" ? 0.76 : pt.style === "tray" ? 0.8 : pt.style === "footed" ? 0.925 : 0.885);
+  const across = pt.style === "tray" ? 0.93 : pt.style === "square" ? 0.895 : pt.style === "rounded" ? 0.8 : pt.style === "bowl" ? 0.875 : 0.9;
   return (
     <group>
       <mesh geometry={potGeom} material={potMat} position={[pt.x, pt.y0, pt.z]} scale={[pt.widthCm, pt.heightCm, pt.depthCm]} castShadow receiveShadow />

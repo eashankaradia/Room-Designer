@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { PlantSpecies, PotStyle } from "../types";
 import { mulberry32 } from "../materials/patterns";
 import { PLANT_SPECIES, potSpan } from "./plants";
@@ -359,6 +360,45 @@ export function potGeometry(style: PotStyle) {
       return new THREE.LatheGeometry(P([[0, 0.015], [0.33, 0.015], [0.34, 0], [0.365, 0], [0.38, 0.02], [0.492, 0.95], [0.5, 0.975], [0.496, 0.993], [0.483, 1], [0.468, 0.993], [0.461, 0.97], [0.44, 0.86], [0, 0.86]]), 56);
     case "terracotta":
       return new THREE.LatheGeometry(P([[0, 0.015], [0.33, 0.015], [0.34, 0], [0.355, 0], [0.37, 0.015], [0.448, 0.77], [0.455, 0.785], [0.488, 0.79], [0.496, 0.805], [0.5, 0.975], [0.494, 0.993], [0.48, 1], [0.462, 0.993], [0.456, 0.97], [0.44, 0.86], [0, 0.86]]), 56);
+    case "ribbed": {
+      const g = new THREE.LatheGeometry(P([[0, 0.015], [0.42, 0.015], [0.43, 0], [0.455, 0], [0.47, 0.02], [0.5, 0.06], [0.5, 0.9], [0.49, 0.93], [0.485, 0.985], [0.475, 1], [0.462, 0.993], [0.456, 0.97], [0.44, 0.88], [0, 0.88]]), 144);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+        // flutes on the outside, dying away at the foot and the rim
+        if (Math.hypot(x, z) < 0.49 || y < 0.05 || y > 0.91) continue;
+        const k = 1 - 0.045 * Math.pow(Math.abs(Math.sin(Math.atan2(z, x) * 18)), 0.6);
+        p.setXYZ(i, x * k, y, z * k);
+      }
+      // more rings up the wall aren't needed: the flutes run straight between these two
+      g.computeVertexNormals();
+      return g;
+    }
+    case "rounded":
+      return new THREE.LatheGeometry(P([[0, 0.015], [0.27, 0.015], [0.28, 0], [0.3, 0], [0.33, 0.02], [0.42, 0.13], [0.48, 0.3], [0.5, 0.48], [0.49, 0.66], [0.455, 0.84], [0.42, 0.94], [0.42, 0.985], [0.41, 1], [0.398, 0.99], [0.395, 0.95], [0.41, 0.88], [0, 0.88]]), 64);
+    case "square": {
+      const c = Math.SQRT1_2;
+      const g = new THREE.LatheGeometry(P([[0, 0.02], [0.92 * c, 0.02], [0.93 * c, 0], [0.96 * c, 0], [c, 0.02], [c, 0.985], [0.985 * c, 1], [0.92 * c, 1], [0.9 * c, 0.985], [0.89 * c, 0.86], [0, 0.86]]), 4, Math.PI / 4);
+      const flat = g.toNonIndexed();
+      g.dispose();
+      flat.computeVertexNormals();
+      return flat;
+    }
+    case "footed": {
+      const bowl = new THREE.LatheGeometry(P([[0, 0.32], [0.38, 0.32], [0.43, 0.33], [0.47, 0.37], [0.49, 0.42], [0.5, 0.5], [0.5, 0.975], [0.493, 0.993], [0.482, 1], [0.466, 0.993], [0.459, 0.97], [0.452, 0.92], [0, 0.92]]), 56).toNonIndexed();
+      const legs = [0, 1, 2, 3].map((i) => {
+        const a = (i + 0.5) * (Math.PI / 2);
+        const leg = new THREE.CylinderGeometry(0.034, 0.02, 0.46, 14).translate(0, 0.23, 0);
+        const p = leg.attributes.position;
+        // splayed a little, with feet inside the pot's width
+        for (let j = 0; j < p.count; j++) {
+          const out = 0.4 + (0.46 - p.getY(j)) * 0.12;
+          p.setXYZ(j, p.getX(j) + Math.cos(a) * out, p.getY(j), p.getZ(j) + Math.sin(a) * out);
+        }
+        return leg.toNonIndexed();
+      });
+      return mergeGeometries([bowl, ...legs])!;
+    }
     case "basket": {
       const pts: number[][] = [[0, 0.01], [0.4, 0.01], [0.425, 0.02]];
       // every course of the weave stands proud of the gap below it
@@ -393,6 +433,12 @@ export function potShape(style: PotStyle, widthCm: number) {
       return { heightCm: widthCm * 0.85, soil: 0.9 };
     case "tapered":
       return { heightCm: widthCm * 0.95, soil: 0.88 };
+    case "square":
+      return { heightCm: widthCm * 0.95, soil: 0.88 };
+    case "rounded":
+      return { heightCm: widthCm * 0.86, soil: 0.89 };
+    case "footed":
+      return { heightCm: widthCm * 1.25, soil: 0.93 };
     default:
       return { heightCm: widthCm * 0.9, soil: 0.9 };
   }

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildBooks, type Book } from "../src/components/viewport/furniture/books";
 import { block, drum, joined, moulded, tube, turned } from "../src/components/viewport/furniture/shaping";
-import { plumpLeafGeometry, soilGeometry } from "../src/lib/furniture/plantModel";
+import { buildBunch, ornamentGeometry, vaseGeometry } from "../src/components/viewport/furniture/ornaments";
+import { FLOWER_KINDS, ORNAMENTS, VASE_SHAPES, booksInStack } from "../src/lib/furniture/ornaments";
+import { POT_STYLES } from "../src/lib/furniture/plants";
+import { potGeometry, plumpLeafGeometry, soilGeometry } from "../src/lib/furniture/plantModel";
 
 const boxOf = (...list: Array<THREE.BufferGeometry | null>) => {
   const b = new THREE.Box3();
@@ -86,5 +89,50 @@ describe("turned and moulded shapes", () => {
     for (const v of [...b.min.toArray(), ...b.max.toArray()]) expect(Math.abs(v)).toBeLessThanOrEqual(1.001);
     expect(finite(plumpLeafGeometry("#8aa58c"))).toBe(true);
     expect(finite(soilGeometry())).toBe(true);
+  });
+});
+
+describe("ornaments", () => {
+  const size = (...g: Array<THREE.BufferGeometry | null>) => boxOf(...g).getSize(new THREE.Vector3());
+  it("every vase fills its width and height and stands on the floor", () => {
+    for (const { value } of VASE_SHAPES) {
+      const g = vaseGeometry(value, 10, 30);
+      expect(finite(g), value).toBe(true);
+      expect(boxOf(g).min.y, value).toBeCloseTo(0, 1);
+      expect(Math.abs(size(g).y - 30), value).toBeLessThan(0.1);
+      expect(Math.abs(size(g).x - 20), value).toBeLessThan(0.7);
+    }
+  });
+  it("every ornament fills its size", () => {
+    for (const { value, size: s } of ORNAMENTS) {
+      const { main, accent } = ornamentGeometry(value, s.widthCm, s.depthCm, s.heightCm);
+      expect(finite(main), value).toBe(true);
+      const got = size(main, accent);
+      expect(boxOf(main, accent).min.y, value).toBeCloseTo(0, 1);
+      for (const [a, b] of [[got.x, s.widthCm], [got.y, s.heightCm], [got.z, s.depthCm]]) expect(Math.abs(a - b), value).toBeLessThan(b * 0.04);
+    }
+  });
+  it("flowers stay inside their size, and reach most of its height", () => {
+    for (const { value } of FLOWER_KINDS) {
+      const { blooms, greens, hearts } = buildBunch(value, 30, 30, 50, 21, 3);
+      const b = boxOf(blooms, greens, hearts);
+      expect(finite(blooms) && finite(greens), value).toBe(true);
+      expect(b.max.y, value).toBeLessThanOrEqual(50.01);
+      expect(b.max.y, value).toBeGreaterThan(46);
+      expect(Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), value).toBeLessThanOrEqual(15.01);
+      // light enough to stand on every shelf
+      expect(blooms.attributes.position.count + greens.attributes.position.count, value).toBeLessThan(60000);
+    }
+  });
+  it("every pot is one across and one high", () => {
+    for (const { value } of POT_STYLES) {
+      const s = size(potGeometry(value));
+      expect(s.y, value).toBeCloseTo(1, 1);
+      expect(s.x, value).toBeCloseTo(1, 1);
+    }
+  });
+  it("a stack has as many books as asked for", () => {
+    expect(booksInStack(12)).toBe(4);
+    expect(booksInStack(12, 9)).toBe(9);
   });
 });
