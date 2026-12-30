@@ -6,7 +6,7 @@ import { isGarden } from "@/lib/garden/boundaries";
 import { houseOutlines } from "@/lib/garden/ground";
 import { GARDEN_PRESETS, placementFromPreset } from "@/lib/furniture/catalog";
 import { areaPolygonInPlan, outlineInPlan, outlineLine, outlinePolygon, placedOutline, sideCount, sideLength, sideMiddle, snapToShapes, validArea } from "@/lib/geometry/areaShape";
-import { outline, signedArea2, type Pt } from "@/lib/geometry/shape";
+import { cornerAngle, outline, signedArea2, type Pt } from "@/lib/geometry/shape";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { snapCorner, snapDrawPoint } from "./ShapeEditor";
@@ -86,7 +86,9 @@ export const areaSpot = (o: AreaOutline, i: number, px: (n: number) => number) =
   const [a, b] = [o.points[i], o.points[(i + 1) % o.points.length]];
   const m = sideMiddle(o, i);
   const s = measureSpot({ x: a.xCm, z: a.zCm }, { x: b.xCm, z: b.zCm }, 0);
-  const off = px(24) + (o.pathCm ? o.pathCm / 2 : 0);
+  // beside an inside corner the two lengths would sit on each other outside: there they go inside
+  const inner = !o.pathCm && [i, (i + 1) % o.points.length].some((k) => cornerAngle(o.points, k) > 200);
+  const off = inner ? -px(26) : px(24) + (o.pathCm ? o.pathCm / 2 : 0);
   return { ...s, x: m.x + m.nx * off, z: m.z + m.nz * off };
 };
 
@@ -112,6 +114,7 @@ export function AreaHandles({ o, px, typing }: { o: AreaOutline; px: (n: number)
           {o.pathCm && <polyline points={line(s.pts)} fill="none" stroke="#b07a3e" strokeWidth={px(1.5)} strokeDasharray={`${px(6)} ${px(4)}`} pointerEvents="none" />}
         </g>
       ))}
+      {sides.map((s) => (typing === String(s.i) || (s.length < px(46) && side !== s.i) ? null : <MeasurePill key={s.i} at={areaSpot(o, s.i, px)} px={px} label={`${r1(s.length)} cm`} measure={String(s.i)} name="side" />))}
       {sides.map((s) =>
         s.length < px(52) ? null : (
           <g key={s.i} data-area-mid={s.i} className="cursor-pointer" aria-label="Tap to add a corner, drag to curve">
@@ -121,7 +124,6 @@ export function AreaHandles({ o, px, typing }: { o: AreaOutline; px: (n: number)
           </g>
         ),
       )}
-      {sides.map((s) => (typing === String(s.i) || (s.length < px(46) && side !== s.i) ? null : <MeasurePill key={s.i} at={areaSpot(o, s.i, px)} px={px} label={`${r1(s.length)} cm`} measure={String(s.i)} name="side" />))}
       {o.points.map((p, i) => (
         <g key={i} data-corner={i} className="cursor-move" data-testid={`area-corner-${i}`}>
           <circle cx={p.xCm} cy={p.zCm} r={px(17)} fill="transparent" />

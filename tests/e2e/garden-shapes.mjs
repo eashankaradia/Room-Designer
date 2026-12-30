@@ -149,6 +149,7 @@ check(path?.params.outline.pathCm === 90 && path.params.outline.points.length ==
 await toolbar.getByRole("button", { name: "Flowing curves" }).click();
 path = (await areas()).find((f) => f.name === "Path");
 check(path.params.outline.smooth, "and made to flow through its points");
+await page.waitForTimeout(400);
 await shot("3-path");
 await toolbar.getByRole("button", { name: "Done" }).click();
 
