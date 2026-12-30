@@ -195,6 +195,16 @@ export function realHouseSides(garden: Room, rooms: Room[]): Map<WallId, { roomI
   return off ? out : new Map();
 }
 
+/** With the whole house drawn, how far off a garden's house side it can stand and still be the wall that side means. */
+const MEANT_CM = 200;
+
+/** Does the house stand behind this side of a garden, so that drawing the whole house leaves nothing for the garden to draw there? A side with a door only the garden has keeps its own wall. */
+export function houseBehind(garden: Room, side: WallId, rooms: Room[]): boolean {
+  const w = houseWalls(garden).find((x) => x.id === side);
+  if (!w || garden.features.some((f) => f.wall === side && !f.sharedId)) return false;
+  return rooms.some((r) => r.projectId === garden.projectId && !isGarden(r) && r.house.level === garden.house.level && houseWalls(r).some((o) => against(w, o, MEANT_CM)));
+}
+
 /** The outside of the house, storey by storey, as seen from these gardens. Walls a garden draws as its own house wall are left out, unless `whole`. */
 export function houseFromOutside(rooms: Room[], gardens: Room[], whole = false): OutsideRoom[] {
   const saved = rooms.filter((r) => r.projectId === (gardens[0] ?? rooms[0])?.projectId && !isGarden(r) && r.house.level >= 0);
