@@ -32,7 +32,8 @@ import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { PlanRuler } from "./PlanRuler";
 import { ConnectionMarks, ConnectionsButton, ConnectionsPanel, useConnections } from "./Connections";
-import { DrawnRoom, DrawPanel, useRoomDrawing, type RoomDrawing } from "./RoomDrawing";
+import { boundsOf } from "@/lib/drawShapes";
+import { DrawnLength, DrawnRoom, DrawPanel, useRoomDrawing, type RoomDrawing } from "./RoomDrawing";
 import type { FloorConnections } from "@/lib/connections";
 import { usePlanCamera } from "./usePlanCamera";
 import { planPoint } from "@/lib/planView";
@@ -198,7 +199,7 @@ type PlanGesture =
   | { kind: "press"; roomId?: string; x: number; y: number; moves: "room" | "plan" | "nothing" }
   | { kind: "room" }
   | { kind: "ruler"; part: RulerPart; start: Ruler; from: { x: number; z: number } }
-  | { kind: "draw"; x: number; y: number; from: { x: number; z: number }; moved: boolean }
+  | { kind: "draw"; x: number; y: number; from: { x: number; z: number }; moved: boolean; /** What of the drawn room it took hold of. */ part?: string }
   | { kind: "pan"; point: { x: number; z: number } }
   | { kind: "pinch"; point: { x: number; z: number }; apart: number; scale: number };
 
@@ -234,8 +235,16 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
     b.x1 = Math.max(b.x1, p.x);
     b.z1 = Math.max(b.z1, p.z);
   }
+  // a finished outline is all in view, with its handles; it stays put while a part of it is pulled
+  if (drawing?.kept) {
+    const d = boundsOf(drawing.kept);
+    b.x0 = Math.min(b.x0, d.x0);
+    b.z0 = Math.min(b.z0, d.z0);
+    b.x1 = Math.max(b.x1, d.x1);
+    b.z1 = Math.max(b.z1, d.z1);
+  }
   // clear ground all round to draw on
-  const pad = drawing ? 300 : Math.max(padding > 0.05 ? 150 : 40, Math.max(b.x1 - b.x0, b.z1 - b.z0) * padding);
+  const pad = drawing ? (drawing.kept ? 150 : 300) : Math.max(padding > 0.05 ? 150 : 40, Math.max(b.x1 - b.x0, b.z1 - b.z0) * padding);
   const view = { x: b.x0 - pad, z: b.z0 - pad, w: b.x1 - b.x0 + 2 * pad, h: b.z1 - b.z0 + 2 * pad };
 
   const { camera, size, shown, zoomedIn, hold, zoomBy, fit } = usePlanCamera(svgRef, view, inPage);
@@ -275,7 +284,15 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
     }
     if (fingers.current.size > 2) return;
     if (drawing) {
-      gesture.current = { kind: "draw", ...at, from: toHouse(at), moved: false };
+      if (drawing.typing) {
+        // tapping away from a length being typed keeps it, and does nothing else
+        gesture.current = null;
+        (document.activeElement as HTMLElement | null)?.blur();
+        return;
+      }
+      const part = pressed(e, "data-draw-part");
+      // beside a finished room there's nothing to draw, so look around instead
+      gesture.current = drawing.corners && !part ? { kind: "press", ...at, moves: "plan" } : { kind: "draw", ...at, from: toHouse(at), moved: false, part };
       return;
     }
     const part = pressed(e, "data-ruler") as RulerPart | undefined;
@@ -312,7 +329,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
     if (g.kind === "draw") {
       if (!g.moved && Math.hypot(at.x - g.x, at.y - g.y) <= TAP_SLIP) return;
       g.moved = true;
-      drawing?.drag({ xCm: g.from.x, zCm: g.from.z }, drawAt(e));
+      drawing?.drag({ xCm: g.from.x, zCm: g.from.z }, drawAt(e), g.part?.replace("add:", "side:"));
     } else if (g.kind === "pinch") {
       const { mid, apart } = twoFingers();
       hold(g.point, mid, (g.scale * apart) / g.apart);
@@ -344,7 +361,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
     if (g?.kind === "draw") {
       if (e.type !== "pointerup") drawing?.letGo();
       else if (g.moved) drawing?.drop({ xCm: g.from.x, zCm: g.from.z }, drawAt(e));
-      else drawing?.tap(drawAt(e));
+      else drawing?.tap(drawAt(e), g.part);
       return;
     }
     if (e.type === "pointerup" && drag?.moved) setHousePlacement(drag.id, { xCm: drag.x, zCm: drag.z });
@@ -370,7 +387,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
         ref={svgRef}
         data-testid="house-plan"
         viewBox={`${shown.x} ${shown.z} ${shown.w} ${shown.h}`}
-        className={cx("h-full w-full select-none", drawing && "cursor-crosshair", inPage && !zoomedIn && !ruler ? "touch-pan-y" : "touch-none")}
+        className={cx("h-full w-full select-none", drawing && !drawing.corners && "cursor-crosshair", inPage && !zoomedIn && !ruler ? "touch-pan-y" : "touch-none")}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
@@ -424,6 +441,7 @@ export function HousePlan({ rooms, level, activeRoomId, onPick, onOpen, locked, 
         {drawing && camera && <DrawnRoom drawing={drawing} pxPerCm={camera.scale} shown={shown} />}
         {ruler && camera && <PlanRuler ruler={ruler} pxPerCm={camera.scale} shown={shown} onNudge={(part, by) => setRuler(moveRuler(ruler, part, by, [], 0))} />}
       </svg>
+      {drawing && camera && <DrawnLength drawing={drawing} pxPerCm={camera.scale} shown={shown} />}
       <div className={cx("absolute flex flex-col rounded-xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur", inPage ? "bottom-2 right-2" : drawing ? "bottom-3 right-3" : "bottom-20 right-3")}>
         {!drawing && (
           <IconButton label={ruler ? "Put the ruler away" : "Measure with a ruler"} active={!!ruler} onClick={() => measure(!ruler)} className="h-9 w-9">
