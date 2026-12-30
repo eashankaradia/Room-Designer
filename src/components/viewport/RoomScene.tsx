@@ -31,6 +31,7 @@ import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { storeyAbove } from "@/lib/garden/outside";
+import { useHouseWallFinish } from "./garden/useExterior";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
 import { MODEL_BEYOND_CM, STREET_BEYOND_CM, streetOf } from "@/lib/garden/street";
@@ -51,7 +52,7 @@ export function RoomScene({ room }: { room: Room }) {
 function GardenScene({ room }: { room: Room }) {
   const rooms = useShownRooms();
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
-  const mats = useRoomMaterials(room);
+  const mats = useHouseWallFinish(room, rooms, useRoomMaterials(room));
   const uiSelect = useUIStore((s) => s.select);
   const showDimensions = useUIStore((s) => s.settings.showDimensions && !s.live);
   const filling = useFillingStorage(room);

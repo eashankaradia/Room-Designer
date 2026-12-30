@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { createRoom, DEFAULT_ROOM_INPUT } from "../src/lib/defaults";
+import { houseFromOutside } from "../src/lib/garden/outside";
+import { facingOf, frontOf, isSeen, READY_MADE, readyMadeFor, sideFacing, sideOf, wallOf, wallsWithin, withWalls } from "../src/lib/exterior/design";
+import { completeWall, EXTERIOR_MATERIALS, inMaterial } from "../src/lib/exterior/walls";
+import { brickUnits, wallSurface } from "../src/lib/exterior/surface";
+import { useProjectStore } from "../src/lib/store/projectStore";
+import type { ExteriorDesign, Room } from "../src/lib/types";
+
+const room = (id: string, xCm: number, level = 0, over: Partial<Room> = {}): Room => ({ ...createRoom("home", { ...DEFAULT_ROOM_INPUT, name: id, lengthCm: 400, widthCm: 300, ceilingHeightCm: 240 }), id, house: { xCm, zCm: 0, rotationDeg: 0, level }, wallThicknessCm: 12, features: [], ...over });
+const win = (id: string, wall: string) => ({ type: "window", id, wall, label: id, offsetCm: 100, widthCm: 120, elevationCm: 90, heightCm: 110, paneColumns: 2, paneRows: 1, sillDepthCm: 4, frameColor: "#ffffff" }) as Room["features"][number];
+const door = (id: string, wall: string) => ({ type: "door", id, wall, label: id, offsetCm: 20, widthCm: 90, elevationCm: 0, heightCm: 205, leaves: 1, hinge: "left", swing: "inward", openAngleDeg: 0, color: "#112233", leadsOutside: true }) as Room["features"][number];
+
+const home = () => [room("a", 0, 0, { features: [win("w1", "south"), door("front", "west")] }), room("b", 412), room("up", 0, 1, { features: [win("w2", "north")] })];
+const red: ExteriorDesign = { wall: { material: "redBrick", color: "#a4553c" } };
+
+describe("the sides of the house", () => {
+  it("takes the front from the front door, and left and right from facing it", () => {
+    expect(frontOf(home())).toBe("west");
+    expect(frontOf(home(), "south")).toBe("south");
+    // looking at a front that faces south, west is on your left
+    expect(sideFacing("west", "south")).toBe("left");
+    expect(sideFacing("east", "south")).toBe("right");
+    for (const s of ["front", "back", "left", "right"] as const) expect(sideFacing(facingOf(s, "east"), "east")).toBe(s);
+  });
+
+  it("reaches the walls that are seen, and never one between two rooms", () => {
+    const outside = houseFromOutside(home(), [], true);
+    const at = { roomId: "a", wall: "south" };
+    expect(wallsWithin(outside, at, "part", "south")).toEqual(["a/south"]);
+    expect(wallsWithin(outside, at, "side", "south").sort()).toEqual(["a/south", "b/south", "up/south"]);
+    expect(wallsWithin(outside, at, "floor", "south").sort()).toEqual(["a/north", "a/south", "a/west", "b/east", "b/north", "b/south"]);
+    const inner = outside.find((r) => r.room.id === "a")!.walls.find((w) => w.wall.id === "east")!;
+    expect(isSeen(inner)).toBe(false);
+    expect(sideOf(inner, "south")).toBe("right");
+  });
+});
+
+describe("finishes", () => {
+  it("the last change wins, and one wall can go back to the house's own", () => {
+    const stone = inMaterial("rubbleStone");
+    const white = inMaterial("smoothRender");
+    let d = withWalls(red, ["a/south"], "part", stone);
+    expect(wallOf(d, "a", "south")).toEqual(stone);
+    expect(wallOf(d, "a", "north")).toEqual(red.wall);
+    d = withWalls(d, ["a/south"], "part", null);
+    expect(d.walls).toBeUndefined();
+    expect(withWalls({ ...red, walls: { "a/south": stone } }, [], "house", white)).toEqual({ wall: white, walls: undefined });
+  });
+
+  it("bonds repeat without a gap or an overlap", () => {
+    for (const p of ["stretcher", "thirdBond", "flemish", "english", "stack"]) {
+      const { wCm, hCm, units } = brickUnits(p);
+      expect(units.reduce((n, u) => n + (u.x1 - u.x0) * (u.y1 - u.y0), 0)).toBeCloseTo(wCm * hCm);
+      expect(units[0].y1 - units[0].y0).toBe(7.5);
+    }
+  });
+
+  it("every material draws, near the colour that was picked", () => {
+    for (const m of EXTERIOR_MATERIALS) {
+      const s = wallSurface({ material: m.id, color: m.color }, 128);
+      expect(s.color.length).toBe(s.w * s.h * 4);
+      const want = parseInt(m.color.slice(1), 16);
+      for (const [k, shift] of [16, 8, 0].entries()) {
+        let sum = 0;
+        for (let i = 0; i < s.w * s.h; i++) sum += s.color[i * 4 + k];
+        expect(Math.abs(sum / (s.w * s.h) - ((want >> shift) & 255)), `${m.id} ${k}`).toBeLessThan(45);
+      }
+      expect(completeWall({ material: m.id, color: m.color, pattern: "english" }).pattern).toBe(m.patterns?.includes("english") ? "english" : (m.patterns?.[0] ?? "stretcher"));
+    }
+  }, 30000);
+});
+
+describe("schemes", () => {
+  const start = () => useProjectStore.setState({ projects: [{ id: "home", name: "Home", createdAt: "", updatedAt: "" }], rooms: home(), activeProjectId: "home", activeRoomId: "a" });
+  const state = () => useProjectStore.getState();
+  const frame = (roomId: string, id: string) => (state().rooms.find((r) => r.id === roomId)!.features.find((f) => f.id === id) as { frameColor?: string }).frameColor;
+
+  it("switching never loses one: walls, windows and doors all come back", () => {
+    start();
+    state().setExterior("home", (d) => withWalls(d, ["a/south"], "part", inMaterial("ashlarStone")));
+    state().updateFeature("a", "w1", { frameColor: "#010203" });
+    const first = state().projects[0].activeExteriorId!;
+    const dark = READY_MADE.find((r) => r.id === "render-dark")!;
+    const second = state().addExterior("home", dark.name, readyMadeFor(dark, state().rooms, houseFromOutside(state().rooms, [], true)));
+    expect(frame("a", "w1")).toBe(dark.windows);
+    expect(frame("up", "w2")).toBe(dark.windows);
+    state().updateFeature("up", "w2", { frameColor: "#aabbcc" });
+    state().switchExterior("home", first);
+    expect(frame("a", "w1")).toBe("#010203");
+    expect(frame("up", "w2")).toBe("#ffffff");
+    expect(state().projects[0].exteriors!.find((x) => x.id === first)!.design.walls).toEqual({ "a/south": inMaterial("ashlarStone") });
+    state().switchExterior("home", second);
+    expect(frame("a", "w1")).toBe(dark.windows);
+    expect(frame("up", "w2")).toBe("#aabbcc");
+  });
+
+  it("deleting the one in use goes back to another, and the last one stays", () => {
+    start();
+    state().setExterior("home", (d) => d);
+    const only = state().projects[0].activeExteriorId!;
+    state().deleteExterior("home", only);
+    expect(state().projects[0].exteriors).toHaveLength(1);
+    const copy = state().addExterior("home", "Copy");
+    state().deleteExterior("home", copy);
+    expect(state().projects[0].activeExteriorId).toBe(only);
+  });
+
+  it("changes nothing about the rooms themselves", () => {
+    start();
+    const sizes = () => state().rooms.map((r) => [r.lengthCm, r.widthCm, r.house, r.furniture, r.features.map((f) => [f.offsetCm, f.widthCm, f.heightCm])]);
+    const before = JSON.stringify(sizes());
+    state().addExterior("home", "x", readyMadeFor(READY_MADE[4], state().rooms, houseFromOutside(state().rooms, [], true)));
+    state().setOpenings("home", { frameColor: "#000000" });
+    expect(JSON.stringify(sizes())).toBe(before);
+  });
+});

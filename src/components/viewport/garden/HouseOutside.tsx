@@ -8,7 +8,8 @@ import { CM_PER_UNIT } from "@/lib/units";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { placeNextTo, sameMoment } from "@/lib/doorways";
-import { gardensTogether, houseFromOutside, houseInRoom, beforeAll, inTheWay, keepInView, outsideFinish } from "@/lib/garden/outside";
+import { gardensTogether, houseFromOutside, houseInRoom, beforeAll, inTheWay, keepInView } from "@/lib/garden/outside";
+import { useExterior } from "./useExterior";
 import { SHADOW_ONLY_LAYER } from "../cutaway";
 import { HouseRoomContext, type HouseRoomContextValue } from "../houseContext";
 import { LightingContext } from "../lightingContext";
@@ -69,9 +70,9 @@ export function HouseOutside({ from, gardens, open = false, indoorsAt = Infinity
   const rooms = useShownRooms();
   const outside = React.useMemo(() => houseFromOutside(rooms, gardens, !open), [rooms, gardens, open]);
   // furniture moving about indoors changes nothing out here
-  const finish = outsideFinish(gardens);
-  const key = JSON.stringify([outside.map((r) => [r.floor, r.top, r.under, r.edge, r.walls.map((w) => [w.x0, w.x1, w.y0, w.y1, w.gaps, w.features])]), finish]);
-  const house = React.useMemo(() => ({ ...buildHouse(outside, finish), shadow: houseShadow(outside), footprint: houseFootprint(outside) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const design = useExterior(from.projectId);
+  const key = JSON.stringify([outside.map((r) => [r.floor, r.top, r.under, r.edge, r.room.id, r.walls.map((w) => [w.wall.id, w.x0, w.x1, w.y0, w.y1, w.gaps, w.features])]), design]);
+  const house = React.useMemo(() => ({ ...buildHouse(outside, design), shadow: houseShadow(outside), footprint: houseFootprint(outside) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(
     () => () => {
       house.meshes.forEach((m) => m.geometry.dispose());

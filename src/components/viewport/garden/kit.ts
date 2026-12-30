@@ -55,7 +55,7 @@ export class Kit<M extends string = MatName> {
     for (const name of Object.keys(geo.attributes)) if (!["position", "normal", "uv", "color"].includes(name)) geo.deleteAttribute(name);
     if (!geo.attributes.uv) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
     if (!geo.attributes.color) {
-      const c = new THREE.Color(color);
+      const c = new THREE.Color(mat === "skin" ? "#ffffff" : color);
       const k = 1 + (this.rand() - 0.5) * 2 * vary;
       const n = geo.attributes.position.count;
       const arr = new Float32Array(n * 3);
@@ -63,9 +63,10 @@ export class Kit<M extends string = MatName> {
       geo.setAttribute("color", new THREE.BufferAttribute(arr, 3));
     }
     geo = geo as THREE.BufferGeometry;
-    // brick carries its colour in its picture (the mortar is another colour), so it's one mesh per colour
-    const key = mat === "brick" ? `${mat}:${color}` : mat;
-    const slot = this.parts.get(key) ?? { mat, color: mat === "brick" ? color : undefined, geos: [] };
+    // brick and the house's own finishes carry their colour in their picture (the mortar is another colour), so it's one mesh per colour
+    const own = mat === "brick" || mat === "skin";
+    const key = own ? `${mat}:${color}` : mat;
+    const slot = this.parts.get(key) ?? { mat, color: own ? color : undefined, geos: [] };
     slot.geos.push(geo);
     this.parts.set(key, slot);
     return this;

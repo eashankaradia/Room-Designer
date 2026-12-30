@@ -2,7 +2,9 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BayWindowFeature, DoorFeature, WallFinish, WindowFeature } from "@/lib/types";
+import type { BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, WindowFeature } from "@/lib/types";
+import { wallOf } from "@/lib/exterior/design";
+import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
 import { SLAB_CM } from "@/lib/house";
 import type { Pt } from "@/lib/geometry/shape";
@@ -39,11 +41,8 @@ export interface HousePart {
   wall: OutsideWall | null;
 }
 
-/** Walls in the finish chosen for the garden's house wall, as near as the outdoor materials come. */
-function wallLook(f: WallFinish): [MatName, string] {
-  if (f.kind === "decorative" && f.decorative === "brick") return ["brick", f.color];
-  return ["render", f.color];
-}
+/** A wall's finish as a material of the kit. */
+const wallLook = (w: ExteriorWall): [MatName, string] => ["skin", JSON.stringify(completeWall(w))];
 
 function flat(edge: Pt[], y0: number, y1: number): THREE.BufferGeometry {
   const g = new THREE.ExtrudeGeometry(new THREE.Shape(edge.map((p) => new THREE.Vector2(p.x, -p.z))), { depth: y1 - y0, bevelEnabled: false });
@@ -198,8 +197,7 @@ function wallKit(w: OutsideWall, look: [MatName, string]): Kit | null {
 }
 
 /** Everything seen of the house from outdoors, in house plan centimetres. */
-export function buildHouse(rooms: OutsideRoom[], finish: WallFinish): { meshes: HouseMesh[]; parts: HousePart[] } {
-  const look = wallLook(finish);
+export function buildHouse(rooms: OutsideRoom[], design: ExteriorDesign): { meshes: HouseMesh[]; parts: HousePart[] } {
   const parts: HousePart[] = [];
   const by = new Map<string, { material: THREE.Material; geos: THREE.BufferGeometry[]; runs: HouseMesh["runs"]; at: number }>();
   const take = (kit: Kit, part: HousePart) => {
@@ -216,7 +214,7 @@ export function buildHouse(rooms: OutsideRoom[], finish: WallFinish): { meshes: 
   };
   for (const room of rooms) {
     for (const wall of room.walls) {
-      const k = wallKit(wall, look);
+      const k = wallKit(wall, wallLook(wallOf(design, room.room.id, wall.wall.id)));
       if (!k) continue;
       const placed = new Kit(1);
       const { a, dir } = wall.wall;

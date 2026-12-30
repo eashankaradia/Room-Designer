@@ -208,6 +208,74 @@ export type SurfaceFinishId =
 
 export type RugPattern = "plain" | "border" | "stripes" | "diamond" | "abstract" | "check" | "chevron" | "trellis" | "medallion" | "dots" | "fade";
 
+/* ------------------------------ Outside of the house ------------------------------ */
+
+/** What an outside wall is faced with (see lib/exterior/walls.ts). */
+export type ExteriorMaterialId =
+  | "redBrick"
+  | "multiBrick"
+  | "buffBrick"
+  | "greyBrick"
+  | "blueBrick"
+  | "paintedBrick"
+  | "smoothRender"
+  | "texturedRender"
+  | "roughcast"
+  | "rubbleStone"
+  | "ashlarStone"
+  | "splitSlate"
+  | "timberBoards"
+  | "featherBoards"
+  | "charredTimber"
+  | "tileHanging"
+  | "cementPanels"
+  | "standingSeam";
+
+/** How its bricks, stones or boards are laid. */
+export type ExteriorPattern = "stretcher" | "thirdBond" | "flemish" | "english" | "stack" | "horizontal" | "vertical";
+export type ExteriorSheen = "matt" | "satin" | "gloss";
+
+export interface ExteriorWall {
+  material: ExteriorMaterialId;
+  color: string;
+  /** Left out, the usual one for the material. */
+  pattern?: ExteriorPattern;
+  /** Mortar between bricks or stones. */
+  mortarColor?: string;
+  sheen?: ExteriorSheen;
+  /** How weathered it is, 0 (just built) to 1. Left out, a little. */
+  weathering?: number;
+  /** How rough the surface is, 0 to 2 times the usual. */
+  texture?: number;
+}
+
+/** A side of the house in the house plan: the way it faces. */
+export type HouseFacing = "north" | "east" | "south" | "west";
+
+/** Colours a window or door had in a scheme, by the feature's id. */
+export type OpeningLook = { frameColor?: string; color?: string };
+
+export interface ExteriorDesign {
+  /** Every outside wall without a finish of its own. */
+  wall: ExteriorWall;
+  /** Walls with their own finish, by room and wall (see wallKey). */
+  walls?: Record<string, ExteriorWall>;
+  /** Which way the front faces. Left out, it is worked out from the front door and the road. */
+  front?: HouseFacing;
+}
+
+export interface ExteriorScheme {
+  id: string;
+  name: string;
+  design: ExteriorDesign;
+  /**
+   * How the windows and doors looked when this scheme was last put away. They are kept on the
+   * windows and doors themselves while it is in use, so the inside and outside can't differ.
+   */
+  openings?: Record<string, OpeningLook>;
+  createdAt: string;
+}
+
 /* --------------------------------- Lighting --------------------------------- */
 
 export type LightingPresetId = "daylight" | "brightDay" | "warmEvening" | "ambientEvening";
@@ -1661,6 +1729,9 @@ export interface Project {
   name: string;
   /** Rooms in the house view stay where they are: no dragging, turning or moving floors. */
   houseLocked?: boolean;
+  /** How the house looks from outside, one entry per scheme. Missing means it has never been chosen (see lib/exterior/design.ts). */
+  exteriors?: ExteriorScheme[];
+  activeExteriorId?: string;
   createdAt: string;
   updatedAt: string;
 }
