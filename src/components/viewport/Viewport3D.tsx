@@ -10,6 +10,7 @@ import { Grid, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@rea
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Room, SavedView } from "@/lib/types";
 import { CM_PER_UNIT } from "@/lib/units";
+import { isCandle } from "@/lib/roomControls";
 import { useUIStore } from "@/lib/store/uiStore";
 import { RoomScene } from "./RoomScene";
 import { isGarden } from "@/lib/garden/boundaries";
@@ -236,6 +237,8 @@ const MOON_LUX = 9;
 const MOONLIGHT = 1.1;
 const MOON_BLUE = new THREE.Color("#a9bbe0");
 const MOST_OPEN = 4;
+/** How much further the eye opens in a room lit by candles alone. */
+const CANDLELIT_OPEN = 9;
 /** The sun patch is drawn at most this bright (lux), so it reads as warm sunlight, not a white hole. */
 export const SUN_PATCH_MAX_LUX = 1800;
 /** Sunlight indoors drawn no cooler than this (K): through glass, off a wooden floor, it reads warm. */
@@ -268,14 +271,18 @@ function RealisticLighting({ room }: { room: Room }) {
   const doorways = useDoorwayGlow(room);
   // while the day plays there is always a little moonlight to see people by
   const moon = useUIStore((s) => (s.live ? MOON_LUX : 0));
-  const lit = daylightBounce(room, setup) + bounceLux(room, emittersOf(room, L)) + doorways.bounce;
+  const emitters = emittersOf(room, L);
+  const lit = daylightBounce(room, setup) + bounceLux(room, emitters) + doorways.bounce;
+  // by candlelight eyes get used to the dark; the more any other light adds, the less they do
+  const candles = new Set(room.furniture.filter(isCandle).map((f) => f.id));
+  const byCandle = lit > 0 ? bounceLux(room, emitters.filter((e) => candles.has(e.id))) / lit : 0;
   const bounce = lit + moon;
   const warmth = React.useMemo(() => new THREE.Color(), []);
   const ambient = bounce * CANDELA_TO_SCENE;
   const sunIntensity = Math.min(setup.sunLux * GLASS_T, SUN_PATCH_MAX_LUX) * CANDELA_TO_SCENE;
   // what the eye adjusts to: the even light in the room plus a share of the sky panels' glow
   // (and, while the day plays, further into the dark than a camera would)
-  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(150 / bounce))) : 1);
+  const exposure = realisticExposure(bounce * 1.3) * (moon ? Math.min(MOST_OPEN, Math.max(1, Math.sqrt(150 / bounce))) : 1 + (CANDLELIT_OPEN - 1) * byCandle * byCandle);
   const r = span / 2 + 2;
   React.useEffect(() => {
     const l = lightRef.current;

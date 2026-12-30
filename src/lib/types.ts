@@ -693,6 +693,9 @@ export interface ProceduralParams {
   tvOn?: boolean;
   /** Anything else with a screen or a light in it: whether it is switched on (left out, as that kind of thing usually is). See lib/furniture/switches.ts. */
   on?: boolean;
+  /** Projectors: the size of the picture (its diagonal, in inches) and how high its middle is on the wall. Left out: as big as it comes from there, at eye level. See lib/furniture/projection.ts. */
+  pictureInches?: number;
+  pictureMidCm?: number;
   /** Computer monitors: an ultrawide screen (21:9), and a light bar along the top (its bulb is the piece's `light`). */
   screenWide?: boolean;
   lightBar?: boolean;
@@ -1137,6 +1140,7 @@ export type DecorKind =
   | "router"
   | "smartDisplay"
   | "projector"
+  | "portableProjector"
   | "robotVacuum"
   | "airPurifier"
   | "towerFan"

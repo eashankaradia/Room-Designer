@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Blinds, DoorClosed, DoorOpen, Lightbulb, LightbulbOff, Moon, Sun, Sunrise, Sunset, Tv } from "lucide-react";
+import { Blinds, DoorClosed, DoorOpen, Flame, Lightbulb, LightbulbOff, Moon, Sun, Sunrise, Sunset, Tv } from "lucide-react";
 import { cx } from "@/components/ui";
 import type { Room } from "@/lib/types";
 import { useProjectStore } from "@/lib/store/projectStore";
@@ -9,25 +9,27 @@ import { roomControls } from "@/lib/roomControls";
 import { easeLights } from "../viewport/motion";
 import { TIMES, lightAt, timeNow } from "./Daylight";
 import { LightSwitches } from "./LightMap";
+import { LightsMenu } from "./LightChoices";
 
 const TIME_ICONS: React.ElementType[] = [Sunrise, Sun, Sun, Sunset, Moon];
 
 /**
  * The room's own switches, left on screen when every other button is hidden:
- * one tap for all the lights, screens, curtains or doors, and for the next
- * time of day. The last button lists them one by one.
+ * one tap for all the screens, curtains or doors, and for the next time of
+ * day; the lights offer all, only the lamps, or candles. The last button lists them one by one.
  */
 export function RoomControls({ room }: { room: Room }) {
-  const switchLights = useProjectStore((s) => s.switchLights);
   const controlRoom = useProjectStore((s) => s.controlRoom);
   const setLighting = useProjectStore((s) => s.setLighting);
-  const { lights, screens, curtains, doors } = React.useMemo(() => roomControls(room), [room]);
+  const { lights, candles, screens, curtains, doors } = React.useMemo(() => roomControls(room), [room]);
   const time = timeNow(room);
   const next = TIMES[(time + 1) % TIMES.length];
   return (
     <div className="pointer-events-auto flex w-full min-w-0 items-stretch sm:w-auto gap-0.5 rounded-2xl border border-line bg-surface/92 p-1 shadow-soft backdrop-blur" role="group" aria-label="Room controls" data-testid="room-controls">
-      {lights.count > 0 && (
-        <Control icon={lights.on ? Lightbulb : LightbulbOff} name="Lights" on={lights.on > 0} does={lights.on ? "Lights off" : "Lights on"} onClick={() => switchLights(room.id, null, !lights.on)} />
+      {lights.count + candles.count > 0 && (
+        <LightsMenu room={room}>
+          <Control icon={lights.on ? Lightbulb : candles.on ? Flame : LightbulbOff} name="Lights" on={lights.on + candles.on > 0} does="Choose the lights" />
+        </LightsMenu>
       )}
       {curtains.count > 0 && (
         <Control icon={Blinds} name="Curtains" on={curtains.on > 0} does={curtains.on ? "Close the curtains" : "Open the curtains"} onClick={() => controlRoom(room.id, { curtainsOpen: !curtains.on })} />
@@ -54,11 +56,11 @@ export function RoomControls({ room }: { room: Room }) {
 }
 
 /** One switch: lit up while on or open. `does` is what a tap will do. */
-function Control({ icon: Icon, name, does, on, onClick }: { icon: React.ElementType; name: string; does: string; on?: boolean; onClick: () => void }) {
+function Control({ icon: Icon, name, does, on, ...rest }: { icon: React.ElementType; name: string; does: string; on?: boolean } & React.ComponentProps<"button">) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      {...rest}
       aria-label={does}
       title={does}
       className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1 text-ink-soft transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:min-w-[62px]"

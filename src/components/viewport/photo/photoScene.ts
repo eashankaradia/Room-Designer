@@ -9,7 +9,7 @@ import { OUTDOOR_GROUND } from "../lightingContext";
 import { longestAxis, shiftAt, softenedBox, unitCm, withSizedUv } from "./photoGeometry";
 import { WEAVE_CM, weaveDepth, weaveTexture } from "../furniture/rugSurface";
 import { SurfaceStore, drawnRelief } from "./photoTextures";
-import { dress, finishOf, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
+import { dress, finishOf, flameInPhoto, hintsOf, mirrorMaterial, nextRoom, nightGlass, photoMaterial } from "./photoMaterials";
 import { outsideTexture } from "./outside";
 
 /** Below this much sky (lux) the windows are dark and show the room instead of the view. */
@@ -140,6 +140,7 @@ export async function buildPhotoScene(live: THREE.Scene, room: Room, sky: SkyKin
     const structure = o.name.startsWith("wall-") || o.name === "floor" || o.name === "ceiling";
     let material: THREE.Material | THREE.Material[];
     if ((o as { isReflector?: boolean }).isReflector) material = keep(mirrorMaterial());
+    else if (hintsOf(first).flame) material = keep(flameInPhoto());
     else if ((first as THREE.ShaderMaterial).isShaderMaterial) {
       // a doorway into the next room; nothing else drawn this way belongs in a photo
       if (!(first as { blur?: number } & THREE.Material).type?.includes("Portal") && (first as unknown as { resolution?: unknown }).resolution === undefined) return;
