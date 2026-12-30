@@ -17,6 +17,7 @@ import { floorsInUse, houseBounds, houseRect, houseSize, isOutside, levelName, o
 import { footprintParts, sitsOnAPiece } from "@/lib/geometry/furniture";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
+import { PlanGaps, PlanWells } from "../plan/PlanWells";
 import { GardenSymbol } from "../plan/GardenSymbol";
 import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
@@ -484,6 +485,8 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const at = (p: { x: number; z: number }) => ({ x: p.x - (w.normal.x * thick) / 2, z: p.z - (w.normal.z * thick) / 2 });
           return <line key={w.id} x1={at(w.a).x} y1={at(w.a).z} x2={at(w.b).x} y2={at(w.b).z} stroke={b.style === "house" ? "#5b524a" : b.color} strokeWidth={thick} strokeLinecap="square" />;
         })}
+      {!!room.wells && <PlanWells room={room} line={1.2} />}
+      {!!room.wells && <PlanGaps room={room} />}
       {room.features
         .filter((f) => f.type === "door" || f.type === "window" || f.type === "bayWindow")
         .map((f) => {
@@ -679,7 +682,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0 }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>

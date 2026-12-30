@@ -4,7 +4,8 @@ import * as React from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowDownUp, ChevronDown, FlipHorizontal2, Copy, Crosshair, Lock, PanelBottomClose, RotateCcw, RotateCw, Trash2, Unlock } from "lucide-react";
 import { Badge, Button, ColorField, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Switch, cx } from "@/components/ui";
 import { StairRailSection } from "./StairRail";
-import { stairLayout } from "@/lib/furniture/stairs";
+import { isStairs } from "@/lib/stairwells";
+import { StairSection } from "./StairSection";
 import { sofaLayout } from "@/lib/furniture/sofa";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
@@ -182,6 +183,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
       </Section>
 
       {f.category === "tvPanel" && f.modelKind !== "manufacturer" && <TvPanelSection room={room} panel={f} set={set} locked={locked} />}
+      {f.category === "staircase" && f.modelKind !== "manufacturer" && <StairSection room={room} stairs={f} set={set} locked={locked} />}
       {f.category === "staircase" && f.modelKind !== "manufacturer" && <StairRailSection stairs={f} set={set} locked={locked} nearby={roomColours} />}
       {tvOnArm(f) && f.modelKind !== "manufacturer" && <TvArmSection room={room} tv={f} setParams={setParams} locked={locked} />}
       {f.category === "tv" && <TvBackboardSection room={room} tv={f} locked={locked} />}
@@ -193,7 +195,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         <div className="grid grid-cols-3 gap-2.5">
           <NumberField label="Width" value={f.widthCm} disabled={locked} {...FURNITURE_LIMITS.widthCm} validate={positive} onCommit={(widthCm) => resize({ widthCm })} />
           <NumberField label="Depth" value={f.depthCm} disabled={locked} {...FURNITURE_LIMITS.depthCm} validate={positive} onCommit={(depthCm) => resize({ depthCm })} />
-          <NumberField label="Height" value={f.heightCm} disabled={locked} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
+          <NumberField label="Height" value={f.heightCm} disabled={locked || isStairs(f)} {...FURNITURE_LIMITS.heightCm} validate={positive} onCommit={(heightCm) => resize({ heightCm })} />
         </div>
         {sizeable && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -718,16 +720,8 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
       <p key="mw-hint" className="text-[11px] text-muted">Main colour is the plaster, accent colour the shelves and fire surround. Drag a wall TV over the recess, or use Put in on the toolbar, and the recess is cut to fit it. Other things can stand in the recess and on the shelves.</p>,
     );
   }
-  if (f.category === "staircase") {
-    const turning = (p.stairShape ?? "straight") !== "straight";
-    const sw = p.stairWidthCm ?? 90;
+  if (f.category === "staircase")
     rows.push(
-      <Row key="stair-shape" label="Shape">
-        <Segmented ariaLabel="Stair shape" value={p.stairShape ?? "straight"} onChange={guard((stairShape) => setParams({ stairShape }))} options={[{ value: "straight", label: "Straight" }, { value: "turnLeft", label: "Turns left" }, { value: "turnRight", label: "Turns right" }]} />
-      </Row>,
-      ...(turning
-        ? [<NumberField key="sw" label="Width of each flight" value={sw} min={60} max={150} disabled={locked} onCommit={(stairWidthCm) => setParams({ stairWidthCm })} />]
-        : []),
       <Row key="risers" label="Risers">
         <Segmented ariaLabel="Risers" value={p.openRisers ? "open" : "closed"} onChange={guard((v) => setParams({ openRisers: v === "open" }))} options={[{ value: "closed", label: "Closed" }, { value: "open", label: "Open" }]} />
       </Row>,
@@ -735,15 +729,6 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight }: { 
         <Segmented ariaLabel="Under the stairs" value={p.understairs ?? "open"} onChange={guard((understairs) => setParams({ understairs }))} options={[{ value: "open", label: "Nothing" }, { value: "cupboard", label: "Cupboard" }]} />
       </Row>,
     );
-    const lay = stairLayout(f);
-    rows.push(
-      <p key="stair-hint" className="text-[11px] text-muted">
-        {lay.risers} steps of {lay.riseCm.toFixed(1)} cm, going {lay.goingCm.toFixed(1)} cm. Height follows the room&apos;s ceiling height. Left and right are as you go up.
-        {turning && f.widthCm < sw * 2 + 20 ? " The stair is narrow for a turn: widen it for a proper landing." : ""}
-        {lay.goingCm < 22 ? " The treads are shallow (under 22 cm): make the stair longer for a comfortable climb." : ""}
-      </p>,
-    );
-  }
   if (f.category === "plant") {
     const species = p.plantSpecies;
     // switching plant or size takes that plant's real size, pot and colours
