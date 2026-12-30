@@ -4,6 +4,8 @@ import * as React from "react";
 import type { RootState } from "@react-three/fiber";
 import { Canvas } from "@react-three/fiber";
 import { PieceStage } from "@/components/furniture/PieceStage";
+import { sharedSurface } from "@/components/viewport/surfaceMaterials";
+import { SURFACE_FINISHES } from "@/lib/materials/surfaces";
 import { PRESETS, type FurniturePreset } from "@/lib/furniture/catalog";
 import { previewStamp } from "@/lib/furniture/previews";
 
@@ -14,6 +16,7 @@ const SIZE = 440;
 declare global {
   interface Window {
     pieceIds?: () => Record<string, string>;
+    loadMaterials?: () => void;
     drawPiece?: (id: string) => Promise<string>;
   }
 }
@@ -37,6 +40,8 @@ export default function Page() {
     // &change={"params":{"armStyle":"rolled"}} shows it changed
     setChange(JSON.parse(new URLSearchParams(location.search).get("change") ?? "{}"));
     window.pieceIds = () => Object.fromEntries(PRESETS.map((p) => [p.id, previewStamp(p)]));
+    // every grain and weave is fetched before the first picture, so that none is caught without it
+    window.loadMaterials = () => SURFACE_FINISHES.forEach((d) => sharedSurface("#ffffff", d.id));
     window.drawPiece = async (next) => {
       const p = PRESETS.find((x) => x.id === next);
       const state = root.current;
@@ -58,6 +63,7 @@ export default function Page() {
       return small.toDataURL("image/webp", 0.82);
     };
     return () => {
+      delete window.loadMaterials;
       delete window.drawPiece;
       delete window.pieceIds;
     };

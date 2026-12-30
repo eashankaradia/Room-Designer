@@ -6,6 +6,7 @@ import type { CellFront, DoorHandle, DoorStyle, PartId } from "@/lib/types";
 import type { Lit } from "@/lib/furniture/shelfGlow";
 import type { UnitCell } from "@/lib/furniture/units";
 import { DOOR_T, pairHinges } from "@/lib/furniture/wardrobe";
+import { setGrain } from "./board";
 import { surfaceMaterial } from "../surfaceMaterials";
 import { StyledFront, frontStyle } from "./StyledFront";
 import { Box, type WardrobeMats } from "./WardrobeModel";
@@ -35,6 +36,9 @@ export function TopSlab({ w, d, y0, y1, style, m }: { w: number; d: number; y0: 
     </group>
   );
 }
+
+/** One upright strip, stretched to size; its grain runs up it. */
+const STRIP = setGrain(new THREE.BoxGeometry(1, 1, 1), "y");
 
 /** Strips or tiles over flat areas, their backs at z: one mesh however many there are. They line up from area to area. */
 export function Battens({ areas, pitch, width, rows, z, out, m }: { areas: Rect[]; pitch: number; width: number; /** Tiles: how high each is; left out, strips run the full height. */ rows?: number; z: number; out: number; m: THREE.Material }) {
@@ -73,9 +77,7 @@ export function Battens({ areas, pitch, width, rows, z, out, m }: { areas: Rect[
   }, [boxes]);
   if (!boxes.length) return null;
   return (
-    <instancedMesh key={boxes.length} ref={ref} args={[undefined, undefined, boxes.length]} material={m} castShadow receiveShadow>
-      <boxGeometry args={[1, 1, 1]} />
-    </instancedMesh>
+    <instancedMesh key={boxes.length} ref={ref} args={[STRIP, undefined, boxes.length]} material={m} castShadow receiveShadow />
   );
 }
 

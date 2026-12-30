@@ -6,6 +6,7 @@ import type { FurniturePlacement, PartLook } from "@/lib/types";
 import { SHELF_BOARD_CM, around, mediaWallHollows, mediaWallLayout, type MediaWallLayout, type Opening } from "@/lib/furniture/mediaWall";
 import { glowWay, litFrom } from "@/lib/furniture/shelfGlow";
 import { surfaceMaterial } from "../surfaceMaterials";
+import { setGrain } from "./board";
 import { FACE_OUT, facingGeometry, isMergedFace, isShaded, type MergedFace } from "./mediaFacing";
 import { Contents } from "./storage/Contents";
 import { Bar, B } from "./primitives";
@@ -140,7 +141,9 @@ function Facing({ face, L, w, h, z, look, m }: { face: MergedFace; L: MediaWallL
   const geo = React.useMemo(() => {
     const g = facingGeometry(face, JSON.parse(key) as FaceOf, w, h, z);
     // wood grain runs along X: the ribs are laid down, and the mesh stood up again
-    return upright ? (g?.rotateZ(-Math.PI / 2) ?? null) : g;
+    if (upright) g?.rotateZ(-Math.PI / 2);
+    // said outright, as the whole facing may be longer the other way
+    return g && setGrain(g, "x");
   }, [face, key, w, h, z, upright]);
   React.useEffect(() => () => geo?.dispose(), [geo]);
   const shaded = isShaded(face);

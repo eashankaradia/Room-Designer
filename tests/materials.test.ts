@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { reliefPixels } from "@/components/viewport/surfaceMaterials";
+import { panelGeometry } from "@/components/viewport/furniture/TvPanelModel";
 import { SURFACE_FINISHES, polished, surfaceFinish, takesPolish } from "@/lib/materials/surfaces";
 import { SWATCHES, SWATCH_COLUMNS, swatchStyle } from "@/lib/materials/swatches";
 import pictures from "@/lib/materials/textures.json";
@@ -35,6 +36,16 @@ describe("relief drawn from height pictures", () => {
     const d = heights(16, (x) => x < 8);
     reliefPixels(d, 16, 0.1, 10, [1.2, 0.8]);
     expect(d[(8 * 16 + 12) * 4 + 2]).toBeGreaterThan(d[(8 * 16 + 3) * 4 + 2]);
+  });
+});
+
+describe("grain", () => {
+  it("follows the strips of a panel that is wider than it is tall", () => {
+    for (const panelStyle of ["fluted", "slats"] as const) {
+      const { front } = panelGeometry({ panelStyle }, 120, 240, 4);
+      // 0 is along the strips, which the panel is then turned to stand upright
+      expect(front.getAttribute("grain").getX(0)).toBe(0);
+    }
   });
 });
 

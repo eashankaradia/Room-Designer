@@ -23,7 +23,8 @@ const open = async () => {
   page.on("pageerror", (e) => console.error(String(e)));
   await page.goto(`${base}/piece-pictures`);
   await page.waitForFunction(() => window.drawPiece && document.querySelector("canvas"));
-  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.loadMaterials());
+  await page.waitForTimeout(8000);
   return page;
 };
 const pages = await Promise.all([open(), open(), open()]);
