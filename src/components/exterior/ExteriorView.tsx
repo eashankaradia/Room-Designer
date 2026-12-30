@@ -2,21 +2,19 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import type { HouseFacing, Room, WallId } from "@/lib/types";
 import { useContextRecovery } from "@/components/ui/SafeBoundary";
-import { useUIStore } from "@/lib/store/uiStore";
+import { useUIStore, type Selection } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { planUpBearing } from "@/lib/daylight";
 import { CANDELA_TO_SCENE, defaultRoomLighting } from "@/lib/lighting";
 import { houseBounds, houseRect } from "@/lib/house";
 import { isGarden } from "@/lib/garden/boundaries";
-import { houseFromOutside, type OutsideRoom, type OutsideWall } from "@/lib/garden/outside";
-import { openingRect } from "@/lib/geometry/room";
-import { trimOf } from "@/lib/exterior/trim";
+import { houseFromOutside, type OutsideRoom } from "@/lib/garden/outside";
 import { houseTop } from "@/lib/exterior/roof";
-import { entranceOf, FACING_DIR, facingOf, frontOf, wallKey, type HouseSide, type WallStretch } from "@/lib/exterior/design";
+import { entranceOf, FACING_DIR, facingOf, frontOf, type HouseSide, type WallStretch } from "@/lib/exterior/design";
 import { RoomScene } from "../viewport/RoomScene";
 import { HouseRoomContext, type HouseRoomContextValue } from "../viewport/houseContext";
 import { LightingContext } from "../viewport/lightingContext";
@@ -28,9 +26,10 @@ import { useExterior } from "../viewport/garden/useExterior";
 import { DrawOnChange, SmoothRender, SteadyCoast, touchShadows } from "../viewport/redraw";
 import { outdoorColours } from "../viewport/Viewport3D";
 import { visiblePointerEvents } from "../viewport/pickVisible";
+import type { ExteriorPick } from "@/lib/exterior/pick";
+import { Outline, tapHouse } from "./housePicking";
 
-/** What has been tapped on the outside of the house. */
-export type ExteriorPick = { kind: "wall"; roomId: string; wall: WallId; /** How far up it was tapped, cm above the ground. */ y: number } | { kind: "opening"; roomId: string; featureId: string } | { kind: "roof"; roomId: string };
+export type { ExteriorPick };
 
 /** Where to look from: straight at one side, or from the front corner. A new object moves the camera even to the same place. */
 export interface ExteriorShot {
@@ -51,12 +50,10 @@ export type Shutter = () => Promise<Blob | null>;
 const EYE = 1.65;
 
 const noop = () => {};
-/** A finger or mouse that moved further than this was turning the view. */
-const TAP_SLIP = 6;
-const FOV = 38;
+export const FOV = 38;
 
 /** The whole house from outside, standing among its gardens, drive and road. The same model the garden shows. */
-export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = null, turning = false, onCamera }: { /** Shown off at this time of day, out in the open: only to look at. */ presenting?: PresentMoment | null; /** Going slowly round it. */ turning?: boolean; /** Hands over the way to take a picture of the view. */ onCamera?: (take: Shutter | null) => void; rooms: Room[]; picked: ExteriorPick | null; /** Stretches of wall to outline. */ lit: WallStretch[]; onPick: (p: ExteriorPick | null) => void; shot: ExteriorShot }) {
+export function ExteriorView({ rooms, picked, lit, onPick, onOpenPlace, shot, presenting = null, turning = false, onCamera }: { /** Shown off at this time of day, out in the open: only to look at. */ presenting?: PresentMoment | null; /** Going slowly round it. */ turning?: boolean; /** Hands over the way to take a picture of the view. */ onCamera?: (take: Shutter | null) => void; rooms: Room[]; picked: ExteriorPick | null; /** Stretches of wall to outline. */ lit: WallStretch[]; onPick: (p: ExteriorPick | null) => void; /** Something in a garden, front garden or driveway was tapped: open it, seen from where you are (metres in the house plan). */ onOpenPlace?: (place: Room, what: Selection, camera: { position: THREE.Vector3; target: THREE.Vector3 }) => void; shot: ExteriorShot }) {
   const { canvasKey, watch } = useContextRecovery();
   const shadows = useUIStore((s) => s.settings.shadows);
   const quality = useUIStore((s) => s.settings.quality);
@@ -108,9 +105,11 @@ export function ExteriorView({ rooms, picked, lit, onPick, shot, presenting = nu
       {presenting === "night" && <PorchLight outside={outside} front={front} />}
       {presenting && <Standing turning={turning} />}
       {onCamera && <Camera onReady={onCamera} />}
-      <Outline outside={outside} picked={picked} lit={lit} />
+      <group scale={1 / CM_PER_UNIT}>
+        <Outline outside={outside} picked={picked} lit={lit} />
+      </group>
       {gardens.map((g) => (
-        <GardenInPlace key={g.id} garden={g} standing={!!presenting} />
+        <GardenInPlace key={g.id} garden={g} standing={!!presenting} onOpen={presenting ? undefined : onOpenPlace} />
       ))}
     </Canvas>
   );
@@ -139,10 +138,17 @@ export function useOutsideRooms(rooms: Room[]): OutsideRoom[] {
   return React.useMemo(() => houseFromOutside(rooms, rooms.filter(isGarden), true), [rooms]);
 }
 
-function GardenInPlace({ garden, standing }: { garden: Room; /** You are out there with it: its road runs off into the distance. */ standing: boolean }) {
+function GardenInPlace({ garden, standing, onOpen }: { onOpen?: (place: Room, what: Selection, camera: { position: THREE.Vector3; target: THREE.Vector3 }) => void; garden: Room; /** You are out there with it: its road runs off into the distance. */ standing: boolean }) {
   const rect = houseRect(garden);
   const lighting = React.useMemo(() => ({ room: garden.lighting, shadowIds: new Set<string>() }), [garden.lighting]);
-  const house = React.useMemo<HouseRoomContextValue>(() => ({ onOpen: noop, ...(standing && { lit: true, houseDrawn: true }) }), [standing]);
+  const get = useThree((s) => s.get);
+  const tapped = React.useEffectEvent((what: Selection) => {
+    const { camera, controls } = get();
+    const target = (controls as unknown as { target: THREE.Vector3 } | null)?.target;
+    if (target) onOpen?.(garden, what, { position: camera.position.clone(), target: target.clone() });
+  });
+  const [onPick] = React.useState(() => (what: Selection) => tapped(what));
+  const house = React.useMemo<HouseRoomContextValue>(() => ({ onOpen: noop, onPick, ...(standing && { lit: true, houseDrawn: true }) }), [standing, onPick]);
   return (
     <group position={[(rect.x0 + rect.x1) / 200, 0, (rect.z0 + rect.z1) / 200]} rotation={[0, -THREE.MathUtils.degToRad(garden.house.rotationDeg), 0]}>
       <HouseRoomContext.Provider value={house}>
@@ -169,33 +175,10 @@ function House({ outside, projectId, onPick, lit }: { /** After dark, with the l
     get().invalidate();
     return () => house.meshes.forEach((m) => m.geometry.dispose());
   }, [house, get]);
-  const pick = (i: number) => (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > TAP_SLIP || !e.face) return;
-    e.stopPropagation();
-    const at = e.face.a;
-    const run = house.meshes[i].runs.find((r) => at >= r.start && at < r.start + r.count);
-    if (!run) return;
-    const { room, wall, on } = house.parts[run.part];
-    if (on) return onPick({ kind: "wall", roomId: room.room.id, wall: on.wall.id, y: e.eventObject.worldToLocal(e.point.clone()).y });
-    if (!wall) return onPick({ kind: "roof", roomId: room.room.id });
-    // where on the wall: a window or door there is what was meant, its sill and frame too
-    const p = e.eventObject.worldToLocal(e.point.clone());
-    const { a, dir } = wall.wall;
-    const u = (p.x - a.x) * dir.x + (p.z - a.z) * dir.z;
-    const y = p.y - room.floor;
-    // a canopy or porch stands well clear of the wall, over and beside its door
-    const clear = -((p.x - a.x) * wall.wall.normal.x + (p.z - a.z) * wall.wall.normal.z) - wall.thick > 6;
-    const f = wall.features.find((x) => {
-      const r = openingRect(x)!;
-      if (clear && trimOf(design, x, room.room.house.level).canopy !== "none" && u > r.x0 - 36 && u < r.x1 + 36 && y < r.y1 + 110) return true;
-      return u > x.offsetCm - 3 && u < x.offsetCm + x.widthCm + 3 && y > r.y0 - 6 && y < r.y1 + 1;
-    });
-    onPick(f ? { kind: "opening", roomId: room.room.id, featureId: f.id } : { kind: "wall", roomId: room.room.id, wall: wall.wall.id, y: p.y });
-  };
   return (
     <group scale={1 / CM_PER_UNIT} name="house-outside">
       {house.meshes.map((m, i) => (
-        <mesh key={i} geometry={m.geometry} material={m.material} castShadow={!m.material.transparent} receiveShadow onClick={pick(i)} />
+        <mesh key={i} geometry={m.geometry} material={m.material} castShadow={!m.material.transparent} receiveShadow onClick={(e) => tapHouse(house, i, design, e, onPick)} />
       ))}
     </group>
   );
@@ -232,52 +215,6 @@ function Camera({ onReady }: { onReady: (take: Shutter | null) => void }) {
     return () => onReady(null);
   }, [onReady, get]);
   return null;
-}
-
-/* -------------------------------- Selection ------------------------------- */
-
-/** The stretches of a wall seen from outside, from its bottom to its top. */
-function stretches(w: OutsideWall): [number, number][] {
-  const out: [number, number][] = [];
-  let from = w.x0;
-  for (const g of w.gaps.filter((q) => q.y0 <= 0 && q.y1 >= w.y1).sort((p, q) => p.x0 - q.x0)) {
-    if (g.x0 > from + 1) out.push([from, Math.min(g.x0, w.x1)]);
-    from = Math.max(from, g.x1);
-  }
-  if (from < w.x1 - 1) out.push([from, w.x1]);
-  return out;
-}
-
-function Outline({ outside, picked, lit }: { outside: OutsideRoom[]; picked: ExteriorPick | null; lit: WallStretch[] }) {
-  const geometry = React.useMemo(() => {
-    const pts: number[] = [];
-    const box = (r: OutsideRoom, w: OutsideWall, x0: number, x1: number, y0: number, y1: number, out: number) => {
-      const { a, dir, normal } = w.wall;
-      const at = (u: number, y: number) => [a.x + dir.x * u - normal.x * out, r.floor + y, a.z + dir.z * u - normal.z * out];
-      const c = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
-      for (let i = 0; i < 4; i++) pts.push(...c[i], ...c[(i + 1) % 4]);
-    };
-    for (const r of outside)
-      for (const w of r.walls) {
-        if (picked?.kind === "opening" && picked.roomId === r.room.id) {
-          const f = w.features.find((x) => x.id === picked.featureId);
-          if (f) box(r, w, f.offsetCm - 2, f.offsetCm + f.widthCm + 2, f.elevationCm - 2, f.elevationCm + f.heightCm + 2, w.thick + 1.5 + (f.type === "bayWindow" ? f.projectionCm : 0));
-        } else if (picked?.kind === "wall") {
-          const key = wallKey(r.room.id, w.wall.id);
-          for (const s of lit) if (s.key === key || s.key === `${key}^`) for (const [x0, x1] of stretches(w)) box(r, w, x0, x1, Math.max(0, s.from - r.floor), s.to - r.floor, w.thick + 1.5);
-        }
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    return pts.length ? g : null;
-  }, [outside, picked, lit]);
-  React.useEffect(() => () => geometry?.dispose(), [geometry]);
-  if (!geometry) return null;
-  return (
-    <lineSegments scale={1 / CM_PER_UNIT} geometry={geometry} renderOrder={10} raycast={() => null}>
-      <lineBasicMaterial color="#d98a35" toneMapped={false} transparent opacity={0.95} />
-    </lineSegments>
-  );
 }
 
 /* --------------------------------- Camera --------------------------------- */

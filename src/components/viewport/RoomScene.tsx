@@ -15,7 +15,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { useFrame } from "@react-three/fiber";
 
 import type { ArchitecturalFeature, Room, WallId } from "@/lib/types";
-import { cornerPostQuads, outerCorners, outline, wallsOf, type Pt } from "@/lib/geometry/shape";
+import { cornerPostQuads, outerCorners, outline, wallIds, wallsOf, type Pt } from "@/lib/geometry/shape";
 import { featureDepth, openingRect, wallFrame, type Rect } from "@/lib/geometry/room";
 import { decomposeWall, floorRuns, runsAtHeight, finishParts, uprightRuns } from "@/lib/geometry/walls";
 import { useFloorPicture } from "./surfaceMaterials";
@@ -25,7 +25,7 @@ import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
 import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
-import { RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
+import { openFrom, RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
 import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { WallRail } from "./features/WallRail";
@@ -34,7 +34,7 @@ import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
 import { useShownRooms } from "@/lib/live/liveStore";
-import { realHouseSides, storeyAbove } from "@/lib/garden/outside";
+import { houseBehind, realHouseSides, storeyAbove } from "@/lib/garden/outside";
 import { useHouseWallFinish, useOutsideFinishes } from "./garden/useExterior";
 import { Eaves, FenceSide, GardenGround } from "./garden/GardenShell";
 import { StreetModel } from "./garden/Street";
@@ -54,12 +54,12 @@ import { wallBackAt } from "@/lib/windowAlcove";
  * north-west interior corner is plan (0, 0); the group is offset so the room's
  * centre sits at the scene origin.
  */
-export function RoomScene({ room }: { room: Room }) {
-  return isGarden(room) ? <GardenScene room={room} /> : <IndoorScene room={room} />;
+export function RoomScene({ room, wholeOutside = false }: { room: Room; /** An outdoor place with the house and every other place drawn round it. */ wholeOutside?: boolean }) {
+  return isGarden(room) ? <GardenScene room={room} wholeOutside={wholeOutside} /> : <IndoorScene room={room} />;
 }
 
 /** A garden: ground, sky above, and fences, walls and hedges round it; a side against the house is a real wall with its doors and windows. */
-function GardenScene({ room }: { room: Room }) {
+function GardenScene({ room, wholeOutside }: { room: Room; wholeOutside: boolean }) {
   const rooms = useShownRooms();
   const shown = React.useMemo(() => withHouseWindows(room, rooms), [room, rooms]);
   const real = React.useMemo(() => realHouseSides(room, rooms), [room, rooms]);
@@ -70,30 +70,32 @@ function GardenScene({ room }: { room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const looking = useUIStore(onlyLooking);
   const house = useHouseRoom();
-  const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
+  const select: typeof uiSelect = house ? (what) => openFrom(house, what) : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
+  const all = wholeOutside || !!house?.wholeOutside;
+  const behind = React.useMemo(() => new Set(all ? wallIds(room).filter((id) => houseBehind(room, id, rooms)) : []), [all, room, rooms]);
   // in the whole-house view the rooms themselves are the house wall
   const whole = !!house && (!house.lit || !!house.houseDrawn);
   // the garden you're in draws its own road past, so one beside it on the same road leaves it out
-  const beside = house?.cutaway ? house.viewFrom : undefined;
+  const beside = house?.cutaway && !all ? house.viewFrom : undefined;
   const street = React.useMemo(() => {
     if (!room.street) return false;
     const from = beside && rooms.find((r) => r.id === beside);
     return !from || streetOf(from, rooms, 0)?.leader !== streetOf(room, rooms, 0)?.leader;
   }, [room, rooms, beside]);
   // standing outside or looking out of a window, the road runs off into the distance
-  const standing = house?.lit ? !!house.houseDrawn || viewMode === "walk" : !house && viewMode === "walk";
+  const standing = all ? false : house?.lit ? !!house.houseDrawn || viewMode === "walk" : !house && viewMode === "walk";
   return (
     <RoomRootContext.Provider value={rootRef}>
     <SceneRoomContext.Provider value={room}>
     <SelectContext.Provider value={select}>
     <group ref={rootRef} scale={1 / CM_PER_UNIT} position={[-room.lengthCm / 200, 0, -room.widthCm / 200]}>
       <GardenGround room={room} onSelect={() => select({ kind: "room" })} />
-      {street && <StreetModel room={room} rooms={rooms} whole={whole} beyond={standing ? STREET_BEYOND_CM : MODEL_BEYOND_CM} onSelect={(wall) => select({ kind: "wall", wall })} />}
+      {street && <StreetModel room={room} rooms={rooms} whole={whole || all} beyond={standing ? STREET_BEYOND_CM : MODEL_BEYOND_CM} onSelect={(wall) => select({ kind: "wall", wall })} />}
       {wallsOf(room).map((w) =>
         isFenceSide(room, w.id) ? (
           <FenceSide key={w.id} room={room} side={w.id} select={select} hidden={wallHidden} />
-        ) : whole ? null : real.has(w.id) ? (
+        ) : (all ? behind.has(w.id) : whole) ? null : !all && real.has(w.id) ? (
           <HouseSide key={w.id} room={room} side={w.id} onSelect={() => select({ kind: "wall", wall: w.id })} />
         ) : (
           <React.Fragment key={w.id}>
@@ -103,7 +105,8 @@ function GardenScene({ room }: { room: Room }) {
         ),
       )}
       {!house && <FloorPlanUnderlay room={room} />}
-      {!house && <NextDoor room={room} />}
+      {/* the whole house is drawn with its doors shut */}
+      {!house && !all && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {!house && !looking && <CommentPins room={room} />}

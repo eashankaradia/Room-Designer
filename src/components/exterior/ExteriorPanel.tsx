@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUpDown, Check, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpDown, Check, Copy, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button, ColorField, cx, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
-import type { DoorDesign, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room } from "@/lib/types";
+import type { ArchitecturalFeature, BayWindowFeature, DoorDesign, DoorFeature, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room, WallId, WindowFeature } from "@/lib/types";
+import { createFeature, createGlazing } from "@/lib/defaults";
+import { wallLength } from "@/lib/geometry/room";
 import type { OutsideRoom } from "@/lib/garden/outside";
 import { useProjectStore } from "@/lib/store/projectStore";
 import { activeExterior, facingOf, frontOf, HOUSE_SIDES, houseParts, READY_MADE, readyMadeFor, SIDE_NAMES, sideOf, placeOf, reachFor, stretchAt, stretchesOf, stretchesWithin, swapHalves, withHalf, withFront, withHalves, wayOut, withWalls, type HouseHalf, type WallReach } from "@/lib/exterior/design";
@@ -21,9 +23,9 @@ import { useExterior } from "../viewport/garden/useExterior";
 import type { ExteriorPick } from "./ExteriorView";
 
 /** Everything about how the outside looks: what was tapped first, then the schemes for the whole house. */
-export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReach }: { projectId: string; rooms: Room[]; outside: OutsideRoom[]; picked: ExteriorPick | null; reach: WallReach; onReach: (r: WallReach) => void }) {
+export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReach, className }: { /** In place of its usual spot beside the picture. */ className?: string; projectId: string; rooms: Room[]; outside: OutsideRoom[]; picked: ExteriorPick | null; reach: WallReach; onReach: (r: WallReach) => void }) {
   return (
-    <div className="z-10 max-h-[46%] w-full shrink-0 overflow-y-auto border-t border-line bg-surface sm:max-h-none sm:w-[320px] sm:border-l sm:border-t-0" data-testid="exterior-panel">
+    <div className={className ?? "z-10 max-h-[46%] w-full shrink-0 overflow-y-auto border-t border-line bg-surface sm:max-h-none sm:w-[320px] sm:border-l sm:border-t-0"} data-testid="exterior-panel">
       {picked?.kind === "wall" ? (
         <WallSection key={`${picked.roomId}/${picked.wall}`} projectId={projectId} rooms={rooms} outside={outside} picked={picked} reach={reach} onReach={onReach} />
       ) : picked?.kind === "opening" ? (
@@ -31,7 +33,7 @@ export function ExteriorPanel({ projectId, rooms, outside, picked, reach, onReac
       ) : picked?.kind === "roof" ? (
         <RoofSection projectId={projectId} picked />
       ) : (
-        <p className="border-b border-line px-4 py-3 text-[12.5px] leading-snug text-ink-soft">Tap a wall, window, door or the roof to change it, or start from a scheme.</p>
+        <p className="border-b border-line px-4 py-3 text-[12.5px] leading-snug text-ink-soft">Tap a wall, window, door or the roof to change it, or start from a scheme.{rooms.some(isGarden) ? " Tap anything in the garden or on the drive to change that too." : ""}</p>
       )}
       <Halves projectId={projectId} rooms={rooms} outside={outside} />
       <Schemes projectId={projectId} rooms={rooms} outside={outside} />
@@ -116,9 +118,56 @@ function WallSection({ projectId, rooms, outside, picked, reach, onReach }: { pr
           {far === "floor" && <p className="mt-1 text-[11.5px] text-muted">{levelName(on.room.house.level)}</p>}
           {design.upper && far !== "half" && stretch.half !== "rest" && <p className="mt-1 text-[11.5px] text-muted">Only the {stretch.half} half changes.</p>}
         </div>
+        <AddToWall room={on.room} wall={picked.wall} />
         <FinishFields key={stretch.key} value={stretch.wall} onChange={set} />
       </div>
     </Section>
+  );
+}
+
+/** Put a window or door in the wall that was tapped, straight from outdoors. */
+function AddToWall({ room: { id }, wall }: { room: Room; wall: WallId }) {
+  const room = useProjectStore((s) => s.rooms.find((r) => r.id === id));
+  const addFeature = useProjectStore((s) => s.addFeature);
+  if (!room) return null;
+  const upstairs = room.house.level > 0;
+  const outdoors = (f: ArchitecturalFeature): ArchitecturalFeature => (f.type === "door" ? { ...f, color: DOORS[0].hex, leadsOutside: true } : f);
+  const choices: [string, () => ArchitecturalFeature][] = [
+    ["Window", () => createFeature("window", wall, room)],
+    ["Bay window", () => createFeature("bayWindow", wall, room)],
+    ...(upstairs ? [] : [["Door", () => createFeature("door", wall, room)] as [string, () => ArchitecturalFeature], ["French doors", () => createGlazing("frenchDoors", wall, room)] as [string, () => ArchitecturalFeature], ["Sliding doors", () => createGlazing("slidingDoors", wall, room)] as [string, () => ArchitecturalFeature]]),
+  ];
+  return (
+    <div role="group" aria-label="Add to this wall">
+      <FieldLabel>Add to this wall</FieldLabel>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map(([name, make]) => (
+          <Button key={name} size="sm" onClick={() => addFeature(room.id, outdoors(make()))}><Plus className="h-3.5 w-3.5" /> {name}</Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The size of a window or door and where it is on its wall, measured as you see it from outdoors. */
+function SizeAndPlace({ room, f }: { room: Room; f: WindowFeature | BayWindowFeature | DoorFeature }) {
+  const updateFeature = useProjectStore((s) => s.updateFeature);
+  const deleteFeature = useProjectStore((s) => s.deleteFeature);
+  const long = wallLength(room, f.wall);
+  const set = (patch: Partial<ArchitecturalFeature>) => updateFeature(room.id, f.id, patch);
+  const tenth = (v: number) => Math.round(v * 10) / 10;
+  const onFloor = f.type === "door" || (f.type === "window" && !!f.style);
+  return (
+    <div className="space-y-2" data-testid="outside-size">
+      <FieldLabel>Size and place</FieldLabel>
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField label="Width" value={f.widthCm} min={20} max={tenth(long)} onCommit={(widthCm) => set({ widthCm, offsetCm: tenth(Math.max(0, Math.min(long - widthCm, f.offsetCm + (f.widthCm - widthCm) / 2))) })} />
+        <NumberField label="Height" value={f.heightCm} min={20} max={tenth(room.ceilingHeightCm - f.elevationCm)} onCommit={(heightCm) => set({ heightCm })} />
+        <NumberField label="From the left" value={tenth(long - f.offsetCm - f.widthCm)} min={0} max={tenth(long - f.widthCm)} onCommit={(v) => set({ offsetCm: tenth(long - f.widthCm - v) })} />
+        {!onFloor && <NumberField label="Above the floor" value={f.elevationCm} min={0} max={tenth(room.ceilingHeightCm - f.heightCm)} onCommit={(elevationCm) => set({ elevationCm })} />}
+      </div>
+      {!f.locked && <Button size="sm" variant="ghost" onClick={() => deleteFeature(room.id, f.id)}><Trash2 className="h-3.5 w-3.5" /> Take it out of the wall</Button>}
+    </div>
   );
 }
 
@@ -369,6 +418,7 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
   return (
     <Section title={`${f.label}, ${room.name}`} fixed action={design.trims?.[f.id] ? <Button size="sm" variant="ghost" onClick={() => setExterior(room.projectId, (d) => withTrim(d, f.id, null))}><RotateCcw className="h-3.5 w-3.5" /> Reset details</Button> : undefined}>
       <div className="space-y-3">
+        <SizeAndPlace room={room} f={f} />
         {f.type === "window" && !f.style && <WindowStyleField f={f} set={set} />}
         {!(door && f.garage) && <MaterialField f={f} set={set} />}
         <Colours name={door ? "Door colour" : "Frame colour"} value={door ? f.color : f.frameColor} colors={door ? DOORS : FRAMES} onChange={(hex) => updateFeature(room.id, f.id, door ? { color: hex } : { frameColor: hex })} />

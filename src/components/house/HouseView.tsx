@@ -34,9 +34,11 @@ import { DesignCycler } from "../designs/DesignCycler";
 import { FloorSelect } from "./FloorPicker";
 import { PlanRuler } from "./PlanRuler";
 import { ConnectionMarks, ConnectionsButton, ConnectionsPanel, useConnections } from "./Connections";
-import { ExteriorView, useOutsideRooms, type ExteriorPick, type ExteriorShot, type Shutter } from "../exterior/ExteriorView";
+import { ExteriorView, FOV, useOutsideRooms, type ExteriorPick, type ExteriorShot, type Shutter } from "../exterior/ExteriorView";
 import { ExteriorPresentBar } from "../exterior/ExteriorPresentBar";
 import { ExteriorPanel } from "../exterior/ExteriorPanel";
+import { openPlace } from "../viewport/openPlace";
+import { pointFromHouse } from "@/lib/garden/wholeOutside";
 import { entranceOf, frontOf, HOUSE_SIDES, reachFor, SIDE_NAMES, stretchesWithin, type WallReach } from "@/lib/exterior/design";
 import { useExterior } from "../viewport/garden/useExterior";
 import { boundsOf } from "@/lib/drawShapes";
@@ -89,6 +91,16 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
     setActiveRoom(id);
     select({ kind: "room" });
     setViewMode("dollhouse");
+  };
+  /** Something out in a garden or on the drive was tapped: carry on from the same spot in its own 3D view, where everything outside can be changed. */
+  const openOutside: React.ComponentProps<typeof ExteriorView>["onOpenPlace"] = (place, what, { position, target }) => {
+    const [from, to] = [pointFromHouse(place, position.toArray()), pointFromHouse(place, target.toArray())];
+    const half = (deg: number) => Math.tan(THREE.MathUtils.degToRad(deg / 2));
+    // the lens there is wider, so a little nearer looks the same
+    const near = half(FOV) / half(45);
+    const tall = 2 * position.distanceTo(target) * half(FOV);
+    useUIStore.getState().setWholeOutside(true);
+    openPlace(place, what, [0, 1, 2].map((i) => to[i] + (from[i] - to[i]) * near) as [number, number, number], to, window.innerHeight / tall);
   };
   const overlaps = overlappingRooms(rooms);
   const viewOnly = isViewOnly();
@@ -145,7 +157,7 @@ export function HouseView({ switcher }: { switcher?: React.ReactNode }) {
       {mode === "plan" ? (
         <HousePlan rooms={rooms} level={level} locked={locked} activeRoomId={activeRoomId} onPick={(id) => { setActiveRoom(id); select({ kind: "room" }); }} onOpen={open} onMeasuring={setMeasuring} drawing={drawing ? drawn : undefined} connections={drawing || (canCheck && checking) ? connections : undefined} />
       ) : mode === "outside" ? (
-        <ExteriorView rooms={rooms} {...outdoors.view} picked={presenting ? null : outdoors.view.picked} presenting={presenting} turning={!!presenting && turning} onCamera={onCamera} />
+        <ExteriorView rooms={rooms} {...outdoors.view} picked={presenting ? null : outdoors.view.picked} presenting={presenting} turning={!!presenting && turning} onCamera={onCamera} onOpenPlace={viewOnly ? undefined : openOutside} />
       ) : (
         <House3D rooms={rooms} floor={floor} onOpen={open} />
       )}

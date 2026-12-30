@@ -38,7 +38,7 @@ import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "../people/Person";
 import { myChair, walker } from "@/lib/store/walkStore";
 import { CrowdContext, CrowdLife } from "../people/crowd";
-import { RoomRootContext, useHouseRoom } from "../houseContext";
+import { openFrom, RoomRootContext, useHouseRoom } from "../houseContext";
 import { wallHidden } from "../RoomScene";
 import { cutAway, forgetCutaway } from "../cutaway";
 import { SafeBoundary } from "@/components/ui/SafeBoundary";
@@ -385,7 +385,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   };
 
   if (p.category === "person" && p.params.pose === "walk" && !selected) {
-    return <Walker p={p} onSelect={() => (house ? house.onOpen() : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
+    return <Walker p={p} onSelect={() => (house ? openFrom(house, { kind: "furniture", id: p.id }) : useUIStore.getState().select({ kind: "furniture", id: p.id }))} />;
   }
 
   // no box drawn round pieces: the toolbar and the move arrows show what is selected
@@ -401,7 +401,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
         onClick={(e) => {
           if (e.delta > 4) return;
           e.stopPropagation();
-          if (house) house.onOpen();
+          if (house) openFrom(house, { kind: "furniture", id: p.id });
           else if (!tapped(e)) tapPiece(p.id, e.nativeEvent.shiftKey);
         }}
         onPointerDown={onPointerDown}
