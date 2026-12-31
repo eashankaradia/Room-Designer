@@ -31,7 +31,7 @@ import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLigh
 import { useViewProgress } from "./progress";
 import { ProgressBadge } from "./ProgressBadge";
 import { useDoorwayGlow } from "./useDoorways";
-import { useContextRecovery } from "@/components/ui/SafeBoundary";
+import { useContextRecovery, useGraphics, ViewStopped } from "@/components/ui/SafeBoundary";
 import { SHELL_FILL, Studio, type RoomColours } from "./Studio";
 import { floorMaterial } from "@/lib/materials/floors";
 import { thoroughMirrors } from "./mirrorPass";
@@ -99,7 +99,11 @@ export default function Viewport3D({ room, paused = false }: { room: Room; pause
   // showing a garden off: as sharp as the screen, except on phones and tablets, which have the least to spare
   const sharp = useUIStore((s) => !!s.presenting) && !window.matchMedia?.("(pointer: coarse)").matches;
   const outdoor = outdoorColours(room.lighting.daylight, live ? (settings.realisticLighting ? "#1c2338" : "#39456b") : undefined);
-  const { canvasKey, watch } = useContextRecovery();
+  const { canvasKey, watch, stopped, retry } = useContextRecovery();
+  // out of sight on a device with little to spare: leave it all to the view that is being looked at
+  const short = useGraphics((s) => s.short);
+  if (paused && short) return null;
+  if (stopped) return <ViewStopped onRetry={retry} />;
   return (
     <>
     <Canvas

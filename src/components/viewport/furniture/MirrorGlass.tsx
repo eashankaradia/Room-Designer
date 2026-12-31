@@ -200,6 +200,7 @@ function MirrorBounce({ w, h, shape }: { w: number; h: number; shape: MirrorShap
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const room = React.useContext(SceneRoomContext);
   const house = useHouseRoom();
+  if (house?.sharedLight) return null;
   if (realistic && room && !house) return <RealisticMirrorGlow w={w} h={h} shape={shape} />;
   return <ViewMirrorBounce w={w} h={h} shape={shape} />;
 }
