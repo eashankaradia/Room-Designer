@@ -63,6 +63,9 @@ const dot = (a: Pt, b: Pt) => a.x * b.x + a.z * b.z;
 const sub = (a: Pt, b: Pt) => ({ x: a.x - b.x, z: a.z - b.z });
 const along = (w: HouseWall, u: number) => ({ x: w.a.x + w.dir.x * u, z: w.a.z + w.dir.z * u });
 
+/** Slanted walls drawn one room at a time are never quite at the same angle: up to 8 degrees out, they are still one wall. */
+const FACING = -0.99;
+
 /** How far a door may hang past the end of the other room's wall and still be shared. */
 const END_TOLERANCE = 2;
 
@@ -83,13 +86,14 @@ export function otherSide(room: Room, f: Pick<ArchitecturalFeature, "wall" | "of
   if (!w) return null;
   const p0 = along(w, f.offsetCm);
   const p1 = along(w, f.offsetCm + f.widthCm);
+  const mid = along(w, f.offsetCm + f.widthCm / 2);
   let best: (OtherSide & { gap: number }) | null = null;
   for (const o of rooms) {
     if (o.id === room.id || o.projectId !== room.projectId || o.house.level !== room.house.level) continue;
     const maxGap = Math.max(room.wallThicknessCm + 3, o.wallThicknessCm + 3, reach);
     for (const ow of houseWalls(o)) {
-      if (dot(ow.normal, w.normal) > -0.999) continue; // walls must face each other
-      const gap = dot(sub(ow.a, w.a), { x: -w.normal.x, z: -w.normal.z });
+      if (dot(ow.normal, w.normal) > FACING) continue; // walls must face each other
+      const gap = dot(sub(ow.a, mid), ow.normal);
       if (gap < 0.5 || gap > maxGap) continue;
       const u0 = dot(sub(p1, ow.a), ow.dir); // the door's right end is the other side's left
       const u1 = dot(sub(p0, ow.a), ow.dir);

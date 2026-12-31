@@ -25,6 +25,7 @@ import { BESIDE_CM, clearSpot, evenSpacing, windowsOn } from "../geometry/wallSp
 import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, GlassLines, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
+import { snapFloor, type FloorSnap } from "../snapFloor";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
 import { useUIStore } from "./uiStore";
@@ -153,6 +154,8 @@ export interface ProjectState {
   setHousePlacement: (roomId: string, patch: Partial<HousePlacement>) => void;
   /** Move a room to another floor of the house. Gardens stay on the ground, and nothing moves while the house is locked. */
   moveRoomToFloor: (roomId: string, level: number) => void;
+  /** Close the gaps between the rooms of this one's floor and join their doors (see lib/snapFloor.ts), as one step to undo. Null when there was nothing to do. */
+  snapFloor: (roomId: string) => FloorSnap | null;
 
   addFeature: (roomId: string, feature: ArchitecturalFeature) => void;
   updateFeature: (roomId: string, featureId: string, patch: Partial<ArchitecturalFeature>) => void;
@@ -635,6 +638,15 @@ export const useProjectStore = create<ProjectState>()(
           const room = rooms.find((r) => r.id === roomId);
           if (!room || isOutside(room) || room.house.level === level || projects.find((p) => p.id === room.projectId)?.houseLocked) return;
           get().setHousePlacement(roomId, placeOnLevel(room, level, rooms.filter((r) => r.id !== roomId && r.projectId === room.projectId)));
+        },
+        snapFloor: (roomId) => {
+          const { rooms, projects } = get();
+          const room = rooms.find((r) => r.id === roomId);
+          if (!room || isViewOnly() || projects.find((p) => p.id === room.projectId)?.houseLocked) return null;
+          const done = snapFloor(room, rooms);
+          if (done.rooms === rooms) return null;
+          set({ rooms: done.rooms.map((r, i) => (r === rooms[i] ? r : { ...r, updatedAt: stamp() })) });
+          return done;
         },
 
         addFeature: (roomId, feature) =>

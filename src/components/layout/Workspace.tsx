@@ -1,5 +1,6 @@
 "use client";
 
+import type { FloorSnap } from "@/lib/snapFloor";
 import * as React from "react";
 import { createRail } from "@/lib/wallRail";
 import { isViewOnly } from "@/lib/share/viewOnly";
@@ -390,12 +391,62 @@ function FloorScope({ room }: { room: Room }) {
   const shown = useUIStore((s) => (s.viewMode === "orbit" || s.viewMode === "dollhouse" || s.viewMode === "top") && !s.wallFlat);
   const whole = useUIStore((s) => s.wholeFloor);
   const setWhole = useUIStore((s) => s.setWholeFloor);
+  const closed = useFloorClosed(room);
   if (!can || !shown) return null;
   return (
+    <>
     <Floating data-testid="floor-scope">
       <Segmented<"one" | "all"> ariaLabel="How much of the floor" value={whole ? "all" : "one"} onChange={(v) => setWhole(v === "all")} options={[{ value: "one", label: "This room" }, { value: "all", label: "Whole floor" }]} />
     </Floating>
+    {whole && closed.what && (
+      <Floating className="flex max-w-[19rem] items-start gap-1 py-1 pl-3 pr-1 text-[12px] text-ink-soft" data-testid="floor-closed">
+        <span className="min-w-0 py-1">
+          {closed.what}{" "}
+          {closed.undo && <button type="button" className="font-medium text-ink underline underline-offset-2" onClick={closed.undo}>Undo</button>}
+        </span>
+        <IconButton size="sm" label="Close the message" onClick={closed.dismiss} className="shrink-0">
+          <X className="h-3.5 w-3.5" />
+        </IconButton>
+      </Floating>
+    )}
+    </>
   );
+}
+
+/** Whenever a whole floor is opened its rooms are closed up and their doors joined. Says what moved, with a way back. */
+function useFloorClosed(room: Room) {
+  const shown = useFloorShown(room);
+  const rooms = useProjectStore((s) => s.rooms);
+  const [done, setDone] = React.useState<{ floor: string; what: string; rooms: Room[]; key: string } | null>(null);
+  // only as it opens, so nothing slides about while someone is working on it
+  const floor = shown ? `${room.projectId} ${room.house.level}` : null;
+  React.useEffect(() => {
+    const { rooms: all, activeRoomId, snapFloor } = useProjectStore.getState();
+    const open = all.find((r) => r.id === activeRoomId);
+    if (!floor || !open) return;
+    const key = floor + JSON.stringify(all.filter((r) => r.projectId === open.projectId && r.house.level === open.house.level).map((r) => [r.id, r.house]));
+    if (useUIStore.getState().floorsLeftOpen.includes(key)) return;
+    const snap = snapFloor(open.id);
+    if (snap) setDone({ floor, what: closedUp(snap), rooms: useProjectStore.getState().rooms, key });
+  }, [floor]);
+  return {
+    what: done?.floor === floor ? done?.what : undefined,
+    // once something else has changed, the last step is no longer this one
+    undo: done && done.rooms === rooms ? () => {
+      useUIStore.getState().leaveFloorOpen(done.key);
+      setDone(null);
+      useProjectStore.temporal.getState().undo();
+    } : undefined,
+    dismiss: () => setDone(null),
+  };
+}
+
+/** What closing up a floor changed, in a sentence. */
+function closedUp({ moved, joined }: FloorSnap): string {
+  const doors = joined ? `${joined === 1 ? "1 door now opens" : `${joined} doors now open`} into the room next door` : "";
+  if (!moved.length) return doors ? `${doors}.` : "Doors lined up.";
+  const rooms = moved.length > 2 ? `${moved.length} rooms` : moved.map((m) => `${m.name} ${m.cm} cm`).join(" and ");
+  return `Moved ${rooms} to close the gaps.${doors ? ` ${doors}.` : ""}`;
 }
 
 /** On a phone the properties are put away, so what was tapped on the house opens along the bottom. */
