@@ -380,6 +380,9 @@ function featureZone(room: Room, f: ArchitecturalFeature, n0: number, n1: number
   ];
 }
 
+/** A switch, a socket, a smoke alarm: flat on its wall or ceiling, and in nothing's way. */
+const isFitting = (p: FurniturePlacement) => !!pieceTraits(p)?.fitting;
+
 /**
  * Advisory analysis of the furniture layout. Nothing here moves or blocks anything;
  * the results are shown as warnings the user can ignore.
@@ -412,6 +415,9 @@ export function analyseLayout(room: Room): SpatialIssue[] {
     } else if (!onSill && outsideRoom(solid, room)) {
       issues.push({ ids: [p.id], severity: "error", kind: "outside", message: garden ? `${p.name} goes over the edge of the ${placeNoun(room)}.` : `${p.name} extends into a wall.` });
     }
+
+    // switches, sockets and alarms are made to go beside doors and behind furniture
+    if (isFitting(p)) continue;
 
     for (const f of room.features) {
       if (f.id === onSill?.id) continue;
@@ -470,6 +476,7 @@ export function analyseLayout(room: Room): SpatialIssue[] {
       if (isPlanting(a) && isPlanting(b)) continue;
       // lights are put in among the plants
       if ((isPlanting(a) && GROUND_LAMPS.has(b.params.lamp ?? "")) || (isPlanting(b) && GROUND_LAMPS.has(a.params.lamp ?? ""))) continue;
+      if (isFitting(a) || isFitting(b)) continue;
       // LED strips are stuck onto other pieces or the wall
       if (a.params.lamp === "strip" || b.params.lamp === "strip") continue;
       const pa = polys.get(a.id)!;

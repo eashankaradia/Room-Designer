@@ -41,12 +41,20 @@ export const GARDEN_LAMPS: GardenLamp[] = [
   { id: "garden-light-canopy", name: "Outdoor ceiling light", lamp: "canopy", widthCm: 14, depthCm: 14, heightCm: 10, elevationCm: 215, color: BLACK, accentColor: WARM, goes: "up", aims: "down" },
   { id: "garden-light-string", name: "String lights", lamp: "stringLights", widthCm: 400, depthCm: 6, heightCm: 40, elevationCm: 210, color: BLACK, accentColor: "#ffdf9e", goes: "up" },
   { id: "garden-light-strip", name: "Outdoor LED strip", lamp: "strip", widthCm: 150, depthCm: 1.5, heightCm: 1, elevationCm: 40, color: "#d8d8d4", accentColor: "#d8d8d4", goes: "up" },
+  { id: "garden-light-flood", name: "Security light with sensor", lamp: "floodlight", widthCm: 18, depthCm: 16, heightCm: 26, elevationCm: 230, color: BLACK, accentColor: "#f4f3ef", goes: "wall", aims: "down" },
+  { id: "garden-light-coach", name: "Lantern for the wall", lamp: "coachLight", widthCm: 18, depthCm: 24, heightCm: 38, elevationCm: 160, color: BLACK, accentColor: WARM, goes: "wall" },
+  { id: "garden-light-step", name: "Step or brick light", lamp: "stepLight", widthCm: 21, depthCm: 3, heightCm: 7, elevationCm: 25, color: "#b9bcbe", accentColor: WARM, goes: "wall" },
+  { id: "garden-light-deck", name: "Deck or driveway light", lamp: "deckLight", widthCm: 9, depthCm: 9, heightCm: 1.5, color: "#b9bcbe", accentColor: WARM, goes: "ground" },
+  { id: "garden-light-post", name: "Lamp post", lamp: "lampPost", widthCm: 34, depthCm: 34, heightCm: 230, color: BLACK, accentColor: WARM, goes: "ground" },
 ];
 
 /** Lamp kinds only found outdoors, old and new. */
 export const OUTDOOR_LAMPS: ReadonlySet<string> = new Set(["bollard", "lantern", "festoon", "firePit", ...GARDEN_LAMPS.map((l) => l.lamp).filter((l) => l !== "wall" && l !== "strip")]);
 /** The ones that stand on the ground. */
 export const GROUND_LAMPS: ReadonlySet<string> = new Set(["bollard", "lantern", "festoon", "firePit", ...GARDEN_LAMPS.filter((l) => l.goes === "ground").map((l) => l.lamp)]);
+
+/** The garden's own kinds that go on a wall or fence. */
+export const WALL_LAMPS: ReadonlySet<string> = new Set(GARDEN_LAMPS.filter((l) => l.goes === "wall" && !l.lampStyle).map((l) => l.lamp));
 
 export const gardenLampOf = (p: Pick<FurniturePlacement, "params">): GardenLamp | undefined => GARDEN_LAMPS.find((l) => l.lamp === p.params.lamp && l.lamp !== "strip" && !p.params.lampStyle);
 
@@ -80,6 +88,16 @@ export function gardenLampSources(p: Pick<FurniturePlacement, "params" | "light"
       return [{ kind: "point", at: [0, h * 0.3, 0], dir: [0, -1, 0], share: 1 }];
     case "canopy":
       return [{ kind: "spot", at: [0, -0.5, 0], dir: [0, -Math.cos(t), Math.sin(t)], share: 1, beamDeg: beamDeg ?? 80 }];
+    case "floodlight":
+      return [{ kind: "spot", at: [0, h * 0.66 - 4 * Math.cos(t), d * 0.1 + 4 * Math.sin(t)], dir: [0, -Math.cos(t), Math.sin(t)], share: 1, beamDeg: beamDeg ?? 110 }];
+    case "coachLight":
+      return [{ kind: "point", at: [0, h * 0.42, d / 2 - w / 2], dir: [0, -1, 0], share: 1 }];
+    case "stepLight":
+      return [{ kind: "spot", at: [0, h * 0.4, d / 2 + 0.5], dir: [0, -0.9, 0.436], share: 1, beamDeg: beamDeg ?? 110 }];
+    case "deckLight":
+      return [{ kind: "spot", at: [0, h + 0.3, 0], dir: [0, 1, 0], share: 1, beamDeg: beamDeg ?? 90 }];
+    case "lampPost":
+      return [{ kind: "point", at: [0, h - w * 0.72, 0], dir: [0, -1, 0], share: 1 }];
     case "stringLights": {
       // one light for every three metres of bulbs: a light for each would slow every pixel of the garden
       const s = stringLayout(p);

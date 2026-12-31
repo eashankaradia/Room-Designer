@@ -1,6 +1,7 @@
 "use client";
 
 import * as THREE from "three";
+import { SYSTEMS_SMALL } from "./systems";
 import type { DecorKind } from "@/lib/types";
 import { dressKit, foldedStack, loft, placeAt, slab, type DressKit, type V3 } from "../dressing/shapes";
 import { moulded, smooth } from "../shaping";
@@ -606,6 +607,7 @@ const RECIPES = {
     present(0.2, 0, 0.28, w * 0.26, d * 0.32, h * 0.28, 0.35, "main", "#efe6d6");
   },
   ...GARAGE_SMALL,
+  ...SYSTEMS_SMALL,
 } satisfies Partial<Record<DecorKind, SmallRecipe>>;
 
 export type SmallKind = keyof typeof RECIPES;

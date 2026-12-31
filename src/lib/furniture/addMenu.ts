@@ -80,6 +80,26 @@ function gymGroups(items: FurniturePreset[], shared: FurniturePreset[]): AddGrou
   ];
 }
 
+const byKind = (items: FurniturePreset[], kinds: HouseholdKind[]) => kinds.flatMap((k) => items.find((p) => p.params.household === k) ?? []);
+
+const PLUGS: ReadonlySet<string> = new Set(["plugSocket", "plugSocketDouble", "plugSocketUsb", "smartPlug", "shaverSocket", "cookerSwitch", "dataSocket"]);
+function switchesAndPlugs(items: FurniturePreset[]): AddGroup[] {
+  const plug = (p: FurniturePreset) => PLUGS.has(p.params.household ?? "");
+  return [{ title: "Light switches", items: items.filter((p) => !plug(p)) }, { title: "Plug sockets", items: items.filter(plug) }];
+}
+
+/** The smart home: what is on the wall or ceiling, what keeps watch, and what stands on a shelf. */
+const WATCHING: ReadonlySet<string> = new Set(["alarmPanel", "motionSensor", "domeCamera", "smokeAlarm", "coAlarm"]);
+/** Smart things listed under other headings as well. */
+const SMART_TOO = ["household-thermostat", "household-smartSwitch", "household-smartPlug", "decor-smartSpeaker", "decor-smartDisplay", "decor-router", "decor-robotVacuum"];
+function smartGroups(items: FurniturePreset[], all: FurniturePreset[]): AddGroup[] {
+  const watching = (p: FurniturePreset) => WATCHING.has(p.params.household ?? "") || p.params.decor === "indoorCamera";
+  return [
+    { title: "Controls, hubs and doorbells", items: [...items.filter((p) => !watching(p)), ...SMART_TOO.flatMap((id) => all.find((p) => p.id === id) ?? [])] },
+    { title: "Alarms, sensors and cameras", items: items.filter(watching) },
+  ];
+}
+
 /** A garage gets its own things first, then the cars; everything else follows as in any room. */
 export const isGarageRoom = (room: Pick<Room, "name" | "outside">): boolean => room.outside === "garage" || /\bgarage\b/i.test(room.name);
 const GARAGE_FIRST = ["garage", "cars"];
@@ -104,7 +124,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
     ...PLANT_ORDER.map((s) => ({ title: PLANT_SPECIES[s].label, items: of("plant").filter((p) => p.params.plantSpecies === s) })),
   ];
   // home item groups with a section of their own below; every other group is under Home items
-  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas", "garage"];
+  const elsewhere: DecorGroup[] = ["tech", "music", "soft", "dressing", "kitchen", "bathroom", "desk", "pets", "games", "christmas", "garage", "smart"];
   // the everyday pieces for each part of the house, with the small things and mats that go with them
   const everyday = householdGroups(all);
   const household = (g: HouseholdGroup, title?: string): AddGroup => {
@@ -112,6 +132,10 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
     return { title: title ?? found?.label ?? "", items: found?.items ?? [] };
   };
   const kitchenThings = household("kitchen").items;
+
+  // the boiler and fuse box are kept with the garage's things, and wanted here too
+  const withBoiler = (g: AddGroup): AddGroup => ({ ...g, items: [...byKind(all, ["boiler"]), ...g.items] });
+  const withFuseBox = (g: AddGroup): AddGroup => ({ ...g, items: [...byKind(all, ["fuseBox"]), ...g.items] });
 
   const designer = household("designer").items;
   const swivel = designer.filter((p) => HOUSEHOLD_BY_KIND[p.params.household!].swivel && p.params.household !== "loungeStool");
@@ -127,6 +151,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
           ...(g === "plants" ? { note: "Climbers go on a wall or fence. Every size and colour can be changed after placing." } : {}),
           groups: gardenGroups(g, all),
         })),
+        { id: "garden-fittings", title: "Fittings for the outside walls", kind: "garden", note: "For the house or a fence: sockets, a tap, the meter and the alarm.", groups: [{ title: "Fittings for the outside walls", items: of("household") }] },
         { id: "garden-lights", title: "Garden lights", kind: "garden", groups: [group("lighting")] },
         { id: "plants", title: "Plants in pots", kind: "garden", groups: plants },
         { id: "cars", title: "Cars", kind: "garden", groups: [group("car")] },
@@ -157,6 +182,8 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
           ],
         },
         { id: "lighting", title: "Lighting", kind: "any", groups: lightGroups(all).map((g) => ({ title: g.label, items: g.items })) },
+        { id: "electrics", title: "Switches, plugs and heating", kind: "any", note: "Light switches work the room's lights.", groups: [...switchesAndPlugs(household("electrics").items), withBoiler(household("heating")), household("air"), household("loft"), withFuseBox(household("power"))] },
+        { id: "smart-home", title: "Smart home and alarms", kind: "any", groups: smartGroups(household("smart").items, all) },
         { id: "storage", title: "Shelves and storage", kind: "any", note: "To stand something on a shelf, tap the shelf first, then add it.", groups: [group("shelf"), group("bookcase"), group("cabinet")] },
         { id: "tech", title: "TV, music and tech", kind: "any", groups: [group("tv"), group("tvUnit"), group("tvPanel"), group("mediaWall"), decor("music"), decor("tech")] },
         { id: "walls", title: "Mirrors, pictures, clocks and curtains", kind: "any", groups: [group("mirror"), group("wallArt"), household("clocks"), group("curtains")] },
@@ -189,6 +216,37 @@ export const searchWords = (query: string) =>
     .filter(Boolean)
     .map((w) => (w.length > 3 ? w.replace(/s$/, "") : w));
 
+/** What else people call a piece whose name doesn't say it. */
+const ALSO_CALLED: Partial<Record<HouseholdKind, string>> = {
+  loftHatch: "attic hole door access",
+  loftHatchPanelled: "attic hole door access",
+  loftLadder: "attic hole stairs access",
+  loftTank: "attic",
+  plugSocket: "outlet power point",
+  plugSocketDouble: "outlet power point",
+  plugSocketUsb: "outlet power point charger",
+  outdoorSocket: "outlet plug",
+  dataSocket: "aerial ethernet outlet",
+  smartSwitch: "light",
+  waterCylinder: "tank heater",
+  waterHeater: "boiler tank",
+  instantHeater: "boiler",
+  airCon: "ac unit cooling",
+  portableAirCon: "ac unit cooling",
+  smokeAlarm: "detector fire",
+  coAlarm: "detector co",
+  motionSensor: "pir detector",
+  domeCamera: "security cctv",
+  alarmPanel: "security burglar",
+  alarmBox: "security burglar bell",
+  doorChime: "bell ringer",
+  videoIntercom: "bell entry phone",
+  smartPanel: "home hub control",
+  wallCharger: "ev electric",
+  extractorFan: "bathroom vent",
+  outdoorTap: "garden faucet",
+};
+
 export interface AddSearch {
   /** Sections whose title matches what was typed, offered whole. */
   sections: AddSection[];
@@ -201,7 +259,7 @@ export function searchAddMenu(sections: AddSection[], query: string): AddSearch 
   if (!words.length) return { sections: [], hits: [] };
   const seen = new Set<string>();
   const hits: AddSearch["hits"] = [];
-  const own = (g: AddGroup, p: FurniturePreset) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural} ${g.title}`.toLowerCase();
+  const own = (g: AddGroup, p: FurniturePreset) => `${p.name} ${CATEGORY_META[p.category].label} ${CATEGORY_META[p.category].plural} ${g.title} ${ALSO_CALLED[p.params.household!] ?? ""}`.toLowerCase();
   // first the pieces that match on their own; then those that need the section's title too ("bedroom stool")
   for (const withSection of [false, true])
     for (const s of sections)

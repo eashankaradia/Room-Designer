@@ -108,6 +108,7 @@ import type { GizmoMode } from "@/lib/store/uiStore";
 import { OPEN_VALUE, isOpen, type DoorLike } from "@/lib/doorways";
 import { isLight, lightOf } from "@/lib/lighting";
 import { newLight } from "@/lib/furniture/catalog";
+import { switchedLights } from "@/lib/tapSwitch";
 import { isOn, powerOf, switched } from "@/lib/furniture/switches";
 import { projectionOf, stepInches } from "@/lib/furniture/projection";
 import type { FurniturePlacement, Room } from "@/lib/types";
@@ -1250,6 +1251,13 @@ function QuickToggles({ item }: { item: FurniturePlacement }) {
 function PowerButton({ item }: { item: FurniturePlacement }) {
   const room = useActiveRoom()!;
   const updateFurniture = useProjectStore((s) => s.updateFurniture);
+  const lights = switchedLights(item, room);
+  if (lights !== null)
+    return (
+      <IconButton label={`Turn the room's lights ${lights ? "off" : "on"}`} active={lights} onClick={() => useProjectStore.getState().switchLights(room.id, null, !lights)} data-testid="wall-switch">
+        <Lightbulb className={cx("h-4 w-4", lights && "text-accent")} />
+      </IconButton>
+    );
   const power = item.category === "tv" ? null : powerOf(item);
   if (!power) return null;
   const on = isOn(item);

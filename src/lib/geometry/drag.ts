@@ -4,6 +4,7 @@ import { facingRotation, nearestWallTo } from "./wallPlace";
 import { CATEGORY_META } from "../furniture/catalog";
 import { baseUnder, groundUnder } from "../garden/ground";
 import { hangsOnFence, isOverhead } from "../garden/items";
+import { WALL_LAMPS } from "../garden/lamps";
 import { withSills } from "../windowAlcove";
 import { nearestSeat } from "../furniture/people";
 import { inFrontOfWalls } from "../furniture/mediaWallTv";
@@ -39,7 +40,7 @@ const PIECE_PX = 12;
 
 export function isWallPiece(p: Pick<FurniturePlacement, "category" | "params">) {
   if (p.category === "tv") return p.params.tvMount === "wall";
-  if (p.category === "lighting") return p.params.lamp === "wall" || p.params.lamp === "picture" || p.params.lamp === "fenceLight";
+  if (p.category === "lighting") return p.params.lamp === "wall" || p.params.lamp === "picture" || WALL_LAMPS.has(p.params.lamp ?? "");
   if (hangsOnFence(p) || p.params.mount === "wall") return true;
   const meta = CATEGORY_META[p.category];
   return !!meta.wallMounted && p.params.mount !== "leaning";
