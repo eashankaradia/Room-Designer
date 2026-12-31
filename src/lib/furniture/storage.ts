@@ -2,6 +2,7 @@ import { mediaWallLayout, mediaWallShelving } from "./mediaWall";
 import type { DecorKind, FurniturePlacement, SpaceContents, StoredThing } from "../types";
 import { cabinetLayout, archRise } from "./cabinets";
 import { dressingDef, dressingShelving, hasDressingShelves } from "./dressing";
+import { KEEPING_BOXES } from "./littleBoxes";
 import { openTableSpaces, tableDef } from "./dressingTable";
 import { garageLayout, isGarage } from "./garage";
 import { householdDef } from "./household";
@@ -268,6 +269,9 @@ function closedSpaces(p: Piece): StorageSpace[] {
       const kind = dressingDef(p)?.kind;
       if (kind === "island") return [part("tray", "Tray under the glass", "drawer", h * 0.86, h), ...stack(3, 7, h * 0.86)];
       if (kind === "jewelleryCabinet" || kind === "ottoman") return [part("inside", "Inside")];
+      if (kind === "valetTable") return [part("d0", "Drawer", "drawer", h * 0.8, h * 0.95)];
+      if (kind === "valetTableHanger") return [part("d0", "Drawer", "drawer", h * 0.46, h * 0.57)];
+      if (kind === "valetChest") return stack(4, h * 0.26, h * 0.96);
       if (kind === "laundryBasket") return [part("left", "Left side", "shelf", 0, h, -w / 2, 0), part("right", "Right side", "shelf", 0, h, 0, w / 2)];
       return [];
     }
@@ -307,7 +311,7 @@ function closedSpaces(p: Piece): StorageSpace[] {
 }
 
 /** Home items that things are kept in: they get a label. */
-const KEEPS_THINGS: DecorKind[] = ["basket", "hatBoxes", "shoeBoxes", "jewelleryBox", "watchBox"];
+const KEEPS_THINGS: DecorKind[] = ["basket", "hatBoxes", "shoeBoxes", "jewelleryBox", "watchBox", ...KEEPING_BOXES];
 
 /** Every part of a piece that something can be kept in, top left first. Empty for things that aren't storage. */
 export function storageSpaces(p: Piece): StorageSpace[] {

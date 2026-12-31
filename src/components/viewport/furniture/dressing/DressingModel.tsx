@@ -74,10 +74,10 @@ export function sharedMats() {
 
 export type Built = ReturnType<typeof buildDressing>;
 
-/** Stretch what was built so it fills exactly the size it was given. */
-export function fill(parts: Built, w: number, d: number, h: number): Built {
+/** Stretch what was built so it fills exactly the size it was given: measured on `like` where that is not the piece itself (a box with its lid shut). */
+export function fill(parts: Built, w: number, d: number, h: number, like = parts): Built {
   const box = new THREE.Box3();
-  for (const { geometry } of parts) {
+  for (const { geometry } of like) {
     geometry.computeBoundingBox();
     box.union(geometry.boundingBox!);
   }

@@ -1163,6 +1163,8 @@ export interface ProceduralParams {
   flowerKind?: FlowerKind;
   candleKind?: CandleKind;
   ornament?: OrnamentKind;
+  /** Little boxes with a hinge: the lid stands open. */
+  lidOpen?: boolean;
   bowlFill?: BowlFill;
   /** Books: how a row of them stands, and how many are in a stack. */
   bookLay?: BookLay;
@@ -1578,6 +1580,20 @@ export type DecorKind =
   | "projector"
   | "portableProjector"
   | "robotVacuum"
+  // little boxes to stand on things: see lib/furniture/littleBoxes.ts
+  | "trinketBox"
+  | "leatherBox"
+  | "inlayBox"
+  | "glassBox"
+  | "ringBox"
+  | "marbleBox"
+  | "roundBox"
+  | "nestBoxes"
+  | "bookBox"
+  | "wovenBox"
+  | "linenBox"
+  | "tissueBox"
+  | "valetTray"
   | "airPurifier"
   | "towerFan"
   // clothes and accessories
@@ -1832,6 +1848,10 @@ export type DressingKind =
   | "ottoman"
   | "vanityChair"
   | "valetStand"
+  | "valetTable"
+  | "valetTableHanger"
+  | "valetTableRound"
+  | "valetChest"
   | "dressForm"
   | "laundryBasket"
   | "steamer"

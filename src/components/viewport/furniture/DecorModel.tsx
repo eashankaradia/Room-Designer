@@ -14,6 +14,8 @@ import { Books, type Book } from "./books";
 import { Candles, Flowers, FruitBowl, Ornament, Vase } from "./ornaments";
 import { GamesConsole, Radio, RecordPlayer, SmartSpeaker, Soundbar, Speaker } from "./techModels";
 import { AirPurifier, MantelClock, PortableProjector, ProjectorBox, RobotVacuum, TowerFan, WifiRouter } from "./homeTech";
+import { isLittleBox } from "@/lib/furniture/littleBoxes";
+import { LittleBoxModel } from "./littleBoxes/LittleBoxModel";
 import { SmallModel } from "./household/HouseholdModel";
 import { useGlowBoost, usePieceOn } from "./Powered";
 import { paddedGeometry } from "./upholstery";
@@ -380,7 +382,9 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
   const d = p.depthCm;
   const h = p.heightCm;
   const a = { w, d, h, m, x };
-  switch (p.params.decor) {
+  const { decor } = p.params;
+  if (isLittleBox(decor)) return <LittleBoxModel p={p} m={m} kind={decor} />;
+  switch (decor) {
     case "gamesConsole":
       return <GamesConsole {...a} />;
     case "soundbar":
@@ -446,12 +450,12 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
     case "makeupOrganiser":
     case "vanityMirror":
     case "hairDryer":
-      return <DressingModel p={p} m={m} accessory={p.params.decor} />;
+      return <DressingModel p={p} m={m} accessory={decor} />;
     case "vase":
     case undefined:
       return <Vase w={w} d={d} h={h} m={m.main} shape={p.params.vaseShape} />;
     default:
       // kitchen, bathroom, desk, pets, games and Christmas
-      return <SmallModel p={p} m={m} kind={p.params.decor} />;
+      return <SmallModel p={p} m={m} kind={decor} />;
   }
 }
