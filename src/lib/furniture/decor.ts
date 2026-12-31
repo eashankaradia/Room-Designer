@@ -1,4 +1,5 @@
 import type { DecorKind, FurniturePlacement, ProceduralParams } from "../types";
+import { CANDLE_KINDS } from "./ornaments";
 
 /**
  * Home items: the small things that make a room lived in (a record player on
@@ -8,13 +9,14 @@ import type { DecorKind, FurniturePlacement, ProceduralParams } from "../types";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "tech" | "music" | "books" | "decor" | "boxes" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing";
+export type DecorGroup = "tech" | "music" | "books" | "candles" | "decor" | "boxes" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
   tech: "Tech",
   music: "Music",
   books: "Books and photos",
-  decor: "Vases, candles and clocks",
+  candles: "Candles",
+  decor: "Vases, ornaments and clocks",
   boxes: "Little boxes and trays",
   soft: "Throws and baskets",
   kitchen: "On the kitchen worktop and table",
@@ -69,7 +71,7 @@ export const DECOR: DecorPreset[] = [
   { kind: "vase", name: "Vase", group: "decor", widthCm: 20, depthCm: 20, heightCm: 35, color: "#b49a7d", accentColor: "#b49a7d", round: true },
   { kind: "ornament", name: "Ornament (sculpture)", group: "decor", widthCm: 22, depthCm: 10, heightCm: 21, color: "#e2dacb", accentColor: "#b9a67c" },
   { kind: "flowers", name: "Vase of flowers", group: "decor", widthCm: 30, depthCm: 30, heightCm: 50, color: "#e8e4dc", accentColor: "#e7a3a8", round: true },
-  { kind: "candles", name: "Three candles", group: "decor", widthCm: 26, depthCm: 10, heightCm: 20, color: "#f2ede2", accentColor: "#b9a67c" },
+  { kind: "candles", name: "Three candles", group: "candles", widthCm: 26, depthCm: 10, heightCm: 20, color: "#f2ede2", accentColor: "#b9a67c" },
   { kind: "bowl", name: "Fruit bowl", group: "decor", widthCm: 30, depthCm: 30, heightCm: 12, color: "#c7b49b", accentColor: "#d4a04a", round: true },
   { kind: "clock", name: "Mantel clock", group: "decor", widthCm: 22, depthCm: 7, heightCm: 22, color: "#2d2a27", accentColor: "#f4f1ea" },
   // little boxes to stand on furniture and shelves (lib/furniture/littleBoxes.ts)
@@ -176,7 +178,7 @@ export const DECOR_BY_KIND = Object.fromEntries(DECOR.map((d) => [d.kind, d])) a
 
 /** Presets for the catalogue. The plain vase keeps its old id so saved designs and tests still find it. */
 export function decorPresets() {
-  return DECOR.map((d) => {
+  const items = DECOR.map((d) => {
     const params: ProceduralParams = { decor: d.kind, ...(d.round ? { shape: "round" as const } : {}), ...(d.kind === "portableProjector" ? { on: true } : {}) };
     return {
       id: d.kind === "vase" ? "vase" : `decor-${d.kind}`,
@@ -192,6 +194,18 @@ export function decorPresets() {
       ...(d.finish ? { finish: d.finish } : {}),
     };
   });
+  // every other design of candle, listed by itself beside the three pillars
+  const candles = CANDLE_KINDS.filter((c) => c.value !== "pillars").map((c) => ({
+    id: `candles-${c.value}`,
+    name: c.label,
+    category: "decoration" as const,
+    ...c.size,
+    elevationCm: 0,
+    color: c.color,
+    accentColor: c.accentColor,
+    params: { decor: "candles", candleKind: c.value, ...(c.round ? { shape: "round" } : {}) } as ProceduralParams,
+  }));
+  return [...items, ...candles];
 }
 
 const NAME_HINTS: Array<[RegExp, DecorKind]> = [
