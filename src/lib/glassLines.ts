@@ -1,3 +1,4 @@
+import { doorPanes } from "./realisticLight";
 import type { ArchitecturalFeature, BayWindowFeature, DoorFeature, GlassLinePattern, GlassLines, WindowFeature } from "./types";
 
 /**
@@ -160,7 +161,10 @@ export function withLines(f: GlazedFeature, lines: GlassLines | undefined): Part
 
 /** About how big each framed piece of glass is. */
 export function glassSize(f: GlazedFeature): { w: number; h: number } {
-  if (f.type === "door") return { w: (f.widthCm / Math.max(1, f.leaves)) * 0.6, h: f.heightCm * 0.4 };
+  if (f.type === "door") {
+    const [pane] = doorPanes(f.glazing, f.widthCm / Math.max(1, f.leaves), f.heightCm);
+    return pane ? { w: pane.x1 - pane.x0, h: pane.y1 - pane.y0 } : { w: 1, h: 1 };
+  }
   if (f.type === "bayWindow") return { w: Math.max(30, (f.widthCm - 2 * f.projectionCm) / 2 - 10), h: (f.opens === "sash" ? f.heightCm / 2 : f.heightCm) - 14 };
   const glassDoor = f.style === "frenchDoors" || f.style === "slidingDoors";
   const n = glassDoor ? (f.leaves ?? 2) : Math.max(1, f.paneColumns) / paneBars(f).across;

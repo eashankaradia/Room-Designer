@@ -542,6 +542,8 @@ export interface DoorFeature extends FeatureBase {
   /** What that glass is like. Missing means clear. */
   glass?: GlassKind;
   lines?: GlassLines;
+  /** Its letter box, bell and so on (see lib/doorFittings.ts). */
+  fittings?: DoorFittings;
   /** A front or back door: daylight comes in through its glass. Missing means it leads into the house. */
   leadsOutside?: boolean;
   /** Set on a shared door that opens onto a garden, so its glass still lets daylight in. */
@@ -551,7 +553,23 @@ export interface DoorFeature extends FeatureBase {
 }
 
 export type DoorDesign = "two" | "four" | "six" | "shaker" | "ladder" | "boarded" | "flush";
-export type DoorHandleKind = "lever" | "knob" | "pull";
+export type DoorHandleKind = "lever" | "knob" | "pull" | "plate" | "longBar";
+/** What is on and beside a front door, on the side that faces outdoors. */
+export interface DoorFittings {
+  /** Where letters go: a flap across the door, one upright by the handle, or a box on the wall. */
+  post?: "middle" | "low" | "upright" | "box";
+  bell?: "video" | "videoSlim" | "push";
+  /** Which side of the door the bell is on, seen from outdoors. Missing means by the handle. */
+  bellSide?: "left" | "right";
+  knocker?: "ring" | "bar" | "urn";
+  peephole?: boolean;
+  lock?: "latch" | "keypad";
+  /** The house number, such as 12A. */
+  number?: string;
+  /** Missing means figures on the door. */
+  numberAt?: "door" | "wall" | "plaque";
+  kickPlate?: boolean;
+}
 /** The metal of door and window handles. */
 export type FittingFinish = "nickel" | "chrome" | "brass" | "bronze" | "blackMetal";
 /** How a window opens: on hinges, two halves that slide past each other, or not at all. */
@@ -569,7 +587,7 @@ export interface GarageDoor {
   windows?: boolean;
 }
 
-export type DoorGlazing = "none" | "top" | "half" | "full" | "strip";
+export type DoorGlazing = "none" | "top" | "half" | "full" | "strip" | "pairTop" | "pair" | "pairLong" | "squares" | "slots";
 
 /** What a glazed opening is: a window, glass doors, or a fixed glass wall. */
 export type GlazingStyle = "window" | "frenchDoors" | "slidingDoors" | "glassWall";
@@ -1169,6 +1187,8 @@ export interface ProceduralParams {
   vaseShape?: VaseShape;
   flowerKind?: FlowerKind;
   candleKind?: CandleKind;
+  /** Candles that stand in a row: how many. */
+  candleCount?: number;
   ornament?: OrnamentKind;
   bowlFill?: BowlFill;
   /** Books: how a row of them stands, and how many are in a stack. */
@@ -1866,7 +1886,25 @@ export type PlantSize = "small" | "medium" | "tall";
 export type PotStyle = "cylinder" | "tapered" | "ribbed" | "rounded" | "square" | "footed" | "terracotta" | "basket" | "bowl" | "tray";
 export type VaseShape = "classic" | "bottle" | "cylinder" | "globe" | "urn" | "ribbed";
 export type FlowerKind = "roses" | "tulips" | "daisies" | "eucalyptus" | "pampas";
-export type CandleKind = "pillars" | "dinner" | "jars" | "tealights";
+export type CandleKind =
+  | "pillars"
+  | "dinner"
+  | "jars"
+  | "tealights"
+  | "single"
+  | "cluster"
+  | "twisted"
+  | "bubble"
+  | "threeWick"
+  | "tins"
+  | "hurricane"
+  | "lantern"
+  | "floorLanterns"
+  | "candelabra"
+  | "chamberstick"
+  | "floating"
+  | "tealightBlock"
+  | "wreath";
 export type OrnamentKind = "knot" | "arches" | "stones" | "birds" | "ball";
 export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
 /** A row of books: all upright, leaning here and there, or with a few lying flat among them. */

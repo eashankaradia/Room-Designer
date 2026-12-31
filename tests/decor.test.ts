@@ -17,7 +17,7 @@ const add = (r: Room, id: string, patch: Partial<FurniturePlacement> = {}) => {
 describe("home items", () => {
   it("lists every home item in the Add menu, the plain vase under its old id", () => {
     const decor = FURNITURE_PRESETS.filter((p) => p.category === "decoration");
-    expect(decor.map((p) => p.params.decor)).toEqual(DECOR.map((d) => d.kind));
+    expect(decor.filter((p) => !p.params.candleKind).map((p) => p.params.decor)).toEqual(DECOR.map((d) => d.kind));
     expect(PRESETS.find((p) => p.id === "vase")?.params.decor).toBe("vase");
     expect(PRESETS.find((p) => p.id === "decor-recordPlayer")?.name).toBe("Record player");
   });

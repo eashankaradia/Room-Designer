@@ -53,12 +53,32 @@ export interface Aperture {
 }
 
 /** Where the glass sits in a door leaf, as fractions of the leaf (matches the 3D model). */
-export const DOOR_GLASS: Record<Exclude<DoorGlazing, "none">, { w: number; y0: number; y1: number }> = {
+export const DOOR_GLASS: Record<Exclude<DoorGlazing, "none">, { w: number; y0: number; y1: number; across?: number; down?: number; gap?: number }> = {
   top: { w: 0.68, y0: 0.66, y1: 0.9 },
   half: { w: 0.68, y0: 0.5, y1: 0.9 },
   full: { w: 0.68, y0: 0.12, y1: 0.9 },
   strip: { w: 0.18, y0: 0.14, y1: 0.88 },
+  pairTop: { w: 0.68, y0: 0.66, y1: 0.9, across: 2 },
+  pair: { w: 0.68, y0: 0.5, y1: 0.9, across: 2 },
+  pairLong: { w: 0.68, y0: 0.12, y1: 0.9, across: 2 },
+  squares: { w: 0.24, y0: 0.44, y1: 0.9, down: 3, gap: 0.08 },
+  slots: { w: 0.52, y0: 0.32, y1: 0.89, down: 4, gap: 0.12 },
 };
+/** Width of the upright between two panels or panes side by side in a door, whose panels are `wide` across together. */
+export const muntinCm = (wide: number) => Math.min(9, wide * 0.18);
+
+/** The panes in a door leaf this big: x from its middle, y from its foot. */
+export function doorPanes(glazing: DoorGlazing | undefined, width: number, height: number): Rect[] {
+  if (!glazing || glazing === "none") return [];
+  const { w, y0, y1, across = 1, down = 1, gap = 0 } = DOOR_GLASS[glazing];
+  const wide = width * w;
+  const [bar, cw, ch] = [muntinCm(wide), (wide - muntinCm(wide) * (across - 1)) / across, (y1 - y0 - gap * (down - 1)) / down];
+  return Array.from({ length: across * down }, (_, n) => {
+    const [i, j] = [n % across, Math.floor(n / across)];
+    const [x, y] = [-wide / 2 + i * (cw + bar), y0 + j * (ch + gap)];
+    return { x0: x, x1: x + cw, y0: y * height, y1: (y + ch) * height };
+  });
+}
 
 const BLINDS = new Set(["roman", "roller", "venetian", "pleated"]);
 function closesFrom(d: WindowDressing | undefined): Aperture["closesFrom"] {
@@ -82,13 +102,19 @@ export function apertures(room: Pick<Room, "features"> & Partial<Pick<Room, "cei
       // only a front or back door lets daylight in; a door into the rest of the house doesn't
       // leaves as the 3D model builds them: inside the lining, split evenly
       const lining = 3;
-      const g = DOOR_GLASS[f.glazing];
       const leafW = (f.widthCm - 2 * lining) / f.leaves;
       const leafH = f.heightCm - lining - 1;
       for (let i = 0; i < f.leaves; i++) {
         const cx = f.offsetCm + lining + leafW * (i + 0.5);
-        const half = (leafW * g.w) / 2;
-        out.push({ featureId: f.id, kind: "door", wall: f.wall, rect: { x0: cx - half, x1: cx + half, y0: f.elevationCm + 1 + leafH * g.y0, y1: f.elevationCm + 1 + leafH * g.y1 }, ...letIn(1, f.glass), closesFrom: null });
+        const panes = doorPanes(f.glazing, leafW, leafH);
+        const y = f.elevationCm + 1;
+        const push = (r: Rect, share: number) => out.push({ featureId: f.id, kind: "door", wall: f.wall, rect: { x0: cx + r.x0, x1: cx + r.x1, y0: y + r.y0, y1: y + r.y1 }, ...letIn(share, f.glass), closesFrom: null });
+        if (panes.length < 3) panes.forEach((r) => push(r, 1));
+        // each of these is a light of its own, so many small panes shine as one, dimmed by the door between them
+        else {
+          const all = { x0: panes[0].x0, x1: panes[0].x1, y0: panes[0].y0, y1: panes[panes.length - 1].y1 };
+          push(all, panes.reduce((sum, r) => sum + r.y1 - r.y0, 0) / (all.y1 - all.y0));
+        }
       }
     }
   }
