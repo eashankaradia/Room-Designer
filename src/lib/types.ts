@@ -1162,6 +1162,8 @@ export interface ProceduralParams {
   vaseShape?: VaseShape;
   flowerKind?: FlowerKind;
   candleKind?: CandleKind;
+  /** Candles that stand in a row: how many. */
+  candleCount?: number;
   ornament?: OrnamentKind;
   bowlFill?: BowlFill;
   /** Books: how a row of them stands, and how many are in a stack. */
@@ -1859,7 +1861,25 @@ export type PlantSize = "small" | "medium" | "tall";
 export type PotStyle = "cylinder" | "tapered" | "ribbed" | "rounded" | "square" | "footed" | "terracotta" | "basket" | "bowl" | "tray";
 export type VaseShape = "classic" | "bottle" | "cylinder" | "globe" | "urn" | "ribbed";
 export type FlowerKind = "roses" | "tulips" | "daisies" | "eucalyptus" | "pampas";
-export type CandleKind = "pillars" | "dinner" | "jars" | "tealights";
+export type CandleKind =
+  | "pillars"
+  | "dinner"
+  | "jars"
+  | "tealights"
+  | "single"
+  | "cluster"
+  | "twisted"
+  | "bubble"
+  | "threeWick"
+  | "tins"
+  | "hurricane"
+  | "lantern"
+  | "floorLanterns"
+  | "candelabra"
+  | "chamberstick"
+  | "floating"
+  | "tealightBlock"
+  | "wreath";
 export type OrnamentKind = "knot" | "arches" | "stones" | "birds" | "ball";
 export type BowlFill = "mixed" | "apples" | "lemons" | "empty";
 /** A row of books: all upright, leaning here and there, or with a few lying flat among them. */
