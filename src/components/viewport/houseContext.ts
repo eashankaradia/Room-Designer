@@ -48,6 +48,12 @@ export interface HouseRoomContextValue {
    * these of them stand back to back with the open room's, and are cut low so they never hide it.
    */
   floor?: ReadonlySet<WallId>;
+  /**
+   * The whole house has a few lights of its own, one for each room (see HouseLamps). Lamps, screens and
+   * mirrors look lit but throw no light: every light in a scene is worked out for every spot of the
+   * picture, and a furnished house has dozens, which made phones give up drawing it.
+   */
+  sharedLight?: boolean;
   /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
   still?: boolean;
 }
@@ -85,3 +91,10 @@ export const RoomRootContext = React.createContext<React.RefObject<THREE.Group |
 
 /** The room being drawn, for pieces that need to know about the whole room (a mirror's glow). */
 export const SceneRoomContext = React.createContext<Room | null>(null);
+
+/** Whether a light for each room stands in for its lamps, screens and mirrors (see `sharedLight` and WholeFloorContext). */
+export function useSharedLight(): boolean {
+  const house = React.useContext(HouseRoomContext);
+  const floor = React.useContext(WholeFloorContext);
+  return !!floor || !!house?.sharedLight;
+}

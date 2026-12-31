@@ -12,7 +12,7 @@ import { emittersOf } from "@/lib/lightMap";
 import { imagesEach, mirrorCount, mirrorGlow, type MirrorImage, type MirrorPose } from "@/lib/mirrorGlow";
 import { archShare, outlineOf, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { OUTDOOR_GROUND, useSceneLighting } from "../lightingContext";
-import { RoomRootContext, SceneRoomContext, useHouseRoom, useWholeFloor } from "../houseContext";
+import { RoomRootContext, SceneRoomContext, useHouseRoom, useSharedLight } from "../houseContext";
 import { GLASS_SHADER, addMirror, beginMirrorFrame } from "../mirrorPass";
 import { drawFrames } from "../redraw";
 import { useViewProgress } from "../progress";
@@ -200,9 +200,8 @@ function MirrorBounce({ w, h, shape }: { w: number; h: number; shape: MirrorShap
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const room = React.useContext(SceneRoomContext);
   const house = useHouseRoom();
-  // a whole floor has a few lights of its own
-  const floor = useWholeFloor();
-  if (floor) return null;
+  const shared = useSharedLight();
+  if (shared) return null;
   if (realistic && room && !house) return <RealisticMirrorGlow w={w} h={h} shape={shape} />;
   return <ViewMirrorBounce w={w} h={h} shape={shape} />;
 }

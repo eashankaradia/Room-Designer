@@ -61,7 +61,6 @@ export const GLASS_KINDS: Array<{ value: GlassKind | "clear"; label: string }> =
   { value: "clear", label: "Clear" },
   { value: "tinted", label: "Tinted" },
   { value: "frosted", label: "Frosted" },
-  { value: "leaded", label: "Leaded" },
 ];
 /** The share of the light through clear glass that this kind lets in. */
 export const glassLets = (g: GlassKind | undefined) => (g === "tinted" ? 0.55 : g === "frosted" ? 0.88 : g === "leaded" ? 0.92 : 1);

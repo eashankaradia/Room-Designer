@@ -2,7 +2,7 @@
 // how many lights there are, and that opening another of its rooms builds next to no shaders.
 // Usage: node tests/e2e/whole-floor-furnished.mjs [baseUrl]
 import { chromium } from "playwright-core";
-import { kitchenHome, toView } from "./helpers.mjs";
+import { kitchenHome } from "./helpers.mjs";
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/opt/pw-browsers/chromium", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"] });
@@ -55,15 +55,14 @@ await page.evaluate(() => {
 await page.reload();
 const canvas = page.getByTestId("viewport-canvas").locator("canvas");
 await canvas.waitFor();
-/** Until nothing has been built for two seconds and the page answers at once. */
-const quiet = async (most = 100000) => {
+/** Until nothing has been built for two seconds (screens that are on keep the picture moving). */
+const quiet = async (most = 60000) => {
   const from = Date.now();
   let last = -1;
   let since = Date.now();
   while (Date.now() - from < most) {
-    const asked = Date.now();
     const [made, busy] = await page.evaluate(() => [window.made, !!document.querySelector('[data-testid="view-progress"][aria-hidden="false"]')]);
-    if (made !== last || busy || Date.now() - asked > 250) {
+    if (made !== last || busy) {
       last = made;
       since = Date.now();
     } else if (Date.now() - since > 2000) break;

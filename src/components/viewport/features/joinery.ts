@@ -2,7 +2,9 @@ import * as React from "react";
 import * as THREE from "three";
 import { DOOR_PANELS, FLAT_PANELS } from "@/lib/joineryChoices";
 import { DOOR_GLASS } from "@/lib/realisticLight";
-import type { DoorDesign, DoorGlazing, DoorHandleKind, WindowOpening } from "@/lib/types";
+import { panesPerSash } from "@/lib/glassLines";
+import type { DoorDesign, DoorGlazing, DoorHandleKind, GlassLines, WindowOpening } from "@/lib/types";
+import { drawLines } from "./glassLines";
 
 /* Shaped timber, metal and cloth parts, gathered into one mesh per material. All in cm. */
 
@@ -270,35 +272,15 @@ export interface PaneGrid {
   rows: number;
   /** How much wider the bars are than usual. */
   heft?: number;
-  leaded?: boolean;
-}
-
-/** Strips of lead in a lattice of diamonds, a little proud of the glass on both faces. */
-export function leads(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number) {
-  const [w, h] = [x1 - x0, y1 - y0];
-  if (w < 4 || h < 4) return;
-  // whole diamonds, about 13 by 19 cm
-  const [dx, dy] = [w / Math.max(1, Math.round(w / 13)), h / Math.max(1, Math.round(h / 19))];
-  const slope = dy / dx;
-  const half = (0.45 * Math.hypot(dx, dy)) / dx;
-  for (const up of [1, -1]) {
-    // lines y = up * slope * (x - x0) + c, one through every corner along the side
-    const [from, to] = up > 0 ? [y0 - slope * w, y1] : [y0, y1 + slope * w];
-    for (let c = from + dy; c < to - dy / 2; c += dy) {
-      const y = (x: number) => up * slope * (x - x0) + c;
-      const xs = [y0, y1].map((v) => x0 + (v - c) / (up * slope)).sort((a, b) => a - b);
-      const [a, b] = [Math.max(x0, xs[0]), Math.min(x1, xs[1])];
-      if (b - a > 0.5) k.bar("z", [[a, y(a) - half], [b, y(b) - half], [b, y(b) + half], [a, y(a) + half]], z - 0.35, z + 0.35);
-    }
-  }
+  /** Lines on the glass, instead of the bars its panes make. */
+  lines?: GlassLines;
 }
 
 /** How wide the timber round one sash is. */
 const SASH_CM = 4.2;
-const BAR_CM = 2.4;
 
 /** One framed piece of glass with its bars. Returns where the glass is. */
-export function sash(k: Record<"up" | "across" | "seal" | "lead", Kit>, x0: number, x1: number, y0: number, y1: number, z: number, depth: number, { columns, rows, heft = 1, leaded }: PaneGrid, wide = SASH_CM * heft) {
+export function sash(k: Record<"up" | "across" | "seal" | "lead", Kit>, x0: number, x1: number, y0: number, y1: number, z: number, depth: number, { columns, rows, heft = 1, lines }: PaneGrid, wide = SASH_CM * heft) {
   const w = Math.min(wide, (x1 - x0) * 0.2, (y1 - y0) * 0.2);
   k.up.round(x0, x1, y0, y1, sashSection(w, depth), { z, across: k.across });
   // the black seal the glass sits in
@@ -306,24 +288,9 @@ export function sash(k: Record<"up" | "across" | "seal" | "lead", Kit>, x0: numb
   k.seal.round(x0, x1, y0, y1, [[w - 0.1, -lip], [w - 0.1, lip], [w + 0.4, lip], [w + 0.4, -lip]], { z });
   const g = { x0: x0 + w, x1: x1 - w, y0: y0 + w, y1: y1 - w };
   const h = depth / 2 - 0.7;
-  const bar = (at: number, axis: "x" | "y", a: number, b: number, front: number) => {
-    const half = (BAR_CM * heft) / 2;
-    const s: P2[] = [[-half, -0.7], [-half, 0.7], [-half * 0.4, front], [half * 0.4, front], [half, 0.7], [half, -0.7], [half * 0.4, -front], [-half * 0.4, -front]];
-    (axis === "y" ? k.up : k.across).bar(axis, s.map(([u, v]): P2 => (axis === "y" ? [at + u, z + v] : [z + v, at + u])), a, b);
-  };
-  if (leaded) leads(k.lead, g.x0, g.x1, g.y0, g.y1, z);
-  for (let i = 1; i < columns; i++) bar(g.x0 + ((g.x1 - g.x0) * i) / columns, "y", g.y0 - 0.5, g.y1 + 0.5, h);
-  for (let i = 1; i < rows; i++) bar(g.y0 + ((g.y1 - g.y0) * i) / rows, "x", g.x0 - 0.5, g.x1 + 0.5, h - 0.08);
+  const panes = lines ?? (columns * rows > 1 ? { pattern: "grid" as const, across: columns, down: rows } : null);
+  if (panes) drawLines(k, g, z, panes, heft, h);
   return g;
-}
-
-/** Panes narrower than this share a sash with their neighbours, divided by slim bars. */
-const LEAST_SASH_CM = 36;
-
-/** How many columns of panes each opening part of a window has. */
-export function panesPerSash(widthCm: number, columns: number): number {
-  for (let k = 1; k < columns; k++) if (columns % k === 0 && (widthCm / columns) * k >= LEAST_SASH_CM) return k;
-  return columns;
 }
 
 export interface WindowShape {
@@ -340,10 +307,10 @@ export interface WindowShape {
   wood?: boolean;
   /** How much wider than usual the frame is (see heftOf). */
   heft?: number;
-  leaded?: boolean;
+  lines?: GlassLines;
 }
 
-const looksOf = (o: WindowShape) => ({ heft: o.heft ?? 1, leaded: o.leaded });
+const looksOf = (o: WindowShape) => ({ heft: o.heft ?? 1, lines: o.lines });
 
 /** A whole window. On hinges: sashes that stand a little proud of a fixed frame, with a handle each. Sliding: two sashes one behind the other. Fixed: only the frame. */
 export function windowParts(o: WindowShape, only: WindowPart = "all") {
@@ -574,7 +541,7 @@ export interface LeafShape {
   design: DoorDesign;
   handle: DoorHandleKind;
   wood: boolean;
-  leaded: boolean;
+  lines?: GlassLines;
 }
 
 /** Where the pane is in a door leaf centred on the origin, or null. */
@@ -599,7 +566,7 @@ export function leafParts(o: LeafShape) {
     if (!g && design === "boarded") boardedLeaf(k.up, width, height, depth);
     else if (!holes.length) k.up.box(-width / 2, width / 2, -height / 2, height / 2, -depth / 2, depth / 2, 0.12);
     else doorLeaf(k, width, height, depth, wide, holes);
-    if (g && o.leaded) leads(k.lead, g.x0, g.x1, g.y0, g.y1, 0);
+    if (g && o.lines) drawLines(k, g, 0, o.lines, 1, 1.3);
     const x = dir * (width / 2 - 6);
     const y = 99 - height / 2;
     for (const side of [-1, 1] as const) {

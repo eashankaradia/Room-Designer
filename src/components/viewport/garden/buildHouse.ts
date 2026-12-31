@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BalconyFeature, BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, FittingFinish, GlassKind, OpeningTrim, RailDress, SurfaceFinishId, WindowFeature } from "@/lib/types";
+import type { BalconyFeature, BayWindowFeature, DoorFeature, ExteriorDesign, ExteriorWall, FittingFinish, GlassKind, GlassLines, OpeningTrim, RailDress, SurfaceFinishId, WindowFeature } from "@/lib/types";
 import { isSeen, placeOf, stretchAt, stretchesOf } from "@/lib/exterior/design";
 import { completeWall } from "@/lib/exterior/walls";
 import type { OutsideRoom, OutsideWall } from "@/lib/garden/outside";
@@ -14,6 +14,7 @@ import { roofShadows, slopingRoofs } from "./buildRoof";
 import { band, canopyShadows, cornerStones, garageFront, plinth, sill, trimmings, type Ends } from "./buildTrim";
 import { openingRect, type Rect } from "@/lib/geometry/room";
 import { decomposeWall } from "@/lib/geometry/walls";
+import { linesOf } from "@/lib/glassLines";
 import { heftOf } from "@/lib/joineryChoices";
 import { surfaceFinish } from "@/lib/materials/surfaces";
 import { alcoveOf, BOX_CM, wallBackAt } from "@/lib/windowAlcove";
@@ -92,6 +93,7 @@ const madeOf = (f: { finish?: SurfaceFinishId; metal?: boolean }): MatName => (f
 const SEAL = ["rubber", "#2a2724"] as const;
 /** Weathered lead catches the sky. */
 const LEAD = ["metal", "#a3a9ab"] as const;
+const leadOf = (f: { lines?: GlassLines }): readonly [MatName, string] => (f.lines?.color ? ["plastic", f.lines.color] : LEAD);
 
 /** Parts shared with the room's side of a window or door (see features/joinery), as parts of the house. */
 type PartName = "up" | "across" | "seal" | "lead" | "metal";
@@ -110,9 +112,9 @@ function put(k: Kit, parts: Partial<Record<PartName, Shapes>>, mats: Partial<Rec
 /** A window as it is indoors, in front of a dark inside. z runs into the house from the brick's face at `face`. */
 function glazed(k: Kit, f: WindowFeature | BayWindowFeature, r: Rect, face: number, columns: number, rows: number, behind: Behind) {
   const fixed = f.type === "window" && f.style === "glassWall";
-  const shape: WindowShape = { ...r, z: face + 8, depth: 6, columns, rows, opens: fixed ? "fixed" : (f.opens ?? "casement"), wood: madeOf(f) === "wood", heft: heftOf(f), leaded: f.glass === "leaded" };
+  const shape: WindowShape = { ...r, z: face + 8, depth: 6, columns, rows, opens: fixed ? "fixed" : (f.opens ?? "casement"), wood: madeOf(f) === "wood", heft: heftOf(f), lines: linesOf(f) };
   const frame = [madeOf(f), f.frameColor] as const;
-  put(k, windowParts(shape), { up: frame, across: frame, seal: SEAL, lead: LEAD });
+  put(k, windowParts(shape), { up: frame, across: frame, seal: SEAL, lead: leadOf(f) });
   // the halves of a sash window stand one behind the other
   const { moving, still } = movingSashes(shape);
   for (const g of shape.opens === "sash" ? [...still, ...moving.map((m) => m.glass)] : [insetGlass(shape)]) k.box(paneFor(behind, f.glass), "#ffffff", g.x0, g.x1, g.y0, g.y1, g.z - 0.2, g.z + 0.2);
@@ -128,7 +130,7 @@ function glassDoors(k: Kit, f: WindowFeature, { x0, x1, y0, y1 }: Rect, face: nu
   const wide = LEAF_SASH[slides ? "slidingDoors" : "frenchDoors"] * heft;
   const lap = slides ? 4 : 0;
   const w = (x1 - x0 - 2 * fw + lap * (n - 1)) / n;
-  const grid = { columns: Math.max(1, Math.round(f.paneColumns)), rows: Math.max(1, Math.round(f.paneRows)), heft, leaded: f.glass === "leaded" };
+  const grid = { columns: Math.max(1, Math.round(f.paneColumns)), rows: Math.max(1, Math.round(f.paneRows)), heft, lines: linesOf(f) };
   const parts = withGrain(wood, kits("up", "across", "seal", "lead", "metal"), (p) => {
     p.up.round(x0, x1, y0, y1, [[0, -4], [0, 4], [fw, 4], [fw, -4]], { foot: true, z: face + 8, across: p.across });
     for (let i = 0; i < n; i++) {
@@ -140,7 +142,7 @@ function glassDoors(k: Kit, f: WindowFeature, { x0, x1, y0, y1 }: Rect, face: nu
     }
   });
   const frame = [madeOf(f), f.frameColor] as const;
-  put(k, parts, { up: frame, across: frame, seal: SEAL, lead: LEAD, metal: fittings(f.handleFinish) });
+  put(k, parts, { up: frame, across: frame, seal: SEAL, lead: leadOf(f), metal: fittings(f.handleFinish) });
 }
 
 const fittings = (finish: FittingFinish | undefined): readonly [MatName, string] => (finish && finish !== "nickel" ? [finish === "chrome" ? "chrome" : "metal", surfaceFinish(finish).swatch ?? NICKEL] : ["metal", NICKEL]);
@@ -159,7 +161,7 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
     if (f.style !== "frenchDoors" && f.style !== "slidingDoors") glazed(k, f, r, face, f.paneColumns, f.paneRows, behind);
     // open doors leave a clear way in
     else if (!isOpen(f)) glassDoors(k, f, r, face, behind);
-    const past = t.surround === "band" ? 12 : 4;
+    const past = t.surround === "none" ? 4 : t.surroundCm + 2;
     sill(k, t, wall, x0 - past, x1 + past, y0, face - 5, face + 6);
     return;
   }
@@ -177,10 +179,10 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
   const h = y1 - 6 - y0;
   for (let i = 0; i < leaves; i++) {
     const dir = leaves === 2 ? (i ? -1 : 1) : f.hinge === "left" ? 1 : -1;
-    const leaf: LeafShape = { width: w - 0.8, height: h - 1, depth: 4, dir, glazing: f.glazing ?? "none", design: f.design ?? "two", handle: f.handle ?? "lever", wood: madeOf(f) === "wood", leaded: f.glass === "leaded" };
+    const leaf: LeafShape = { width: w - 0.8, height: h - 1, depth: 4, dir, glazing: f.glazing ?? "none", design: f.design ?? "two", handle: f.handle ?? "lever", wood: madeOf(f) === "wood", lines: linesOf(f) };
     const [cx, cy, z] = [x0 + 6 + (i + 0.5) * w, y0 + 1 + (h - 1) / 2, face + 9];
     const made = [madeOf(f), f.color] as const;
-    put(k, leafParts(leaf), { up: made, across: made, lead: LEAD, metal: fittings(f.handleFinish) }, cx, cy, z);
+    put(k, leafParts(leaf), { up: made, across: made, lead: leadOf(f), metal: fittings(f.handleFinish) }, cx, cy, z);
     const g = leafGlass(leaf);
     if (g) k.box(paneFor(behind, f.glass), "#ffffff", cx + g.x0, cx + g.x1, cy + g.y0, cy + g.y1, z - 0.2, z + 0.2);
   }
@@ -274,6 +276,21 @@ function skin(w: OutsideWall, holes: Rect[], face: number, floor: number, [lo, h
   return g;
 }
 
+/** How much of the wall is clear on the left and right of an opening, up to a corner or the next opening. */
+function clearBeside(w: OutsideWall, f: { id: string; offsetCm: number; widthCm: number; elevationCm: number; heightCm: number }): [number, number] {
+  const [a, b, y0, y1] = [f.offsetCm, f.offsetCm + f.widthCm, f.elevationCm, f.elevationCm + f.heightCm];
+  const others = [
+    ...w.gaps.map((r) => ({ r, share: 1 })),
+    // two windows side by side have half of what is between them each
+    ...w.features.filter((x) => x.id !== f.id).map((x) => ({ r: openingRect(x)!, share: 0.5 })),
+    ...w.rails.map((x) => ({ r: openingRect(x)!, share: 1 })),
+  ].filter(({ r }) => r && r.y0 < y1 && r.y1 > y0);
+  return [
+    Math.min(a - w.x0, ...others.filter(({ r }) => r.x1 <= a + 1).map(({ r, share }) => (a - r.x1) * share)),
+    Math.min(w.x1 - b, ...others.filter(({ r }) => r.x0 >= b - 1).map(({ r, share }) => (r.x0 - b) * share)),
+  ].map((v) => Math.max(0, v)) as [number, number];
+}
+
 function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behind: Behind, ends: Ends): Kit | null {
   const floor = room.floor;
   const level = room.room.house.level;
@@ -301,7 +318,7 @@ function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behi
     else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look, trim, finish, behind);
     else {
       opening(k, f, face, trim, finish, behind);
-      trimmings(k, f, trim, finish, design, face, w.y1);
+      trimmings(k, f, trim, finish, design, face, w.y1, clearBeside(w, f));
     }
   }
   for (const f of w.rails) {

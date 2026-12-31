@@ -22,12 +22,13 @@ import { isOutside, placeOnLevel } from "../house";
 import { createGarage, createGarden, driveToMeet, type GarageInput, type GardenInput } from "../garden/garden";
 import { featureFootprint } from "../geometry/room";
 import { BESIDE_CM, clearSpot, evenSpacing, windowsOn } from "../geometry/wallSpace";
-import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
+import type { ArchitecturalFeature, Boundary, ExteriorDesign, ExteriorScheme, OpeningLook, InspirationPin, FloorPlanReference, FurniturePlacement, GlassLines, HousePlacement, MaterialScheme, Mockup, ProceduralParams, Product, Project, ReferencePhoto, Room, RoomLighting, SavedView, WallFinish, WallId, WindowFeature } from "../types";
 import { defaultRoomLighting, switchLights, isLight, lightOf } from "../lighting";
 import { createProject, createRoom, DEFAULT_PROJECT_NAME, type RoomInput } from "../defaults";
 import { reconcileSharedDoors, withoutShare, type ReconcileOptions } from "../sharedDoors";
 import { currentUserId } from "../cloud/me";
 import { useUIStore } from "./uiStore";
+import { withLines } from "../glassLines";
 import { settleTvWalls } from "../furniture/mediaWallTv";
 import { settleTvShelves } from "../furniture/tvPlaces";
 import { followSill, onSills } from "../windowAlcove";
@@ -75,6 +76,8 @@ export interface ProjectState {
   switchExterior: (projectId: string, id: string) => void;
   /** Give every window of the home the same look, in one step. */
   setOpenings: (projectId: string, look: Pick<WindowFeature, "frameColor" | "finish" | "metal" | "frame">) => void;
+  /** The same lines on the glass of every window. Doors keep theirs. */
+  setLines: (projectId: string, lines: GlassLines | undefined) => void;
   renameExterior: (projectId: string, id: string, name: string) => void;
   deleteExterior: (projectId: string, id: string) => void;
 
@@ -381,6 +384,14 @@ export const useProjectStore = create<ProjectState>()(
             rooms: s.rooms.map((r) =>
               r.projectId === projectId && r.features.some((f) => f.type === "window" || f.type === "bayWindow")
                 ? { ...r, features: r.features.map((f) => (f.type === "window" || f.type === "bayWindow" ? { ...f, ...look } : f)), updatedAt: stamp() }
+                : r,
+            ),
+          })),
+        setLines: (projectId, lines) =>
+          set((s) => ({
+            rooms: s.rooms.map((r) =>
+              r.projectId === projectId && r.features.some((f) => (f.type === "window" || f.type === "bayWindow") && !f.locked)
+                ? { ...r, features: r.features.map((f) => ((f.type === "window" || f.type === "bayWindow") && !f.locked ? ({ ...f, ...withLines(f, lines) } as typeof f) : f)), updatedAt: stamp() }
                 : r,
             ),
           })),

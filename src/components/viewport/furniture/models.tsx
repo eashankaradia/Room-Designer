@@ -67,7 +67,7 @@ import { useGlide } from "../motion";
 import { kitchenDesign } from "@/lib/furniture/kitchenware";
 import { showsLikely } from "@/lib/materials/likely";
 import { naturalMaterial, surfaceMaterial } from "../surfaceMaterials";
-import { SceneRoomContext, useHouseRoom, useWholeFloor } from "../houseContext";
+import { SceneRoomContext, useHouseRoom, useSharedLight } from "../houseContext";
 import { drapedByPiece, touching, type DrapedBox, type Hang } from "@/lib/drape";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CANDELA_TO_SCENE, TV_NITS, TV_PEAK_NITS, tvScreenIntensity, lightOf } from "@/lib/lighting";
@@ -724,7 +724,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
   const stand = (p.params.tvMount ?? "stand") === "stand";
   const on = !!p.params.tvOn;
   const house = useHouseRoom();
-  const floor = useWholeFloor();
+  const shared = useSharedLight();
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const live = useUIStore((s) => s.live);
   const light = React.useRef<THREE.RectAreaLight>(null);
@@ -768,7 +768,7 @@ function Television({ p, m }: { p: FurniturePlacement; m: Mats }) {
         shadow={false}
       />
       {/* a lit screen is a soft panel of light facing the room (area lights face -Z, so turn it round) */}
-      {!floor && (live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={rest} color="#dfe8ff" />}
+      {!shared && (live ? !house || house.lit : on || !house) && <rectAreaLight ref={light} userData={NO_EASE} position={[0, (panelY0 + h) / 2, zBack + panelT + 1]} rotation={[0, Math.PI, 0]} width={(w - 2) / 100} height={(h - panelY0 - 2) / 100} intensity={rest} color="#dfe8ff" />}
       </group>
       {arm ? (
         <TvArms p={p} m={m} />
