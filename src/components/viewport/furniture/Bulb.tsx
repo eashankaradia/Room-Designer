@@ -6,7 +6,7 @@ import type { FurniturePlacement } from "@/lib/types";
 import { styledSources, type LightSource } from "@/lib/furniture/lights";
 import { CANDELA_TO_SCENE, areaLuminance, effectiveLevel, kelvinToHex, lightOf, pointCandela, spotCandela } from "@/lib/lighting";
 import { useSceneLighting } from "../lightingContext";
-import { useHouseRoom } from "../houseContext";
+import { useHouseRoom, useWholeFloor } from "../houseContext";
 import { endFade, fade } from "../motion";
 import { useUIStore } from "@/lib/store/uiStore";
 
@@ -25,6 +25,7 @@ const FORWARD = new THREE.Vector3(0, 0, -1);
 export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource }) {
   const { room, shadowIds } = useSceneLighting();
   const house = useHouseRoom();
+  const floor = useWholeFloor();
   const live = useUIStore((s) => s.live);
   const light = lightOf(p);
   const set = effectiveLevel(p, room);
@@ -35,9 +36,11 @@ export function Bulb({ p, source }: { p: FurniturePlacement; source: LightSource
   React.useLayoutEffect(() => {
     if (spotRef.current && targetRef.current) spotRef.current.target = targetRef.current;
   });
+  // and so has a whole floor
+  if (floor) return null;
   // while the day plays, the whole house has a few lights of its own (HouseLamps)
   if (house && live && !house.lit) return null;
-  if (house && !house.floor && !live && (set <= 0 || light.lumens <= 0)) return null;
+  if (house && !live && (set <= 0 || light.lumens <= 0)) return null;
   const shadows = shadowIds.has(p.id) && !source.soft;
   const lumens = light.lumens * source.share;
   const { at, dir } = source;

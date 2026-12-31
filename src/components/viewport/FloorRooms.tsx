@@ -3,6 +3,9 @@
 import * as React from "react";
 import { useThree } from "@react-three/fiber";
 import type { Room } from "@/lib/types";
+import { HouseLamps } from "@/components/live/HouseLife";
+import { houseInRoom } from "@/lib/garden/outside";
+import { CM_PER_UNIT } from "@/lib/units";
 import { sameMoment } from "@/lib/doorways";
 import { drawnAt, wallsAgainst } from "@/lib/floorView";
 import { useUIStore, type Selection } from "@/lib/store/uiStore";
@@ -19,10 +22,22 @@ import { SceneLabel } from "./SceneLabel";
 export function FloorRooms({ open, floor }: { open: Room; floor: WholeFloor }) {
   return (
     <WholeFloorContext.Provider value={floor}>
+      <FloorLamps open={open} rooms={floor.rooms} />
       {floor.rooms.map((r) => <FloorRoom key={r.id} room={r.id === open.id ? open : r} open={open} />)}
     </WholeFloorContext.Provider>
   );
 }
+
+/** One light for each room with lamps, placed from the middle of the open one. */
+function FloorLamps({ open, rooms }: { open: Room; rooms: Room[] }) {
+  const at = houseInRoom(open);
+  return (
+    <group position={[(at.x - open.lengthCm / 2) / CM_PER_UNIT, 0, (at.z - open.widthCm / 2) / CM_PER_UNIT]} rotation={[0, (at.turnDeg * Math.PI) / 180, 0]}>
+      <HouseLamps rooms={rooms} storeys={NO_STOREYS} floor={open.house.level} />
+    </group>
+  );
+}
+const NO_STOREYS = new Map<number, number>();
 
 const noop = () => {};
 
