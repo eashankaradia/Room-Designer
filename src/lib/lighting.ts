@@ -139,6 +139,11 @@ export const LAMP_META: Record<LampKind, { label: string; overhead: boolean; lum
   pergolaLight: { label: "Pergola light", overhead: false, lumens: 400, kelvin: 2400 },
   canopy: { label: "Outdoor ceiling light", overhead: false, lumens: 500, kelvin: 2700, beamDeg: 80, tiltDeg: 0 },
   stringLights: { label: "String lights", overhead: false, lumens: 450, kelvin: 2300 },
+  floodlight: { label: "Security light", overhead: false, lumens: 2000, kelvin: 4000, beamDeg: 110, tiltDeg: 50 },
+  coachLight: { label: "Lantern on the wall", overhead: false, lumens: 450, kelvin: 2700 },
+  stepLight: { label: "Step light", overhead: false, lumens: 90, kelvin: 2700, beamDeg: 110 },
+  deckLight: { label: "Ground light", overhead: false, lumens: 80, kelvin: 2700, beamDeg: 90 },
+  lampPost: { label: "Lamp post", overhead: false, lumens: 900, kelvin: 2700 },
   firePit: { label: "Fire pit", overhead: false, lumens: 900, kelvin: 1900 },
 };
 

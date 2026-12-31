@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import { isViewOnly } from "./share/viewOnly";
+import { householdDef } from "./furniture/household";
 import type { DesignContent, FurniturePlacement, HousePlacement, Mockup, PieceOption, Room, RoomDesign } from "./types";
 import { currentUserId } from "./cloud/me";
 
@@ -205,9 +206,20 @@ export function inStarter(room: Room, productId: string): boolean {
 }
 
 /** Put a piece you own straight into the starter room, whichever design is open. */
-/** Staircases run floor to ceiling: keep every staircase in every design at the room's height. */
+/** Staircases and loft ladders run floor to ceiling, and what is fixed to the ceiling goes up and down with it, in every design. */
 export function fitStairsToCeiling(room: Room): Room {
-  const fit = (fs: FurniturePlacement[]) => (fs.some((f) => f.category === "staircase" && f.heightCm !== room.ceilingHeightCm) ? fs.map((f) => (f.category === "staircase" ? { ...f, heightCm: room.ceilingHeightCm } : f)) : fs);
+  const fitted = (f: FurniturePlacement): FurniturePlacement => {
+    const def = householdDef(f);
+    const tall = f.category === "staircase" || def?.toCeiling;
+    if (tall) return f.heightCm === room.ceilingHeightCm ? f : { ...f, heightCm: room.ceilingHeightCm };
+    if (!def?.onCeiling) return f;
+    const up = Math.max(0, room.ceilingHeightCm - f.heightCm);
+    return f.elevationCm === up ? f : { ...f, elevationCm: up };
+  };
+  const fit = (fs: FurniturePlacement[]) => {
+    const next = fs.map(fitted);
+    return next.some((f, i) => f !== fs[i]) ? next : fs;
+  };
   return { ...room, furniture: fit(room.furniture), designs: room.designs.map((d) => ({ ...d, furniture: fit(d.furniture) })) };
 }
 

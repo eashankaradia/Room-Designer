@@ -1,4 +1,4 @@
-import { gardenLampPresets } from "../garden/lamps";
+import { WALL_LAMPS, gardenLampPresets } from "../garden/lamps";
 import { mediaWallPresets } from "./mediaWallDesigns";
 import { monitorSize } from "./screens";
 import { tvSize } from "./tvSize";
@@ -17,7 +17,7 @@ import { cabinetPresets } from "./cabinets";
 import { dressingPresets } from "./dressing";
 import { dressingTablePresets } from "./dressingTable";
 import { carPresets } from "./cars";
-import { householdPresets } from "./household";
+import { HOUSEHOLD_BY_KIND, householdDef, householdPresets } from "./household";
 import { garagePresets } from "./garage";
 import { gardenPresets, hangsOnFence } from "../garden/items";
 import { boundaryPresets } from "../garden/boundaries";
@@ -304,7 +304,7 @@ export function newLight(params: ProceduralParams): LightSettings {
 /** Goes on a wall rather than standing on the floor or hanging from the ceiling. */
 export function hangsOnWall(preset: Pick<FurniturePreset, "id" | "category" | "params">): boolean {
   const { lamp, mount, tvMount } = preset.params;
-  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || lamp === "fenceLight" || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
+  return (!!CATEGORY_META[preset.category].wallMounted && mount !== "leaning") || lamp === "wall" || lamp === "strip" || lamp === "picture" || WALL_LAMPS.has(lamp ?? "") || tvMount === "wall" || mount === "wall" || hangsOnFence(preset);
 }
 
 /** Create a placement from a preset, centred in the room (or offset so it doesn't stack). */
@@ -317,7 +317,8 @@ export function placementFromPreset(preset: FurniturePreset, room: Pick<Room, "l
   // hanging plants hang from the ceiling on their ropes
   if (preset.params.hanging) elevation = Math.max(0, room.ceilingHeightCm - preset.heightCm);
   // chimney hoods go up to the ceiling
-  const height = kitchenDesign(preset)?.toCeiling ? hoodHeight(elevation, room.ceilingHeightCm) : preset.heightCm;
+  const height = kitchenDesign(preset)?.toCeiling ? hoodHeight(elevation, room.ceilingHeightCm) : householdDef(preset)?.toCeiling ? room.ceilingHeightCm : preset.heightCm;
+  if (householdDef(preset)?.toCeiling) elevation = 0;
   const onWall = hangsOnWall(preset);
   const overhead = lamp === "pendant" || lamp === "ceiling" || lamp === "spot";
   // wall-mounted pieces start against the north wall, facing into the room; ceiling lights start in the middle
@@ -409,5 +410,5 @@ export const GARDEN_PRESETS = PRESETS.filter(isGardenPreset);
 /** Indoor kinds of piece that are at home in a garden too. */
 const OUTDOORS_TOO: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["plant", "person", "cushion", "car", "other"]);
 /** The generic pieces to offer in a room or a garden. */
-export const presetsFor = (garden: boolean): FurniturePreset[] => (garden ? [...GARDEN_PRESETS, ...FURNITURE_PRESETS.filter((p) => OUTDOORS_TOO.has(p.category))] : FURNITURE_PRESETS);
+export const presetsFor = (garden: boolean): FurniturePreset[] => (garden ? [...GARDEN_PRESETS, ...FURNITURE_PRESETS.filter((p) => OUTDOORS_TOO.has(p.category) || (p.params.household && HOUSEHOLD_BY_KIND[p.params.household]?.outdoors))] : FURNITURE_PRESETS);
 export const ARCHITECTURE_PRESETS = PRESETS.filter((p) => ARCHITECTURE_CATEGORIES.has(p.category));

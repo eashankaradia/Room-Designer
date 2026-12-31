@@ -30,6 +30,8 @@ import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
 import { architraveSection, DOOR_FRAME, hinge, hingeHeights, insetGlass, kits, LEAF_SASH, leafGlass, leafParts, movingSashes, nosed, plateLever, sash, useParts, windowParts, withGrain, type LeafShape, type MovingSash, type WindowShape } from "./joinery";
 import { useFittings, useGlass, useStrips, useTimber } from "./timber";
 import { linesOf } from "@/lib/glassLines";
+import { Parts } from "../furniture/dressing/DressingModel";
+import { buildHousehold } from "../furniture/household/buildHousehold";
 import { heftOf } from "@/lib/joineryChoices";
 import { WINDOW_OPEN, windowOpenness, windowOpens } from "@/lib/doorSwing";
 import { END_STRIP, type RoomMaterials, type WallMaterials } from "../materials";
@@ -854,35 +856,18 @@ function Structural({ feature: f, room, mats }: FeatureProps<StructuralFeature>)
 
 /* --------------------------------- Socket --------------------------------- */
 
+/** Switches and sockets that belong to the wall are drawn as the ones added as pieces are. */
 function Socket({ feature: f, mats }: FeatureProps<SocketFeature>) {
-  const x0 = f.offsetCm;
-  const x1 = x0 + f.widthCm;
-  const y0 = f.elevationCm;
-  const y1 = y0 + f.heightCm;
-  const cy = (y0 + y1) / 2;
-  const gangs = f.gangs;
-  const unitW = f.widthCm / gangs;
+  const { kind, gangs, widthCm, heightCm } = f;
+  const depthCm = 1.6;
+  const parts = React.useMemo(() => {
+    const household = kind === "switch" ? (gangs === 2 ? "lightSwitchDouble" : "lightSwitch") : kind === "data" ? "dataSocket" : gangs === 2 ? "plugSocketDouble" : "plugSocket";
+    return buildHousehold({ category: "household", params: { household }, widthCm, depthCm, heightCm });
+  }, [kind, gangs, widthCm, heightCm]);
+  const m = React.useMemo(() => ({ main: mats.plastic, accent: mats.whiteSatin, metal: mats.plastic, fabric: mats.plastic, white: mats.plastic }), [mats]);
   return (
-    <group>
-      <Box x0={x0} x1={x1} y0={y0} y1={y1} z0={0} z1={0.9} material={mats.plastic} castShadow={false} />
-      {Array.from({ length: gangs }, (_, g) => {
-        const gx = x0 + unitW * (g + 0.5);
-        if (f.kind === "switch") {
-          return <Box key={g} x0={gx - 1.4} x1={gx + 1.4} y0={cy - 2.2} y1={cy + 2.2} z0={0.9} z1={1.6} material={mats.whiteSatin} castShadow={false} />;
-        }
-        if (f.kind === "data") {
-          return <Box key={g} x0={gx - 0.9} x1={gx + 0.9} y0={cy - 0.8} y1={cy + 0.8} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />;
-        }
-        // UK BS1363 socket: earth pin slot at top, live/neutral below, and a rocker switch
-        return (
-          <group key={g}>
-            <Box x0={gx - 1.6} x1={gx - 1.1} y0={cy + 0.6} y1={cy + 2} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />
-            <Box x0={gx - 2.6} x1={gx - 1.8} y0={cy - 1.4} y1={cy - 0.9} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />
-            <Box x0={gx - 0.9} x1={gx - 0.1} y0={cy - 1.4} y1={cy - 0.9} z0={0.85} z1={0.95} material={mats.slot} castShadow={false} />
-            <Box x0={gx + 1.4} x1={gx + 2.6} y0={cy - 0.6} y1={cy + 1.2} z0={0.9} z1={1.3} material={mats.whiteSatin} castShadow={false} />
-          </group>
-        );
-      })}
+    <group position={[f.offsetCm + widthCm / 2, f.elevationCm, depthCm / 2]}>
+      <Parts parts={parts} m={m} />
     </group>
   );
 }

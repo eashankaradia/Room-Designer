@@ -8,6 +8,9 @@ import { AirVent, Bike, Bot, BrickWall, Camera, Droplets, Fan, Fence, FlameKindl
 import { Baby, CakeSlice, CarFront, Cat, ChefHat, Circle, Coffee, CookingPot, Dog, Dumbbell, Fish, Gift, Globe, Guitar, House, Key, Keyboard, PenTool, Piano, Printer, Scissors, Target, Tent, Utensils, Wine } from "lucide-react";
 import { Carrot, Cherry, Citrus, Grape, LeafyGreen, Rose, Shrub, TreePalm, Wheat } from "lucide-react";
 import { GARDEN_BY_KIND, type GardenGroup } from "@/lib/garden/items";
+import { HOUSEHOLD_BY_KIND, type HouseholdGroup } from "@/lib/furniture/household";
+import { isLightSwitch } from "@/lib/furniture/homeSystems";
+import { BellRing, Plug, Thermometer, ToggleRight } from "lucide-react";
 import type { PlantHeading } from "@/lib/garden/plants";
 import { boundaryDef } from "@/lib/garden/boundaries";
 import type { GardenKind } from "@/lib/types";
@@ -133,6 +136,11 @@ const GARDEN_ICONS: Partial<Record<GardenKind, React.ElementType>> = {
 };
 
 const DECOR_ICONS: Partial<Record<NonNullable<ProceduralParams["decor"]>, React.ElementType>> = {
+  smartHub: House,
+  indoorCamera: Camera,
+  energyDisplay: PlugZap,
+  airMonitor: Wind,
+  extensionLead: Plug,
   recordPlayer: Disc3,
   records: Library,
   speaker: Speaker,
@@ -237,6 +245,8 @@ const DRESSING_ICONS: Partial<Record<NonNullable<ProceduralParams["dressing"]>, 
   ironingBoard: Table,
 };
 
+/** Switches, heating and the smart home, by the heading they are under. */
+const SYSTEM_ICONS: Partial<Record<HouseholdGroup, React.ElementType>> = { electrics: PlugZap, heating: Thermometer, air: Fan, smart: BellRing, loft: DoorClosed, power: PlugZap };
 const HOUSEHOLD_ICONS: Partial<Record<NonNullable<ProceduralParams["household"]>, React.ElementType>> = {
   woodStove: FlameKindling,
   fireSurround: Flame,
@@ -383,7 +393,7 @@ export function FurnitureIcon({ category, params, className }: { category: Furni
   if (category === "appliance" && (params?.appliance === "microwave" || params?.appliance === "coffeeMachine" || params?.appliance === "kettle" || params?.appliance === "toaster")) Icon = Microwave;
   if (category === "appliance" && params?.kitchenDesign && (params.appliance === "coffeeMachine" || params.appliance === "kettle")) Icon = Coffee;
   if (category === "dressingRoom" && params?.dressing) Icon = DRESSING_ICONS[params.dressing] ?? Icon;
-  if (category === "household" && params?.household) Icon = HOUSEHOLD_ICONS[params.household] ?? Icon;
+  if (category === "household" && params?.household) Icon = HOUSEHOLD_ICONS[params.household] ?? (isLightSwitch({ category, params }) ? ToggleRight : SYSTEM_ICONS[HOUSEHOLD_BY_KIND[params.household]?.group]) ?? Icon;
   if (category === "garageStorage" && params?.garage) Icon = GARAGE_ICONS[params.garage] ?? Icon;
   if (category === "decoration" && params?.decor) Icon = DECOR_ICONS[params.decor] ?? Icon;
   if (category === "garden" && params?.garden) {

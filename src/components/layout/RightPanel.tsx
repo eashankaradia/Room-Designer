@@ -1034,7 +1034,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
         <Section title="Electrical">
           <div className="space-y-3">
             <Row label="Type">
-              <Segmented ariaLabel="Type" value={f.kind} onChange={(v) => !locked && s({ kind: v })} options={[{ value: "socket", label: "Socket" }, { value: "switch", label: "Switch" }, { value: "data", label: "Data" }]} />
+              <Segmented ariaLabel="Type" value={f.kind} onChange={(v) => !locked && s({ kind: v, ...(v === "switch" && f.elevationCm < 90 ? { elevationCm: 105 } : v !== "switch" && f.kind === "switch" && f.elevationCm === 105 ? { elevationCm: 45 } : {}) })} options={[{ value: "socket", label: "Socket" }, { value: "switch", label: "Switch" }, { value: "data", label: "Data" }]} />
             </Row>
             <Row label="Gangs">
               <Segmented ariaLabel="Gangs" value={String(f.gangs) as "1" | "2"} onChange={(v) => !locked && s({ gangs: Number(v) })} options={[{ value: "1", label: "Single" }, { value: "2", label: "Double" }]} />
