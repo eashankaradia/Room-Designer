@@ -72,19 +72,41 @@ const quiet = async (most = 60000) => {
 };
 await quiet(30000);
 await page.evaluate(() => void (window.lights = 0));
+const asked = Date.now();
 await page.getByRole("radio", { name: "Whole floor" }).click({ noWaitAfter: true });
-const took = await quiet();
+// its own shaders are asked for first
+await page.waitForFunction(() => window.lights > 0, null, { timeout: 60000 });
+const took = (Date.now() - asked) / 1000 + (await quiet());
 const { lights, made } = await page.evaluate(() => ({ lights: window.lights, made: window.made }));
 console.log(`   ${took.toFixed(1)} s to appear, ${lights} lights, ${made} shaders`);
 if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/furnished.png` });
 check(lights <= 9, `nine furnished rooms are lit by a light each at most (${lights})`);
+/** How long a picture takes, in ms. */
+const pace = () =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        const from = performance.now();
+        let n = 0;
+        const tick = () => (++n === 12 ? done(Math.round((performance.now() - from) / 12)) : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      }),
+  );
+console.log(`   ${await pace()} ms a picture`);
 const box = await canvas.boundingBox();
-// the middle room
-await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-const next = await quiet();
-const after = await page.evaluate(() => window.made);
-const now = await page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.activeRoomId);
-check(now === "r4", `the middle room opens (${next.toFixed(1)} s)`);
-check(after - made <= 12, `without building the shaders again (${after - made} new)`);
+const active = () => page.evaluate(() => JSON.parse(localStorage.getItem("room-designer:v1")).state.activeRoomId);
+const across = Math.min(box.width / 3, 120);
+/** Taps a room by how many rooms it is from the middle one. */
+const tap = async (dx) => {
+  const before = await page.evaluate(() => window.made);
+  await page.mouse.click(box.x + box.width / 2 + dx * across, box.y + box.height / 2);
+  const s = await quiet();
+  return { s, made: (await page.evaluate(() => window.made)) - before };
+};
+const first = await tap(0);
+check((await active()) === "r4", `the middle room opens (${first.s.toFixed(1)} s, ${first.made} shaders)`);
+const second = await tap(1);
+check((await active()) === "r5", `so does the one beside it (${second.s.toFixed(1)} s)`);
+check(second.made <= 4, `without building the shaders again (${second.made} new)`);
 check(errors.length === 0, `no errors on the page${errors.length ? `: ${errors[0].slice(0, 300)}` : ""}`);
 await browser.close();

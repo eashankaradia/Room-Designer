@@ -49,7 +49,8 @@ const room = async (id) => (await saved()).rooms.find((r) => r.id === id);
 const active = async () => (await saved()).activeRoomId;
 const settle = (ms = 1500) => page.waitForTimeout(ms);
 const shot = (name) => page.screenshot({ path: `${shots}/whole-floor-${phone ? "phone-" : ""}${process.env.ORTHO === "1" ? "ortho-" : ""}${name}.png` });
-const look = () => canvas.screenshot().then((b) => b.toString("base64"));
+// the picture alone: the labels and the hint say which room is open
+const look = () => canvas.screenshot({ style: "body * { visibility: hidden !important } canvas { visibility: visible !important }" }).then((b) => b.toString("base64"));
 const differs = (a, b) =>
   page.evaluate(async ([a, b]) => {
     const px = async (s) => {
@@ -91,7 +92,7 @@ if (!phone) check(await selected("Armchair").count(), "with the armchair selecte
 await page.keyboard.press("Escape");
 await settle(1500);
 const moved = await differs(still, await look());
-check(moved < 0.06, `without the view moving (${Math.round(moved * 100)}% of the picture changed)`);
+check(moved < 0.03, `without the view moving (${Math.round(moved * 100)}% of the picture changed)`);
 // the turned room: its table is at its middle
 await page.mouse.click(...at(512 + 175, 200));
 await settle(2500);
@@ -99,7 +100,7 @@ check((await active()) === "dining", "and the dining room, which is turned, open
 await page.keyboard.press("Escape");
 await settle(1500);
 const turned = await differs(still, await look());
-check(turned < 0.06, `still without the view moving (${Math.round(turned * 100)}%)`);
+check(turned < 0.03, `still without the view moving (${Math.round(turned * 100)}%)`);
 
 const drag = async (from, to) => {
   await page.mouse.move(...from);
