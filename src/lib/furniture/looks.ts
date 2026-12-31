@@ -1,6 +1,7 @@
 import { OUTDOOR_LAMPS } from "../garden/lamps";
 import { seesThrough } from "./wardrobe";
-import type { DoorHandle, DoorStyle, FurnitureCategory, FurniturePlacement, LegStyle, PartLook, ProceduralParams, SurfaceFinishId } from "../types";
+import { shadeOf } from "./shades";
+import type { DoorHandle, DoorStyle, FurnitureCategory, FurniturePlacement, LegStyle, PartLook, ProceduralParams, SurfaceFinishId, LampShadeStyle } from "../types";
 
 /**
  * Ready-made looks: one tap dresses any piece in a style. A look says what its
@@ -87,7 +88,10 @@ const EVERY_LEG: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["s
 
 type Input = Pick<FurniturePlacement, "category" | "params">;
 
-const madeOf = (f: Input) => (f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
+/** Metal and wooden lamp shades take the look's metal or wood. */
+const SHADE_STUFF: Partial<Record<LampShadeStyle, Stuff>> = { metalDome: "metal", petals: "paint", slatted: "wood", rattan: "wood", cage: "metal" };
+
+const madeOf = (f: Input) => (f.category === "lighting" ? ([SHADE_STUFF[shadeOf(f)?.id ?? "drum"] ?? "shade", "metal"] as [Stuff, Stuff]) : f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
 
 /** Whether a piece's main or second colour is on cloth, which has no shine to choose until it is made of something else. */
 export const isCloth = (f: Input, which: "main" | "accent") => /^(fabric|rug|shade)/.test(madeOf(f)?.[which === "main" ? 0 : 1] ?? (["cushion", "curtains"].includes(f.category) ? "fabric" : ""));
@@ -104,7 +108,9 @@ export function lookColours(f: Input, l: Look): [string, string] {
 /** What changes when a piece is given a look. Parts with colours of their own go back to matching, so the look is whole. */
 export function applyLook(f: Input, l: Look): Pick<FurniturePlacement, "color" | "accentColor" | "finish" | "params"> {
   const [a, b] = madeOf(f)!;
-  const main = l.stuff[a];
+  // glass and paper shades take the colour, and stay glass or paper
+  const shade = shadeOf(f);
+  const main = shade && ["Glass", "Paper and woven"].includes(shade.group) && a === "shade" ? { color: l.stuff[a].color, finish: shade.finish } : l.stuff[a];
   const accent = l.stuff[b];
   const params: ProceduralParams = { ...f.params, parts: undefined };
   // brick, stone and slabs stay stone whatever the rest is made of

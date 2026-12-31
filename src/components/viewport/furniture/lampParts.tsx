@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as THREE from "three";
 import type { ProceduralParams } from "@/lib/types";
+import { SpecialLampShade } from "./shades";
 import { Shape, block, drum, joined, smooth, tube, turned, type P2 } from "./shaping";
 
 /** The parts lights are made of: bulbs in their holders, hemmed fabric shades on wire frames, glass, metal hoods, ceiling roses and bases. */
@@ -38,8 +39,9 @@ export function BulbInHolder({ x = 0, y, z = 0, r, up = false, glass, metal, can
 /**
  * A lamp shade from y0 to y0 + h, open at both ends: fabric with a rolled hem
  * top and bottom, held by a ring and three wires. Globes and domes are glass.
+ * The rest are in shades.tsx; `solid` is what the metal ones are drawn in.
  */
-export function LampShade({ style, r, h, y0, m, metal }: { style: NonNullable<ProceduralParams["shade"]>; r: number; h: number; y0: number; m: THREE.Material; metal: THREE.Material }) {
+export function LampShade({ style, r, h, y0, m, solid, metal }: { style: NonNullable<ProceduralParams["shade"]>; r: number; h: number; y0: number; m: THREE.Material; solid: THREE.Material; metal: THREE.Material }) {
   if (style === "none") return null;
   if (style === "globe") {
     const gr = Math.min(r, h / 2);
@@ -68,6 +70,7 @@ export function LampShade({ style, r, h, y0, m, metal }: { style: NonNullable<Pr
       />
     );
   }
+  if (style !== "drum" && style !== "cone") return <SpecialLampShade style={style} r={r} h={h} y0={y0} lit={m} solid={solid} metal={metal} />;
   const top = style === "cone" ? r * 0.45 : r * 0.92;
   const hem = Math.min(0.9, h * 0.05);
   const at = (t: number, out: number): P2 => [r + (top - r) * t + out, y0 + h * t];
@@ -178,18 +181,29 @@ export function Standard({ r, h, m, x = 0, z = 0 }: { r: number; h: number; m: T
 }
 
 let shadeGlow: THREE.CanvasTexture | null = null;
+let leafGlow: THREE.CanvasTexture | null = null;
 /** How a lit shade looks: brightest level with its bulb, falling away to the hems. Laid on by height. */
 export function shadeGlowMap() {
   if (shadeGlow || typeof document === "undefined") return shadeGlow;
+  return (shadeGlow = glowMap([[0, 0.62], [0.05, 0.7], [0.2, 0.88], [0.45, 1], [0.65, 0.94], [0.85, 0.76], [0.95, 0.64], [1, 0.58]]));
+}
+
+/** How leaves and slats round a bulb look: bright where they are near it or behind another, only just lit at the outside. */
+export function leafGlowMap() {
+  if (leafGlow || typeof document === "undefined") return leafGlow;
+  return (leafGlow = glowMap([[0, 0.92], [0.35, 0.72], [0.7, 0.46], [1, 0.3]]));
+}
+
+function glowMap(levels: Array<[number, number]>) {
   const canvas = document.createElement("canvas");
   canvas.width = 4;
   canvas.height = 128;
   const c = canvas.getContext("2d")!;
   const g = c.createLinearGradient(0, 128, 0, 0);
-  for (const [t, v] of [[0, 0.62], [0.05, 0.7], [0.2, 0.88], [0.45, 1], [0.65, 0.94], [0.85, 0.76], [0.95, 0.64], [1, 0.58]]) g.addColorStop(t, `rgb(${v * 255},${v * 252},${v * 246})`);
+  for (const [t, v] of levels) g.addColorStop(t, `rgb(${v * 255},${v * 252},${v * 246})`);
   c.fillStyle = g;
   c.fillRect(0, 0, 4, 128);
-  shadeGlow = new THREE.CanvasTexture(canvas);
-  shadeGlow.colorSpace = THREE.SRGBColorSpace;
-  return shadeGlow;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }

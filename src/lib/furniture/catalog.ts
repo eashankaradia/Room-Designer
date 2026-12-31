@@ -6,6 +6,7 @@ import { hoodHeight, kitchenDesign, kitchenwarePresets } from "./kitchenware";
 import { nanoid } from "nanoid";
 import type { FurnitureCategory, FurniturePlacement, LightSettings, ProceduralParams, Room } from "../types";
 import { defaultLight, isLight, lampOf } from "../lighting";
+import { shadePresets } from "./shades";
 import { LIGHT_STYLES, lightStylePresets, litPicturePresets } from "./lights";
 import { plantPresets } from "./plants";
 import { decorPresets } from "./decor";
@@ -186,6 +187,7 @@ export const PRESETS: FurniturePreset[] = [
   { id: "lamp-strip", name: "LED strip", category: "lighting", widthCm: 200, depthCm: 2, heightCm: 1, elevationCm: 200, color: "#f7f5f0", accentColor: "#d8d8d8", params: { lamp: "strip", shade: "none" } },
   { id: "lamp-picture", name: "Picture light only", category: "lighting", widthCm: 35, depthCm: 18, heightCm: 10, elevationCm: 190, color: "#b8934f", accentColor: "#b8934f", params: { lamp: "picture", shade: "none" } },
   ...lightStylePresets(),
+  ...shadePresets(),
   { id: "mirror-leaning", name: "Leaning floor mirror", category: "mirror", widthCm: 60, depthCm: 25, heightCm: 170, color: "#2b2826", accentColor: "#2b2826", params: { shape: "rect", mount: "leaning" } },
   { id: "mirror-cabinet", name: "Bathroom mirror cabinet", category: "mirrorCabinet", widthCm: 60, depthCm: 15, heightCm: 70, elevationCm: 120, color: "#f4f2ee", accentColor: "#c0c0c0", params: { sections: 2 } },
   { id: "side-table", name: "Side table", category: "sideTable", widthCm: 45, depthCm: 45, heightCm: 52, color: OAK, accentColor: BLACK, params: { shape: "round", legs: "tapered" } },

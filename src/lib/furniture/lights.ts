@@ -1,6 +1,7 @@
 import type { FurniturePlacement, LightStyle, PictureLightFinish, ProceduralParams } from "../types";
 import type { FurniturePreset } from "./catalog";
 import type { LampKind } from "../lighting";
+import { shadeOf } from "./shades";
 import { OUTDOOR_LAMPS, gardenLampSources } from "../garden/lamps";
 import { dressingMirror, hasMirrorLights } from "./dressingTable";
 import { lightBarLayout } from "./screens";
@@ -137,6 +138,8 @@ const unit = (x: number, y: number, z: number): Vec3 => {
  */
 const SHADE_DOWN = 0.5;
 const OPEN_DOWN = 0.35;
+/** A metal shade lets nothing through its sides, but sending much more down leaves the walls dark. */
+const METAL_DOWN = 0.62;
 const PENDANT_BEAM_DEG = 80;
 const pendantSources = (glowY: number, beamY: number, down: number): LightSource[] => [
   { kind: "spot", at: [0, beamY, 0], dir: DOWN, share: down, beamDeg: PENDANT_BEAM_DEG },
@@ -232,8 +235,17 @@ export function styledSources(p: Pick<FurniturePlacement, "category" | "params" 
       const r = ringLayout(p);
       return [{ kind: "bar", at: [0, r.y, r.tube + 1], dir: unit(0, -0.35, 1), share: 1, widthCm: 2 * r.r }];
     }
-    default:
-      return p.params.lamp === "pendant" ? pendantSources(h * 0.35, h * 0.35, SHADE_DOWN) : null;
+    default: {
+      const solid = shadeOf(p)?.id === "metalDome";
+      if (p.params.lamp === "pendant") return pendantSources(h * 0.35, h * 0.35, solid ? METAL_DOWN : SHADE_DOWN);
+      if (!solid) return null;
+      // under a metal dome on a lamp: down in a wide pool, and what bounces off its white inside
+      const y = { table: h * 0.7, wall: h / 2, ceiling: h * 0.28 }[p.params.lamp as string] ?? h - Math.min(35, h * 0.22) / 2;
+      return [
+        { kind: "spot", at: [0, y, 0], dir: DOWN, share: METAL_DOWN, beamDeg: 120 },
+        { kind: "point", at: [0, y, 0], dir: DOWN, share: 1 - METAL_DOWN, soft: true },
+      ];
+    }
   }
 }
 

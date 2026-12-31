@@ -25,6 +25,8 @@ import { TV_PANEL_CM, armLines, tvOnArm, tvPose } from "@/lib/furniture/tvArm";
 import { cupboardDoor, stairLayout } from "@/lib/furniture/stairs";
 import { archOutline, type MirrorShape } from "@/lib/furniture/mirrorShape";
 import { frameDepthCm, hasFrame, usualFinish } from "@/lib/furniture/frames";
+import { shadeFinish, shadeOf } from "@/lib/furniture/shades";
+import { styledSources } from "@/lib/furniture/lights";
 import { MirrorGlass } from "./MirrorGlass";
 import { RugModel } from "./RugModel";
 import { PlantModel } from "./PlantModel";
@@ -35,7 +37,7 @@ import { WallArt } from "./WallArt";
 import { Bulb, StyledBulbs, useGlow } from "./Bulb";
 import { CASE_CM, TABLE_TOP_CM, dressingMirror, dressingTop, hasMirrorLights, tableDef } from "@/lib/furniture/dressingTable";
 import { DressingMirrorLights, PictureLight, StyledLamp } from "./StyledLamp";
-import { BulbInHolder, CeilingRose, LampBase, LampShade, Standard, shadeGlowMap } from "./lampParts";
+import { BulbInHolder, CeilingRose, LampBase, LampShade, Standard, leafGlowMap, shadeGlowMap } from "./lampParts";
 import { Shape, block, drum, tube, turned } from "./shaping";
 import { DecorModel } from "./DecorModel";
 import { LaptopModel, MonitorModel } from "./ComputerModel";
@@ -108,7 +110,7 @@ type Mats = {
 const clothPart = (id: string, category: FurniturePlacement["category"]) => ["cushions", "scatter", "throw"].includes(id) || (id === "back" && ["diningChair", "barStool", "officeChair"].includes(category));
 
 function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
-  const mainId = p.finish?.main ?? usualFinish(p);
+  const mainId = p.finish?.main ?? usualFinish(p) ?? shadeFinish(p);
   const accentId = p.finish?.accent;
   const framed = hasFrame(p);
   const mainPolish = p.finish?.mainPolish;
@@ -116,8 +118,10 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
   const own = p.params.parts;
   // shades are linen until another finish is picked; glass globes and domes are plain
   const shaded = p.category === "lighting" && p.params.lampStyle !== "flush";
-  const shade = p.params.shade ?? "drum";
-  const fabricShade = shaded && (!p.params.lampStyle || p.params.lampStyle === "tripod") && (shade === "drum" || shade === "cone");
+  const shade = shadeOf(p);
+  const fabricShade = shade?.group === "Fabric";
+  const solidShade = !!shade?.solid;
+  const openShade = !!shade?.open;
   const { category } = p;
   // with no finish chosen, seats and storage look like what they are most likely made of
   const likely = showsLikely(p.category) || p.params.decor === "throw";
@@ -158,13 +162,14 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
       wood: make(p.color, mainId, { roughness: 0.55 }),
       metal: make(p.accentColor, accentId, { roughness: 0.35, metalness: 0.8 }, accentPolish),
       white: new THREE.MeshStandardMaterial({ color: "#f3f0ea", roughness: 0.85 }),
-      glow: shadeMaterial(p.color, mainId ?? (fabricShade ? "linen" : undefined), { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, emissiveMap: shaded ? shadeGlowMap() : null, side: THREE.DoubleSide }),
+      // a metal shade is white inside, and that is all of it that glows
+      glow: shadeMaterial(solidShade ? "#f3efe6" : p.color, solidShade ? undefined : (mainId ?? (fabricShade ? "linen" : undefined)), { emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0, emissiveMap: openShade ? leafGlowMap() : shaded ? shadeGlowMap() : null, side: THREE.DoubleSide }),
       bulb: new THREE.MeshStandardMaterial({ color: "#fffaf0", roughness: 0.3, emissive: new THREE.Color("#ffe2b8"), emissiveIntensity: 0, userData: { bulb: true } }),
       mirror: new THREE.MeshStandardMaterial({ color: "#dfe5e6", roughness: 0.03, metalness: 1 }),
       soil: new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 1 }),
       leaf: new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.75, flatShading: true }),
     };
-  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade, framed]);
+  }, [p.color, p.accentColor, photo, mainId, accentId, mainPolish, accentPolish, likely, shaded, fabricShade, solidShade, openShade, framed]);
   React.useEffect(() => () => new Set(Object.values(mats)).forEach((m) => m.dispose()), [mats]);
   // handles are drawn in `metal` by every model, so theirs is swapped here
   return React.useMemo(() => ({ ...mats, metal: parts.handles ?? mats.metal, part: (id, fallback) => parts[id] ?? fallback }), [mats, parts]);
@@ -174,6 +179,8 @@ function useMats(p: FurniturePlacement, photo?: THREE.Texture | null): Mats {
 function shadeMaterial(color: string, id: SurfaceFinishId | undefined, glow: THREE.MeshStandardMaterialParameters) {
   const m = surfaceMaterial(color, id, { roughness: 0.9 });
   m.setValues(glow);
+  // seen through twice, front and back, and never hazy with its own light
+  if (id === "clearGlass") m.opacity = 0.2;
   m.userData.shade = true;
   return m;
 }
@@ -480,6 +487,8 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
 
   if (OUTDOOR_LAMPS.has(kind)) return <OutdoorLamp p={p} light={(at) => <Bulb p={p} source={{ kind: "point", at, dir: DOWN, share: 1 }} />} />;
   if (p.params.lampStyle || kind === "picture") return <StyledLamp p={p} m={m} ceilingCm={ceilingCm} />;
+  // pendants, and shades that keep their light in, say where it goes
+  const own = !!styledSources(p);
   if (kind === "spot") {
     const r = Math.min(w, d) / 2;
     return (
@@ -521,13 +530,13 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
           </>
         )}
         {kind === "ceiling" && <Shape id={`plate${h},${shadeR}`} make={() => drum(Math.min(10, shadeR * 0.6), h - canopyH, canopyH)} m={m.accent} />}
-        <LampShade style={shade} r={shadeR} h={shadeH} y0={0} m={m.glow} metal={m.metal} />
+        <LampShade style={shade} r={shadeR} h={shadeH} y0={0} m={m.glow} solid={m.main} metal={m.metal} />
         {/* the holder drops from the flex to the bulb */}
         <mesh position={[0, (h + shadeH * 0.45) / 2 + bulbR, 0]} material={m.metal}>
-          <cylinderGeometry args={[shade === "none" ? 1.4 : 0.35, shade === "none" ? 1.4 : 0.35, Math.max(0.5, h - shadeH * 0.45 - bulbR * 2), 16]} />
+          <cylinderGeometry args={[shade === "none" || shade === "cage" ? 1.4 : 0.35, shade === "none" || shade === "cage" ? 1.4 : 0.35, Math.max(0.5, h - shadeH * 0.45 - bulbR * 2), 16]} />
         </mesh>
         <BulbInHolder y={shadeH * 0.45} r={bulbR} glass={m.bulb} metal={m.metal} />
-        {kind === "pendant" ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />}
+        {own ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(shadeH * 0.35), dir: DOWN, share: 1 }} />}
       </group>
     );
   }
@@ -537,9 +546,9 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
       <group>
         {/* an oval plate on the wall, and an arm that swoops out and up to the holder */}
         <Shape id={`sconce${d},${h}`} make={() => [drum(1, 0, 1.3).rotateX(Math.PI / 2).scale(3.6, h * 0.24, 1).translate(0, h / 2, -d / 2), drum(1.3, 0, 1.2, { seg: 24 }).rotateX(Math.PI / 2).translate(0, h * 0.42, -d / 2 + 1.2), tube([[0, h * 0.42, -d / 2 + 1], [0, h * 0.36, -d * 0.3], [0, h * 0.3, -d * 0.08], [0, h * 0.34, 0], [0, h * 0.42, 0]], 0.65)]} m={m.metal} />
-        <LampShade style={shade} r={Math.min(shadeR, d / 2)} h={shadeH} y0={(h - shadeH) / 2} m={m.glow} metal={m.metal} />
+        <LampShade style={shade} r={Math.min(shadeR, d / 2)} h={shadeH} y0={(h - shadeH) / 2} m={m.glow} solid={m.main} metal={m.metal} />
         <BulbInHolder y={h / 2 + 1.6} r={2.2} up glass={m.bulb} metal={m.metal} />
-        <Bulb p={p} source={{ kind: "point", at: bulbAt(h / 2), dir: DOWN, share: 1 }} />
+        {own ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(h / 2), dir: DOWN, share: 1 }} />}
       </group>
     );
   }
@@ -550,9 +559,9 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
     return (
       <group>
         <LampBase kind={p.params.lampBase ?? "ball"} r={Math.min(w * 0.28, baseH / 2)} h={baseH} m={m.accent} metal={m.metal} />
-        <LampShade style={shade} r={shadeR} h={shadeH} y0={baseH} m={m.glow} metal={m.metal} />
+        <LampShade style={shade} r={shadeR} h={shadeH} y0={baseH} m={m.glow} solid={m.main} metal={m.metal} />
         <BulbInHolder y={baseH + Math.max(shadeH * 0.34, tableBulb * 2.7)} r={tableBulb} up glass={m.bulb} metal={m.metal} />
-        <Bulb p={p} source={{ kind: "point", at: bulbAt(baseH + shadeH * 0.4), dir: DOWN, share: 1 }} />
+        {own ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(baseH + shadeH * 0.4), dir: DOWN, share: 1 }} />}
       </group>
     );
   }
@@ -561,9 +570,9 @@ function Lamp({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
   return (
     <group>
       <Standard r={w * 0.42} h={h - shadeH * 0.86} m={m.metal} />
-      <LampShade style={shade} r={shadeR} h={shadeH} y0={h - shadeH} m={m.glow} metal={m.metal} />
+      <LampShade style={shade} r={shadeR} h={shadeH} y0={h - shadeH} m={m.glow} solid={m.main} metal={m.metal} />
       <BulbInHolder y={h - shadeH * 0.5} r={2.8} up glass={m.bulb} metal={m.metal} />
-      <Bulb p={p} source={{ kind: "point", at: bulbAt(h - shadeH / 2), dir: DOWN, share: 1 }} />
+      {own ? <StyledBulbs p={p} /> : <Bulb p={p} source={{ kind: "point", at: bulbAt(h - shadeH / 2), dir: DOWN, share: 1 }} />}
     </group>
   );
 }

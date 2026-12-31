@@ -43,6 +43,8 @@ import { WALK_IN_UNITS, dressingDef } from "@/lib/furniture/dressing";
 import { KITCHEN_DESIGN_BY_ID, TAP_STYLES, hoodHeight, kitchenDesign } from "@/lib/furniture/kitchenware";
 import { carDef } from "@/lib/furniture/cars";
 import { hasFrame, usualFinish } from "@/lib/furniture/frames";
+import { shadeFinish, takesShade } from "@/lib/furniture/shades";
+import { ShadePicker } from "./ShadePicker";
 import { householdDef } from "@/lib/furniture/household";
 import { CLOCKS, CLOCK_FACES, clockDef, clockFace, clockPatch } from "@/lib/furniture/clocks";
 import { bookcaseKind, cubeColumns, shelfCount, shelvingKinds, shelvingPresetFor, type StoragePreset } from "@/lib/furniture/shelving";
@@ -136,6 +138,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
         })
       : null;
   const madeOf = f.modelKind !== "manufacturer" && !outdoor && f.category !== "car";
+  const usual = usualFinish(f) ?? shadeFinish(f);
   return (
     <div>
       <PanelHeader eyebrow={CATEGORY_META[f.category].label} title={f.name} onBack={() => select({ kind: "room" })}>
@@ -257,7 +260,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
 
       <Section title="Materials & colours" fold="Colours & finishes">
         {madeOf ? (
-          <MaterialsEditor key={f.id} f={usualFinish(f) ? { ...f, finish: { main: usualFinish(f), ...f.finish } } : f} set={set} setParams={setParams} locked={locked} nearby={roomColours} labels={labels} plainMain={cordOnly} hideAccent={f.category === "bed"} />
+          <MaterialsEditor key={f.id} f={usual ? { ...f, finish: { ...f.finish, main: f.finish?.main ?? usual } } : f} set={set} setParams={setParams} locked={locked} nearby={roomColours} labels={labels} plainMain={cordOnly} hideAccent={f.category === "bed"} />
         ) : (
           <div className="space-y-4">
             {f.category === "gardenWall" && <ColourChips colours={boundaryDef(f.params.boundary ?? "closeboard").colors} value={f.color} disabled={locked} onChange={(color) => set({ color })} />}
@@ -499,7 +502,7 @@ export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOwnShape }: { /** Shape a garden area on the plan. */ onOwnShape?: () => void; f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "color" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOwnShape }: { /** Shape a garden area on the plan. */ onOwnShape?: () => void; f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "color" | "accentColor" | "finish">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];
@@ -919,24 +922,7 @@ export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOw
           />
         </Row>,
       );
-    if (p.lamp !== "spot" && p.lamp !== "strip" && p.lamp !== "picture" && (!p.lampStyle || p.lampStyle === "tripod")) {
-      rows.push(
-        <Row key="shade" label="Shade">
-          <Select<NonNullable<ProceduralParams["shade"]>>
-            ariaLabel="Lamp shade"
-            value={p.shade ?? "drum"}
-            onChange={guard((shade) => setParams({ shade }))}
-            options={[
-              { value: "drum", label: "Drum" },
-              { value: "cone", label: "Empire (cone)" },
-              { value: "dome", label: "Dome" },
-              { value: "globe", label: "Globe" },
-              { value: "none", label: "No shade (bare bulb)" },
-            ]}
-          />
-        </Row>,
-      );
-    }
+    if (takesShade(f)) rows.push(<ShadePicker key="shade" f={f} setParams={setParams} locked={locked} />);
   }
   if (f.category === "tv") {
     const inches = p.screenInches ?? 55;
