@@ -6,7 +6,7 @@ import { cornerPostQuads, areaCm2, outerCorners, outline, wallsOf } from "@/lib/
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useContextRecovery } from "@/components/ui/SafeBoundary";
+import { useContextRecovery, ViewStopped } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
 import { Clapperboard, DoorOpen, Lock, Maximize, PenLine, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
 import { isViewOnly } from "@/lib/share/viewOnly";
@@ -57,6 +57,8 @@ import { visiblePointerEvents } from "../viewport/pickVisible";
 import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
 import { HouseRoomContext } from "../viewport/houseContext";
+import { useViewProgress } from "../viewport/progress";
+import { LoadingSign } from "../viewport/LoadingSign";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { AddOutside } from "../garden/AddOutside";
 import { PLAN_BEYOND_CM, streetCorners, streetLeaders } from "@/lib/garden/street";
@@ -776,16 +778,20 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp, lamps, live],
   );
   const shadows = useUIStore((s) => s.settings.shadows);
-  const { canvasKey, watch } = useContextRecovery();
+  const { canvasKey, watch, lighter, stopped, retry } = useContextRecovery();
+  // which canvas has shown its first picture: a rebuilt one starts again
+  const [drawn, setDrawn] = React.useState(-1);
+  if (stopped) return <ViewStopped onRetry={retry} />;
   return (
-    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "percentage" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
+    <>
+    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows && !lighter ? "percentage" : false} dpr={lighter ? 1 : [1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
       <color attach="background" args={[outdoorColours(daylight.daylight).background]} />
       <DrawWhenNeeded />
-      <SmoothRender />
+      <SmoothRender onDrawn={() => drawn !== canvasKey && setDrawn(canvasKey)} />
       <SteadyCoast />
       {live && <EaseLights />}
       {live && <HouseClock />}
-      {live && <HouseLamps rooms={placed} storeys={storeys} floor={floor} />}
+      <HouseLamps rooms={placed} storeys={storeys} floor={floor} />
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands in the sun, with nothing round it but what's been designed */}
       <group position={[cx, 0, cz]}>
@@ -798,7 +804,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom, backs: backs.get(r.id) }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom, sharedLight: true, backs: backs.get(r.id) }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>
@@ -807,6 +813,14 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         );
       })}
     </Canvas>
+    <HouseProgress first={drawn !== canvasKey} />
+    </>
   );
+}
+
+/** How far the whole house has got, while there is nothing to look at yet or a change is being worked out. */
+function HouseProgress({ first }: { first: boolean }) {
+  const shaders = useViewProgress((s) => s.shaders);
+  return <LoadingSign centred pct={Math.min(99, Math.round(first ? 5 + 90 * (shaders ?? 0) : 100 * (shaders ?? 0)))} label={first ? "Loading the house" : "Rendering"} visible={first || shaders !== null} />;
 }
 
