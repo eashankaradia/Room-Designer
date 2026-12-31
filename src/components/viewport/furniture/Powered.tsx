@@ -10,7 +10,7 @@ import { CANDELA_TO_SCENE, areaLuminance, kelvinToHex, pointCandela, spotCandela
 import { flicker } from "@/lib/furniture/flicker";
 import { lessMotion } from "../motion";
 import { useUIStore } from "@/lib/store/uiStore";
-import { SceneRoomContext, useHouseRoom } from "../houseContext";
+import { SceneRoomContext, useHouseRoom, useSharedLight } from "../houseContext";
 
 /** Whether the piece being drawn is switched on. True for anything without a switch. */
 const PieceOn = React.createContext(true);
@@ -48,6 +48,7 @@ const FORWARD = new THREE.Vector3(0, 0, -1);
 function Glow({ p, source: g, on }: { p: FurniturePlacement; source: GlowSource; on: boolean }) {
   const room = React.useContext(SceneRoomContext);
   const house = useHouseRoom();
+  const shared = useSharedLight();
   const live = useUIStore((s) => s.live);
   const realistic = useUIStore((s) => s.settings.realisticLighting);
   const furniture = room?.furniture;
@@ -59,7 +60,7 @@ function Glow({ p, source: g, on }: { p: FurniturePlacement; source: GlowSource;
     if (spot.current && target.current) spot.current.target = target.current;
   });
   // off, it stays at no brightness, as every light does (see Bulb.tsx)
-  if (house?.sharedLight || !cast || !(live ? !house || house.lit : on || !house)) return null;
+  if (shared || !cast || !(live ? !house || house.lit : on || !house)) return null;
   const level = on && !shut && !house?.away ? CANDELA_TO_SCENE : 0;
   const color = kelvinToHex(g.kelvin);
   if (g.kind === "panel") {

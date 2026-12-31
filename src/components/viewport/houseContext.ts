@@ -44,6 +44,11 @@ export interface HouseRoomContextValue {
   /** With `stairs` "alone", in the whole-house view: the daylight the house stands in. */
   sun?: Room;
   /**
+   * Another room of the floor being changed as a whole (see lib/floorView). Its walls step aside as the open room's do, and
+   * these of them stand back to back with the open room's, and are cut low so they never hide it.
+   */
+  floor?: ReadonlySet<WallId>;
+  /**
    * The whole house has a few lights of its own, one for each room (see HouseLamps). Lamps, screens and
    * mirrors look lit but throw no light: every light in a scene is worked out for every spot of the
    * picture, and a furnished house has dozens, which made phones give up drawing it.
@@ -57,8 +62,39 @@ export const HouseRoomContext = React.createContext<HouseRoomContextValue | null
 export const openFrom = (house: HouseRoomContextValue, what: Selection) => (house.onPick ? house.onPick(what) : house.onOpen());
 export const useHouseRoom = () => React.useContext(HouseRoomContext);
 
+/** How a room's walls are cut away, for `wallHidden`: as the room you're in, as one beside it, or not at all. */
+export const cutFor = (house: HouseRoomContextValue | null) => house?.floor ?? (house?.cutaway ? "beside" : !!house);
+
+/**
+ * Set round every room, the open one too, while a whole floor is there to be changed. Lamps, screens and mirrors then look
+ * lit but throw no light: there is one light for each room instead (HouseLamps). Every light is worked out for every spot of
+ * the picture, and a furnished floor has dozens; and opening another room never changes how many there are.
+ */
+export interface WholeFloor {
+  rooms: Room[];
+  backs: Map<string, Record<WallId, WallBack>>;
+  /** Doors drawn from both sides. */
+  doors: ReadonlySet<string>;
+}
+export const WholeFloorContext = React.createContext<WholeFloor | null>(null);
+export const useWholeFloor = () => React.useContext(WholeFloorContext);
+
+/** Is the other side of this shared door drawn too, so only the side it swings into draws the leaf? */
+export function useBothSides(sharedId?: string): boolean {
+  const house = useHouseRoom();
+  const floor = useWholeFloor();
+  return !!sharedId && (floor ? floor.doors.has(sharedId) : !!house);
+}
+
 /** The room's root group, used to put the camera into room coordinates for the wall cut-away. */
 export const RoomRootContext = React.createContext<React.RefObject<THREE.Group | null> | null>(null);
 
 /** The room being drawn, for pieces that need to know about the whole room (a mirror's glow). */
 export const SceneRoomContext = React.createContext<Room | null>(null);
+
+/** Whether a light for each room stands in for its lamps, screens and mirrors (see `sharedLight` and WholeFloorContext). */
+export function useSharedLight(): boolean {
+  const house = React.useContext(HouseRoomContext);
+  const floor = React.useContext(WholeFloorContext);
+  return !!floor || !!house?.sharedLight;
+}

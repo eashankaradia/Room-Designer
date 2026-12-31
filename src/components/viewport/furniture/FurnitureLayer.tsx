@@ -12,7 +12,7 @@ import type { FurniturePlacement, Room } from "@/lib/types";
 import { footprintParts, partsGap, round, snapPosition, nearestClearances, type SpatialIssue } from "@/lib/geometry/furniture";
 import { CATEGORY_META } from "@/lib/furniture/catalog";
 import { settleTvWalls } from "@/lib/furniture/mediaWallTv";
-import { useProjectStore } from "@/lib/store/projectStore";
+import { canChangeRoom, useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { PieceModel } from "./PieceModel";
@@ -33,12 +33,15 @@ import { KitchenFit } from "./kitchen/fit";
 import { foldPlanes } from "@/lib/geometry/plantWalls";
 import { FoldWalls } from "./foldWalls";
 import { TakenRows } from "./dressing/DressingModel";
-import { dragPlacement, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
+import { dragPlacement, type DragResult, isTopPiece, isWallPiece } from "@/lib/geometry/drag";
 import { needsSupport, restHeight } from "@/lib/geometry/rest";
 import { Walker } from "../people/Person";
 import { myChair, walker } from "@/lib/store/walkStore";
 import { CrowdContext, CrowdLife } from "../people/crowd";
-import { openFrom, RoomRootContext, useHouseRoom } from "../houseContext";
+import { openFrom, RoomRootContext, useHouseRoom, useWholeFloor } from "../houseContext";
+import { openBeside } from "../openPlace";
+import { planAcross, roomUnder, spotAcross } from "@/lib/floorView";
+import { activeLockedForMe } from "@/lib/designs";
 import { wallHidden } from "../RoomScene";
 import { cutAway, forgetCutaway } from "../cutaway";
 import { SafeBoundary } from "@/components/ui/SafeBoundary";
@@ -53,7 +56,8 @@ export function useLiveRoom(room: Room): Room {
   const preview = useUIStore((s) => s.preview);
   const picked = useUIStore((s) => s.picked);
   return React.useMemo(() => {
-    if (!preview) return room;
+    // a piece on the move in another room of the floor changes nothing here
+    if (!preview || !room.furniture.some((f) => f.id === preview.id)) return room;
     const { params, ...pos } = preview;
     const furniture = room.furniture.map((f) => (f.id === preview.id ? { ...f, ...pos, ...(params ? { params } : {}) } : f));
     const was = room.furniture.find((f) => f.id === preview.id);
@@ -181,8 +185,10 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   const designLocked = useDesignLock(room).locked;
   const gizmo = useUIStore((s) => s.gizmo);
   const floating = useUIStore((s) => s.settings.floating);
-  const { controls, scene, size } = useThree();
-  const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
+  const { controls, scene, size, get } = useThree();
+  const wholeFloor = useWholeFloor();
+  const floor = !!wholeFloor;
+  const drag = React.useRef<{ dx: number; dz: number; moved: boolean; plane: THREE.Plane; /** Over another room of the floor: where it would go in there. */ into?: { room: Room; at: DragResult } | null; flat?: { wall: Wall; du: number; dy: number } } | null>(null);
   // small lights and screens catch a tap close by
   const easy = React.useMemo(() => {
     if (house || !switchAt(p)) return undefined;
@@ -216,6 +222,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
   // Tall pieces backed onto a wall disappear with that wall when it's cut away, so they don't block the view.
   const root = React.useContext(RoomRootContext);
   // Things standing on one (a vase on a shelf) go with it.
+  // With the whole floor there, tall pieces stay, to see everything that is in it.
   const backWall = React.useMemo(() => {
     // a car fills a garage wall to wall: it stays when a wall in front of it goes
     if (p.category === "car") return null;
@@ -227,8 +234,8 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
       if (!under) break;
       base = under;
     }
-    return CATEGORY_META[base.category].wallMounted || isWallPiece(base) || base.elevationCm + base.heightCm >= 110 ? (alongWall(room, base)?.wall ?? null) : null;
-  }, [room, p]);
+    return CATEGORY_META[base.category].wallMounted || isWallPiece(base) || (!floor && base.elevationCm + base.heightCm >= 110) ? (alongWall(room, base)?.wall ?? null) : null;
+  }, [room, p, floor]);
   // a chair someone has pulled out: only shown, where it was put isn't changed
   const crowd = React.useContext(CrowdContext);
   const slid = React.useRef<THREE.Group>(null);
@@ -246,7 +253,7 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
       cutAway(ref.current, false);
       return;
     }
-    const hide = !selected && wallHidden(camera, root, room, backWall, !!house);
+    const hide = !selected && wallHidden(camera, root, room, backWall, house?.floor ?? !!house);
     // hidden with its wall, but still seen by mirrors
     cutAway(ref.current, hide);
   });
@@ -328,6 +335,18 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
     const mates = together(live.furniture, p.id, ui.picked).slice(1).map((f) => f.id);
     const s = dragPlacement(p, mates.length ? { ...live, furniture: live.furniture.filter((f) => !mates.includes(f.id)) } : live, h.x + d.dx, h.z + d.dz, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping, floating: ui.settings.floating });
     d.moved = true;
+    // out of this room and into the next: it goes where it would in there
+    const over = wholeFloor && !mates.length && canChangeRoom(p) ? roomUnder(live, wholeFloor.rooms, { x: h.x + d.dx, z: h.z + d.dz }) : null;
+    if (over && !activeLockedForMe(over)) {
+      const there = spotAcross(live, over, { ...p, xCm: h.x + d.dx, zCm: h.z + d.dz });
+      const at = dragPlacement(there, over, there.xCm, there.zCm, { pxToCm: cmPerPixel(e.camera, hit, size.height), free: e.altKey || !ui.settings.snapping, floating: ui.settings.floating });
+      d.into = { room: over, at };
+      const seen = spotAcross(over, live, at);
+      ui.setPreview({ id: p.id, xCm: seen.xCm, zCm: seen.zCm, elevationCm: seen.elevationCm, rotationDeg: seen.rotationDeg, params: seen.params });
+      ui.setGuides(at.guides.map((g) => ({ a: planAcross(over, live, g.a), b: planAcross(over, live, g.b) })));
+      return;
+    }
+    d.into = null;
     ui.setPreview({ id: p.id, xCm: s.xCm, zCm: s.zCm, elevationCm: s.elevationCm, rotationDeg: s.rotationDeg, params: s.params });
     ui.setGuides(s.guides);
   };
@@ -339,7 +358,13 @@ const Piece = React.memo(function Piece({ p, room }: { p: FurniturePlacement; ro
     (e.target as Element).releasePointerCapture?.(e.pointerId);
     if (controls) (controls as unknown as { enabled: boolean }).enabled = true;
     const pv = useUIStore.getState().preview;
-    if (d.moved && pv) commit({ xCm: pv.xCm, zCm: pv.zCm, elevationCm: pv.elevationCm, rotationDeg: pv.rotationDeg, ...(pv.params ? { params: pv.params } : {}) });
+    if (d.into && pv) {
+      const { room: to, at } = d.into;
+      useUIStore.getState().setPreview(null);
+      useUIStore.getState().setGuides([]);
+      const { xCm, zCm, elevationCm, rotationDeg, params } = at;
+      if (useProjectStore.getState().moveToRoom(room.id, p.id, to.id, { xCm, zCm, elevationCm, rotationDeg, ...(params ? { params } : {}) })) openBeside(get, room, to, { kind: "furniture", id: p.id });
+    } else if (d.moved && pv) commit({ xCm: pv.xCm, zCm: pv.zCm, elevationCm: pv.elevationCm, rotationDeg: pv.rotationDeg, ...(pv.params ? { params: pv.params } : {}) });
     else useUIStore.getState().setPreview(null);
   };
 

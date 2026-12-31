@@ -16,7 +16,7 @@ import { cutsIn, landingRail } from "@/lib/stairwells";
 import { stairLayout } from "@/lib/furniture/stairs";
 import { useShownRooms } from "@/lib/live/liveStore";
 import { useUIStore } from "@/lib/store/uiStore";
-import { HouseRoomContext, RoomRootContext, SceneRoomContext, useHouseRoom, type HouseRoomContextValue } from "./houseContext";
+import { HouseRoomContext, RoomRootContext, SceneRoomContext, useHouseRoom, useWholeFloor, WholeFloorContext, type HouseRoomContextValue } from "./houseContext";
 import { LightingContext, OUTDOOR_GROUND } from "./lightingContext";
 import { RoomScene, useFloorSurface, wallHidden } from "./RoomScene";
 import { Studio } from "./Studio";
@@ -283,10 +283,11 @@ function Pane({ room, w, geometry, wall, ceiling = false, back = false, children
   const root = React.useContext(RoomRootContext);
   const inHouse = useHouseRoom();
   const house = !!inHouse;
+  const floor = useWholeFloor();
   const sun = inHouse?.sun;
   const sky = useUIStore((s) => s.settings.sky);
   const rooms = useShownRooms();
-  const realistic = useUIStore((s) => s.settings.realisticLighting) && !house;
+  const realistic = useUIStore((s) => s.settings.realisticLighting) && !house && !floor;
   const cameraKey = useThree((s) => s.camera.uuid);
   const ref = React.useRef<THREE.Mesh>(null);
   const world = React.useRef<THREE.Group>(null);
@@ -302,7 +303,7 @@ function Pane({ room, w, geometry, wall, ceiling = false, back = false, children
     const ui = useUIStore.getState();
     // as the ceiling is, and as the wall it is in
     if (ceiling) ref.current.visible = (ui.showCeiling || ui.viewMode === "walk") && ui.viewMode !== "top" && camera.position.y * CM_PER_UNIT < room.ceilingHeightCm;
-    else if (wall) ref.current.visible = !wallHidden(camera, root, room, wall, house);
+    else if (wall) ref.current.visible = !wallHidden(camera, root, room, wall, inHouse?.floor ?? house);
   }, -3);
   const beyond = React.useMemo(
     () =>
@@ -318,6 +319,7 @@ function Pane({ room, w, geometry, wall, ceiling = false, back = false, children
   const outdoor = { background: new THREE.Color(colours.background).multiplyScalar(bright), ground: new THREE.Color(colours.ground).multiplyScalar(bright) };
   return (
     <mesh ref={ref} key={cameraKey} name={STAIR_PANE} geometry={geometry} raycast={() => null}>
+      <WholeFloorContext.Provider value={null}>
       <MeshPortalMaterial worldUnits events={false} blur={0} resolution={64}>
         <color attach="background" args={[outdoor.background]} />
         <SmoothPortal pane={ref}>
@@ -344,6 +346,7 @@ function Pane({ room, w, geometry, wall, ceiling = false, back = false, children
           </group>
         </SmoothPortal>
       </MeshPortalMaterial>
+      </WholeFloorContext.Provider>
     </mesh>
   );
 }

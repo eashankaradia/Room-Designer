@@ -11,7 +11,7 @@ import { shutIn } from "@/lib/geometry/shelves";
 import { CANDELA_TO_SCENE } from "@/lib/lighting";
 import { justLooking, tapSwitch } from "@/lib/tapSwitch";
 import { useUIStore } from "@/lib/store/uiStore";
-import { openFrom, RoomRootContext, useHouseRoom } from "../houseContext";
+import { openFrom, RoomRootContext, cutFor, useHouseRoom } from "../houseContext";
 import { forgetCutaway, markCutaway } from "../cutaway";
 import { clickHandler } from "../primitives";
 import { wallHidden } from "../RoomScene";
@@ -104,7 +104,7 @@ function Picture({ p, room, only }: { p: FurniturePlacement; room: Room; only?: 
   useFrame(({ camera }) => {
     const g = ref.current;
     if (!g || !side) return;
-    const hidden = wallHidden(camera, root, room, side, house?.cutaway ? "beside" : !!house);
+    const hidden = wallHidden(camera, root, room, side, cutFor(house));
     g.visible = !hidden;
     markCutaway(g, hidden);
   });

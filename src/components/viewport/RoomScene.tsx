@@ -25,7 +25,7 @@ import { getImageUrl } from "@/lib/images";
 import { CM_PER_UNIT } from "@/lib/units";
 import { onlyLooking, useUIStore } from "@/lib/store/uiStore";
 import { Box, clickHandler } from "./primitives";
-import { openFrom, RoomRootContext, SceneRoomContext, useHouseRoom } from "./houseContext";
+import { cutFor, openFrom, RoomRootContext, SceneRoomContext, useHouseRoom, useWholeFloor } from "./houseContext";
 import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { WallRail } from "./features/WallRail";
@@ -141,7 +141,8 @@ function IndoorScene({ room }: { room: Room }) {
   const viewMode = useUIStore((s) => s.viewMode);
   const looking = useUIStore(onlyLooking);
   const house = useHouseRoom();
-  const select: typeof uiSelect = house ? () => house.onOpen() : uiSelect;
+  const floor = useWholeFloor();
+  const select: typeof uiSelect = house ? (what) => openFrom(house, what) : uiSelect;
   const rootRef = React.useRef<THREE.Group>(null);
 
   return (
@@ -160,8 +161,9 @@ function IndoorScene({ room }: { room: Room }) {
       <StairJoins room={room} />
       {!house && <FloorPlanUnderlay room={room} />}
       {!house && showLightMap && <LightMap3D room={room} />}
-      {(!house || house.lit) && realistic && <RealisticDaylight room={room} />}
-      {!house && <NextDoor room={room} />}
+      {(!house || house.lit) && realistic && !floor && <RealisticDaylight room={room} />}
+      {/* the next rooms are really there when the whole floor is */}
+      {!house && !floor && <NextDoor room={room} />}
       <FurnitureLayer room={room} />
       {!house && <SelectionBox room={room} />}
       {!house && !looking && <CommentPins room={room} />}
@@ -318,7 +320,7 @@ function Slab({ room, mats }: { room: Room; mats: RoomMaterials }) {
 }
 
 /** Is a wall hidden right now (by hand, or cut away because the camera is outside it)? */
-export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean | "beside") {
+export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Group | null> | null, room: Room, side: WallId, house: boolean | "beside" | ReadonlySet<WallId>) {
   const ui = useUIStore.getState();
   // a picture of a design always looks in over the nearest walls, whatever the room view is set to
   const still = !!camera.userData.still;
@@ -329,6 +331,7 @@ export function wallHidden(camera: THREE.Camera, root: React.RefObject<THREE.Gro
   if (!auto) return false;
   const w = wallsOf(room).find((x) => x.id === side);
   if (!w) return false;
+  if (typeof house === "object" && house.has(side)) return true;
   // you look over a garden fence from above; from low down it would be all you see
   if (isFenceSide(room, side) && camera.getWorldDirection(_dir).y < -0.47) return false;
   const c = cameraInRoom(camera, root, room);
@@ -409,7 +412,7 @@ function CornerPosts({ room, mats }: { room: Room; mats: RoomMaterials }) {
   React.useEffect(() => () => posts.forEach((p) => p.g.dispose()), [posts]);
   const refs = React.useRef<Array<THREE.Mesh | null>>([]);
   const root = React.useContext(RoomRootContext);
-  const house = !!houseRoom;
+  const house = houseRoom?.floor ?? !!houseRoom;
   useFrame(({ camera }) => {
     posts.forEach((p, i) => {
       const m = refs.current[i];
@@ -458,7 +461,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
 
   // Cut-away: hide the wall when the camera is on its outer side (dollhouse view).
   useFrame(({ camera }) => {
-    const hidden = wallHidden(camera, root, room, side, house?.cutaway ? "beside" : !!house);
+    const hidden = wallHidden(camera, root, room, side, cutFor(house));
     if (garden) hideButKeepShadow(fullRef.current, hidden);
     else if (fullRef.current) fullRef.current.visible = !hidden;
     if (stubRef.current) stubRef.current.visible = hidden;
