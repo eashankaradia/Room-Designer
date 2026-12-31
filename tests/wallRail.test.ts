@@ -7,7 +7,7 @@ import { validateFeatures } from "../src/lib/geometry/validation";
 import { decomposeWall } from "../src/lib/geometry/walls";
 import { connected } from "../src/lib/stairwells";
 import { apertures } from "../src/lib/realisticLight";
-import { balconyLayout, createRail, openCorner, railPieces, railingLayout } from "../src/lib/wallRail";
+import { balconyLayout, createRail, openCorner, railPieces, railingLayout, standing } from "../src/lib/wallRail";
 import type { BalconyFeature, HousePlacement, RailingFeature, Room } from "../src/lib/types";
 
 const room = (id: string, lengthCm: number, widthCm: number, house: Partial<HousePlacement>): Room => ({
@@ -68,6 +68,12 @@ describe("a handrail instead of a wall", () => {
     const [hall, landing] = connected(home());
     expect(landing.wells!.over).toEqual([]);
     expect(hall.wells!.down[0].hall).toBeUndefined();
+  });
+  it("leaves standing only the part of a wall it does not replace", () => {
+    expect(standing(withRail("over").landing, "over")).toEqual([]);
+    const { f, landing } = withRail("side");
+    expect(standing(landing, "side")).toEqual([[f.offsetCm + f.widthCm, 240]].map(([x, y]) => (f.offsetCm > 1 ? [0, f.offsetCm] : [x, y])));
+    expect(standing(landing, "west")).toEqual([[0, 82]]);
   });
   it("keeps clear of a door already in the wall", () => {
     const rooms = home();

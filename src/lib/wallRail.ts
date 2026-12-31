@@ -32,6 +32,15 @@ export function without(spans: Span[], cuts: Span[]): Span[] {
 
 const railingsOn = (room: Pick<Room, "features">, wall: WallId) => room.features.filter((f): f is RailingFeature => f.type === "railing" && f.wall === wall);
 
+/** Has the wall been taken away all along this stretch of it? */
+export const railed = (room: Pick<Room, "features">, g: { wall: WallId; x0: number; x1: number }) => railingsOn(room, g.wall).some((f) => f.offsetCm <= g.x0 + 1 && f.offsetCm + f.widthCm >= g.x1 - 1);
+
+/** The stretches of a wall that are still there, between its handrails. */
+export function standing(room: Room, wall: WallId): Span[] {
+  const w = wallsOf(room).find((x) => x.id === wall);
+  return w ? without([[0, w.length]], railingsOn(room, wall).map((f): Span => [f.offsetCm, f.offsetCm + f.widthCm])).filter(([a, b]) => b - a > 1) : [];
+}
+
 /** Is a wall taken away right up to its start, or its end? */
 function openTo(room: Pick<Room, "features">, w: Wall, end: "start" | "end"): boolean {
   return railingsOn(room, w.id).some((f) => (end === "start" ? f.offsetCm <= 1 : f.offsetCm + f.widthCm >= w.length - 1));

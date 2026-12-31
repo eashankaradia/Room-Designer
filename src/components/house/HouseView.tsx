@@ -2,11 +2,11 @@
 
 import { wallBackAt } from "@/lib/windowAlcove";
 import { planUpBearing } from "@/lib/daylight";
-import { areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
+import { cornerPostQuads, areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useContextRecovery } from "@/components/ui/SafeBoundary";
+import { useContextRecovery, ViewStopped } from "@/components/ui/SafeBoundary";
 import { OrbitControls } from "@react-three/drei";
 import { Clapperboard, DoorOpen, Lock, Maximize, PenLine, Plus, RotateCw, Ruler as RulerIcon, SquareDashed, Unlock, ZoomIn, ZoomOut } from "lucide-react";
 import { isViewOnly } from "@/lib/share/viewOnly";
@@ -19,6 +19,7 @@ import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { PlanGaps, PlanWells } from "../plan/PlanWells";
 import { PlanRail } from "../plan/PlanRail";
+import { openCorner } from "@/lib/wallRail";
 import { GardenSymbol } from "../plan/GardenSymbol";
 import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
@@ -56,6 +57,8 @@ import { visiblePointerEvents } from "../viewport/pickVisible";
 import { OutdoorLighting } from "../viewport/garden/OutdoorLight";
 import { LightingContext } from "../viewport/lightingContext";
 import { HouseRoomContext } from "../viewport/houseContext";
+import { useViewProgress } from "../viewport/progress";
+import { LoadingSign } from "../viewport/LoadingSign";
 import { CreateRoomDialog } from "../room/RoomForm";
 import { AddOutside } from "../garden/AddOutside";
 import { PLAN_BEYOND_CM, streetCorners, streetLeaders } from "@/lib/garden/street";
@@ -576,6 +579,9 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
   );
 }
 
+/** What the house plan is drawn on. */
+const PAPER = "#f2eee7";
+
 /** A room's walls, doors, windows and furniture in its own plan coordinates (cm). */
 export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean }) {
   const t = room.wallThicknessCm;
@@ -592,6 +598,8 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const at = (p: { x: number; z: number }) => ({ x: p.x - (w.normal.x * thick) / 2, z: p.z - (w.normal.z * thick) / 2 });
           return <line key={w.id} x1={at(w.a).x} y1={at(w.a).z} x2={at(w.b).x} y2={at(w.b).z} stroke={b.style === "house" ? "#5b524a" : b.color} strokeWidth={thick} strokeLinecap="square" />;
         })}
+      {/* nothing stands in a corner between two handrails */}
+      {room.features.some((f) => f.type === "railing") && cornerPostQuads(room, t).filter(({ walls: [a, b] }) => openCorner(room, a, b)).map(({ quad }, i) => <polygon key={`open${i}`} points={quad.map((p) => `${p.x},${p.z}`).join(" ")} fill={PAPER} />)}
       {!!room.wells && <PlanWells room={room} line={1.2} />}
       {!!room.wells && <PlanGaps room={room} />}
       {room.features
@@ -604,7 +612,7 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -back / 2);
           return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={back * 0.8} />;
         })}
-      {room.features.map((f) => (f.type === "railing" || f.type === "balcony") && <PlanRail key={f.id} room={room} f={f} stroke="#5b524a" line={1.2} />)}
+      {room.features.map((f) => (f.type === "railing" || f.type === "balcony") && <PlanRail key={f.id} room={room} f={f} stroke="#5b524a" line={1.2} paper={PAPER} />)}
       {items.map((f) => OUTDOOR_CATEGORIES.has(f.category) ? (
           <g key={f.id} transform={`translate(${f.xCm} ${f.zCm}) rotate(${f.rotationDeg})`}>
             <GardenSymbol p={f} stroke="#6f6152" sw={1.5} thin={1} />
@@ -770,16 +778,20 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
     [b.x1, b.x0, b.z1, b.z0, daylight, houseUp, lamps, live],
   );
   const shadows = useUIStore((s) => s.settings.shadows);
-  const { canvasKey, watch } = useContextRecovery();
+  const { canvasKey, watch, lighter, stopped, retry } = useContextRecovery();
+  // which canvas has shown its first picture: a rebuilt one starts again
+  const [drawn, setDrawn] = React.useState(-1);
+  if (stopped) return <ViewStopped onRetry={retry} />;
   return (
-    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows ? "percentage" : false} dpr={[1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
+    <>
+    <Canvas frameloop="demand" key={canvasKey} onCreated={({ gl }) => watch(gl.domElement)} data-testid="house-canvas" events={visiblePointerEvents} shadows={shadows && !lighter ? "percentage" : false} dpr={lighter ? 1 : [1, 1.5]} gl={{ antialias: true }} camera={{ position: [cx + span * 0.75, span * 0.9 + 4, cz + span * 0.9 + 4], fov: 45, near: 0.05, far: 600 }}>
       <color attach="background" args={[outdoorColours(daylight.daylight).background]} />
       <DrawWhenNeeded />
-      <SmoothRender />
+      <SmoothRender onDrawn={() => drawn !== canvasKey && setDrawn(canvasKey)} />
       <SteadyCoast />
       {live && <EaseLights />}
       {live && <HouseClock />}
-      {live && <HouseLamps rooms={placed} storeys={storeys} floor={floor} />}
+      <HouseLamps rooms={placed} storeys={storeys} floor={floor} />
       <OrbitControls makeDefault target={[cx, 0, cz]} maxPolarAngle={Math.PI / 2.05} enableDamping />
       {/* the whole house stands in the sun, with nothing round it but what's been designed */}
       <group position={[cx, 0, cz]}>
@@ -792,7 +804,7 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         const y = floor === r.house.level ? 0 : (storeys.get(r.house.level) ?? 0) / CM_PER_UNIT;
         return (
           <HouseSpot key={r.id} away={away} position={[(rect.x0 + rect.x1) / 2 / CM_PER_UNIT, y, (rect.z0 + rect.z1) / 2 / CM_PER_UNIT]} rotation={[0, -THREE.MathUtils.degToRad(r.house.rotationDeg), 0]}>
-            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom, backs: backs.get(r.id) }}>
+            <HouseRoomContext.Provider value={{ onOpen: () => onOpen(r.id), away, walls, riseCm: floor === null ? riseCm : 0, stairs: floor === null ? "whole" : "alone", sun: sunRoom, sharedLight: true, backs: backs.get(r.id) }}>
               <LightingContext.Provider value={{ room: r.lighting, shadowIds: new Set() }}>
                 <RoomScene room={r} />
               </LightingContext.Provider>
@@ -801,6 +813,14 @@ export function House3D({ rooms, floor = null, onOpen }: { rooms: Room[]; floor?
         );
       })}
     </Canvas>
+    <HouseProgress first={drawn !== canvasKey} />
+    </>
   );
+}
+
+/** How far the whole house has got, while there is nothing to look at yet or a change is being worked out. */
+function HouseProgress({ first }: { first: boolean }) {
+  const shaders = useViewProgress((s) => s.shaders);
+  return <LoadingSign centred pct={Math.min(99, Math.round(first ? 5 + 90 * (shaders ?? 0) : 100 * (shaders ?? 0)))} label={first ? "Loading the house" : "Rendering"} visible={first || shaders !== null} />;
 }
 
