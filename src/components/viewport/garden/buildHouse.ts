@@ -13,6 +13,8 @@ import { trimOf } from "@/lib/exterior/trim";
 import { roofShadows, slopingRoofs } from "./buildRoof";
 import { band, canopyShadows, cornerStones, garageFront, plinth, sill, trimmings, type Ends } from "./buildTrim";
 import { openingRect, type Rect } from "@/lib/geometry/room";
+import { facesOutdoors, onWall } from "@/lib/doorFittings";
+import { fittingsOnWall } from "../features/doorFittings";
 import { decomposeWall } from "@/lib/geometry/walls";
 import { linesOf } from "@/lib/glassLines";
 import { heftOf } from "@/lib/joineryChoices";
@@ -23,7 +25,7 @@ import { Kit } from "./kit";
 import { railColours, type RailLayout } from "@/lib/furniture/stairRail";
 import { BALCONY_SLAB_CM, balconyLayout, isJuliet, railingLayout } from "@/lib/wallRail";
 import { buildRail, type RailPart } from "../furniture/StairRail";
-import { DOOR_FRAME, insetGlass, kits, LEAF_SASH, leafGlass, leafParts, movingSashes, plateLever, sash, windowParts, withGrain, type Kit as Shapes, type LeafShape, type WindowShape } from "../features/joinery";
+import { DOOR_FRAME, insetGlass, kits, LEAF_SASH, leafPanes, leafParts, movingSashes, plateLever, sash, windowParts, withGrain, type Kit as Shapes, type LeafShape, type WindowShape } from "../features/joinery";
 
 /**
  * The outside of the house as a handful of meshes, whatever its size: one per
@@ -96,7 +98,9 @@ const LEAD = ["metal", "#a3a9ab"] as const;
 const leadOf = (f: { lines?: GlassLines }): readonly [MatName, string] => (f.lines?.color ? ["plastic", f.lines.color] : LEAD);
 
 /** Parts shared with the room's side of a window or door (see features/joinery), as parts of the house. */
-type PartName = "up" | "across" | "seal" | "lead" | "metal";
+type PartName = "up" | "across" | "seal" | "lead" | "metal" | "dark" | "white" | "lit";
+/** What bells, locks and numbers are made of besides metal. */
+const FITTED = { dark: ["plastic", "#191b1e"], white: ["plastic", "#f4f3ef"], lit: ["glow", "#8fd3ff"] } as const;
 function put(k: Kit, parts: Partial<Record<PartName, Shapes>>, mats: Partial<Record<PartName, readonly [MatName, string]>>, x = 0, y = 0, z = 0) {
   for (const [name, shapes] of Object.entries(parts) as [PartName, Shapes][]) {
     const look = mats[name];
@@ -150,7 +154,7 @@ const NICKEL = "#c6c2ba";
 
 const isOpen = (f: DoorFeature | WindowFeature) => (f.openAngleDeg ?? 0) > 0;
 
-function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Required<OpeningTrim>, wall: ExteriorWall, behind: Behind) {
+function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Required<OpeningTrim>, wall: ExteriorWall, behind: Behind, clear: readonly [number, number]) {
   const x0 = f.offsetCm;
   const x1 = x0 + f.widthCm;
   const y0 = f.elevationCm;
@@ -169,6 +173,12 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
   k.box("plastic", WHITE, x1 - 6, x1, y0, y1, face + 4, face + 12);
   k.box("plastic", WHITE, x0, x1, y1 - 6, y1, face + 4, face + 12);
   k.box("render", STONE, x0 - 2, x1 + 2, -4, Math.max(0.5, y0), face - 6, face + 12);
+  const fitted = facesOutdoors(f) ? f.fittings : undefined;
+  if (fitted) {
+    const beside = kits("metal", "dark", "white", "lit");
+    fittingsOnWall(beside, onWall(f, clear, t.surround === "none" ? 9 : t.surroundCm + 5).at, fitted, face);
+    put(k, beside, { ...FITTED, metal: fittings(f.handleFinish) });
+  }
   if (isOpen(f)) return;
   if (f.garage) {
     garageFront(k, f.garage, f.color, x0 + 6, x1 - 6, y0, y1 - 6, face, behind);
@@ -179,12 +189,11 @@ function opening(k: Kit, f: WindowFeature | DoorFeature, face: number, t: Requir
   const h = y1 - 6 - y0;
   for (let i = 0; i < leaves; i++) {
     const dir = leaves === 2 ? (i ? -1 : 1) : f.hinge === "left" ? 1 : -1;
-    const leaf: LeafShape = { width: w - 0.8, height: h - 1, depth: 4, dir, glazing: f.glazing ?? "none", design: f.design ?? "two", handle: f.handle ?? "lever", wood: madeOf(f) === "wood", lines: linesOf(f) };
+    const leaf: LeafShape = { width: w - 0.8, height: h - 1, depth: 4, dir, glazing: f.glazing ?? "none", design: f.design ?? "two", handle: f.handle ?? "lever", wood: madeOf(f) === "wood", lines: linesOf(f), fittings: i ? fitted && { kickPlate: fitted.kickPlate } : fitted, out: -1 };
     const [cx, cy, z] = [x0 + 6 + (i + 0.5) * w, y0 + 1 + (h - 1) / 2, face + 9];
     const made = [madeOf(f), f.color] as const;
-    put(k, leafParts(leaf), { up: made, across: made, lead: leadOf(f), metal: fittings(f.handleFinish) }, cx, cy, z);
-    const g = leafGlass(leaf);
-    if (g) k.box(paneFor(behind, f.glass), "#ffffff", cx + g.x0, cx + g.x1, cy + g.y0, cy + g.y1, z - 0.2, z + 0.2);
+    put(k, leafParts(leaf), { ...FITTED, up: made, across: made, lead: leadOf(f), metal: fittings(f.handleFinish) }, cx, cy, z);
+    for (const g of leafPanes(leaf)) k.box(paneFor(behind, f.glass), "#ffffff", cx + g.x0, cx + g.x1, cy + g.y0, cy + g.y1, z - 0.2, z + 0.2);
   }
 }
 
@@ -317,8 +326,9 @@ function wallKit(w: OutsideWall, room: OutsideRoom, design: ExteriorDesign, behi
     if (f.type === "bayWindow") bay(k, f, t, look, trim, finish, behind);
     else if (f.type === "window" && alcoveOf(f)) setBack(k, f, t, look, trim, finish, behind);
     else {
-      opening(k, f, face, trim, finish, behind);
-      trimmings(k, f, trim, finish, design, face, w.y1, clearBeside(w, f));
+      const clear = clearBeside(w, f);
+      opening(k, f, face, trim, finish, behind, clear);
+      trimmings(k, f, trim, finish, design, face, w.y1, clear);
     }
   }
   for (const f of w.rails) {

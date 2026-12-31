@@ -2,7 +2,7 @@ import type { ArchitecturalFeature, DoorFeature, Room, RoomLighting, WindowFeatu
 import type { Rect } from "./geometry/room";
 import { houseRect } from "./house";
 import { isShareable } from "./sharedDoors";
-import { DOOR_GLASS, GLASS_T, REFLECTANCE, SKY_VERTICAL, apertures, daylightBounce, type DaylightSetup } from "./realisticLight";
+import { doorPanes, GLASS_T, REFLECTANCE, SKY_VERTICAL, apertures, daylightBounce, type DaylightSetup } from "./realisticLight";
 import { bounceLux, emittersOf } from "./lightMap";
 import { isGarden } from "./garden/boundaries";
 import { NIGHT_LUX, lampLux } from "./garden/outdoorLight";
@@ -33,8 +33,8 @@ export function doorOpening(f: DoorLike): { open: number; glass: number } {
     if (f.garage) return { open: deg / 90, glass: 0 };
     // the gap at the free edge grows as 1 - cos; light also gets round the edge of the leaf
     const open = deg <= 0 ? 0 : Math.min(1, 1 - Math.cos((deg * Math.PI) / 180) + 0.15 * Math.sin((deg * Math.PI) / 180));
-    const g = f.glazing && f.glazing !== "none" ? DOOR_GLASS[f.glazing] : null;
-    return { open, glass: g ? g.w * (g.y1 - g.y0) : 0 };
+    const [w, h] = [f.widthCm / Math.max(1, f.leaves), f.heightCm];
+    return { open, glass: doorPanes(f.glazing, w, h).reduce((sum, r) => sum + (r.x1 - r.x0) * (r.y1 - r.y0), 0) / (w * h) };
   }
   const leaves = Math.max(1, f.leaves ?? 2);
   if (f.style === "slidingDoors") {
