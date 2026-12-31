@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { drawChart } from "@/lib/art/desktop";
-import { showProgramme } from "./programme";
+import { programmeRest, showProgramme } from "./programme";
 
 /**
  * What moves on the TVs and computers that are on. One small picture for every
@@ -39,11 +39,23 @@ export function chartTexture() {
   return chart;
 }
 
+/** A computer's chart changes this often (ms): often enough to look on, seldom enough for a phone to stay cool. */
+const CHART_MS = 120;
+/** A flame flutters faster than that. */
+const FLAME_MS = 45;
+/** How long the pictures on these can be left as they are (ms). */
+export const restOf = (kinds: ScreenKind[]) => Math.min(...kinds.map((k) => (k === "tv" ? programmeRest() : k === "flame" ? FLAME_MS : CHART_MS)));
+
+let charted = -CHART_MS;
 /** Move the picture on. */
 export function playScreen(kind: ScreenKind) {
   if (kind === "tv") return void showProgramme();
   // a flame goes by the clock
   if (kind === "flame" || !chart) return;
-  drawChart(chart.image as HTMLCanvasElement, performance.now() / 1000);
+  // beside a candle or a TV, it still keeps to its own pace
+  const now = performance.now();
+  if (now - charted < CHART_MS) return;
+  charted = now;
+  drawChart(chart.image as HTMLCanvasElement, now / 1000);
   chart.needsUpdate = true;
 }
