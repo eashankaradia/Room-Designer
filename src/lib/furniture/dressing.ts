@@ -13,7 +13,7 @@ import type { Board, ShelvingLayout, ShelfSpace } from "./shelving";
 export interface DressingDef {
   kind: DressingKind;
   name: string;
-  group: "walkIn" | "storage" | "seating" | "care";
+  group: "walkIn" | "storage" | "seating" | "valet" | "care";
   size: [w: number, d: number, h: number];
   color: string;
   accentColor: string;
@@ -29,6 +29,8 @@ export interface DressingDef {
   fills?: boolean;
   /** Height of the seat, for a seat with a back. */
   seatCm?: number;
+  /** Where things stand on it, as a share of its height, for a top with a rim round it or something rising behind. */
+  topShare?: number;
   /** Nothing can stand on it. */
   noTop?: boolean;
 }
@@ -41,6 +43,7 @@ const BRASS = "#b8934f";
 const BLUSH = "#d3aca2";
 const SAGE = "#8f9a83";
 
+const TRAY_TOP = "The top is a leather-lined tray for your watch, keys and little boxes.";
 const UNIT = "Main colour is the unit, accent the rails and handles. Stand units side by side to fit out a wall.";
 
 /** To add a piece: its id in DressingKind (types.ts), a line here, and its recipe in viewport/furniture/dressing/buildDressing.ts. */
@@ -62,7 +65,11 @@ export const DRESSING: DressingDef[] = [
   { kind: "ottoman", name: "Buttoned ottoman bench", group: "seating", size: [110, 48, 46], color: "#6f7f78", accentColor: BRASS, finish: { main: "velvet" }, note: "Main colour is the fabric, accent the legs." },
   { kind: "vanityChair", name: "Shell-back dressing chair", group: "seating", size: [56, 56, 78], color: BLUSH, accentColor: BRASS, finish: { main: "velvet" }, seatCm: 45, note: "Main colour is the fabric, accent the legs." },
 
-  { kind: "valetStand", name: "Valet stand", group: "care", size: [46, 32, 112], color: WALNUT, accentColor: BRASS, fills: true, noTop: true, note: "Holds tomorrow's outfit. Main colour is the stand, accent the fittings." },
+  { kind: "valetTable", name: "Valet table with a drawer", group: "valet", size: [46, 36, 66], color: WALNUT, accentColor: BRASS, finish: { main: "walnut" }, fills: true, topShare: 0.97, note: `${TRAY_TOP} A drawer below, and a shelf for shoes. Main colour is the table, accent the knob.` },
+  { kind: "valetTableHanger", name: "Valet table with a jacket hanger", group: "valet", size: [50, 46, 116], color: WALNUT, accentColor: BRASS, finish: { main: "walnut" }, fills: true, topShare: 0.58, note: `${TRAY_TOP} A hanger and trouser bar rise behind it, with rails for shoes. Main colour is the table, accent the rails and knob.` },
+  { kind: "valetTableRound", name: "Round valet table", group: "valet", size: [42, 42, 60], color: OAK, accentColor: BRASS, finish: { main: "oak" }, round: true, topShare: 0.965, note: `${TRAY_TOP} A smaller tray underneath. Main colour is the trays, accent the stem.` },
+  { kind: "valetChest", name: "Valet table with four drawers", group: "valet", size: [44, 38, 96], color: WALNUT, accentColor: BRASS, finish: { main: "walnut" }, fills: true, topShare: 0.98, note: `${TRAY_TOP} Four drawers for watches, ties and cufflinks, over a shelf for shoes. Main colour is the chest, accent the knobs and feet.` },
+  { kind: "valetStand", name: "Valet stand", group: "valet", size: [46, 32, 112], color: WALNUT, accentColor: BRASS, fills: true, noTop: true, note: "Holds tomorrow's outfit. Main colour is the stand, accent the fittings." },
   { kind: "dressForm", name: "Tailor's dummy", group: "care", size: [40, 38, 160], color: "#ded3c0", accentColor: BLACK, finish: { main: "linen" }, round: true, noTop: true, note: "Main colour is the body, accent the stand." },
   { kind: "laundryBasket", name: "Laundry basket, two sections", group: "care", size: [62, 38, 60], color: "#c2a06c", accentColor: "#efe9dc", finish: { main: "rattan" }, note: "Main colour is the basket, accent the lids." },
   { kind: "steamer", name: "Clothes steamer", group: "care", size: [34, 36, 158], color: "#efeeea", accentColor: "#8d9094", fills: true, noTop: true, note: "Main colour is the steamer, accent the pole." },
@@ -88,6 +95,12 @@ export const dressingPresets = () =>
       ...(d.finish ? { finish: d.finish } : {}),
     };
   });
+
+export const VALET_KINDS = ["valetTable", "valetTableHanger", "valetTableRound", "valetChest"] as const satisfies readonly DressingKind[];
+export type ValetKind = (typeof VALET_KINDS)[number];
+export const isValet = (kind: DressingKind | undefined): kind is ValetKind => VALET_KINDS.some((k) => k === kind);
+/** Where things stand on a piece, as a share of its height. */
+export const topShareOf = (kind: DressingKind) => DRESSING_BY_KIND[kind].topShare ?? 1;
 
 type Piece = Pick<FurniturePlacement, "category" | "params">;
 
@@ -204,6 +217,7 @@ export function dressingGroups<T extends { id: string; category: string; params:
     { label: "Islands, racks and rails", items: of("storage") },
     { label: "Dressing tables and mirrors", items: ids(ALSO.mirrors) },
     { label: "Seats", items: of("seating") },
+    { label: "Valet tables and stands", items: of("valet") },
     { label: "Clothes care", items: of("care") },
     { label: "Shoes, bags and clothes", items: decor(DRESSING_DECOR.slice(0, 9)) },
     { label: "Jewellery and make-up", items: decor(DRESSING_DECOR.slice(9)) },
@@ -217,6 +231,10 @@ const NAME_HINTS: Array<[RegExp, DressingKind]> = [
   [/wall.?mounted (clothes|hanging|garment) rail/i, "wallRail"],
   [/jewell?e?ry (cabinet|armoire)/i, "jewelleryCabinet"],
   [/(coat|hat) stand/i, "coatStand"],
+  [/valet.*(hanger|jacket)/i, "valetTableHanger"],
+  [/round valet/i, "valetTableRound"],
+  [/valet (chest|drawers)|valet.*(four|4) drawers/i, "valetChest"],
+  [/valet.*table/i, "valetTable"],
   [/valet/i, "valetStand"],
   [/dress form|tailor.?s dummy|mannequin/i, "dressForm"],
   [/laundry|linen basket/i, "laundryBasket"],

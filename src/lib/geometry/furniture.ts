@@ -553,6 +553,8 @@ export function surfaceHeight(o: FurniturePlacement): number {
   if (isSeating(o)) return seatingTop(o);
   const seat = o.params.seatHeightCm;
   if (seat && (o.category === "sofa" || o.category === "armchair" || o.category === "diningChair" || o.category === "officeChair" || o.category === "barStool")) return Math.min(seat, o.heightCm);
+  const share = pieceTraits(o)?.topShare;
+  if (share) return Math.round(o.heightCm * share * 10) / 10;
   const seatTop = pieceTraits(o)?.seatCm;
   if (seatTop) return Math.min(seatTop, o.heightCm * 0.7);
   if (o.category === "dressingTable") return dressingTop(o);

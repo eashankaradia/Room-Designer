@@ -5,6 +5,8 @@ import { NumberField, Segmented, Select, Switch } from "@/components/ui";
 import type { FurniturePlacement, LegStyle, ProceduralParams, RugMade, RugPattern } from "@/lib/types";
 import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
 import { BOWL_FILLS, CANDLE_KINDS, candleDesign, candlesInRow, FLOWER_KINDS, ORNAMENTS, VASE_SHAPES, booksInStack } from "@/lib/furniture/ornaments";
+import { DECOR_BY_KIND } from "@/lib/furniture/decor";
+import { LITTLE_BOXES, hasHingedLid, isLittleBox, swapBox } from "@/lib/furniture/littleBoxes";
 import { tableDef } from "@/lib/furniture/dressingTable";
 import { Row } from "../layout/RightPanel";
 
@@ -203,6 +205,15 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
       pick("shape", "Shape", p.shape ?? "round", [{ value: "round", label: "Round" }, { value: "rect", label: "Square" }]);
       break;
     case "decoration":
+      if (isLittleBox(p.decor)) {
+        const from = DECOR_BY_KIND[p.decor];
+        choose("Design", p.decor, LITTLE_BOXES.map((value) => ({ value, label: DECOR_BY_KIND[value].name })), (o) => {
+          const to = swapBox(f as Partial<FurniturePlacement>, from, { ...DECOR_BY_KIND[o.value], kind: o.value });
+          setParams(to.params, to.rest);
+        });
+        if (hasHingedLid(f)) toggle("lidOpen", "Lid open", !!p.lidOpen);
+        break;
+      }
       switch (p.decor) {
         case undefined:
         case "vase":

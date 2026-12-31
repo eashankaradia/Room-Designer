@@ -2,8 +2,10 @@
 
 import * as THREE from "three";
 import type { DressingKind, FurniturePlacement } from "@/lib/types";
-import { CLEAR_UNDER_COATS, DRESSING_BY_KIND, dressingShelving } from "@/lib/furniture/dressing";
+import { CLEAR_UNDER_COATS, DRESSING_BY_KIND, dressingShelving, isValet } from "@/lib/furniture/dressing";
 import { CUTS, draped, garment } from "./garments";
+import { VALET } from "./buildValet";
+import { carcassKit } from "../littleBoxes/parts";
 import { DARK, GOLD, bag, bagColor, clothesColor, dressKit, foldedStack, hangRow, hat, loft, pair, placeAt, shoeRow, slab, type DressKit, type DressMat, type V3 } from "./shapes";
 
 /**
@@ -300,6 +302,8 @@ const RECIPES: Record<DressingKind, Recipe> = {
     }
   },
 
+  ...VALET,
+
   valetStand(k, { w, d, h, full }) {
     const x = w * 0.3;
     for (const s of [-1, 1]) {
@@ -413,7 +417,7 @@ const RECIPES: Record<DressingKind, Recipe> = {
 /** Everything a piece is made of, one part per material. */
 export function buildDressing(p: Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">, taken?: ReadonlySet<number>) {
   const kind = p.params.dressing && DRESSING_BY_KIND[p.params.dressing] ? p.params.dressing : "shoeRack";
-  const k = dressKit(kind.length * 7 + Math.round(p.widthCm));
+  const k = (isValet(kind) ? carcassKit : dressKit)(kind.length * 7 + Math.round(p.widthCm));
   RECIPES[kind](k, { w: p.widthCm, d: p.depthCm, h: p.heightCm, full: p.params.filled !== false, taken }, { ...p, params: { ...p.params, dressing: kind } });
   return k.merged();
 }

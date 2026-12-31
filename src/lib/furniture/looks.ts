@@ -1,3 +1,4 @@
+import { VALET_KINDS } from "./dressing";
 import { OUTDOOR_LAMPS } from "../garden/lamps";
 import { seesThrough } from "./wardrobe";
 import { shadeOf } from "./shades";
@@ -83,6 +84,9 @@ const MADE_OF: Partial<Record<FurnitureCategory, [Stuff, Stuff]>> = {
 /** Dressing room seating is upholstered rather than painted. */
 const PADDED = new Set(["chaise", "ottoman", "vanityChair"]);
 
+/** Valet tables are wood unless they are painted. */
+const WOODEN = new Set<string>(VALET_KINDS);
+
 const HANDLED: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["tvUnit", "sideboard", "bedsideTable", "chestOfDrawers", "wardrobe", "cabinet", "kitchenBase", "kitchenWall", "kitchenTall", "garageStorage"]);
 const EVERY_LEG: ReadonlySet<FurnitureCategory> = new Set<FurnitureCategory>(["sofa", "armchair", "coffeeTable", "sideTable", "diningTable", "tvUnit", "sideboard", "bedsideTable", "chestOfDrawers", "bed", "desk", "dressingTable", "footstool", "bench"]);
 
@@ -91,7 +95,7 @@ type Input = Pick<FurniturePlacement, "category" | "params">;
 /** Metal and wooden lamp shades take the look's metal or wood. */
 const SHADE_STUFF: Partial<Record<LampShadeStyle, Stuff>> = { metalDome: "metal", petals: "paint", slatted: "wood", rattan: "wood", cage: "metal" };
 
-const madeOf = (f: Input) => (f.category === "lighting" ? ([SHADE_STUFF[shadeOf(f)?.id ?? "drum"] ?? "shade", "metal"] as [Stuff, Stuff]) : f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
+const madeOf = (f: Input) => (f.category === "lighting" ? ([SHADE_STUFF[shadeOf(f)?.id ?? "drum"] ?? "shade", "metal"] as [Stuff, Stuff]) : f.category === "dressingTable" && f.params.tableDesign === "kidney" ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && PADDED.has(f.params.dressing ?? "") ? (["fabric2", "metal"] as [Stuff, Stuff]) : f.category === "dressingRoom" && WOODEN.has(f.params.dressing ?? "") ? (["wood", "metal"] as [Stuff, Stuff]) : MADE_OF[f.category]);
 
 /** Whether a piece's main or second colour is on cloth, which has no shine to choose until it is made of something else. */
 export const isCloth = (f: Input, which: "main" | "accent") => /^(fabric|rug|shade)/.test(madeOf(f)?.[which === "main" ? 0 : 1] ?? (["cushion", "curtains"].includes(f.category) ? "fabric" : ""));
@@ -158,7 +162,7 @@ export function copyLook(from: FurniturePlacement, to: FurniturePlacement): Part
 const OWN_KEYS = [
   "contents", "arms", "chaise", "chaiseWidthCm", "corner", "returnEnd", "seatDepthCm", "cushionDepthCm", "recliners", "reclined", "openDepthCm", "pedestal", "fittingSide", "endShelf", "endShelfCm",
   "sections", "drawers", "shelves", "fronts", "builtIn", "mirrorDoors", "doorsOpen", "armDepthCm", "wardrobeDoors", "shape", "mount", "drawn", "modelYawDeg",
-  "lamp", "lampStyle", "decor", "candleKind", "candleCount", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "on", "screenWide", "lightBar", "noShelves", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey", "gallery",
+  "lamp", "lampStyle", "decor", "lidOpen", "candleKind", "candleCount", "dressing", "household", "shelf", "bookcase", "cabinet", "appliance", "kitchenDesign", "tap", "car", "bowls", "screenInches", "tvMount", "tvOn", "on", "screenWide", "lightBar", "noShelves", "tvArm", "tvPulled", "tvOutCm", "tvTurnDeg", "artDesign", "artImageKey", "gallery",
   "plantSpecies", "plantSize", "potCm", "hanging", "basin", "toilet", "bath", "shower", "withMirror", "mirrorLights", "tableDesign", "tableMirror", "seatHeightCm",
   "cells", "shelfSpacing", "shelfGaps", "cupboardCm", "drawersAt", "upperDoors", "mediaLeft", "mediaRight", "mediaSideCm", "mediaColumns", "mediaShape", "mediaFloat", "fireWrap", "sideShelves", "recessInches", "recessBottomCm", "lowUnit", "fire",
   "garage", "bays", "toolSet", "benchUnder", "benchBack", "vice", "castors", "filled",

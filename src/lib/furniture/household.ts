@@ -222,7 +222,7 @@ type Piece = Pick<FurniturePlacement, "category" | "params">;
 export const householdDef = (p: Piece): HouseholdDef | null => (p.category === "household" ? HOUSEHOLD_BY_KIND[p.params.household ?? "consoleTable"] ?? null : null);
 
 /** How a dressing room, garage or household piece behaves in a room; null for everything else. */
-export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; seats?: HouseholdDef["seats"]; noTop?: boolean; wallAtCm?: number; sitOn?: boolean; fitting?: boolean } | null {
+export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; seats?: HouseholdDef["seats"]; noTop?: boolean; wallAtCm?: number; sitOn?: boolean; topShare?: number; fitting?: boolean } | null {
   const house = householdDef(p);
   if (house) return { ...house, sitOn: !!house.seatCm };
   const garage = garageTraits(p);

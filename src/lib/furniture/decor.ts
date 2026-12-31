@@ -1,4 +1,4 @@
-import type { DecorKind, ProceduralParams } from "../types";
+import type { DecorKind, FurniturePlacement, ProceduralParams } from "../types";
 import { CANDLE_KINDS } from "./ornaments";
 
 /**
@@ -9,7 +9,7 @@ import { CANDLE_KINDS } from "./ornaments";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "tech" | "music" | "books" | "candles" | "decor" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing" | "smart";
+export type DecorGroup = "tech" | "music" | "books" | "candles" | "decor" | "boxes" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing" | "smart";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
   tech: "Tech",
@@ -17,6 +17,7 @@ export const DECOR_GROUPS: Record<DecorGroup, string> = {
   books: "Books and photos",
   candles: "Candles",
   decor: "Vases, ornaments and clocks",
+  boxes: "Little boxes and trays",
   soft: "Throws and baskets",
   kitchen: "On the kitchen worktop and table",
   bathroom: "Bathroom bits",
@@ -39,6 +40,7 @@ export interface DecorPreset {
   color: string;
   accentColor: string;
   round?: boolean;
+  finish?: FurniturePlacement["finish"];
 }
 
 /**
@@ -78,6 +80,20 @@ export const DECOR: DecorPreset[] = [
   { kind: "candles", name: "Three candles", group: "candles", widthCm: 26, depthCm: 10, heightCm: 20, color: "#f2ede2", accentColor: "#b9a67c" },
   { kind: "bowl", name: "Fruit bowl", group: "decor", widthCm: 30, depthCm: 30, heightCm: 12, color: "#c7b49b", accentColor: "#d4a04a", round: true },
   { kind: "clock", name: "Mantel clock", group: "decor", widthCm: 22, depthCm: 7, heightCm: 22, color: "#2d2a27", accentColor: "#f4f1ea" },
+  // little boxes to stand on furniture and shelves (lib/furniture/littleBoxes.ts)
+  { kind: "trinketBox", name: "Wooden trinket box", group: "boxes", widthCm: 17, depthCm: 12, heightCm: 9, color: "#6b4a33", accentColor: "#c9a24a", finish: { main: "walnut" } },
+  { kind: "leatherBox", name: "Stitched leather box", group: "boxes", widthCm: 22, depthCm: 16, heightCm: 9, color: "#8a5a36", accentColor: "#c9a24a", finish: { main: "leather" } },
+  { kind: "inlayBox", name: "Inlaid pattern box", group: "boxes", widthCm: 20, depthCm: 14, heightCm: 9, color: "#2f4858", accentColor: "#f1ebdd" },
+  { kind: "glassBox", name: "Glass and brass box", group: "boxes", widthCm: 17, depthCm: 12, heightCm: 10, color: "#c9a24a", accentColor: "#c9a24a" },
+  { kind: "ringBox", name: "Velvet ring box", group: "boxes", widthCm: 6, depthCm: 6, heightCm: 5, color: "#41584f", accentColor: "#c9a24a", finish: { main: "velvet" } },
+  { kind: "marbleBox", name: "Marble box with a knob", group: "boxes", widthCm: 16, depthCm: 11, heightCm: 9, color: "#efebe5", accentColor: "#c9a24a", finish: { main: "marble" } },
+  { kind: "roundBox", name: "Round ribbed china box", group: "boxes", widthCm: 12, depthCm: 12, heightCm: 12, color: "#e9e4da", accentColor: "#c9a24a", round: true },
+  { kind: "nestBoxes", name: "Three little boxes in a stack", group: "boxes", widthCm: 20, depthCm: 16, heightCm: 24, color: "#8f9a83", accentColor: "#d9b7ae" },
+  { kind: "bookBox", name: "Box that looks like books", group: "boxes", widthCm: 24, depthCm: 17, heightCm: 9, color: "#7d3b32", accentColor: "#c9a24a", finish: { main: "leather" } },
+  { kind: "wovenBox", name: "Woven box with a lid", group: "boxes", widthCm: 26, depthCm: 19, heightCm: 13, color: "#c2a06c", accentColor: "#7a5236", finish: { accent: "leather" } },
+  { kind: "linenBox", name: "Linen box with a label", group: "boxes", widthCm: 30, depthCm: 22, heightCm: 15, color: "#d8cfbf", accentColor: "#b8934f", finish: { main: "linen" } },
+  { kind: "tissueBox", name: "Tissue box", group: "boxes", widthCm: 14, depthCm: 14, heightCm: 18, color: "#b58d62", accentColor: "#b8934f", finish: { main: "oak" } },
+  { kind: "valetTray", name: "Valet tray with watch, wallet and keys", group: "boxes", widthCm: 28, depthCm: 20, heightCm: 6, color: "#6b4a33", accentColor: "#c9a24a", finish: { main: "walnut" } },
   { kind: "throw", name: "Folded throw", group: "soft", widthCm: 45, depthCm: 32, heightCm: 8, color: "#b88a6a", accentColor: "#efe6d6" },
   { kind: "basket", name: "Storage basket", group: "soft", widthCm: 40, depthCm: 40, heightCm: 35, color: "#c2a06c", accentColor: "#8b6a43", round: true },
   // the kitchen, the bathroom, the desk, pets, games and Christmas (models: viewport/furniture/household/buildSmall.ts)
@@ -181,6 +197,7 @@ export function decorPresets() {
       color: d.color,
       accentColor: d.accentColor,
       params,
+      ...(d.finish ? { finish: d.finish } : {}),
     };
   });
   // every other design of candle, listed by itself beside the three pillars
@@ -198,6 +215,15 @@ export function decorPresets() {
 }
 
 const NAME_HINTS: Array<[RegExp, DecorKind]> = [
+  [/valet tray|catch-?all|key tray/i, "valetTray"],
+  [/tissue box/i, "tissueBox"],
+  [/ring box/i, "ringBox"],
+  [/book box/i, "bookBox"],
+  [/(leather) (trinket |keepsake |storage )?box/i, "leatherBox"],
+  [/(glass) (trinket |keepsake |display )?box/i, "glassBox"],
+  [/(marble) (trinket |keepsake )?box/i, "marbleBox"],
+  [/(inlay|inlaid) (trinket |keepsake )?box/i, "inlayBox"],
+  [/(trinket|keepsake|memory) box/i, "trinketBox"],
   [/tool ?box/i, "toolBox"],
   [/(cordless|combi) drill|drill driver|impact driver/i, "cordlessDrill"],
   [/bench vice/i, "benchVice"],

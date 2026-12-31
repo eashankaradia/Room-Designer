@@ -4,7 +4,7 @@ import { PLANT_HEADINGS, type PlantHeading } from "../garden/plants";
 import { BATHROOM_CATEGORIES } from "./bathroom";
 import { CATEGORY_META, presetsFor, type FurniturePreset } from "./catalog";
 import { DECOR_BY_KIND, DECOR_GROUPS, type DecorGroup } from "./decor";
-import { dressingGroups } from "./dressing";
+import { VALET_KINDS, dressingGroups } from "./dressing";
 import { garageGroups } from "./garage";
 import { HOUSEHOLD_BY_KIND, householdGroups, type HouseholdGroup } from "./household";
 import { applianceGroups } from "./kitchenware";
@@ -161,7 +161,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
     : [
         { id: "living", title: "Living room", kind: "room", groups: [group("sofa"), group("armchair"), { title: "Swivel armchairs", items: swivel }, { title: "Footstools and pouffes", items: of("footstool").filter((p) => p.id !== DRESSING_STOOL) }, group("coffeeTable"), group("sideTable"), group("tvUnit"), group("tv"), household("living", "Fireplaces, tables and more")] },
         { id: "kitchen", title: "Kitchen and dining", kind: "room", groups: [group("diningTable"), group("diningChair"), { title: "Dining benches", items: of("bench").filter((p) => p.id !== BLANKET_BOX && p.id !== HALL_BENCH) }, group("barStool", "Stools, low and high"), group("sideboard"), group("kitchenBase"), group("kitchenWall"), group("kitchenTall"), group("worktop"), { title: "Islands, trolleys and splashbacks", items: kitchenThings.filter((p) => p.category === "household") }, ...applianceGroups(all), { title: "Worktop and table things", items: kitchenThings.filter((p) => p.category === "decoration") }] },
-        { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }] },
+        { id: "bedroom", title: "Bedroom", kind: "room", groups: [group("bed"), group("bedsideTable"), group("wardrobe"), group("chestOfDrawers"), group("dressingTable"), { title: "Stools and blanket boxes", items: ids([BLANKET_BOX, DRESSING_STOOL]) }, { title: "Valet tables", items: ids(VALET_KINDS.map((k) => `dressing-${k}`)) }] },
         { id: "children", title: "Children's room", kind: "room", groups: [household("children")] },
         { id: "dressing-room", title: "Dressing room", kind: "room", note: "To stand something on a shelf or table, tap that piece first, then add it.", groups: dressingGroups(all).map((g) => ({ title: g.label, items: g.items })) },
         { id: "bathroom", title: "Bathroom", kind: "room", groups: [...BATHROOM_CATEGORIES.map((c) => group(c)), group("mirrorCabinet"), household("bathroom", "Towels, mats and accessories")] },
@@ -189,7 +189,7 @@ export function addMenuSections(garden: boolean, garage = false): AddSection[] {
         { id: "walls", title: "Mirrors, pictures, clocks and curtains", kind: "any", groups: [group("mirror"), group("wallArt"), household("clocks"), group("curtains")] },
         { id: "soft", title: "Rugs, cushions and throws", kind: "any", groups: [group("rug"), group("cushion"), decor("soft"), group("doormat")] },
         { id: "plants", title: "Plants", kind: "any", groups: plants },
-        { id: "home-items", title: "Home items", kind: "any", groups: [...(Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => !elsewhere.includes(g)).map(decor), group("bin")] },
+        { id: "home-items", title: "Home items", kind: "any", note: "To stand something on a table or shelf, tap that piece first, then add it.", groups: [...(Object.keys(DECOR_GROUPS) as DecorGroup[]).filter((g) => !elsewhere.includes(g)).map(decor), group("bin")] },
         { id: "games", title: "Music and games", kind: "any", groups: [household("games")] },
         { id: "pets", title: "Pets", kind: "any", groups: [household("pets")] },
         { id: "christmas", title: "Christmas", kind: "any", groups: [household("christmas")] },
