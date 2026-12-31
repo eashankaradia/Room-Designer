@@ -12,10 +12,11 @@ import { GYM } from "./gym";
 import { KITCHEN } from "./kitchen";
 import { LIVING } from "./living";
 import type { Recipe } from "./parts";
+import { SYSTEMS } from "./systems";
 import { USEFUL } from "./useful";
 
 /** The 3D models of household pieces: one recipe each, filling w x d x h (cm, base on y = 0, front to +Z). */
-const RECIPES: Record<Exclude<HouseholdKind, "wallClock">, Recipe> = { ...LIVING, ...FAMILY, ...GYM, ...USEFUL, ...DESIGNER, ...GARAGE_THINGS, ...KITCHEN };
+const RECIPES: Record<Exclude<HouseholdKind, "wallClock">, Recipe> = { ...LIVING, ...FAMILY, ...GYM, ...USEFUL, ...DESIGNER, ...GARAGE_THINGS, ...KITCHEN, ...SYSTEMS };
 
 /** Everything a piece is made of, one part per material. */
 export function buildHousehold(p: Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">, cuts: Cut[] = []) {

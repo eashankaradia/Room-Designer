@@ -92,6 +92,61 @@ export function OutdoorLamp({ p, light }: { p: FurniturePlacement; light: (at: [
       // and its inside, seen from the seats under it
       k.turned("wicker", tint(c, 0.12), [0, 0, 0], [[r * 0.38, s * 0.92], [r * 0.9, s * 0.6], [r * 0.97, s * 0.3], [r * 0.75, 0.1]], 30);
       k.ball("glow", glow, [0, h * 0.24, 0], [r * 0.24, r * 0.3, r * 0.24], 14);
+    } else if (kind === "floodlight") {
+      const t = ((settings.tiltDeg ?? 0) * Math.PI) / 180;
+      k.box("metal", c, -w * 0.22, w * 0.22, h * 0.3, h * 0.86, -d / 2, -d / 2 + 2);
+      k.rod("metal", c, [0, h * 0.66, -d / 2 + 1], [0, h * 0.66, d * 0.02], 1.3, 1.3, 14);
+      // the head, tipped the way it shines
+      const head = new Kit(6);
+      head.pad("metal", c, -w / 2, w / 2, -1.4, 1.6, -h * 0.2, h * 0.2, 0.8);
+      head.box("glow", glow, -w * 0.43, w * 0.43, -1.6, -1.3, -h * 0.16, h * 0.16);
+      for (let i = 0; i < 6; i++) head.box("metal", c, -w * 0.4 + i * w * 0.155, -w * 0.37 + i * w * 0.155, 1.4, 2.8, -h * 0.17, h * 0.17);
+      k.absorb(head, new THREE.Matrix4().makeTranslation(0, h * 0.66, d * 0.1).multiply(new THREE.Matrix4().makeRotationX(-t)));
+      // the sensor under it
+      k.rod("metal", c, [0, h * 0.32, -d / 2 + 1.5], [0, h * 0.2, -d / 2 + 4], 1, 1, 12);
+      k.ball("plastic", p.accentColor, [0, h * 0.13, -d / 2 + 5], [w * 0.17, h * 0.12, w * 0.17], 18);
+    } else if (kind === "coachLight" || kind === "lampPost") {
+      const post = kind === "lampPost";
+      const R = w / 2;
+      const z = post ? 0 : d / 2 - R;
+      const y0 = post ? h - w * 1.32 : h * 0.1;
+      const tall = post ? w * 1.32 : h * 0.72;
+      if (post) {
+        k.turned("metal", c, [0, 0, 0], [[0, 0], [R * 0.62, 0], [R * 0.62, 3], [R * 0.42, 6], [R * 0.36, 26], [R * 0.44, 28], [R * 0.2, 32], [R * 0.16, y0 - 12], [R * 0.3, y0 - 10], [R * 0.16, y0 - 7], [R * 0.4, y0], [0, y0]], 28);
+        k.rod("metal", c, [-R * 0.8, y0 - 22, 0], [R * 0.8, y0 - 22, 0], 0.8, 0.8, 12);
+      } else {
+        k.box("metal", c, -R * 0.5, R * 0.5, h * 0.3, h * 0.86, -d / 2, -d / 2 + 1.4);
+        k.ring("metal", c, [0, h * 0.8, -d / 2 + 1 + (z + d / 2) / 2], (z + d / 2) / 2, 0.7, { rot: [0, Math.PI / 2, 0], arc: Math.PI, seg: 24 });
+      }
+      // four panes, wider at the top, between thin bars, under a pitched roof
+      const [a, b] = [R * 0.5, R * 0.8];
+      const [g0, g1] = [y0 + tall * 0.06, y0 + tall * 0.66];
+      k.box("metal", c, -a - 0.5, a + 0.5, y0, g0, z - a - 0.5, z + a + 0.5);
+      const corner = (i: number, r: number, y: number): [number, number, number] => [(i === 0 || i === 3 ? -1 : 1) * r, y, z + (i < 2 ? -1 : 1) * r];
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        k.beam("metal", c, corner(i, a, g0), corner(i, b, g1), 0.9, 0.9);
+        k.beam("metal", c, corner(i, b, g1), corner(j, b, g1), 1, 1);
+        k.panel("glass", "#ffffff", [corner(i, a, g0), corner(j, a, g0), corner(j, b, g1), corner(i, b, g1)]);
+      }
+      const roof = new THREE.CylinderGeometry(R * 0.22, R * 1.36, tall * 0.2, 4, 1);
+      roof.rotateY(Math.PI / 4);
+      roof.translate(0, g1 + tall * 0.1, z);
+      k.add("metal", c, roof);
+      k.drum("metal", c, [0, g1 + tall * 0.19, z], R * 0.2, tall * 0.07, 16);
+      k.ball("metal", c, [0, g1 + tall * 0.29, z], R * 0.15, 12);
+      k.drum("plastic", "#efe6d2", [0, g0, z], R * 0.14, tall * 0.18, 14);
+      k.ball("glow", glow, [0, g0 + tall * 0.3, z], [R * 0.24, tall * 0.13, R * 0.24], 16);
+    } else if (kind === "stepLight") {
+      k.box("metal", c, -w / 2, w / 2, 0, h, -d / 2, d / 2 - 1);
+      k.box("glow", glow, -w * 0.44, w * 0.44, h * 0.16, h * 0.62, d / 2 - 1.1, d / 2 - 0.8);
+      k.box("metal", c, -w / 2, w / 2, 0, h * 0.14, d / 2 - 1, d / 2);
+      for (const x of [-1, 1]) k.box("metal", c, x * w * 0.47 - w * 0.03, x * w * 0.47 + w * 0.03, 0, h, d / 2 - 1, d / 2);
+      // the hood that keeps it out of your eyes
+      k.panel("metal", c, [[-w / 2, h, d / 2 - 1], [w / 2, h, d / 2 - 1], [w / 2, h * 0.62, d / 2 + 0], [-w / 2, h * 0.62, d / 2 + 0]]);
+    } else if (kind === "deckLight") {
+      k.turned("metal", c, [0, 0, 0], [[r * 0.98, 0], [r, h * 0.5], [r * 0.92, h], [r * 0.7, h], [r * 0.68, h * 0.7]], 36);
+      k.drum("glow", glow, [0, 0, 0], r * 0.7, h * 0.8, 32);
     } else if (kind === "canopy") {
       k.drum("metal", c, [0, 0, 0], r, h, 32);
       k.drum("glow", glow, [0, -0.3, 0], r * 0.78, 0.4, 28);
@@ -121,7 +176,7 @@ export function OutdoorLamp({ p, light }: { p: FurniturePlacement; light: (at: [
   };
   return (
     <>
-      <KitModel id={JSON.stringify([kind, w, d, h, c, glow, on, kind === "uplight" ? settings.tiltDeg : 0])} build={build} />
+      <KitModel id={JSON.stringify([kind, w, d, h, c, glow, on, kind === "uplight" || kind === "floodlight" ? settings.tiltDeg : 0, p.accentColor])} build={build} />
       {kind === "firePit" && on && <Flames r={Math.min(w, d) / 2} y={h * 0.78} />}
       {own ? <StyledBulbs p={p} /> : light([0, y, 0])}
     </>

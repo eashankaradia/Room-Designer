@@ -9,7 +9,7 @@ import { CANDLE_KINDS } from "./ornaments";
  * and always fill exactly these dimensions, so every size stays editable.
  */
 
-export type DecorGroup = "tech" | "music" | "books" | "candles" | "decor" | "boxes" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing";
+export type DecorGroup = "tech" | "music" | "books" | "candles" | "decor" | "boxes" | "soft" | "kitchen" | "bathroom" | "desk" | "pets" | "games" | "christmas" | "garage" | "dressing" | "smart";
 
 export const DECOR_GROUPS: Record<DecorGroup, string> = {
   tech: "Tech",
@@ -26,6 +26,7 @@ export const DECOR_GROUPS: Record<DecorGroup, string> = {
   games: "Games",
   christmas: "Christmas",
   garage: "Tools and garage bits",
+  smart: "Smart home and plugs",
   dressing: "Clothes, jewellery and make-up",
 };
 
@@ -49,6 +50,11 @@ export interface DecorPreset {
  * for imported products are optional.
  */
 export const DECOR: DecorPreset[] = [
+  { kind: "smartHub", name: "Smart home hub", group: "smart", widthCm: 11, depthCm: 11, heightCm: 3.5, color: "#f4f3ef", accentColor: "#c4c3bd", round: true },
+  { kind: "indoorCamera", name: "Indoor camera", group: "smart", widthCm: 6, depthCm: 6, heightCm: 10, color: "#f4f3ef", accentColor: "#1b1c1d" },
+  { kind: "energyDisplay", name: "Smart meter display", group: "smart", widthCm: 13, depthCm: 7, heightCm: 9.5, color: "#f4f3ef", accentColor: "#c4c3bd" },
+  { kind: "airMonitor", name: "Air quality monitor", group: "smart", widthCm: 8, depthCm: 5, heightCm: 8, color: "#e9e6df", accentColor: "#1b1c1d" },
+  { kind: "extensionLead", name: "Extension lead", group: "smart", widthCm: 40, depthCm: 10, heightCm: 4, color: "#f4f3ef", accentColor: "#c0332b" },
   { kind: "gamesConsole", name: "Games console and controller", group: "tech", widthCm: 40, depthCm: 26, heightCm: 10, color: "#eceae6", accentColor: "#1c1c1e" },
   { kind: "soundbar", name: "Soundbar", group: "tech", widthCm: 100, depthCm: 12, heightCm: 7, color: "#232325", accentColor: "#3b3b3d" },
   { kind: "router", name: "Wi-Fi router", group: "tech", widthCm: 24, depthCm: 7, heightCm: 17, color: "#f1f0ec", accentColor: "#2f9e5f" },
@@ -225,7 +231,12 @@ const NAME_HINTS: Array<[RegExp, DecorKind]> = [
   [/(screw|nail|small parts) organi[sz]er/i, "screwOrganiser"],
   [/petrol can|jerry ?can|fuel can/i, "petrolCan"],
   [/car battery|battery charger/i, "carBattery"],
-  [/extension (reel|lead)|cable reel/i, "extensionReel"],
+  [/extension lead|power strip/i, "extensionLead"],
+  [/smart (home )?hub/i, "smartHub"],
+  [/(indoor|security|wi-?fi|baby) camera/i, "indoorCamera"],
+  [/smart meter|energy monitor/i, "energyDisplay"],
+  [/air quality/i, "airMonitor"],
+  [/extension reel|cable reel/i, "extensionReel"],
   [/(site|workshop|jobsite) radio/i, "workRadio"],
   [/(bike|cycle|cycling) helmet/i, "bikeHelmet"],
   [/skateboard/i, "skateboard"],

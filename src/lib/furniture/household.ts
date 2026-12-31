@@ -4,6 +4,7 @@ import { DECOR_BY_KIND } from "./decor";
 import { dressingDef } from "./dressing";
 import { garageTraits } from "./garage";
 import { clockPresets } from "./clocks";
+import { HOME_SYSTEMS } from "./homeSystems";
 
 /**
  * Things for every room of the house (category "household", params.household):
@@ -13,7 +14,7 @@ import { clockPresets } from "./clocks";
  * as every piece: cm, front facing +Z, Y up from the base.
  */
 
-export type HouseholdGroup = "living" | "games" | "children" | "fitness" | "pets" | "kitchen" | "bathroom" | "laundry" | "office" | "hallway" | "garage" | "clocks" | "christmas" | "designer";
+export type HouseholdGroup = "living" | "games" | "children" | "fitness" | "pets" | "kitchen" | "bathroom" | "laundry" | "office" | "hallway" | "garage" | "clocks" | "christmas" | "designer" | "electrics" | "heating" | "air" | "smart" | "loft" | "power";
 
 export interface HouseholdDef {
   kind: HouseholdKind;
@@ -27,6 +28,14 @@ export interface HouseholdDef {
   finish?: FurniturePlacement["finish"];
   /** Hangs on the wall, with its base this high. */
   wallAtCm?: number;
+  /** Fixed to the ceiling, its top against it. */
+  onCeiling?: boolean;
+  /** Reaches from the floor to the ceiling, whatever the room's height. */
+  toCeiling?: boolean;
+  /** So small and flat on its wall or ceiling that doors, radiators and furniture go past or in front of it. */
+  fitting?: boolean;
+  /** Offered in gardens as well, for the outside of the house. */
+  outdoors?: boolean;
   round?: boolean;
   /** Big enough to need walking space in front of it. */
   big?: boolean;
@@ -183,13 +192,14 @@ export const HOUSEHOLD: HouseholdDef[] = [
   { kind: "archConsole", name: "Arched console table", group: "designer", size: [130, 36, 80], color: "#d8c8b0", accentColor: "#d8c8b0", finish: { main: "travertine", accent: "travertine" }, note: "Main colour is the arches, accent the top." },
   { kind: "stackedTable", name: "Stacked disc side table", group: "designer", size: [42, 42, 50], color: "#efece6", accentColor: "#2d2a27", finish: { main: "marble" }, round: true, note: "Discs in the two colours by turns." },
   { kind: "ribbonTable", name: "Sculptural dining table (8 seats)", group: "designer", size: [230, 108, 75], color: "#efece6", accentColor: "#efece6", finish: { main: "marble", accent: "marble" }, round: true, big: true, note: "Main colour is the top, accent the two curved bases." },
+  ...HOME_SYSTEMS,
 ];
 
 export const HOUSEHOLD_BY_KIND = Object.fromEntries(HOUSEHOLD.map((d) => [d.kind, d])) as Record<HouseholdKind, HouseholdDef>;
 
 export const householdPresets = () =>
   HOUSEHOLD.flatMap((d) => {
-    const params: ProceduralParams = { household: d.kind, ...(d.wallAtCm ? { mount: "wall" as const } : {}), ...(d.round ? { shape: "round" as const } : {}) };
+    const params: ProceduralParams = { household: d.kind, ...(d.wallAtCm ? { mount: "wall" as const } : {}), ...(d.onCeiling ? { hanging: true } : {}), ...(d.round ? { shape: "round" as const } : {}) };
     const preset = {
       id: `household-${d.kind}`,
       name: d.name,
@@ -212,7 +222,7 @@ type Piece = Pick<FurniturePlacement, "category" | "params">;
 export const householdDef = (p: Piece): HouseholdDef | null => (p.category === "household" ? HOUSEHOLD_BY_KIND[p.params.household ?? "consoleTable"] ?? null : null);
 
 /** How a dressing room, garage or household piece behaves in a room; null for everything else. */
-export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; seats?: HouseholdDef["seats"]; noTop?: boolean; wallAtCm?: number; sitOn?: boolean; topShare?: number } | null {
+export function pieceTraits(p: Piece): { big?: boolean; seatCm?: number; seats?: HouseholdDef["seats"]; noTop?: boolean; wallAtCm?: number; sitOn?: boolean; topShare?: number; fitting?: boolean } | null {
   const house = householdDef(p);
   if (house) return { ...house, sitOn: !!house.seatCm };
   const garage = garageTraits(p);
@@ -237,6 +247,12 @@ const GROUPS: Array<{ id: HouseholdGroup; label: string; decor?: DecorGroup; als
   { id: "designer", label: "Designer pieces" },
   { id: "hallway", label: "Hallway and walls", also: ["rug-runner"] },
   { id: "garage", label: "Garage", decor: "garage" },
+  { id: "electrics", label: "Switches and plugs" },
+  { id: "heating", label: "Heating and hot water" },
+  { id: "air", label: "Fans, air and water" },
+  { id: "smart", label: "Smart home and alarms", decor: "smart" },
+  { id: "loft", label: "Loft hatches" },
+  { id: "power", label: "Power and outside the house" },
   { id: "christmas", label: "Christmas", decor: "christmas" },
 ];
 
@@ -254,6 +270,47 @@ export function householdGroups<T extends { id: string; category: string; params
 }
 
 const NAME_HINTS: Array<[RegExp, HouseholdKind]> = [
+  [/dimmer/i, "dimmerSwitch"],
+  [/toggle (light )?switch/i, "toggleSwitch"],
+  [/(smart|touch) (light |wall )?switch/i, "smartSwitch"],
+  [/light pull|pull cord/i, "pullCord"],
+  [/(cooker|oven) switch/i, "cookerSwitch"],
+  [/(2|two|double)[ -]?(gang)?.*(light|rocker) switch|(light|rocker) switch.*(2|two|double)[ -]?gang/i, "lightSwitchDouble"],
+  [/light switch/i, "lightSwitch"],
+  [/smart plug/i, "smartPlug"],
+  [/shaver socket/i, "shaverSocket"],
+  [/(outdoor|weatherproof) (plug |double |twin )?socket/i, "outdoorSocket"],
+  [/usb (plug |wall |double )?socket|socket.*usb/i, "plugSocketUsb"],
+  [/(1|one|single)[ -]?(gang)?.*(plug|wall|switched) socket/i, "plugSocket"],
+  [/(plug|wall|switched) socket/i, "plugSocketDouble"],
+  [/thermostat/i, "thermostat"],
+  [/(heating|central heating) (timer|programmer)/i, "heatingTimer"],
+  [/(hot water|unvented|immersion) (cylinder|tank)/i, "waterCylinder"],
+  [/(over|under).?sink water heater|instant(aneous)? water heater/i, "instantHeater"],
+  [/water heater/i, "waterHeater"],
+  [/panel heater|convector heater/i, "panelHeater"],
+  [/storage heater/i, "storageHeater"],
+  [/cold water tank/i, "loftTank"],
+  [/water softener/i, "waterSoftener"],
+  [/portable air ?con/i, "portableAirCon"],
+  [/air ?con(ditioner|ditioning)/i, "airCon"],
+  [/ceiling fan/i, "ceilingFan"],
+  [/extractor fan/i, "extractorFan"],
+  [/dehumidifier/i, "dehumidifier"],
+  [/water (cooler|dispenser)/i, "waterCooler"],
+  [/video (intercom|entry)/i, "videoIntercom"],
+  [/door ?(bell )?chime/i, "doorChime"],
+  [/smoke (alarm|detector)|heat alarm/i, "smokeAlarm"],
+  [/carbon monoxide|\bco (alarm|detector)/i, "coAlarm"],
+  [/alarm (keypad|panel)/i, "alarmPanel"],
+  [/motion sensor|\bpir\b/i, "motionSensor"],
+  [/dome camera/i, "domeCamera"],
+  [/loft ladder/i, "loftLadder"],
+  [/loft (hatch|access|door)/i, "loftHatch"],
+  [/\bev charger|car charger|charging point/i, "wallCharger"],
+  [/home battery|powerwall/i, "homeBattery"],
+  [/meter box/i, "meterBox"],
+  [/(outdoor|garden|outside) tap/i, "outdoorTap"],
   [/wood.?burn|log burner|multi.?fuel stove/i, "woodStove"],
   [/fire ?(place|surround)|mantel ?piece/i, "fireSurround"],
   [/drinks trolley|bar cart/i, "drinksTrolley"],

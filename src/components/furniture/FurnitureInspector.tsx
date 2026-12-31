@@ -116,7 +116,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
     const [key, value] = Object.entries(to)[0] as ["widthCm" | "depthCm" | "heightCm", number];
     const next = inProportion && sizeable ? { ...scaled(f, value / f[key]), ...to } : to;
     // what hangs from the ceiling stays up there when it gets taller or shorter
-    set(f.category === "garageStorage" && f.params.hanging && next.heightCm ? { ...next, elevationCm: Math.max(0, f.elevationCm + f.heightCm - next.heightCm) } : next);
+    set((f.category === "garageStorage" || f.category === "household") && f.params.hanging && next.heightCm ? { ...next, elevationCm: Math.max(0, f.elevationCm + f.heightCm - next.heightCm) } : next);
   };
   const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category, f.params), accent: accentLabel(f.category, f.params) };
   // cord has its own weave: only its colour changes
@@ -431,7 +431,7 @@ function LightSection({ f, set, roomId }: { f: FurniturePlacement; set: (p: Part
             <NumberField label="Tilt" unit="°" hint="towards the front" value={light.tiltDeg ?? 0} min={-60} max={60} onCommit={(tiltDeg) => setLight({ tiltDeg })} />
           </>
         )}
-        {(aims || kind === "fenceLight" || kind === "pathLight") && (
+        {(aims || kind === "fenceLight" || kind === "pathLight" || kind === "stepLight" || kind === "deckLight") && (
           <NumberField label="Beam angle" unit="°" hint="how wide it spreads" value={light.beamDeg ?? LAMP_META[kind].beamDeg ?? 40} min={10} max={kind === "pathLight" ? 160 : 120} onCommit={(beamDeg) => setLight({ beamDeg })} />
         )}
         {aims && (

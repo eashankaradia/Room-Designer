@@ -9,7 +9,7 @@ import { isGarden } from "./garden/boundaries";
 import { useProjectStore } from "./store/projectStore";
 import { walker } from "./store/walkStore";
 import { useUIStore } from "./store/uiStore";
-import { switchAt } from "./tapSwitch";
+import { switchAt, switchedLights } from "./tapSwitch";
 import { canSitOn, viewThrough } from "./walk";
 
 /*
@@ -101,6 +101,14 @@ function light({ room }: Around, p: FurniturePlacement): Ability | null {
   return { part: "light", name: "Light", state: on ? "On" : "Off", verb: on ? "Switch off" : "Switch on", act: () => turn(!on), controls };
 }
 
+/** A light switch on the wall works every light in the room. */
+function wallSwitch({ room }: Around, p: FurniturePlacement): Ability | null {
+  const on = switchedLights(p, room);
+  if (on === null) return null;
+  const turn = (to: boolean) => useProjectStore.getState().switchLights(room.id, null, to);
+  return { part: "light", name: "Lights", state: on ? "On" : "Off", verb: on ? "Switch off" : "Switch on", act: () => turn(!on), controls: [{ kind: "choice", label: "Lights", value: on ? "on" : "off", options: OPTIONS(["off", "Off"], ["on", "On"]), set: (v) => turn(v === "on") }] };
+}
+
 function candle({ room }: Around, p: FurniturePlacement): Ability | null {
   if (!isCandle(p)) return null;
   const lit = isOn(p);
@@ -141,7 +149,7 @@ function seat(_: Around, p: FurniturePlacement): Ability | null {
   return { name: "Seat", state: "", verb: "Sit here", act: null, controls: [{ kind: "button", label: "Sit here", press: () => walker.sit(p.id) }] };
 }
 
-const PIECES: Array<(around: Around, p: FurniturePlacement) => Ability | null> = [hungCurtains, storage, candle, light, power, seat];
+const PIECES: Array<(around: Around, p: FurniturePlacement) => Ability | null> = [hungCurtains, storage, wallSwitch, candle, light, power, seat];
 
 /* ------------------------------ Built into walls ------------------------------ */
 

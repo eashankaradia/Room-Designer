@@ -1022,7 +1022,7 @@ export interface ProceduralParams {
   /** Number of doors or drawer columns. */
   sections?: number;
   /** Lighting fixture style. */
-  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit" | "fenceLight" | "pathLight" | "uplight" | "plantLight" | "pergolaLight" | "canopy" | "stringLights";
+  lamp?: "floor" | "table" | "pendant" | "wall" | "ceiling" | "spot" | "strip" | "picture" | "mirror" | "screenBar" | "bollard" | "lantern" | "festoon" | "firePit" | "fenceLight" | "pathLight" | "uplight" | "plantLight" | "pergolaLight" | "canopy" | "stringLights" | "floodlight" | "coachLight" | "stepLight" | "deckLight" | "lampPost";
   /** Light fittings: a particular design (left out, the plain one of its kind). See lib/furniture/lights.ts. */
   lampStyle?: LightStyle;
   /** Mirrors: hung on the wall, or standing on the floor leaning against it. Cabinets: "wall" hangs them on the wall. */
@@ -1596,6 +1596,11 @@ export type DecorKind =
   | "gamesConsole"
   | "soundbar"
   | "router"
+  | "smartHub"
+  | "indoorCamera"
+  | "energyDisplay"
+  | "airMonitor"
+  | "extensionLead"
   | "smartDisplay"
   | "projector"
   | "portableProjector"
@@ -1708,6 +1713,55 @@ export type CarKind = "cClass" | "golf";
 
 /** Bigger things for every room of the house: see lib/furniture/household.ts. */
 export type HouseholdKind =
+  // switches, heating, smart home, loft hatches (lib/furniture/homeSystems.ts)
+  | "lightSwitch"
+  | "lightSwitchDouble"
+  | "lightSwitchTriple"
+  | "dimmerSwitch"
+  | "toggleSwitch"
+  | "smartSwitch"
+  | "pullCord"
+  | "plugSocket"
+  | "plugSocketDouble"
+  | "plugSocketUsb"
+  | "smartPlug"
+  | "shaverSocket"
+  | "cookerSwitch"
+  | "dataSocket"
+  | "thermostat"
+  | "dialThermostat"
+  | "heatingTimer"
+  | "waterCylinder"
+  | "waterHeater"
+  | "instantHeater"
+  | "panelHeater"
+  | "storageHeater"
+  | "loftTank"
+  | "waterSoftener"
+  | "airCon"
+  | "portableAirCon"
+  | "ceilingFan"
+  | "extractorFan"
+  | "ceilingVent"
+  | "dehumidifier"
+  | "waterCooler"
+  | "smartPanel"
+  | "videoIntercom"
+  | "doorChime"
+  | "alarmPanel"
+  | "motionSensor"
+  | "domeCamera"
+  | "smokeAlarm"
+  | "coAlarm"
+  | "loftHatch"
+  | "loftHatchPanelled"
+  | "loftLadder"
+  | "wallCharger"
+  | "homeBattery"
+  | "meterBox"
+  | "outdoorSocket"
+  | "outdoorTap"
+  | "alarmBox"
   // living room
   | "woodStove"
   | "fireSurround"

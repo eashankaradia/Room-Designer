@@ -48,6 +48,8 @@ function standOf(p: FurniturePreset): Stand {
 /** Where to look from: the front and a little to the side, higher for something flat on the floor. */
 function lookFrom(p: FurniturePreset, stand: Stand): THREE.Vector3 {
   if (stand === "wall") return new THREE.Vector3(0.42, 0.2, 1);
+  // flat on the ceiling: seen from below
+  if (stand === "ceiling" && p.category === "household" && p.heightCm < Math.max(p.widthCm, p.depthCm)) return new THREE.Vector3(0.4, -1, 0.85);
   if (stand === "ceiling") return new THREE.Vector3(0.42, isLight(p) && p.params.lamp !== "pendant" ? -0.35 : 0.08, 1);
   if (p.heightCm < Math.min(p.widthCm, p.depthCm) * 0.12) return new THREE.Vector3(0.3, 1, 0.85);
   return new THREE.Vector3(0.55, 0.45, 1);

@@ -3,6 +3,8 @@
 import * as React from "react";
 import type { FurniturePlacement, Room } from "@/lib/types";
 import { TAP_DECK, cutFor, kitchenDesign } from "@/lib/furniture/kitchenware";
+import { householdDef } from "@/lib/furniture/household";
+import { isLightSwitch } from "@/lib/furniture/homeSystems";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { GardenSymbol } from "./GardenSymbol";
 import { footprintParts, partsGap, wallClearances, type SpatialIssue } from "@/lib/geometry/furniture";
@@ -378,7 +380,7 @@ export function PlanPiece({ p, selected, severity, px, showLabel, within }: { p:
   }
 
   const shaped = (p.category === "sofa" || p.category === "armchair") && ((p.params.corner ?? "none") !== "none" || (p.params.chaise ?? "none") !== "none");
-  const showFront = !pulled && !(p.category === "dressingTable" && tableOutline(p)) && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && !isSeating(p) && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
+  const showFront = !pulled && !householdDef(p)?.fitting && !householdDef(p)?.onCeiling && !(p.category === "dressingTable" && tableOutline(p)) && !OUTDOOR_CATEGORIES.has(p.category) && !meta.underlay && !shaped && p.category !== "car" && p.category !== "wardrobe" && p.category !== "curtains" && p.category !== "worktop" && p.category !== "kitchenWall" && p.category !== "shelf" && !(p.category === "appliance" && (p.params.appliance === "hob" || p.params.appliance === "sink")) && !(round && (p.category === "household" || p.category === "coffeeTable" || p.category === "diningTable" || p.category === "sideTable" || p.category === "lighting" || p.category === "plant")) && p.category !== "barStool" && !isSeating(p) && p.category !== "staircase" && p.category !== "toilet" && p.category !== "shower" && !(p.category === "bath" && p.params.bath === "freestanding");
   const labelSize = px(10);
   return (
     <g data-select={`furniture:${p.id}`} className={p.locked ? "cursor-pointer" : "cursor-move"} opacity={p.elevationCm > 0 && meta.wallMounted ? 0.85 : 1}>
@@ -621,12 +623,47 @@ function GymDetail({ p, thin }: { p: FurniturePlacement; thin: number }) {
   }
 }
 
+/** What is on the ceiling or high on the wall is dashed, as plans show it; switches and sockets get a mark big enough to find. */
+function SystemSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
+  const [w, d] = [p.widthCm, p.depthCm];
+  const kind = p.params.household;
+  const dash = { fill: "none", stroke, strokeWidth: sw, strokeDasharray: `${sw * 4} ${sw * 3}` };
+  const line = { stroke: STROKE, strokeWidth: thin, fill: "none" };
+  if (kind === "loftHatch" || kind === "loftHatchPanelled" || kind === "loftLadder")
+    return (
+      <>
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} {...dash} />
+        <path d={kind === "loftLadder" ? Array.from({ length: 9 }, (_, i) => `M ${-w * 0.28} ${-d * 0.4 + (i * d) / 10} H ${w * 0.28}`).join(" ") + ` M ${-w * 0.28} ${-d / 2} V ${d * 0.45} M ${w * 0.28} ${-d / 2} V ${d * 0.45}` : `M ${-w / 2} ${-d / 2} L ${w / 2} ${d / 2} M ${w / 2} ${-d / 2} L ${-w / 2} ${d / 2}`} {...line} />
+      </>
+    );
+  if (kind === "ceilingFan")
+    return (
+      <>
+        <circle r={w / 2} {...dash} />
+        {[0, 72, 144, 216, 288].map((a) => <rect key={a} x={-5} y={-w / 2 + 3} width={10} height={w / 2 - 14} rx={4} transform={`rotate(${a})`} {...line} />)}
+        <circle r={9} {...line} />
+      </>
+    );
+  const r = Math.max(5, Math.min(w, d) / 2);
+  return (
+    <>
+      <circle r={r} fill="#fff" stroke={stroke} strokeWidth={sw} />
+      <text fontSize={r * 1.3} textAnchor="middle" dominantBaseline="central" fill={stroke} transform={`rotate(${-p.rotationDeg})`}>
+        {isLightSwitch(p) ? "S" : PLAN_MARKS[kind ?? ""] ?? "•"}
+      </text>
+    </>
+  );
+}
+const PLAN_MARKS: Record<string, string> = { plugSocket: "⏚", plugSocketDouble: "⏚", plugSocketUsb: "⏚", smartPlug: "⏚", shaverSocket: "⏚", outdoorSocket: "⏚", cookerSwitch: "C", dataSocket: "D", thermostat: "T", dialThermostat: "T", heatingTimer: "T", smokeAlarm: "A", coAlarm: "A", domeCamera: "V", ceilingVent: "F", extractorFan: "F" };
+
 /** Household pieces: a box, with what makes the bigger ones easy to tell apart (piano keys, bed pillows, a running belt). */
 function HouseholdSymbol({ p, stroke, sw, thin }: { p: FurniturePlacement; stroke: string; sw: number; thin: number }) {
   const w = p.widthCm;
   const d = p.depthCm;
   const line = { stroke: STROKE, strokeWidth: thin, fill: "none" };
   const kind = p.params.household;
+  const def = householdDef(p);
+  if (def?.fitting || def?.onCeiling) return <SystemSymbol p={p} stroke={stroke} sw={sw} thin={thin} />;
   return (
     <>
       {kind && SEAT_SYMBOLS.has(kind) ? (
