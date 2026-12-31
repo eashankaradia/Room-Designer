@@ -286,7 +286,7 @@ function Body({ p, m, ceilingCm }: { p: FurniturePlacement; m: Mats; ceilingCm: 
           })}
           <Disc at={[0, joint, 0]} r={3.8} h={2.4} m={m.metal} />
           <Rod a={[0, joint, 0]} b={[0, h - shadeH * 0.8, 0]} r={0.8} m={m.metal} />
-          <LampShade style={style} r={r} h={shadeH} y0={h - shadeH} m={m.glow} metal={m.metal} />
+          <LampShade style={style} r={r} h={shadeH} y0={h - shadeH} m={m.glow} solid={m.main} metal={m.metal} />
           <BulbInHolder y={h - shadeH * 0.5} r={2.8} up glass={m.bulb} metal={m.metal} />
         </group>
       );

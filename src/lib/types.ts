@@ -828,6 +828,13 @@ export type FurnitureCategory =
 export type ModelKind = "procedural" | "manufacturer" | "image";
 
 /** Light fittings with a design of their own. */
+/** Lamp shades: see lib/furniture/shades.ts. */
+export type LampShadeStyle =
+  | "drum" | "cone" | "coolie" | "pleated" | "bell" | "scalloped" | "square" | "tiered" | "fringed"
+  | "paper" | "origami" | "rattan"
+  | "metalDome" | "petals" | "slatted" | "cage"
+  | "globe" | "dome" | "ribbed" | "tulip" | "glassBell"
+  | "none";
 export type LightStyle = "chandelier" | "cluster" | "row" | "bar" | "flush" | "track" | "upDown" | "swing" | "arc" | "tripod" | "reading" | "desk" | "mushroom" | "ring";
 /** Lights on a dressing table's mirror. */
 export type MirrorLights = "none" | "bulbs" | "strips";
@@ -1027,7 +1034,7 @@ export interface ProceduralParams {
   tvOutCm?: number;
   tvTurnDeg?: number;
   /** Lamp shade on a light fitting. */
-  shade?: "drum" | "cone" | "dome" | "globe" | "none";
+  shade?: LampShadeStyle;
   /** Rugs: what the top is (left out, cut wool pile; `shaggy` is a long one), and its edge (left out, bound in its own colour). */
   rugMade?: RugMade;
   rugEdge?: "bound" | "contrast" | "none";
