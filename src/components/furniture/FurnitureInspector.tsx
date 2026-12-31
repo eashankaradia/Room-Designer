@@ -118,7 +118,7 @@ export function FurnitureInspector({ room, item: f }: { room: Room; item: Furnit
     // what hangs from the ceiling stays up there when it gets taller or shorter
     set(f.category === "garageStorage" && f.params.hanging && next.heightCm ? { ...next, elevationCm: Math.max(0, f.elevationCm + f.heightCm - next.heightCm) } : next);
   };
-  const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category), accent: accentLabel(f.category, f.params) };
+  const labels = isSeating(f) ? seatingLabels(f) : { main: mainLabel(f.category, f.params), accent: accentLabel(f.category, f.params) };
   // cord has its own weave: only its colour changes
   const cordOnly = isSeating(f) && seatingLook(f).seat === "woven" && !seatingLook(f).padded;
   const plant = gardenItemOf(f);
@@ -467,7 +467,8 @@ function PlantPicks({ part, picks, value, disabled, onChange }: { part: string; 
   );
 }
 
-export function mainLabel(c: FurnitureCategory) {
+export function mainLabel(c: FurnitureCategory, params?: ProceduralParams) {
+  if (params?.decor === "candles") return "Candles";
   if (c === "sofa" || c === "armchair" || c === "bed" || c === "curtains") return "Fabric";
   if (c === "rug") return "Field colour";
   if (c === "plant") return "Foliage";
@@ -482,6 +483,7 @@ export function mainLabel(c: FurnitureCategory) {
   return "Main finish";
 }
 export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
+  if (params?.decor === "candles") return params.candleKind === "wreath" ? "Berries & holders" : params.candleKind === "floating" ? "Petals" : "Holder";
   if (c === "rug") return "Border";
   if (c === "wallArt") return "Mount";
   if (c === "bed") return "Bedding";
@@ -497,7 +499,7 @@ export function accentLabel(c: FurnitureCategory, params?: ProceduralParams) {
   return "Legs, handles & frame";
 }
 
-export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOwnShape }: { /** Shape a garden area on the plan. */ onOwnShape?: () => void; f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
+export function ShapeOptions({ f, setParams, locked, onTvMount, onNewLight, onOwnShape }: { /** Shape a garden area on the plan. */ onOwnShape?: () => void; f: Pick<FurniturePlacement, "category" | "params" | "depthCm" | "heightCm" | "widthCm"> & Partial<Pick<FurniturePlacement, "elevationCm" | "light" | "color" | "accentColor">>; setParams: (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void; locked: boolean; onTvMount?: (m: TvMountKind) => void; onNewLight?: () => void }) {
   const p = f.params;
   const guard = <T,>(fn: (v: T) => void) => (v: T) => !locked && fn(v);
   const rows: React.ReactNode[] = [];

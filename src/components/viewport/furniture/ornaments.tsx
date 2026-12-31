@@ -2,14 +2,12 @@
 
 import * as React from "react";
 import * as THREE from "three";
-import type { BowlFill, CandleKind, FlowerKind, OrnamentKind, VaseShape } from "@/lib/types";
+import type { BowlFill, FlowerKind, OrnamentKind, VaseShape } from "@/lib/types";
 import { mulberry32 } from "@/lib/materials/patterns";
 import type { DecorMats, Extras } from "./DecorModel";
-import { CandleFlame } from "./CandleFlame";
-import { usePieceOn } from "./Powered";
 import { Shape, drum, joined, moulded, smooth, tube, turned, type P2, type P3 } from "./shaping";
 
-/** Vases, flowers, candles, ornaments and fruit bowls. Each fills exactly width x depth x height. */
+/** Vases, flowers, ornaments and fruit bowls (candles: candles.tsx). Each fills exactly width x depth x height. */
 
 type Props = { w: number; d: number; h: number; m: DecorMats; x: Extras };
 const e = (r: number, y: number): P2[] => [[r, y], [r, y]];
@@ -114,7 +112,7 @@ function petalTexture() {
 }
 
 /** One petal or leaf, 1 long from its base out along +Z, cupped, its tip turned back. `shade` (0 to 7) picks its colouring. */
-function petal(wide: number, cup: number, shade = 0, n = 5) {
+export function petal(wide: number, cup: number, shade = 0, n = 5) {
   const g = new THREE.PlaneGeometry(1, 1, 4, n).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   const uv = g.attributes.uv;
@@ -318,133 +316,6 @@ export function Flowers({ w, d, h, m, x, kind = "roses", vase = "classic" }: Pro
       <mesh geometry={bunch.greens} material={kind === "pampas" ? x.straw : kind === "eucalyptus" ? x.twig : x.stem} castShadow receiveShadow />
       <mesh geometry={bunch.blooms} material={petals} castShadow receiveShadow />
       {bunch.hearts && <mesh geometry={bunch.hearts} material={x.pollen} castShadow receiveShadow />}
-    </group>
-  );
-}
-
-/* --------------------------------- Candles -------------------------------- */
-
-/** A pillar candle standing on 0: burnt down a little in the middle, its rim melted uneven, a run or two of wax down its side. */
-function CandleBody({ r, h, seed, m, drips = 2 }: { r: number; h: number; seed: number; m: THREE.Material; drips?: number }) {
-  return (
-    <Shape
-      id={`wax${r},${h},${seed},${drips}`}
-      make={() => {
-        const rnd = mulberry32(seed);
-        const b = Math.min(0.35, r * 0.15, h * 0.1);
-        const dip = Math.min(0.7, r * 0.3, h * 0.2);
-        const body = turned([[0, 0], [r - b, 0], ...smooth([[r - b * 0.3, b * 0.3], [r, b]], 4), [r, h - b * 2.4], ...smooth([[r, h - b * 2], [r - b * 0.15, h - b * 0.7], [r - b, h], [r - b * 2, h - dip * 0.5], [r * 0.45, h - dip * 0.92], [0, h - dip]], 18)], 36);
-        const p = body.attributes.position;
-        const phase = rnd() * 6;
-        for (let i = 0; i < p.count; i++) {
-          const [px, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-          const near = Math.max(0, 1 - (h - y) / (dip * 2.2)) * Math.min(1, Math.hypot(px, z) / r);
-          const a = Math.atan2(z, px);
-          p.setY(i, y - near * dip * 0.5 * (0.5 + 0.5 * Math.sin(a * 2 + phase) * Math.cos(a * 3 - phase)));
-        }
-        body.computeVertexNormals();
-        const parts = [body];
-        for (let i = 0; i < drips; i++) {
-          const a = 0.7 + rnd() * 1.7 + i * 2.6;
-          const len = h * (0.16 + rnd() * 0.22);
-          const t = r * 0.075;
-          const [cx, cz] = [Math.cos(a) * (r - t * 0.7), Math.sin(a) * (r - t * 0.7)];
-          parts.push(tube([[cx, h - dip * 0.8, cz], [cx, h - len, cz]], t * 0.8, { seg: 8 }), new THREE.SphereGeometry(t * 1.05, 10, 8).scale(1, 1.6, 1).translate(cx, h - len, cz));
-        }
-        return parts;
-      }}
-      m={m}
-    />
-  );
-}
-
-/** One candle: its wax from `y` up, its wick, and the flame when lit. */
-function Candle({ cx, y, r, h, seed, m, x, lit, drips }: { cx: number; y: number; r: number; h: number; seed: number; m: DecorMats; x: Extras; lit: boolean; drips?: number }) {
-  return (
-    <group>
-      <group position={[cx, y, 0]}><CandleBody r={r} h={h} seed={seed} m={m.main} drips={drips} /></group>
-      <Shape id={`wick${r},${h}`} make={() => tube([[cx, y + h - 0.7, 0], [cx, y + h + 0.6, 0], [cx + 0.18, y + h + 1.2, 0]], 0.1, { seg: 6, n: 8 })} m={x.wick} shadow={false} />
-      <CandleFlame x={cx} y={y + h} r={r} waxCm={h} lit={lit} />
-    </group>
-  );
-}
-
-export function Candles({ w, d, h, m, x, kind = "pillars" }: Props & { kind?: CandleKind }) {
-  const lit = usePieceOn();
-  const third = w / 3;
-  if (kind === "dinner") {
-    const r = Math.min(d / 2, third / 2 - 0.3);
-    const wax = Math.min(1.15, r * 0.4);
-    return (
-      <group>
-        {[0.62, 1, 0.8].map((f, i) => {
-          const cx = (i - 1) * (w / 2 - r);
-          const H = h * f;
-          const stick = H * 0.42;
-          return (
-            <group key={i}>
-              {/* a turned candlestick: foot, knops, and the cup that catches the wax */}
-              <Shape
-                id={`stick${r},${stick},${cx}`}
-                make={() => {
-                  const on = (pts: P2[]): P2[] => pts.map(([a, b]) => [a * r, b * stick]);
-                  return turned([[0, 0], ...e(r * 0.98, 0), [r, stick * 0.012], ...e(r, stick * 0.03), ...on(smooth([[0.93, 0.045], [0.5, 0.075], [0.2, 0.12], [0.16, 0.2]], 14)), ...on(smooth([[0.16, 0.22], [0.3, 0.27], [0.16, 0.32], [0.13, 0.45], [0.13, 0.6], [0.24, 0.65], [0.13, 0.7], [0.16, 0.8]], 26)), ...on(smooth([[0.2, 0.84], [0.5, 0.875], [0.56, 0.9]], 8)), ...e(r * 0.54, stick * 0.905), [wax * 1.35, stick * 0.885], ...e(wax * 1.3, stick), ...e(wax * 1.02, stick), [0, stick * 0.94]], 44, [cx, 0, 0]);
-                }}
-                m={m.metal}
-              />
-              <Candle cx={cx} y={stick * 0.94} r={wax} h={H - stick * 0.94 - 1.2} seed={i + 3} m={m} x={x} lit={lit} drips={1} />
-            </group>
-          );
-        })}
-      </group>
-    );
-  }
-  if (kind === "jars" || kind === "tealights") {
-    const tea = kind === "tealights";
-    const r = Math.min(d / 2, third / 2 - 0.3);
-    const t = Math.min(0.35, r * 0.09);
-    const base = Math.min(tea ? 1.6 : 0.9, h * 0.2);
-    return (
-      <group>
-        {[tea ? 1 : 0.86, 1, tea ? 1 : 0.86].map((f, i) => {
-          const cx = (i - 1) * (w / 2 - r);
-          const H = h * f;
-          const fillH = tea ? 1.6 : (H - base) * 0.62;
-          return (
-            <group key={i}>
-              {tea ? (
-                <Shape id={`cup${r},${cx}`} make={() => turned([[0, base], ...e(1.85, base), ...e(1.9, base + 1.7), ...e(1.82, base + 1.7), [1.78, base + 0.3]], 36, [cx, 0, 0])} m={m.white} />
-              ) : (
-                <Shape id={`label${r},${H},${cx}`} make={() => new THREE.CylinderGeometry(r + 0.03, r + 0.03, H * 0.34, 20, 1, true, -0.62, 1.24).translate(cx, H * 0.4, 0)} m={x.pages} shadow={false} />
-              )}
-              <Candle cx={cx} y={base} r={tea ? 1.6 : r - t - 0.12} h={fillH} seed={i + 5} m={m} x={x} lit={lit} drips={0} />
-              <Shape
-                id={`glass${tea},${r},${H},${cx}`}
-                make={() => turned(tea ? [[0, 0], ...e(r * 0.72, 0), ...smooth([[r * 0.76, H * 0.05], [r * 0.98, H * 0.5], [r - t * 0.3, H]], 14), ...e(r - t, H), ...smooth([[r * 0.98 - t, H * 0.5], [r * 0.7, base], [0, base - 0.1]], 12)] : [[0, 0], ...e(r - 0.4, 0), [r, 0.4], ...e(r, H - 0.15), [r - t * 0.5, H], ...e(r - t, H - 0.15), [r - t, base + 0.3], [r - t - 0.4, base], [0, base]], 48, [cx, 0, 0])}
-                m={x.jar}
-                shadow={false}
-              />
-            </group>
-          );
-        })}
-      </group>
-    );
-  }
-  const tray = Math.min(1, h * 0.06);
-  const r = Math.min(d / 2 - 0.5, (w - 2) / 6);
-  return (
-    <group>
-      <Shape
-        id={`tray${w},${d},${tray}`}
-        make={() => {
-          const c = Math.min(d / 2, 3);
-          const at = (y: number, inset: number) => ({ y, rx: w / 2 - inset, rz: d / 2 - inset, cx: c, back: c, front: c });
-          const k = tray;
-          return moulded([at(0, 0.3), at(k * 0.15, 0.05), at(k * 0.4, 0), at(k, 0), at(k, 0), at(k, 0.3), at(k, 0.3), at(k * 0.55, 0.4), at(k * 0.55, 0.4)], { bottom: true, top: true });
-        }}
-        m={m.accent}
-      />
-      {[0.72, 1, 0.55].map((f, i) => <Candle key={i} cx={(i - 1) * (w / 2 - r - 1)} y={tray * 0.55} r={r} h={(h - tray * 0.55 - 1.2) * f} seed={i + 3} m={m} x={x} lit={lit} />)}
     </group>
   );
 }

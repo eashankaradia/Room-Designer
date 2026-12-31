@@ -1,4 +1,5 @@
 import type { DecorKind, FurniturePlacement, HouseholdKind, KitchenDesign, ProceduralParams, Room } from "../types";
+import { candleLightAt, flamesOf } from "./ornaments";
 import { mediaWallLayout } from "./mediaWall";
 import { lensOf, onWall, projectionOf } from "./projection";
 import { laptopLayout, monitorLayout } from "./screens";
@@ -149,7 +150,7 @@ export function glowOf(p: Sized, room?: Partial<Room>): GlowSource | null {
   if (q.appliance === "extractor") return { kind: "panel", at: [0, -1, d * 0.2], dir: DOWN, widthCm: w * 0.6, heightCm: 5, lumens: 420, kelvin: 3000 };
   switch (q.decor) {
     case "candles":
-      return { kind: "point", at: [0, h + 8, 0], dir: DOWN, widthCm: 0, heightCm: 0, lumens: 36, kelvin: 2400 };
+      return { kind: "point", at: candleLightAt(q.candleKind, w, h, flamesOf(q.candleKind, q.candleCount)), dir: DOWN, widthCm: 0, heightCm: 0, lumens: 12 * flamesOf(q.candleKind, q.candleCount), kelvin: 2400 };
     case "projector":
     case "portableProjector": {
       const t = room?.lengthCm && "xCm" in p ? projectionOf(room as Room, p as FurniturePlacement) : null;
