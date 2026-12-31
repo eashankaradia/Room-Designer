@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import type { HouseFacing, Room, WallId } from "@/lib/types";
-import { useContextRecovery } from "@/components/ui/SafeBoundary";
+import { useContextRecovery, ViewStopped } from "@/components/ui/SafeBoundary";
 import { useUIStore, type Selection } from "@/lib/store/uiStore";
 import { CM_PER_UNIT } from "@/lib/units";
 import { planUpBearing } from "@/lib/daylight";
@@ -54,7 +54,7 @@ export const FOV = 38;
 
 /** The whole house from outside, standing among its gardens, drive and road. The same model the garden shows. */
 export function ExteriorView({ rooms, picked, lit, onPick, onOpenPlace, shot, presenting = null, turning = false, onCamera }: { /** Shown off at this time of day, out in the open: only to look at. */ presenting?: PresentMoment | null; /** Going slowly round it. */ turning?: boolean; /** Hands over the way to take a picture of the view. */ onCamera?: (take: Shutter | null) => void; rooms: Room[]; picked: ExteriorPick | null; /** Stretches of wall to outline. */ lit: WallStretch[]; onPick: (p: ExteriorPick | null) => void; /** Something in a garden, front garden or driveway was tapped: open it, seen from where you are (metres in the house plan). */ onOpenPlace?: (place: Room, what: Selection, camera: { position: THREE.Vector3; target: THREE.Vector3 }) => void; shot: ExteriorShot }) {
-  const { canvasKey, watch } = useContextRecovery();
+  const { canvasKey, watch, lighter, stopped, retry } = useContextRecovery();
   const shadows = useUIStore((s) => s.settings.shadows);
   const quality = useUIStore((s) => s.settings.quality);
   const sky = useUIStore((s) => s.settings.sky);
@@ -78,6 +78,7 @@ export function ExteriorView({ rooms, picked, lit, onPick, onOpenPlace, shot, pr
     [b.x0, b.x1, b.z0, b.z1, daylight, up],
   );
   const around = React.useMemo(() => (presenting ? { roads: roadsBeside(sunRoom, rooms.filter(isGarden), rooms), pits: pitsBeside(sunRoom, rooms.filter(isGarden)) } : null), [presenting, sunRoom, rooms]);
+  if (stopped) return <ViewStopped onRetry={retry} />;
   return (
     <Canvas
       key={canvasKey}
@@ -86,8 +87,8 @@ export function ExteriorView({ rooms, picked, lit, onPick, onOpenPlace, shot, pr
       data-testid="exterior-canvas"
       events={visiblePointerEvents}
       onPointerMissed={(e) => e.type === "click" && onPick(null)}
-      shadows={shadows ? "percentage" : false}
-      dpr={quality === "high" || presenting ? [1, 2] : [1, 1.5]}
+      shadows={shadows && !lighter ? "percentage" : false}
+      dpr={lighter ? 1 : quality === "high" || presenting ? [1, 2] : [1, 1.5]}
       gl={{ antialias: true }}
       camera={{ position: [cx, 6, cz + 20], fov: FOV, near: 0.1, far: 600 }}
     >

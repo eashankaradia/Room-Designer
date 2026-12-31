@@ -63,8 +63,8 @@ export function houseLights(rooms: Room[]): FurniturePlacement[] {
 
 /**
  * One light for each room of the house whose lamps are on. The house has many
- * more lamps than a phone could light it with, and they go on and off all day,
- * which would build every shader again: these are always there, at no
+ * more lamps than a phone could light it with, and they go on and off as its
+ * day plays, which would build every shader again: these are always there, at no
  * brightness when the room is dark or on a floor that isn't the one looked at.
  */
 export function HouseLamps({ rooms, storeys, floor }: { rooms: Room[]; storeys: Map<number, number>; floor: number | null }) {

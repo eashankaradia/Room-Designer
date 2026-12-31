@@ -43,6 +43,12 @@ export interface HouseRoomContextValue {
   stairs?: "whole" | "alone";
   /** With `stairs` "alone", in the whole-house view: the daylight the house stands in. */
   sun?: Room;
+  /**
+   * The whole house has a few lights of its own, one for each room (see HouseLamps). Lamps, screens and
+   * mirrors look lit but throw no light: every light in a scene is worked out for every spot of the
+   * picture, and a furnished house has dozens, which made phones give up drawing it.
+   */
+  sharedLight?: boolean;
   /** One room on its own, for a still picture of a design: always furnished, whatever is hidden in the room view. */
   still?: boolean;
 }
