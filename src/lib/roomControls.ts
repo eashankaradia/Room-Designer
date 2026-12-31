@@ -1,6 +1,7 @@
 import { OPEN_VALUE, doorsOf, isOpen } from "./doorways";
 import { isOn, powerOf, switched } from "./furniture/switches";
-import { chooseLights, isLight, isOverheadLight, isShining, type LightChoice } from "./lighting";
+import { lightLabel } from "./furniture/lights";
+import { LAMP_META, chooseLights, isLight, isOverheadLight, isShining, lampOf, type LightChoice } from "./lighting";
 import { isProjector } from "./furniture/projection";
 import type { ArchitecturalFeature, FurniturePlacement, Room, WindowDressing } from "./types";
 
@@ -56,6 +57,24 @@ export function lightChoices(room: Pick<Room, "furniture" | "lighting">): { choi
   const lit = lights.filter((f) => isShining(f, room.lighting));
   const now = !lit.length ? "none" : lit.length === lights.length ? "all" : mixed && lit.length === lamps.length && !lit.some(isOverheadLight) ? "lamps" : null;
   return { choices: mixed ? ["all", "lamps", "none"] : ["all", "none"], now };
+}
+
+export interface NamedLight {
+  id: string;
+  /** What it is, numbered when the room has several alike: "Table lamp 2". */
+  name: string;
+  overhead: boolean;
+  on: boolean;
+}
+
+/** Every light in the room by name, to switch one by one. */
+export function namedLights(room: Pick<Room, "furniture" | "lighting">): NamedLight[] {
+  const lights = room.furniture.filter(isLight).map((f) => ({ f, label: lightLabel(f, LAMP_META[lampOf(f)].label) }));
+  return lights.map(({ f, label }, i) => {
+    const alike = lights.filter((x) => x.label === label).length;
+    const nth = lights.slice(0, i + 1).filter((x) => x.label === label).length;
+    return { id: f.id, name: alike > 1 ? `${label} ${nth}` : label, overhead: isOverheadLight(f), on: isShining(f, room.lighting) };
+  });
 }
 
 export interface RoomChange {

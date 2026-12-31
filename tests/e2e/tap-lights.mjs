@@ -151,6 +151,26 @@ await shot("4-lamps");
 await choose("All lights");
 await expectOn({ ...NONE, lamps: 2, ceiling: 1 }, "all the lights");
 await shot("5-all");
+if (!link) {
+  // open the menu out to pick lights one by one: it stays open while you do
+  await page.getByRole("button", { name: "Choose the lights" }).click();
+  const fold = page.getByRole("menuitem", { name: /Pick lights/ });
+  check((await page.getByTestId("pick-lights").count()) === 0, "the list of lights starts folded");
+  await fold.click();
+  const pick = (name) => page.getByRole("menuitemcheckbox", { name, exact: true });
+  await pick("Floor lamp 1").click();
+  await pick("Pendant").click();
+  await page.waitForTimeout(700);
+  check((await fold.textContent()).includes("1 of 3 on"), "it says how many are on");
+  await shot("5-pick");
+  check((await pick("Floor lamp 1").getAttribute("aria-checked")) === "false" && (await pick("Floor lamp 2").getAttribute("aria-checked")) === "true", "one lamp off, the other still on");
+  await pick("Floor lamp 1").click();
+  check((await pick("Floor lamp 1").getAttribute("aria-checked")) === "true", "and on again");
+  await pick("Floor lamp 1").click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
+  await expectOn({ ...NONE, lamps: 1 }, "the picked lights stay as they were left");
+}
 await choose("Lights off");
 await choose("Candles");
 await expectOn({ ...NONE, candles: 1 }, "and by candlelight alone");
