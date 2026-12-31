@@ -186,6 +186,8 @@ function FromAbove({ room, w }: { room: Room; w: Stairwell }) {
   const floor = useGeometry(() => flatPieces(cutsIn(room, w.parts), -0.1, true), JSON.stringify([room.lengthCm, room.widthCm, room.shape, w.parts]));
   const gaps = (room.wells?.gaps ?? []).filter((g) => g.stairId === w.stair.id);
   const over = (room.wells?.over ?? []).filter((o) => o.stairId === w.stair.id);
+  // from outside the room a pane over a railing would stand there like the wall that was taken away: only a walk looks through it
+  const walking = useUIStore((s) => s.viewMode === "walk");
   const hasFloor = floor.getAttribute("position").count > 0;
   return (
     <group>
@@ -201,7 +203,7 @@ function FromAbove({ room, w }: { room: Room; w: Stairwell }) {
           {w.uncovered && <Shaft room={room} w={w} y={0} />}
         </GapPane>
       ))}
-      {over.map((o) => (
+      {walking && over.map((o) => (
         <OverPane key={o.featureId} room={room} w={w} o={o} />
       ))}
     </group>
@@ -212,7 +214,7 @@ function FromAbove({ room, w }: { room: Room; w: Stairwell }) {
 function OverPane({ room, w, o }: { room: Room; w: Stairwell; o: { wall: string; x0: number; x1: number } }) {
   const geometry = useWallPane(room, { ...o, heightCm: room.ceilingHeightCm });
   return (
-    <Pane room={room} w={w} geometry={geometry} wall={o.wall}>
+    <Pane room={room} w={w} geometry={geometry} wall={o.wall} back>
       <Shaft room={room} w={w} y={0} />
     </Pane>
   );
@@ -277,7 +279,7 @@ const INSIDE: HouseRoomContextValue = { onOpen: noop, stairs: "whole" };
 const LIT: HouseRoomContextValue = { ...INSIDE, lit: true };
 
 /** A pane in an opening, through which the rooms at the other end of the stairs are seen where they really are. */
-function Pane({ room, w, geometry, wall, ceiling = false, children }: { room: Room; w: Stairwell; geometry: THREE.BufferGeometry; wall?: string; ceiling?: boolean; children?: React.ReactNode }) {
+function Pane({ room, w, geometry, wall, ceiling = false, back = false, children }: { room: Room; w: Stairwell; geometry: THREE.BufferGeometry; wall?: string; ceiling?: boolean; /** This room shows too, where it has another opening onto the same stairs. */ back?: boolean; children?: React.ReactNode }) {
   const root = React.useContext(RoomRootContext);
   const inHouse = useHouseRoom();
   const house = !!inHouse;
@@ -305,11 +307,11 @@ function Pane({ room, w, geometry, wall, ceiling = false, children }: { room: Ro
   }, -3);
   const beyond = React.useMemo(
     () =>
-      w.others.flatMap((o) => {
+      [...w.others, ...(back ? [{ roomId: room.id, x: room.lengthCm / 2, y: 0, z: room.widthCm / 2, turnDeg: 0 }] : [])].flatMap((o) => {
         const r = rooms.find((x) => x.id === o.roomId);
         return r ? [{ ...o, room: { ...r, lighting: sameMoment(r.lighting, room.lighting) } }] : [];
       }),
-    [w.others, rooms, room.lighting],
+    [w.others, rooms, room.id, room.lengthCm, room.widthCm, room.lighting, back],
   );
   const colours = outdoorColours(Math.min(1, (sun ?? room).lighting.daylight));
   // the house stands in real daylight, with the eye used to it: plain colours are made as bright to match

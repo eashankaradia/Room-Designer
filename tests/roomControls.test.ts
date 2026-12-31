@@ -4,7 +4,7 @@ import { applyPreset, isShining, switchLights } from "@/lib/lighting";
 import { switchAt } from "@/lib/tapSwitch";
 import { glowIds } from "@/lib/furniture/switches";
 import { flicker } from "@/lib/furniture/flicker";
-import { changeRoom, lightChoices, roomControls } from "@/lib/roomControls";
+import { changeRoom, lightChoices, namedLights, roomControls } from "@/lib/roomControls";
 import type { Room } from "@/lib/types";
 
 const piece = (id: string, category: string, params = {}, more = {}) => ({ id, category, params, ...more });
@@ -50,6 +50,18 @@ describe("choosing the lights", () => {
     lighting: applyPreset("daylight"),
     furniture: [piece("pendant", "lighting", { lamp: "pendant" }), piece("floor", "lighting", { lamp: "floor" }), piece("table", "lighting", { lamp: "table" }), piece("candles", "decoration", { decor: "candles" }, candles)],
   } as unknown as Room;
+
+  it("names each light, numbering those alike, and switches one alone", () => {
+    const two = { ...den, furniture: [...den.furniture, piece("table2", "lighting", { lamp: "table" })] } as unknown as Room;
+    expect(namedLights(two).map((l) => [l.id, l.name, l.overhead, l.on])).toEqual([
+      ["pendant", "Pendant", true, false],
+      ["floor", "Floor lamp", false, false],
+      ["table", "Table lamp 1", false, false],
+      ["table2", "Table lamp 2", false, false],
+    ]);
+    const one = { ...two, ...switchLights(two.furniture, two.lighting, "table2", true, true) };
+    expect(namedLights(one).filter((l) => l.on).map((l) => l.id)).toEqual(["table2"]);
+  });
 
   it("puts on all of them, only the lamps, or none", () => {
     expect(lightChoices(den)).toEqual({ choices: ["all", "lamps", "none"], now: "none" });

@@ -52,6 +52,12 @@ const choose = async (label, option) => {
 await select("candles");
 await choose("Candles", "Dinner candles in candlesticks");
 check((await piece("candles")).params.candleKind === "dinner" && (await piece("candles")).heightCm === 40, "candles change to dinner candles, at their usual height");
+await page.getByRole("radiogroup", { name: "How many" }).or(page.getByRole("group", { name: "How many" })).first().getByText("5", { exact: true }).click();
+await page.waitForTimeout(300);
+check((await piece("candles")).params.candleCount === 5 && Math.abs((await piece("candles")).widthCm - 46.7) < 0.1, "five of them make a longer row");
+await choose("Candles", "Lantern");
+check((await piece("candles")).params.candleKind === "lantern" && (await piece("candles")).params.candleCount === undefined && (await piece("candles")).heightCm === 38, "a lantern comes at its own size, with no row to count");
+await choose("Candles", "Dinner candles in candlesticks");
 await select("flowers");
 await choose("Flowers", "Tulips");
 await choose("Vase", "Ribbed");

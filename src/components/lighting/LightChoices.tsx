@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, Flame, LampFloor, Lightbulb, LightbulbOff } from "lucide-react";
+import { Check, ChevronDown, Flame, LampFloor, Lightbulb, LightbulbOff, ListChecks } from "lucide-react";
 import { Button, cx } from "@/components/ui";
 import type { LightChoice } from "@/lib/lighting";
-import { lightChoices, roomControls } from "@/lib/roomControls";
+import { lightChoices, namedLights, roomControls } from "@/lib/roomControls";
 import { useProjectStore } from "@/lib/store/projectStore";
 import type { Room } from "@/lib/types";
 
@@ -22,15 +22,24 @@ function useLightChoices(room: Room) {
   return { choices, now, candles, choose: (lights: LightChoice) => controlRoom(room.id, { lights }), light: (candlesOn: boolean) => controlRoom(room.id, { candlesOn }) };
 }
 
-/** Opens from the button inside it: all the lights, only the lamps or none, and the candles. */
+/** Opens from the button inside it: all the lights, only the lamps or none, the candles, and a fold with each light to pick from. */
 export function LightsMenu({ room, children }: { room: Room; children: React.ReactElement }) {
   const { choices, now, candles, choose, light } = useLightChoices(room);
+  const switchLights = useProjectStore((s) => s.switchLights);
+  const [picking, setPicking] = React.useState(false);
+  const lights = React.useMemo(() => namedLights(room), [room]);
+  const groups = [
+    { label: "Lamps", lights: lights.filter((l) => !l.overhead) },
+    { label: "Ceiling lights", lights: lights.filter((l) => l.overhead) },
+  ].filter((g) => g.lights.length > 0);
+  // the menu stays open, so you can go on picking
+  const stay = (e: Event) => e.preventDefault();
   const item = "flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink outline-none data-[highlighted]:bg-panel data-[disabled]:cursor-default data-[disabled]:text-muted sm:h-9";
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content side="top" align="start" sideOffset={8} collisionPadding={8} aria-label="Choose the lights" className="z-50 w-48 rounded-xl border border-line bg-surface p-1 shadow-float">
+        <DropdownMenu.Content side="top" align="start" sideOffset={8} collisionPadding={8} aria-label="Choose the lights" className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-float">
           <DropdownMenu.RadioGroup value={now ?? ""} onValueChange={(v) => choose(v as LightChoice)}>
             {choices.map((id) => {
               const { label, icon: Icon } = CHOICES[id];
@@ -42,6 +51,31 @@ export function LightsMenu({ room, children }: { room: Room; children: React.Rea
               );
             })}
           </DropdownMenu.RadioGroup>
+          {lights.length > 1 && (
+            <DropdownMenu.Item className={item} aria-expanded={picking} onSelect={(e) => (stay(e), setPicking(!picking))}>
+              <ListChecks className="h-4 w-4 shrink-0 text-ink-soft" /> <span className="flex-1">Pick lights</span>
+              <span className="text-[11.5px] tabular-nums text-muted">{lights.filter((l) => l.on).length} of {lights.length} on</span>
+              <ChevronDown className={cx("h-4 w-4 shrink-0 text-ink-soft transition-transform", picking && "rotate-180")} />
+            </DropdownMenu.Item>
+          )}
+          {picking && lights.length > 1 && (
+            <div className="max-h-[32vh] overflow-y-auto" data-testid="pick-lights">
+              {groups.map((g) => (
+                <DropdownMenu.Group key={g.label} aria-label={g.label}>
+                  {groups.length > 1 && <DropdownMenu.Label className="px-2.5 pb-0.5 pt-1.5 text-[11px] text-muted">{g.label}</DropdownMenu.Label>}
+                  {g.lights.map((l) => (
+                    <DropdownMenu.CheckboxItem key={l.id} checked={l.on} onSelect={stay} onCheckedChange={(on) => switchLights(room.id, l.id, on, true)} className={item}>
+                      {l.on ? <Lightbulb className="h-4 w-4 shrink-0 text-accent" /> : <LightbulbOff className="h-4 w-4 shrink-0 text-muted" />}
+                      <span className="min-w-0 flex-1 truncate">{l.name}</span>
+                      <span aria-hidden className={cx("flex h-[18px] w-8 shrink-0 items-center rounded-full p-0.5 transition-colors", l.on ? "justify-end bg-ink" : "bg-line")}>
+                        <span className="h-3.5 w-3.5 rounded-full bg-surface" />
+                      </span>
+                    </DropdownMenu.CheckboxItem>
+                  ))}
+                </DropdownMenu.Group>
+              ))}
+            </div>
+          )}
           {choices.length > 0 && <DropdownMenu.Separator className="mx-2 my-1 h-px bg-line" />}
           <DropdownMenu.CheckboxItem checked={candles.on > 0} disabled={!candles.count} onCheckedChange={light} className={item}>
             <Flame className={cx("h-4 w-4 shrink-0", candles.on ? "text-accent" : "text-ink-soft")} />

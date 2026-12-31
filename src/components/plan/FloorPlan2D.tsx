@@ -29,6 +29,7 @@ import { dragPlacement } from "@/lib/geometry/drag";
 import { issueSeverityById, useLiveRoom } from "../viewport/furniture/FurnitureLayer";
 import { PlanGuides, PlanMeasurements, PlanPiece, PlanProjections, PlanTurnRing } from "./PlanFurniture";
 import { PlanRail } from "./PlanRail";
+import { openCorner } from "@/lib/wallRail";
 import { PlanGaps, PlanWells } from "./PlanWells";
 import { bearingTo, swivels, turnTo } from "@/lib/furniture/swivel";
 import { together } from "@/lib/furniture/groups";
@@ -609,7 +610,7 @@ export function FloorPlan2D({ room: docRoom }: { room: Room }) {
       ))}
 
       {/* walls with gaps at openings */}
-      {!garden && cornerPostQuads(room, t).map(({ quad: q }, i) => (
+      {!garden && cornerPostQuads(room, t).filter(({ walls: [a, b] }) => !openCorner(room, a, b)).map(({ quad: q }, i) => (
         <polygon key={`post${i}`} points={q.map((p) => `${p.x},${p.z}`).join(" ")} fill="url(#wall-hatch)" stroke="#2a2724" strokeWidth={px(1)} pointerEvents="none" />
       ))}
       {wallsOf(room).map(({ id: side }) => {

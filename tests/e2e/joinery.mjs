@@ -102,7 +102,7 @@ const choose = async () => {
   await pick("Design", "Six panels");
   await pick("Material", "Oak");
   await pick("Handles and hinges", "Brushed brass");
-  await panel.getByRole("radiogroup", { name: "Door handle" }).getByRole("radio", { name: "Knob" }).click();
+  await pick("Door handle", "Knob");
   await page.screenshot({ path: `${out}/${phone ? "phone-" : ""}panel-door.png` });
   await open("My window");
   await pick("Style", "Georgian sash");

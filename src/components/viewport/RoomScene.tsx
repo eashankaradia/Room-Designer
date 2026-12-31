@@ -29,7 +29,7 @@ import { cutFor, openFrom, RoomRootContext, SceneRoomContext, useHouseRoom, useW
 import { END_STRIP, exteriorOf, useRoomMaterials, type RoomMaterials } from "./materials";
 import { FeatureMesh } from "./features/Features";
 import { WallRail } from "./features/WallRail";
-import { openCorner } from "@/lib/wallRail";
+import { openCorner, railed, standing } from "@/lib/wallRail";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { isFenceSide, isGarden, sideHeight } from "@/lib/garden/boundaries";
 import { SEEN_WINDOW, withHouseWindows } from "@/lib/garden/houseWindows";
@@ -550,7 +550,7 @@ function Wall({ room: own, side, mats }: { room: Room; side: WallId; mats: RoomM
         {wm.rail && ends.map((r, i) => <Box key={`end${i}`} {...r} z0={0} z1={END_STRIP.out} material={wm.rail!} castShadow={false} />)}
         {room.skirtingHeightCm > 0 &&
           runs.map(([a, b], i) => <Skirting key={`sk${i}`} x0={a} x1={b} height={room.skirtingHeightCm} profile={room.skirtingProfile} material={mats.skirting} />)}
-        {gaps.filter((g) => !features.some((f) => f.type === "railing" && f.offsetCm <= g.x0 + 1 && f.offsetCm + f.widthCm >= g.x1 - 1)).map((g, i) => (
+        {gaps.filter((g) => !railed(own, g)).map((g, i) => (
           <GapLining key={`gap${i}`} g={g} t={t} material={mats.skirting} />
         ))}
         {features.map((f) => (
@@ -652,19 +652,24 @@ function SelectionBox({ room }: { room: Room }) {
   const feature = selection?.kind === "feature" ? room.features.find((f) => f.id === selection.id) : undefined;
   const wallSel = selection?.kind === "wall" ? selection.wall : feature?.wall;
   const geometry = React.useMemo(() => {
-    if (!wallSel) return null;
-    let b;
-    if (feature) b = featureBounds(feature, room);
-    else {
-      const len = wallFrame(room, wallSel).length;
-      b = { x0: 0, x1: len, y0: 0, y1: Math.max(2, sideHeight(room, wallSel)), z0: -room.wallThicknessCm, z1: 0 };
-    }
+    // a handrail has no outline, and nor does the part of a wall it stands in for
+    if (!wallSel || feature?.type === "railing") return null;
+    const boxes = feature
+      ? [featureBounds(feature, room)]
+      : standing(room, wallSel).map(([x0, x1]) => ({ x0, x1, y0: 0, y1: Math.max(2, sideHeight(room, wallSel)), z0: -room.wallThicknessCm, z1: 0 }));
+    if (!boxes.length) return null;
     const pad = 1;
-    const box = new THREE.BoxGeometry(b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, b.z1 - b.z0 + pad * 2);
-    box.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
-    const edges = new THREE.EdgesGeometry(box);
-    box.dispose();
-    return edges;
+    const parts = boxes.map((b) => {
+      const box = new THREE.BoxGeometry(b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2, b.z1 - b.z0 + pad * 2);
+      box.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+      const edges = new THREE.EdgesGeometry(box);
+      box.dispose();
+      return edges;
+    });
+    if (parts.length === 1) return parts[0];
+    const all = mergeGeometries(parts)!;
+    parts.forEach((g) => g.dispose());
+    return all;
   }, [feature, wallSel, room]);
   React.useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!wallSel || !geometry) return null;

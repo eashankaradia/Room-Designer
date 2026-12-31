@@ -649,16 +649,18 @@ function MirrorCabinet({ p, m }: { p: FurniturePlacement; m: Mats }) {
 
 /** Its brightness follows the picture, so it isn't eased from hour to hour with the other lights. */
 const NO_EASE = { noEase: true };
-/** A TV's screen, showing a programme when it is on. One material, on or off: switching it builds nothing. While the day plays its light flickers with the picture. */
+/** A TV's screen, showing a streaming menu when it is on, or a programme while the day plays. One material, on or off: switching it builds nothing. While the day plays its light flickers with the picture. */
 function useTvScreen(light: React.RefObject<THREE.RectAreaLight | null>, on: boolean, rest: number, live: boolean, realistic: boolean) {
   const screen = React.useMemo(() => new THREE.MeshStandardMaterial({ color: "#0c0e11", emissive: new THREE.Color("#ffffff"), emissiveMap: programmeTexture(), emissiveIntensity: 0, roughness: 0.2, metalness: 0.15, userData: { nits: TV_PEAK_NITS } }), []);
   React.useEffect(() => () => screen.dispose(), [screen]);
   React.useLayoutEffect(() => {
     screen.emissiveIntensity = on ? tvScreenIntensity(realistic) : 0;
   }, [screen, on, realistic]);
-  // steady again once the day has stopped playing
+  // steady again, and back to the menu, once the day has stopped playing
   React.useLayoutEffect(() => {
-    if (!live && light.current) light.current.intensity = rest;
+    if (live) return;
+    if (light.current) light.current.intensity = rest;
+    showProgramme();
   }, [light, live, rest]);
   useFrame(() => {
     if (!live) return;
