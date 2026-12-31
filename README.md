@@ -248,7 +248,7 @@ The play button (bottom right of a room, or at the top of the House view) shows 
 
 ## Light, sun and curtains
 
-- **Lights and curtains** (bulb button above the view): switch each light or TV on and off, or all at once, and open or close the curtains and blinds. Switching a light on in daylight turns the room's fittings up so you can see it.
+- **Lights and curtains** (bulb button above the view): switch each light or TV on and off, or all at once, and open or close the curtains and blinds. A TV that is on shows a made-up streaming menu being scrolled through (`src/lib/art/streamingMenu.ts`). Switching a light on in daylight turns the room's fittings up so you can see it.
 - **Light map**: colours the floor (or table height) by how many lux land there, in 3D and on the plan, with average, darkest and brightest figures and a guide to what each level suits. It's worked out from each bulb's lumens and distance (inverse-square law), a lit TV screen, and light bounced off pale walls. The legend also gives an estimate of the daylight coming in.
 - **Sunlight**: pick a season and a time of day (UK, with British Summer Time). The sun's direction, height, brightness and colour follow. The detailed sliders are under "Fine-tune the sun".
 - **Which way the room faces**: set the compass bearing of a wall (for example the main window wall faces 30°). The sun then comes in on the right side, and the plan shows a north arrow.

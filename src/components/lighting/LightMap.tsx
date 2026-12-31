@@ -9,9 +9,9 @@ import { Button, IconButton, MinimiseButton, MinimisedChip, Segmented, Switch, c
 import { useProjectStore } from "@/lib/store/projectStore";
 import { useUIStore } from "@/lib/store/uiStore";
 import { LUX_BANDS, bandOf, lightMap, luxColor, type LightMap } from "@/lib/lightMap";
-import { LAMP_META, effectiveLevel, isLight, isShining, lampOf, lightOf } from "@/lib/lighting";
+import { effectiveLevel, isLight, isShining, lightOf } from "@/lib/lighting";
 import { LightButtons } from "./LightChoices";
-import { lightLabel } from "@/lib/furniture/lights";
+import { namedLights } from "@/lib/roomControls";
 import { isOn, lightsRoom, powerOf, switched } from "@/lib/furniture/switches";
 import { shutIn } from "@/lib/geometry/shelves";
 import type { FurniturePlacement, Room } from "@/lib/types";
@@ -256,16 +256,11 @@ export function LightSwitches({ room, above }: { room: Room; above?: boolean }) 
             <p className="text-[12px] text-muted">{isViewOnly() ? "No lights in this room." : "No lights yet. Add ceiling lights, lamps or spotlights with the Add button."}</p>
           ) : (
               <ul className="max-h-[40vh] space-y-0.5 overflow-y-auto">
-                {lights.map((f) => {
-                  const name = (x: FurniturePlacement) => lightLabel(x, LAMP_META[lampOf(x)].label);
-                  const same = lights.filter((x) => name(x) === name(f));
-                  const n = same.length > 1 ? ` ${same.indexOf(f) + 1}` : "";
-                  return (
-                    <li key={f.id}>
-                      <LightRow room={room} id={f.id} label={`${name(f)}${n}`} />
-                    </li>
-                  );
-                })}
+                {namedLights(room).map(({ id, name }) => (
+                  <li key={id}>
+                    <LightRow room={room} id={id} label={name} />
+                  </li>
+                ))}
               </ul>
           )}
           {screens.length > 0 && (

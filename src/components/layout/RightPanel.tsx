@@ -33,7 +33,7 @@ import { surfaceFinish } from "@/lib/materials/surfaces";
 import { wallLength } from "@/lib/geometry/room";
 import type { FeatureWarning } from "@/lib/geometry/validation";
 import { WallRailSection } from "../room/WallRailSection";
-import { type ArchitecturalFeature, type DoorDesign, type DoorHandleKind, type FeatureType, type BayWindowFeature, type DoorFeature, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature, type WindowOpening } from "@/lib/types";
+import { type ArchitecturalFeature, type DoorDesign, type FeatureType, type BayWindowFeature, type DoorFeature, type FloorMaterialId, type GlazingStyle, type Room, type SillFinish, type WallId, type WindowFeature, type WindowOpening } from "@/lib/types";
 import { defaultWallNames, wallIds, wallName } from "@/lib/geometry/shape";
 import { viewAspect, wallView } from "@/lib/views";
 
@@ -49,6 +49,8 @@ import { WallFinishEditor } from "../room/WallFinishEditor";
 import { ALCOVE_MAX_CM, ALCOVE_START_CM, alcoveOf, wallBackAt } from "@/lib/windowAlcove";
 import { WindowDressingEditor } from "../room/WindowDressingEditor";
 import { FurnitureInspector } from "../furniture/FurnitureInspector";
+import { DoorGlassField, DoorHandleField, FrontDoorFields, ReadyDoorsField } from "../joinery/FrontDoorFields";
+import { facesOutdoors } from "@/lib/doorFittings";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { isOutside } from "@/lib/house";
 import { DesignCycler } from "../designs/DesignCycler";
@@ -817,6 +819,7 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             </div>
           </Section>
         );
+      const frontDoor = !gate && facesOutdoors(f) && (!!f.leadsOutside || !!f.toGarden || !!f.fittings);
       return (
         <Section title={gate ? "Gate" : "Door"}>
           <div className="space-y-3">
@@ -831,24 +834,9 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             <Row label="Opens">
               <Segmented ariaLabel="Swing" value={f.swing} onChange={(v) => !locked && s({ swing: v })} options={[{ value: "inward", label: isGarden(room) ? "Into garden" : "Into room" }, { value: "outward", label: "Outward" }]} />
             </Row>
+            {frontDoor && <ReadyDoorsField f={f} locked={locked} set={s} />}
             {!gate && <Select<DoorDesign> label="Design" value={f.design ?? "two"} disabled={locked} options={DOOR_DESIGNS} onChange={(design) => s({ design })} />}
-            {!gate && (
-            <div>
-              <p className="mb-1.5 text-[12px] text-ink-soft">Glass in the door</p>
-              <Segmented
-                ariaLabel="Glass in the door"
-                value={f.glazing ?? "none"}
-                onChange={(v) => !locked && s({ glazing: v })}
-                options={[
-                  { value: "none", label: "None" },
-                  { value: "top", label: "Top", title: "A pane across the top" },
-                  { value: "half", label: "Half", title: "Glazed top half" },
-                  { value: "full", label: "Full", title: "Glazed almost to the floor" },
-                  { value: "strip", label: "Strip", title: "A tall narrow strip" },
-                ]}
-              />
-            </div>
-            )}
+            {!gate && <DoorGlassField f={f} locked={locked} set={s} />}
             {!f.sharedId && !isGarden(room) && (
               <Switch
                 label="Leads outside"
@@ -864,9 +852,8 @@ function TypeSpecific({ f, set, locked, room }: { f: ArchitecturalFeature; set: 
             ) : (
               <>
                 <TimberFields f={f} label="Door colour" locked={locked} set={s} projectId={room.projectId} />
-                <Row label="Handle">
-                  <Segmented<DoorHandleKind> ariaLabel="Door handle" value={f.handle ?? "lever"} onChange={(handle) => !locked && s({ handle })} options={[{ value: "lever", label: "Lever" }, { value: "knob", label: "Knob" }, { value: "pull", label: "Bar" }]} />
-                </Row>
+                <DoorHandleField f={f} locked={locked} set={s} />
+                {frontDoor && <FrontDoorFields key={f.id} f={f} locked={locked} set={s} room={room} />}
               </>
             )}
           </div>

@@ -1,5 +1,5 @@
 // A wall swapped for a handrail over the stairs, and a balcony outside upstairs doors: in the room, walking, on the plans and in the whole house.
-// Usage: node tests/e2e/wall-rail.mjs [baseUrl] [shotsDir] [over|side|balcony|house|phone]
+// Usage: node tests/e2e/wall-rail.mjs [baseUrl] [shotsDir] [over|side|hall|balcony|house|open|openHouse|phone]
 import { chromium, devices } from "playwright-core";
 import { openPanel, toView } from "./helpers.mjs";
 
@@ -16,7 +16,7 @@ const E = Math.PI / 2;
 const desktop = { viewport: { width: 1280, height: 800 } };
 
 /** A hall with stairs, and beside the space over them an L-shaped landing; a bedroom with French doors in its outside wall. */
-async function home(options, active, rails = []) {
+async function home(options, active, rails = [], around = false) {
   const page = await browser.newPage(options);
   page.setDefaultTimeout(60000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -31,7 +31,7 @@ async function home(options, active, rails = []) {
   await page.getByRole("button", { name: "Next: furniture" }).click();
   await page.locator("canvas").waitFor();
   await page.evaluate(
-    ([active, rails]) => {
+    ([active, rails, around]) => {
       const raw = JSON.parse(localStorage.getItem("room-designer:v1"));
       const k = raw.state.rooms[0];
       const from = structuredClone(k);
@@ -50,10 +50,23 @@ async function home(options, active, rails = []) {
         make("bed", "Bedroom", { lengthCm: 350, widthCm: 300, house: { xCm: 600, zCm: -224, rotationDeg: 0, level: 1 }, features: [door] }),
         make("below", "Lounge", { lengthCm: 438, widthCm: 300, house: { xCm: 512, zCm: -224, rotationDeg: 0, level: 0 } }),
       ];
+      if (around) {
+        const pts = (list) => ({ points: list.map(([xCm, zCm]) => ({ xCm, zCm })), wallIds: list.map((_, i) => `w${i}`) });
+        const at = (xCm, zCm, level, rotationDeg = 0) => ({ xCm, zCm, level, rotationDeg });
+        raw.state.rooms.splice(2, 2,
+          make("bed1", "Bedroom 1", { lengthCm: 315, widthCm: 412, house: at(100, -424, 1), shape: pts([[0, 0], [280, 0], [280, 200], [315, 200], [315, 290], [125, 290], [125, 412], [0, 412]]) }),
+          make("master", "Master", { lengthCm: 500, widthCm: 320, house: at(0, 0, 1, 180), shape: pts([[0, 220], [120, 220], [120, 0], [500, 0], [500, 320], [0, 320]]) }),
+          make("bath", "Bathroom", { lengthCm: 220, widthCm: 188, house: at(392, -424, 1) }),
+          make("bed2", "Bedroom 2", { lengthCm: 244, widthCm: 357, house: at(599, -424, 1) }),
+          make("dress", "Dressing", { lengthCm: 280, widthCm: 375, house: at(599, 0, 1) }),
+          make("living", "Living", { lengthCm: 500, widthCm: 320, house: at(0, 0, 0) }),
+          make("kitchen", "Kitchen", { lengthCm: 330, widthCm: 744, house: at(512, -424, 0) }),
+        );
+      }
       raw.state.activeRoomId = active;
       localStorage.setItem("room-designer:v1", JSON.stringify(raw));
     },
-    [active, rails],
+    [active, rails, around],
   );
   await page.reload();
   await page.locator("canvas").first().waitFor();
@@ -82,6 +95,9 @@ async function onWall(page, wall, button) {
   await page.waitForTimeout(500);
 }
 const railing = (wall, offsetCm, widthCm) => ({ type: "railing", id: `r-${wall}`, label: "Handrail", wall, offsetCm, widthCm, heightCm: 90, elevationCm: 0, rail: { accentColor: "#f4f1ea", finish: { accent: "plain" }, params: { railStyle: "spindles", railColor: "#c19a6b", railFinish: "oak", railShape: "square", postTop: "cap", banister: "right" } } });
+
+/** Two walls of the landing opened up, meeting in a corner over the stairs, with a door left in one of them. */
+const joined = [{ room: "up", f: railing("over", 0, 120) }, { room: "up", f: railing("side", 98, 142) }];
 
 const runs = {
   async over() {
@@ -136,6 +152,51 @@ const runs = {
     await page.getByRole("radio", { name: "Exterior" }).click();
     await page.waitForTimeout(5000);
     await page.screenshot({ path: `${shots}/house-exterior.png` });
+    await page.close();
+  },
+  async open() {
+    const page = await home(desktop, "up", joined, true);
+    const shot = (n) => page.screenshot({ path: `${shots}/open-${n}.png` });
+    const box = await page.locator("canvas").first().boundingBox();
+    const turn = async (dx) => {
+      await page.mouse.move(box.x + 300, box.y + 600);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 300 + dx, box.y + 600, { steps: 6 });
+      await page.mouse.up();
+      await page.waitForTimeout(1500);
+    };
+    await toView(page, "dollhouse");
+    await page.waitForTimeout(3000);
+    await shot("room-0");
+    for (const i of [1, 2, 3]) {
+      await turn(190);
+      await shot(`room-${i}`);
+    }
+    // a wall that is only a handrail has nothing to draw a box round, picked or not
+    await toView(page, "plan");
+    await page.waitForTimeout(800);
+    await shot("room-plan");
+    await page.locator('[data-select="feature:r-over"]').first().dispatchEvent("click");
+    await toView(page, "dollhouse");
+    await page.waitForTimeout(3000);
+    await shot("picked");
+    await stand(page, "open-walk", 60, 30, Math.PI - 0.6, 0.3);
+    await stand(page, "open-walk-2", 170, 290, -E + 0.9, 0.2);
+    await stand(page, "open-walk-3", 170, 40, Math.PI + 0.75, 0.1);
+    await page.close();
+  },
+  async openHouse() {
+    const page = await home(desktop, "up", joined, true);
+    await openPanel(page, "home");
+    await page.getByRole("button", { name: "Open the house view" }).click();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${shots}/open-plan.png` });
+    await page.getByRole("radio", { name: "All rooms in 3D" }).click();
+    await page.waitForTimeout(6000);
+    await page.screenshot({ path: `${shots}/open-house.png` });
+    await page.getByRole("radiogroup", { name: "Floor shown" }).getByRole("radio", { name: "First floor" }).click();
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: `${shots}/open-first.png` });
     await page.close();
   },
   async phone() {

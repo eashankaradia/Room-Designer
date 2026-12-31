@@ -4,7 +4,7 @@ import * as React from "react";
 import { NumberField, Segmented, Select, Switch } from "@/components/ui";
 import type { FurniturePlacement, LegStyle, ProceduralParams, RugMade, RugPattern } from "@/lib/types";
 import { DOOR_STYLES, HANDLES, seesThrough } from "@/lib/furniture/wardrobe";
-import { BOWL_FILLS, CANDLE_KINDS, FLOWER_KINDS, ORNAMENTS, VASE_SHAPES, booksInStack } from "@/lib/furniture/ornaments";
+import { BOWL_FILLS, CANDLE_KINDS, candleDesign, candlesInRow, FLOWER_KINDS, ORNAMENTS, VASE_SHAPES, booksInStack } from "@/lib/furniture/ornaments";
 import { tableDef } from "@/lib/furniture/dressingTable";
 import { Row } from "../layout/RightPanel";
 
@@ -12,7 +12,7 @@ import { Row } from "../layout/RightPanel";
  * More ways to change how each kind of piece is designed: rows for the piece
  * panel (and for adding a product), on top of the ones in ShapeOptions.
  */
-type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm">;
+type Input = Pick<FurniturePlacement, "category" | "params" | "widthCm" | "depthCm" | "heightCm"> & Partial<Pick<FurniturePlacement, "color" | "accentColor">>;
 type SetParams = (p: Partial<ProceduralParams>, extra?: Partial<FurniturePlacement>) => void;
 type Options<T> = Array<{ value: T; label: string }>;
 
@@ -213,7 +213,20 @@ export function designRows(f: Input, setParams: SetParams, locked: boolean): Rea
           pick("vaseShape", "Vase", p.vaseShape ?? "classic", VASE_SHAPES);
           break;
         case "candles":
-          choose("Candles", p.candleKind ?? "pillars", CANDLE_KINDS, (o) => setParams({ candleKind: o.value }, o.size));
+          choose("Candles", p.candleKind ?? "pillars", CANDLE_KINDS, (o) => {
+            // colours nobody has changed go with the design
+            const was = candleDesign(p.candleKind);
+            setParams({ candleKind: o.value, candleCount: undefined, shape: o.round ? "round" : undefined }, { ...o.size, ...(f.color === was.color ? { color: o.color } : {}), ...(f.accentColor === was.accentColor ? { accentColor: o.accentColor } : {}) });
+          });
+          if (candleDesign(p.candleKind).row) {
+            const n = candlesInRow(p.candleCount);
+            // each keeps its size, so the row grows and shrinks
+            rows.push(
+              <Row key="candleCount" label="How many">
+                <Count label="How many" value={n} options={[1, 2, 3, 4, 5]} onChange={guard((to) => setParams({ candleCount: to }, { widthCm: Math.round((f.widthCm / n) * to * 10) / 10 }))} />
+              </Row>,
+            );
+          }
           break;
         case "ornament":
           choose("Design", p.ornament ?? "knot", ORNAMENTS, (o) => setParams({ ornament: o.value }, o.size));

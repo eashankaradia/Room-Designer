@@ -3,8 +3,8 @@ import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import type { BalconyFeature, RailingFeature, Room } from "@/lib/types";
 import { balconyLayout, isJuliet, railingLayout } from "@/lib/wallRail";
 
-/** A handrail where a wall was, or a balcony, on a plan: the opening or the balcony's floor, and the rail with its posts. `line`: a thin line's width, in cm. */
-export function PlanRail({ room, f, stroke, line }: { room: Room; f: RailingFeature | BalconyFeature; stroke: string; line: number }) {
+/** A handrail where a wall was, or a balcony, on a plan: the opening or the balcony's floor, and the rail with its posts. `line`: a thin line's width, in cm. `paper`: what the plan is drawn on, where a wall is already drawn under the rail. */
+export function PlanRail({ room, f, stroke, line, paper = "transparent" }: { room: Room; f: RailingFeature | BalconyFeature; stroke: string; line: number; paper?: string }) {
   const t = room.wallThicknessCm;
   const frame = wallFrame(room, f.wall);
   const P = (u: number, n: number) => wallToPlan(frame, u, n);
@@ -14,7 +14,7 @@ export function PlanRail({ room, f, stroke, line }: { room: Room; f: RailingFeat
   const [x0, x1] = [f.offsetCm, f.offsetCm + f.widthCm];
   return (
     <g data-testid={`plan-${f.type}`}>
-      {f.type === "railing" && <polygon points={poly(x0, x1, 0, -t)} fill="#fbf9f5" />}
+      {f.type === "railing" && <polygon points={poly(x0, x1, 0, -t)} fill={paper} />}
       {f.type === "balcony" && !isJuliet(f) && <polygon points={poly(x0, x1, -t, -t - f.depthCm)} fill={f.floorColor} fillOpacity={0.45} stroke={stroke} strokeWidth={line} />}
       {layout.banisters.map((r, i) => {
         const [a, b] = [P(r.at.x + r.dir.x * r.s0, r.at.z + r.dir.z * r.s0), P(r.at.x + r.dir.x * r.s1, r.at.z + r.dir.z * r.s1)];

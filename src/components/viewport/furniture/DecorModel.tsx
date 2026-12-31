@@ -11,7 +11,8 @@ import { FramedPicture } from "./WallArt";
 import { mulberry32 } from "@/lib/materials/patterns";
 import { DressingModel } from "./dressing/DressingModel";
 import { Books, type Book } from "./books";
-import { Candles, Flowers, FruitBowl, Ornament, Vase } from "./ornaments";
+import { Candles } from "./candles";
+import { Flowers, FruitBowl, Ornament, Vase } from "./ornaments";
 import { GamesConsole, Radio, RecordPlayer, SmartSpeaker, Soundbar, Speaker } from "./techModels";
 import { AirPurifier, MantelClock, PortableProjector, ProjectorBox, RobotVacuum, TowerFan, WifiRouter } from "./homeTech";
 import { SmallModel } from "./household/HouseholdModel";
@@ -420,7 +421,7 @@ export function DecorModel({ p, m }: { p: FurniturePlacement; m: DecorMats }) {
     case "ornament":
       return <Ornament {...a} kind={p.params.ornament} />;
     case "candles":
-      return <Candles {...a} kind={p.params.candleKind} />;
+      return <Candles {...a} kind={p.params.candleKind} count={p.params.candleCount} />;
     case "bowl":
       return <FruitBowl {...a} fill={p.params.bowlFill} />;
     case "clock":

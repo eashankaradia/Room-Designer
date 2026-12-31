@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ArrowUpDown, Check, Copy, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button, ColorField, cx, FieldLabel, IconButton, NumberField, Section, Segmented, Select, Slider, Switch } from "@/components/ui";
-import type { ArchitecturalFeature, BayWindowFeature, DoorDesign, DoorFeature, DoorGlazing, DoorHandleKind, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room, WallId, WindowFeature } from "@/lib/types";
+import type { ArchitecturalFeature, BayWindowFeature, DoorDesign, DoorFeature, ExteriorDesign, ExteriorRoof, ExteriorWall, HouseFacing, OpeningTrim, RoofCoveringId, Room, WallId, WindowFeature } from "@/lib/types";
 import { createFeature, createGlazing } from "@/lib/defaults";
 import { wallLength } from "@/lib/geometry/room";
 import type { OutsideRoom } from "@/lib/garden/outside";
@@ -14,6 +14,7 @@ import { BAND_TIMBER, CANOPIES, detailBrick, HEADS, plinthWall, SHUTTERS, SILLS,
 import { isGlazed, linesOf } from "@/lib/glassLines";
 import { DOOR_DESIGNS } from "@/lib/joineryChoices";
 import { FittingsField, FrameWidthField, GlassField, LinesField, MaterialField, WindowStyleField } from "../joinery/JoineryFields";
+import { DoorGlassField, DoorHandleField, FrontDoorFields, ReadyDoorsField } from "../joinery/FrontDoorFields";
 import { GarageDoorFields } from "../garden/GarageDoorFields";
 import { completeRoof, PITCH, ROOF_COVERINGS, roofCovering } from "@/lib/exterior/roof";
 import { roofSurface, wallSurface } from "@/lib/exterior/surface";
@@ -421,6 +422,7 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
       <div className="space-y-3">
         <SizeAndPlace room={room} f={f} />
         {f.type === "window" && !f.style && <WindowStyleField f={f} set={set} />}
+        {door && !f.garage && <ReadyDoorsField f={f} set={set} />}
         {isGlazed(f) && <LinesField key={f.id} f={f} set={set} projectId={room.projectId} />}
         {!(door && f.garage) && <MaterialField f={f} set={set} />}
         <Colours name={door ? "Door colour" : "Frame colour"} value={door ? f.color : f.frameColor} colors={door ? DOORS : FRAMES} onChange={(hex) => updateFeature(room.id, f.id, door ? { color: hex } : { frameColor: hex })} />
@@ -443,16 +445,11 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
         {door && !f.garage && (
           <>
           <Select<DoorDesign> label="Design" value={f.design ?? "two"} options={DOOR_DESIGNS} onChange={(design) => set({ design })} />
-          <div>
-            <FieldLabel>Glass in the door</FieldLabel>
-            <Segmented<DoorGlazing> ariaLabel="Glass in the door" value={f.glazing ?? "none"} onChange={(glazing) => updateFeature(room.id, f.id, { glazing })} options={GLASS} />
-          </div>
+          <DoorGlassField f={f} set={set} />
           {f.glazing && f.glazing !== "none" && <GlassField f={f} set={set} />}
-          <div>
-            <FieldLabel>Handle</FieldLabel>
-            <Segmented<DoorHandleKind> ariaLabel="Door handle" value={f.handle ?? "lever"} onChange={(handle) => set({ handle })} options={[{ value: "lever", label: "Lever" }, { value: "knob", label: "Knob" }, { value: "pull", label: "Bar" }]} />
-          </div>
+          <DoorHandleField f={f} set={set} />
           <FittingsField f={f} set={set} />
+          <FrontDoorFields key={f.id} f={f} set={set} room={room} />
           </>
         )}
         <p className="text-[11.5px] text-muted">The inside of the {door ? "door" : "window"} changes with it.</p>
@@ -463,7 +460,6 @@ function OpeningSection({ rooms, picked }: { rooms: Room[]; picked: Extract<Exte
 }
 
 const whole = (v: number) => (Number.isInteger(v) ? null : "Whole number");
-const GLASS: { value: DoorGlazing; label: string }[] = [{ value: "none", label: "None" }, { value: "top", label: "Top" }, { value: "half", label: "Half" }, { value: "full", label: "Full" }, { value: "strip", label: "Strip" }];
 const STONES = [{ name: "Buff stone", hex: "#cfc6b8" }, { name: "Pale stone", hex: "#e2dccf" }, { name: "Grey stone", hex: "#a5a39d" }, { name: "White", hex: "#eeece6" }];
 const TIMBERS = [{ name: "Oak", hex: "#a87a4c" }, { name: "Brown", hex: "#8a623f" }, { name: "Dark oak", hex: "#6d4c33" }, { name: "Black", hex: "#2f2a26" }];
 const FLOWERS = [{ name: "Red", hex: "#c8465a" }, { name: "Pink", hex: "#e39ab4" }, { name: "White", hex: "#f3efe6" }, { name: "Purple", hex: "#7a5aa0" }, { name: "Yellow", hex: "#e6bd45" }];
