@@ -2,6 +2,7 @@ import { stairLayout } from "@/lib/furniture/stairs";
 import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { cutsIn } from "@/lib/stairwells";
 import type { Room } from "@/lib/types";
+import { railed } from "@/lib/wallRail";
 
 /** On a room's plan: the openings in its floor where stairs come up, with the steps going down in them. `line`: a thin line's width, in cm. */
 export function PlanWells({ room, line }: { room: Room; line: number }) {
@@ -35,12 +36,12 @@ export function PlanWells({ room, line }: { room: Room; line: number }) {
   );
 }
 
-/** Where stairs arrive through a wall of the room: the wall is open there. */
+/** Where stairs arrive through a wall of the room: the wall is open there. In a handrail's opening there is no wall to open. */
 export function PlanGaps({ room }: { room: Room }) {
   const t = room.wallThicknessCm;
   return (
     <g pointerEvents="none" data-testid="plan-gaps">
-      {(room.wells?.gaps ?? []).map((g, i) => {
+      {(room.wells?.gaps ?? []).filter((g) => !railed(room, g)).map((g, i) => {
         const f = wallFrame(room, g.wall);
         const pts = [wallToPlan(f, g.x0, 0), wallToPlan(f, g.x1, 0), wallToPlan(f, g.x1, -t), wallToPlan(f, g.x0, -t)];
         return <polygon key={i} points={pts.map((p) => `${p.x},${p.z}`).join(" ")} fill="#fbf9f5" stroke="#2a2724" strokeWidth={0.8} />;

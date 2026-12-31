@@ -9,6 +9,7 @@ import type {
   ChimneyBreastFeature,
   CupboardFeature,
   DoorFeature,
+  DoorFittings,
   GlassLines,
   RadiatorFeature,
   Room,
@@ -26,9 +27,12 @@ import { GarageDoorMesh } from "./GarageDoor";
 import { WindowDressingMesh } from "./WindowDressing";
 import { useHouseRoom } from "../houseContext";
 import { useDoorMotion } from "./doorMotion";
+import { fittingsOnWall } from "./doorFittings";
 import { surfaceMaterial, useFloorPicture } from "../surfaceMaterials";
-import { architraveSection, DOOR_FRAME, hinge, hingeHeights, insetGlass, kits, LEAF_SASH, leafGlass, leafParts, movingSashes, nosed, plateLever, sash, useParts, windowParts, withGrain, type LeafShape, type MovingSash, type WindowShape } from "./joinery";
+import { architraveSection, DOOR_FRAME, hinge, hingeHeights, insetGlass, kits, LEAF_SASH, leafPanes, leafParts, movingSashes, nosed, plateLever, sash, useParts, windowParts, withGrain, type LeafShape, type MovingSash, type WindowShape } from "./joinery";
 import { useFittings, useGlass, useStrips, useTimber } from "./timber";
+import { clearOf, facesOutdoors, onWall } from "@/lib/doorFittings";
+import { isGarden } from "@/lib/garden/boundaries";
 import { linesOf } from "@/lib/glassLines";
 import { heftOf } from "@/lib/joineryChoices";
 import { WINDOW_OPEN, windowOpenness, windowOpens } from "@/lib/doorSwing";
@@ -124,6 +128,10 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
       ? [{ hinge: "left" as const, width: clearW / 2 }, { hinge: "right" as const, width: clearW / 2 }]
       : [{ hinge: f.hinge, width: clearW }];
 
+  // things on its outdoor side: seen from a garden, that is the side it shares with it
+  const out = isGarden(room) ? 1 : -1;
+  const fittings = facesOutdoors(f) ? f.fittings : undefined;
+  const mainLeaf = out === 1 ? leaves.length - 1 : 0;
   const hinged = leaves.map((l) => l.hinge).join();
   const inwards = f.swing === "inward";
   const surround = useParts(() => {
@@ -163,12 +171,41 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
         return (
           <group key={i} ref={(g) => { swung.current[i] = g && { g, way }; }} position={[pivotX, 1, pivotZ]} rotation={[0, way * angle, 0]}>
             <group position={[(dir * leaf.width) / 2, leafH / 2, zc]}>
-              <DoorLeaf width={leaf.width - 0.3} height={leafH} depth={leafT} dir={dir} f={f} leafMat={leafMat} metal={metal} glass={glass} lead={lead} />
+              <DoorLeaf width={leaf.width - 0.3} height={leafH} depth={leafT} dir={dir} f={f} out={out} fittings={i === mainLeaf ? fittings : fittings?.kickPlate ? KICK_ONLY : undefined} leafMat={leafMat} metal={metal} glass={glass} lead={lead} />
             </group>
           </group>
         );
       })}
+      {fittings && out === -1 && <BesideDoor f={f} room={room} metal={metal} />}
     </group>
+  );
+}
+
+/** The other half of a pair has only the plate along its foot. */
+const KICK_ONLY = { kickPlate: true };
+const DARK = new THREE.MeshStandardMaterial({ color: "#191b1e", roughness: 0.28 });
+const WHITE = new THREE.MeshStandardMaterial({ color: "#f4f3ef", roughness: 0.4 });
+const LIT = new THREE.MeshBasicMaterial({ color: "#8fd3ff" });
+
+/** Bell, letter box and number on the wall outside. */
+function BesideDoor({ f, room, metal }: { f: DoorFeature; room: Room; metal: THREE.Material }) {
+  const { at } = onWall(f, clearOf(room, f));
+  const parts = useParts(() => {
+    const k = kits("metal", "dark", "white", "lit");
+    fittingsOnWall(k, at, f.fittings!, -room.wallThicknessCm);
+    return k;
+  }, [JSON.stringify([at, f.fittings, room.wallThicknessCm])]);
+  return <FittingParts parts={parts} metal={metal} />;
+}
+
+function FittingParts({ parts, metal }: { parts: Record<"metal" | "dark" | "white" | "lit", THREE.BufferGeometry | null>; metal: THREE.Material }) {
+  return (
+    <>
+      <Part g={parts.metal} m={metal} />
+      <Part g={parts.dark} m={DARK} />
+      <Part g={parts.white} m={WHITE} cast={false} />
+      <Part g={parts.lit} m={LIT} cast={false} />
+    </>
   );
 }
 
@@ -176,24 +213,24 @@ function Door({ feature: f, room, mats }: FeatureProps<DoorFeature>) {
 type Timber = { up: THREE.Material; across: THREE.Material };
 
 /** A door leaf centred on the origin, its free edge the way `dir` points: panels, boards, or framed round a pane of glass, with a handle on both sides. */
-function DoorLeaf({ width, height, depth, dir, f, leafMat, metal, glass, lead }: { width: number; height: number; depth: number; dir: 1 | -1; f: DoorFeature; leafMat: Timber; metal: THREE.Material; glass: THREE.Material; lead: THREE.Material }) {
+function DoorLeaf({ width, height, depth, dir, f, out, fittings, leafMat, metal, glass, lead }: { width: number; height: number; depth: number; dir: 1 | -1; f: DoorFeature; out: 1 | -1; fittings?: DoorFittings; leafMat: Timber; metal: THREE.Material; glass: THREE.Material; lead: THREE.Material }) {
   const { glazing = "none", design = "two", handle = "lever" } = f;
-  const shape: LeafShape = { width, height, depth, dir, glazing, design, handle, wood: !!f.finish, lines: linesOf(f) };
+  const shape: LeafShape = { width, height, depth, dir, glazing, design, handle, wood: !!f.finish, lines: linesOf(f), fittings, out };
   const parts = useParts(() => leafParts(shape), [JSON.stringify(shape)]);
-  const g = leafGlass(shape);
   return (
     <>
       <Part g={parts.up} m={leafMat.up} />
       <Part g={parts.across} m={leafMat.across} />
-      <Part g={parts.metal} m={metal} />
+      <FittingParts parts={parts} metal={metal} />
       <Part g={parts.lead} m={lead} cast={false} />
-      {/* the pane, facing both ways */}
-      {g &&
+      {/* the panes, facing both ways */}
+      {leafPanes(shape).flatMap((g, i) =>
         [0, Math.PI].map((ry) => (
-          <mesh key={ry} material={glass} position={[0, (g.y0 + g.y1) / 2, 0]} rotation={[0, ry, 0]} renderOrder={2}>
+          <mesh key={`${i}/${ry}`} material={glass} position={[(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2, 0]} rotation={[0, ry, 0]} renderOrder={2}>
             <planeGeometry args={[g.x1 - g.x0, g.y1 - g.y0]} />
           </mesh>
-        ))}
+        )),
+      )}
     </>
   );
 }

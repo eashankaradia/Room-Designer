@@ -11,7 +11,7 @@ import { Rails, usePostMaterial } from "../furniture/StairRail";
 import { useHouseRoom } from "../houseContext";
 import { Box } from "../primitives";
 
-/** Beyond an opening with nothing drawn on the other side of it: dim, as beyond a door that leads nowhere. */
+/** Beside the view down the stairs, where a railing runs on past them: dim, as beyond a door that leads nowhere. */
 const beyondMaterial = new THREE.MeshStandardMaterial({ color: "#6f675e", roughness: 1 });
 
 /**
@@ -26,9 +26,10 @@ export function WallRail({ feature: f, room, thick, onClick }: { feature: Railin
   const { layout, pieces } = React.useMemo(() => ({ layout: railingLayout(room, f, t, thick.of), pieces: railPieces(room, f, thick.of) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const house = useHouseRoom();
   const how = house ? house.stairs : "alone";
-  // seen on its own, the room has nothing drawn beyond it but the stairs
-  const seen = (how === "alone" && !house?.away ? (room.wells?.over ?? []) : []).filter((o) => o.featureId === f.id).map((o): Span => [o.x0, o.x1]);
-  const nothing = f.outside || how === "whole" ? [] : without([[f.offsetCm - 2, f.offsetCm + f.widthCm + 2]], seen).filter(([a, b]) => b - a > 2.5);
+  // there is only empty space over a rail, but for the view down the stairs on a walk
+  const walking = useUIStore((s) => s.viewMode === "walk");
+  const seen = (walking && how === "alone" && !house?.away ? (room.wells?.over ?? []) : []).filter((o) => o.featureId === f.id).map((o): Span => [o.x0, o.x1]);
+  const nothing = f.outside || !seen.length ? [] : without([[f.offsetCm - 2, f.offsetCm + f.widthCm + 2]], seen).filter(([a, b]) => b - a > 2.5);
   // a rail in front of you hides nothing, so it stays when its wall would be cut away; hiding the wall by hand hides it too
   const ref = React.useRef<THREE.Group>(null);
   useFrame(() => {

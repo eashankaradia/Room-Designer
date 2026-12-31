@@ -1,9 +1,10 @@
 import * as React from "react";
 import * as THREE from "three";
-import { DOOR_PANELS, FLAT_PANELS } from "@/lib/joineryChoices";
-import { DOOR_GLASS } from "@/lib/realisticLight";
+import { HANDLE_CM, leafHoles, onLeaf, type LeafHole } from "@/lib/doorFittings";
+import { doorPanes, muntinCm } from "@/lib/realisticLight";
 import { panesPerSash } from "@/lib/glassLines";
-import type { DoorDesign, DoorGlazing, DoorHandleKind, GlassLines, WindowOpening } from "@/lib/types";
+import type { DoorDesign, DoorFittings, DoorGlazing, DoorHandleKind, GlassLines, WindowOpening } from "@/lib/types";
+import { fittingsOnLeaf, longBar } from "./doorFittings";
 import { drawLines } from "./glassLines";
 
 /* Shaped timber, metal and cloth parts, gathered into one mesh per material. All in cm. */
@@ -457,20 +458,8 @@ export function architraveSection(wide: number): P2[] {
   ];
 }
 
-export interface LeafHole {
-  y0: number;
-  y1: number;
-  glass: boolean;
-  /** Panels side by side. */
-  across?: number;
-  /** Plain flat panels, without a moulding or a raised middle. */
-  flat?: boolean;
-}
-
 /** How deep the panels lie below the face of a door. */
 const SUNK_CM = 1.1;
-/** Width of the upright between two panels side by side. */
-const MUNTIN_CM = 9;
 
 /** A door leaf centred on the origin: stiles and rails round moulded panels, or round glass. The holes run from the bottom up, all `wide` across. */
 export function doorLeaf(k: Record<"up" | "across", Kit>, width: number, height: number, depth: number, wide: number, holes: readonly LeafHole[]) {
@@ -484,7 +473,7 @@ export function doorLeaf(k: Record<"up" | "across", Kit>, width: number, height:
   }
   for (const h of holes) {
     const n = h.across ?? 1;
-    const muntin = Math.min(MUNTIN_CM, wide * 0.18);
+    const muntin = muntinCm(wide);
     const cell = (wide - muntin * (n - 1)) / n;
     for (let i = 0; i < n; i++) {
       const a = -px + i * (cell + muntin);
@@ -542,39 +531,36 @@ export interface LeafShape {
   handle: DoorHandleKind;
   wood: boolean;
   lines?: GlassLines;
+  /** What is on it, and the way outdoors is along z. */
+  fittings?: DoorFittings;
+  out?: 1 | -1;
 }
 
-/** Where the pane is in a door leaf centred on the origin, or null. */
-export function leafGlass({ width, height, glazing }: LeafShape): Omit<PaneRect, "z"> | null {
-  if (glazing === "none") return null;
-  const g = DOOR_GLASS[glazing];
-  return { x0: (-width * g.w) / 2, x1: (width * g.w) / 2, y0: height * (g.y0 - 0.5), y1: height * (g.y1 - 0.5) };
-}
+/** Where the panes are in a door leaf centred on the origin. */
+export const leafPanes = ({ width, height, glazing }: LeafShape): Omit<PaneRect, "z">[] => doorPanes(glazing, width, height).map((r) => ({ ...r, y0: r.y0 - height / 2, y1: r.y1 - height / 2 }));
 
-/** A door leaf centred on the origin: panels, boards, or framed round a pane of glass, with a handle on both sides. */
+/** A door leaf centred on the origin: panels, boards, or framed round panes of glass, with a handle on both sides and whatever else is on it. */
 export function leafParts(o: LeafShape) {
-  const { width, height, depth, dir, design, handle } = o;
-  const g = leafGlass(o);
-  const wide = g ? g.x1 - g.x0 : width * 0.68;
-  const at = (share: number) => height * (share - 0.5);
-  return withGrain(o.wood, kits("up", "across", "metal", "lead"), (k) => {
-    const bands = DOOR_PANELS[design];
-    const flat = FLAT_PANELS.has(design);
-    const holes: LeafHole[] = g ? [{ y0: g.y0, y1: g.y1, glass: true }] : bands.map((b) => ({ y0: at(b.from), y1: at(b.to), glass: false, across: b.across, flat }));
-    // panels below the glass when there's room for them
-    if (g && bands.length && g.y0 >= at(0.45)) holes.unshift({ y0: at(0.09), y1: g.y0 - height * 0.08, glass: false, across: bands[0].across, flat });
-    if (!g && design === "boarded") boardedLeaf(k.up, width, height, depth);
+  const { width, height, depth, dir, design, handle, glazing, fittings = {}, out = -1 } = o;
+  const { wide, holes } = leafHoles(design, glazing, width, height);
+  return withGrain(o.wood, kits("up", "across", "metal", "lead", "dark", "white", "lit"), (k) => {
+    if (!holes.length && design === "boarded") boardedLeaf(k.up, width, height, depth);
     else if (!holes.length) k.up.box(-width / 2, width / 2, -height / 2, height / 2, -depth / 2, depth / 2, 0.12);
-    else doorLeaf(k, width, height, depth, wide, holes);
-    if (g && o.lines) drawLines(k, g, 0, o.lines, 1, 1.3);
+    else doorLeaf(k, width, height, depth, wide, holes.map((h) => ({ ...h, y0: h.y0 - height / 2, y1: h.y1 - height / 2 })));
+    if (o.lines) for (const g of leafPanes(o)) drawLines(k, g, 0, o.lines, 1, 1.3);
+    const { at } = onLeaf(o, fittings);
     const x = dir * (width / 2 - 6);
-    const y = 99 - height / 2;
+    const y = HANDLE_CM - height / 2;
     for (const side of [-1, 1] as const) {
       const face = side * (depth / 2);
+      const way = dir === 1 ? -1 : 1;
       if (handle === "knob") knob(k.metal, x, y, face, side);
       else if (handle === "pull") pull(k.metal, x, y, face, side);
-      else lever(k.metal, x, y, face, side, dir === 1 ? -1 : 1);
+      else if (handle === "plate") plateLever(k.metal, x, y, face, side, way);
+      else if (handle === "longBar" && side === out) longBar(k.metal, dir * (width / 2 - 8.5), at.bar, height, face, side);
+      else lever(k.metal, x, y, face, side, way);
     }
+    fittingsOnLeaf(k, at, fittings, { width, height, depth, dir, out });
     // the plate round the latch, in the edge of the door
     k.metal.box((dir * width) / 2, dir * (width / 2 + 0.06), y - 6, y + 6, -1.1, 1.1, 0);
   });

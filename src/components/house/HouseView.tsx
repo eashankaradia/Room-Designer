@@ -2,7 +2,7 @@
 
 import { wallBackAt } from "@/lib/windowAlcove";
 import { planUpBearing } from "@/lib/daylight";
-import { areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
+import { cornerPostQuads, areaCm2, outerCorners, outline, wallsOf } from "@/lib/geometry/shape";
 import * as React from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -19,6 +19,7 @@ import { wallFrame, wallToPlan } from "@/lib/geometry/room";
 import { CATEGORY_META, OUTDOOR_CATEGORIES } from "@/lib/furniture/catalog";
 import { PlanGaps, PlanWells } from "../plan/PlanWells";
 import { PlanRail } from "../plan/PlanRail";
+import { openCorner } from "@/lib/wallRail";
 import { GardenSymbol } from "../plan/GardenSymbol";
 import { defaultRoomLighting } from "@/lib/lighting";
 import { activeDesign } from "@/lib/designs";
@@ -578,6 +579,9 @@ function RoomOnPlan({ room, active }: { room: Room; active: boolean }) {
   );
 }
 
+/** What the house plan is drawn on. */
+const PAPER = "#f2eee7";
+
 /** A room's walls, doors, windows and furniture in its own plan coordinates (cm). */
 export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean }) {
   const t = room.wallThicknessCm;
@@ -594,6 +598,8 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const at = (p: { x: number; z: number }) => ({ x: p.x - (w.normal.x * thick) / 2, z: p.z - (w.normal.z * thick) / 2 });
           return <line key={w.id} x1={at(w.a).x} y1={at(w.a).z} x2={at(w.b).x} y2={at(w.b).z} stroke={b.style === "house" ? "#5b524a" : b.color} strokeWidth={thick} strokeLinecap="square" />;
         })}
+      {/* nothing stands in a corner between two handrails */}
+      {room.features.some((f) => f.type === "railing") && cornerPostQuads(room, t).filter(({ walls: [a, b] }) => openCorner(room, a, b)).map(({ quad }, i) => <polygon key={`open${i}`} points={quad.map((p) => `${p.x},${p.z}`).join(" ")} fill={PAPER} />)}
       {!!room.wells && <PlanWells room={room} line={1.2} />}
       {!!room.wells && <PlanGaps room={room} />}
       {room.features
@@ -606,7 +612,7 @@ export function RoomPlanShapes({ room, active }: { room: Room; active?: boolean 
           const b2 = wallToPlan(fr, f.offsetCm + f.widthCm, -back / 2);
           return <line key={f.id} x1={a.x} y1={a.z} x2={b2.x} y2={b2.z} stroke={f.type === "door" ? "#efe8dc" : "#bcd3e0"} strokeWidth={back * 0.8} />;
         })}
-      {room.features.map((f) => (f.type === "railing" || f.type === "balcony") && <PlanRail key={f.id} room={room} f={f} stroke="#5b524a" line={1.2} />)}
+      {room.features.map((f) => (f.type === "railing" || f.type === "balcony") && <PlanRail key={f.id} room={room} f={f} stroke="#5b524a" line={1.2} paper={PAPER} />)}
       {items.map((f) => OUTDOOR_CATEGORIES.has(f.category) ? (
           <g key={f.id} transform={`translate(${f.xCm} ${f.zCm}) rotate(${f.rotationDeg})`}>
             <GardenSymbol p={f} stroke="#6f6152" sw={1.5} thin={1} />
